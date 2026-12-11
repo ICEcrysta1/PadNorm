@@ -127,6 +127,10 @@ pub struct Preparation {
 }
 
 impl Preparation {
+    pub fn for_missing_input(_: &str, _: u64, _: &[String]) -> Option<Self> {
+        None
+    }
+
     pub fn for_device(id: &str, _: bool, _: bool, _: bool) -> io::Result<Self> {
         DeviceNode::find(id).map_err(|error| Error::wrap(ErrorKind::InvalidDevice, error))?;
         Ok(Self { id: id.to_owned() })

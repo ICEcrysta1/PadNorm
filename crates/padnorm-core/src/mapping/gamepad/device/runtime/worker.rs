@@ -13,7 +13,9 @@ use std::time::Instant;
 use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
 use padnorm_platform::discovery::bluetooth_disconnected;
+use padnorm_platform::discovery::same_path;
 use padnorm_platform::discovery::sdl_library;
+use padnorm_platform::hiding::Preparation;
 use padnorm_platform::wait::PollTimer;
 use padnorm_platform::wait::Wake;
 
@@ -38,6 +40,7 @@ use crate::settings::profile::Profile;
 
 pub(super) const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(12);
+const MISSING_INPUT_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug)]
 pub enum Command {
@@ -97,6 +100,7 @@ pub(crate) fn run(
         active: None,
         sdl,
         auto_attempted: BTreeMap::new(),
+        next_missing_input_check: Instant::now(),
         metrics_started: Instant::now(),
         mapping_count: 0,
         mapping_time: Duration::ZERO,
@@ -123,6 +127,9 @@ pub(crate) fn run(
         if let Err(error) = runtime.sync_registry() {
             return runtime.close_active(Some(error));
         }
+        if command.is_none() {
+            runtime.restore_missing_input();
+        }
         if runtime.apply_command(command) {
             runtime.forward(received);
         }
@@ -147,6 +154,7 @@ struct Runtime {
     settings_path: PathBuf,
     wake: Wake,
     auto_attempted: BTreeMap<String, u64>,
+    next_missing_input_check: Instant,
     metrics_started: Instant,
     mapping_count: u32,
     mapping_time: Duration,
@@ -323,6 +331,42 @@ impl Runtime {
         })
     }
 
+    /// 设备树先到达时补回被持久隔离挡住的输入，再让 SDL 提供型号和能力。
+    fn restore_missing_input(&mut self) {
+        let now = Instant::now();
+        if self.active.is_some()
+            || !self.settings.restore_mapping
+            || self.status.discovery_error.is_some()
+            || now < self.next_missing_input_check
+        {
+            return;
+        }
+        self.next_missing_input_check = now + MISSING_INPUT_INTERVAL;
+        let state = &self.settings.controller_state;
+        let candidate = state.mapped.keys().find_map(|id| {
+            if self.sdl.devices().any(|device| same_path(&device.id, id)) {
+                return None;
+            }
+            let attempted = self.auto_attempted.get(id).copied().unwrap_or_default();
+            Preparation::for_missing_input(id, attempted, &state.hidden_devices)
+                .map(|preparation| (id.clone(), preparation))
+        });
+        let Some((id, preparation)) = candidate else {
+            return;
+        };
+        match Session::recover_input(preparation, &id, &mut self.sdl, &self.status.output) {
+            Ok(lease) => {
+                self.pump_inputs();
+                if self.enable(id.clone(), Some(lease)) {
+                    return;
+                }
+            }
+            Err(error) => self.status.output.error(Category::Device, to_text(&error)),
+        }
+        // 失败也记录结束时间，避免程序自己的重枚举再次触发恢复。
+        self.auto_attempted.insert(id, arrival_timestamp());
+    }
+
     fn sync_registry(&mut self) -> io::Result<()> {
         let version = crate::plugins::registry_version();
         if version == self.registry_version {
@@ -373,14 +417,14 @@ impl Runtime {
                     let _ = complete.send(result);
                 });
             }
-            Some(Command::SetEnabled { id, enabled: true }) => return self.enable(id),
+            Some(Command::SetEnabled { id, enabled: true }) => return self.enable(id, None),
             Some(Command::SetEnabled { id, enabled: false }) => return self.disable(id),
             None => {}
         }
         true
     }
 
-    fn enable(&mut self, id: String) -> bool {
+    fn enable(&mut self, id: String, recovered: Option<hiding::HidingLease>) -> bool {
         if self.active.as_ref().is_some_and(|current| current.id == id) {
             return false;
         }
@@ -422,7 +466,14 @@ impl Runtime {
         let capabilities = device.capabilities;
         let profile = self.profiles[model.id].clone();
         let output = profile.output_kind(model);
-        let opened = Session::open(&device, model, output, &mut self.sdl, &self.status.output);
+        let opened = Session::open(
+            &device,
+            model,
+            output,
+            &mut self.sdl,
+            &self.status.output,
+            recovered,
+        );
         let name = &device.name;
         let opened = opened.and_then(|(device, sample)| {
             let mut active = Active::new(

@@ -40,28 +40,46 @@ impl Session {
         output: DeviceKind,
         sdl: &mut Sdl,
         events: &Output,
+        recovered: Option<hiding::HidingLease>,
     ) -> io::Result<(Self, Sample)> {
         let library = padnorm_viiper::bundled_library()?;
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
         let input_uses_xinput_slot = uses_xinput_slot(&device.id);
-        let preparation = Preparation::for_device(
-            &device.id,
-            input_uses_xinput_slot,
-            output == DeviceKind::Xbox360,
-            device.connection == Connection::Wireless,
-        )
-        .map_err(hiding::device_error)?;
-        let reopen = preparation.reopens_input();
         let open_output = || Endpoint::open(&library, output, events);
-        let prepare = || hiding::activate(preparation, events, open_output);
-        let (mut lease, early_output) = if reopen {
-            sdl.with_gamepads_closed(prepare)?
+        let (mut lease, early_output, reopen) = if let Some(lease) = recovered {
+            let preparation = OutputPreparation::for_devices(
+                input_uses_xinput_slot,
+                output == DeviceKind::Xbox360,
+            );
+            let reopen = preparation.reopens_input();
+            let early_output = if reopen {
+                sdl.with_gamepads_closed(|| lease.attach_output(preparation, open_output))
+                    .map(Some)
+            } else {
+                Ok(None)
+            };
+            (lease, early_output, reopen)
         } else {
-            prepare()?
+            let preparation = Preparation::for_device(
+                &device.id,
+                input_uses_xinput_slot,
+                output == DeviceKind::Xbox360,
+                device.connection == Connection::Wireless,
+            )
+            .map_err(hiding::device_error)?;
+            let reopen = preparation.reopens_input();
+            let prepare = || hiding::activate(preparation, events, open_output);
+            let (lease, early_output) = if reopen {
+                sdl.with_gamepads_closed(prepare)?
+            } else {
+                prepare()?
+            };
+            (lease, Ok(early_output), reopen)
         };
         let opened = (|| {
+            let early_output = early_output?;
             let sample = wait_for_input(sdl, &mut lease, &device.id, model, reopen)?;
             // 后端未提前挂接输出时，等待实体输入就绪。
             let endpoint = match early_output {
@@ -84,7 +102,34 @@ impl Session {
                 },
                 sample,
             )),
-            Err(error) => crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device),
+            Err(error) => {
+                // 回滚隔离后再枚举，避免沿用恢复前漏掉实体接口的 SDL 设备清单。
+                let released = if reopen {
+                    sdl.with_gamepads_closed(|| lease.release())
+                } else {
+                    lease.release()
+                };
+                crate::with_cleanup(Err(error), released, crate::Cleanup::Device)
+            }
+        }
+    }
+
+    pub(super) fn recover_input(
+        preparation: Preparation,
+        id: &str,
+        sdl: &mut Sdl,
+        events: &Output,
+    ) -> io::Result<hiding::HidingLease> {
+        let (mut lease, _) =
+            sdl.with_gamepads_closed(|| hiding::activate(preparation, events, || Ok(())))?;
+        let opened = open_input(sdl, &mut lease, id, true)
+            .and_then(|sample| sample.ok_or_else(|| io::ErrorKind::TimedOut.into()));
+        match opened {
+            Ok(_) => Ok(lease),
+            Err(error) => {
+                let released = sdl.with_gamepads_closed(|| lease.release());
+                crate::with_cleanup(Err(error), released, crate::Cleanup::Device)
+            }
         }
     }
 
@@ -207,15 +252,24 @@ fn wait_for_input(
     model: &DeviceDefinition,
     reopened: bool,
 ) -> io::Result<Sample> {
-    // 实体接口就绪后再刷新受隔离的子设备清单。
-    let sample = sdl
-        .wait_for_sample(id, Duration::from_secs(10), reopened)?
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::TimedOut,
-                DeviceError::Disconnected(model.name),
-            )
-        })?;
-    lease.refresh()?;
+    open_input(sdl, lease, id, reopened)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            DeviceError::Disconnected(model.name),
+        )
+    })
+}
+
+fn open_input(
+    sdl: &mut Sdl,
+    lease: &mut hiding::HidingLease,
+    id: &str,
+    reopened: bool,
+) -> io::Result<Option<Sample>> {
+    let sample = sdl.wait_for_sample(id, Duration::from_secs(10), reopened)?;
+    if sample.is_some() {
+        // 实体接口就绪后再刷新受隔离的子设备清单。
+        lease.refresh()?;
+    }
     Ok(sample)
 }

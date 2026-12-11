@@ -378,8 +378,30 @@ pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     }
 }
 
-/// 蓝牙从所选BTHENUM HID服务收集父子实例，USB仍使用原有复合设备实例组。
 pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
+    Ok(isolation_instances(instance_id)?.all)
+}
+
+pub(crate) fn xusb_started(instance_id: &str) -> bool {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::DN_STARTED;
+    use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_DevNodeStatus;
+
+    let mut node = 0;
+    let located = unsafe { CM_Locate_DevNodeW(&mut node, wide(instance_id).as_ptr(), 0) };
+    located == CR_SUCCESS
+        && device_class(node).is_ok_and(|class| class == XUSB_CLASS)
+        && device_property(node, &DEVPKEY_Device_DevNodeStatus, DEVPROP_TYPE_UINT32)
+            .is_ok_and(|status| u32::from_le_bytes(status) & DN_STARTED != 0)
+}
+
+#[derive(Default)]
+pub(crate) struct IsolationInstances {
+    pub(crate) all: Vec<String>,
+    pub(crate) hid: Vec<String>,
+}
+
+/// 蓝牙从所选 BTHENUM HID 服务收集父子实例，USB 从复合设备收集具有隔离驱动的实例。
+pub(crate) fn isolation_instances(instance_id: &str) -> io::Result<IsolationInstances> {
     let instance = wide(instance_id);
     let mut node = 0;
     check_config(unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) })?;
@@ -398,13 +420,18 @@ pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
     }
 }
 
-fn controller_instances(root: u32) -> io::Result<Vec<String>> {
-    let mut instances = Vec::new();
+fn controller_instances(root: u32) -> io::Result<IsolationInstances> {
+    let mut instances = IsolationInstances::default();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
         // 对应 HidHide 客户端的 HID 子设备与 XUSB 实例；复合父设备及音频不隐藏。
-        if matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
-            instances.push(device_instance_id(node)?);
+        let class = device_class(node)?;
+        if matches!(class, HID_CLASS | XUSB_CLASS) {
+            let id = device_instance_id(node)?;
+            if class == HID_CLASS {
+                instances.hid.push(id.clone());
+            }
+            instances.all.push(id);
         }
         let mut child = 0;
         let status = unsafe { CM_Get_Child(&mut child, node, 0) };
