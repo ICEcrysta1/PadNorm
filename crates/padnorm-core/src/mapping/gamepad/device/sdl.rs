@@ -205,14 +205,14 @@ impl Sdl {
         self.pads.values().map(|pad| &pad.info)
     }
 
-    pub(super) fn battery(&self, id: &str) -> Option<Battery> {
+    pub(super) fn battery(&self, id: &str) -> Battery {
         self.pads
             .values()
             .find(|pad| pad.info.id == id)
-            .and_then(|pad| pad.battery)
+            .map_or(Battery::Unknown, |pad| pad.battery)
     }
 
-    pub(super) fn take_battery_changes(&mut self) -> impl Iterator<Item = (&str, Option<Battery>)> {
+    pub(super) fn take_battery_changes(&mut self) -> impl Iterator<Item = (&str, Battery)> {
         std::mem::take(&mut self.battery_changes)
             .into_iter()
             .filter_map(|id| self.pads.get(&id))
@@ -303,7 +303,9 @@ impl Sdl {
         } else {
             let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
             match platform_discovery::physical_interface(&path) {
-                Interface::Physical(arrival) => Some((path.into_owned(), arrival)),
+                Interface::Physical { arrival, wireless } => {
+                    Some((path.into_owned(), arrival, wireless))
+                }
                 Interface::Virtual => {
                     self.open_errors.remove(&id.0);
                     self.revision += 1;
@@ -325,13 +327,17 @@ impl Sdl {
                 can_takeover: false,
                 name: String::new(),
                 model: None,
-                connection: Connection::Unknown,
+                connection: match physical {
+                    Some((_, _, true)) => Connection::Wireless,
+                    Some((_, _, false)) => Connection::Wired,
+                    None => Connection::Unknown,
+                },
                 capabilities: Default::default(),
             },
             sample: Sample::default(),
             update_count: 0,
             last_input_timestamp: 0,
-            battery: None,
+            battery: Battery::Unknown,
             contacts: BTreeMap::new(),
         };
         for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
@@ -341,7 +347,7 @@ impl Sdl {
         }
         pad.read_state(&self.api);
         self.open_errors.remove(&id.0);
-        if let Some((path, arrival)) = physical {
+        if let Some((path, arrival, _)) = physical {
             let known_xbox = pad.info.model.is_some_and(DeviceDefinition::is_xbox);
             if let Some(path) = platform_discovery::controller_path(path, known_xbox) {
                 if self
@@ -511,18 +517,18 @@ fn identify_model(
     models::find(id)
 }
 
-fn battery_reading(state: SDL_PowerState, percent: i32) -> Option<Battery> {
-    if !matches!(
-        state,
-        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED
-    ) {
-        return None;
+fn battery_reading(state: SDL_PowerState, percent: i32) -> Battery {
+    match state {
+        SDL_POWERSTATE_NO_BATTERY => Battery::NoBattery,
+        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED => {
+            if (0..=100).contains(&percent) {
+                Battery::Percent(percent as u8)
+            } else {
+                Battery::UnknownLevel
+            }
+        }
+        _ => Battery::Unknown,
     }
-    Some(if !(0..=100).contains(&percent) {
-        Battery::UnknownLevel
-    } else {
-        Battery::Percent(percent as u8)
-    })
 }
 
 struct Pad {
@@ -531,7 +537,7 @@ struct Pad {
     sample: Sample,
     update_count: u32,
     last_input_timestamp: u64,
-    battery: Option<Battery>,
+    battery: Battery,
     contacts: BTreeMap<(i32, i32), [f32; 2]>,
 }
 
@@ -540,7 +546,8 @@ impl Pad {
         let connection = match unsafe { (api.connection)(self.handle.as_ptr()) } {
             SDL_JOYSTICK_CONNECTION_WIRED => Connection::Wired,
             SDL_JOYSTICK_CONNECTION_WIRELESS => Connection::Wireless,
-            _ => Connection::Unknown,
+            // 未知读数保留当前句柄已确认的连接方式，包括系统发现的连接。
+            _ => self.info.connection,
         };
         let changed = self.info.connection != connection;
         self.info.connection = connection;

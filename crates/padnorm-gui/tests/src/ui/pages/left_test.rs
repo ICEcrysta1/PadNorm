@@ -62,6 +62,19 @@ fn battery_fill_reaches_the_svg_outline() {
     }
 }
 
+#[test]
+fn unknown_battery_draws_a_slash_inside_the_outline() {
+    use resvg::tiny_skia;
+    use resvg::usvg;
+
+    let tree = usvg::Tree::from_data(status::BATTERY_UNKNOWN, &usvg::Options::default()).unwrap();
+    let mut icon = tiny_skia::Pixmap::new(24, 24).unwrap();
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut icon.as_mut());
+    assert_eq!(icon.pixel(10, 12).unwrap().alpha(), 255);
+    assert_eq!(icon.pixel(6, 12).unwrap().alpha(), 0);
+    assert_eq!(icon.pixel(2, 12).unwrap().alpha(), 255);
+}
+
 fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
     DeviceStatus {
         info: padnorm_core::integrations::output::DeviceInfo {
@@ -75,7 +88,7 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
         },
         phase: Phase::Released,
         metrics: None,
-        battery: None,
+        battery: Battery::Unknown,
     }
 }
 
@@ -98,7 +111,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
     let mut expected = None;
     for model in DEVICES.iter().copied().map(Some).chain([None]) {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
-            for battery in [None, Some(Battery::Percent(70)), Some(Battery::UnknownLevel)] {
+            for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::UnknownLevel] {
                 for metrics in [
                     None,
                     Some(Metrics {
@@ -155,17 +168,17 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         !sidebar.update_devices(
             [DeviceUpdate::Battery {
                 id: "2".into(),
-                battery: Some(Battery::Percent(65)),
+                battery: Battery::Percent(65),
             }]
             .into_iter(),
         )
     );
-    assert_eq!(sidebar.selected_device().unwrap().battery, None);
+    assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
     assert_eq!(
         sidebar.selected_device().unwrap().battery,
-        Some(Battery::Percent(65))
+        Battery::Percent(65)
     );
     assert_eq!(sidebar.selected_model(), edge);
     sidebar.update(Message::SetEnabled("2".into(), true));

@@ -159,7 +159,7 @@ pub fn bluetooth_disconnected(path: &str) -> bool {
 }
 
 pub enum Interface {
-    Physical(u64),
+    Physical { arrival: u64, wireless: bool },
     Virtual,
     Unknown,
 }
@@ -210,12 +210,18 @@ pub fn physical_interface(path: &str) -> Interface {
         hardware_bus |= id.starts_with("USB\\ROOT_HUB");
         bluetooth |= id.starts_with("BTHENUM\\") || id.starts_with("BTHLEDEVICE\\");
         if hardware_bus && id.starts_with("PCI\\") {
-            return Interface::Physical(arrival);
+            return Interface::Physical {
+                arrival,
+                wireless: bluetooth,
+            };
         }
         let mut parent = 0;
         if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS {
             return if bluetooth {
-                Interface::Physical(arrival)
+                Interface::Physical {
+                    arrival,
+                    wireless: true,
+                }
             } else {
                 Interface::Unknown
             };

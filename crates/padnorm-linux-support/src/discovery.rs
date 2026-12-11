@@ -50,7 +50,9 @@ pub fn same_path(left: &str, right: &str) -> bool {
 }
 
 pub fn controller_path(path: String, _: bool) -> Option<String> {
-    DeviceNode::from_path(Path::new(&path))?.id()
+    DeviceNode::from_path(Path::new(&path))?
+        .identity()
+        .map(|(id, _)| id)
 }
 
 pub fn arrival_timestamp() -> u64 {
@@ -62,7 +64,7 @@ pub fn bluetooth_disconnected(id: &str) -> bool {
 }
 
 pub enum Interface {
-    Physical(u64),
+    Physical { arrival: u64, wireless: bool },
     Virtual,
     Unknown,
 }
@@ -74,13 +76,13 @@ pub fn physical_interface(path: &str) -> Interface {
     if node.is_virtual() {
         return Interface::Virtual;
     }
-    if node.id().is_none() {
+    let Some((_, wireless)) = node.identity() else {
         return Interface::Unknown;
-    }
+    };
     let arrival = fs::metadata(&node.path)
         .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
         .map_or(0, timestamp);
-    Interface::Physical(arrival)
+    Interface::Physical { arrival, wireless }
 }
 
 fn timestamp(time: SystemTime) -> u64 {
@@ -193,17 +195,20 @@ impl DeviceNode {
         property(hid, "HID_UNIQ").filter(|value| !value.is_empty())
     }
 
-    fn id(&self) -> Option<String> {
-        let locator = if let Some(address) = self.bluetooth() {
+    fn identity(&self) -> Option<(String, bool)> {
+        let (locator, wireless) = if let Some(address) = self.bluetooth() {
             let hid = self.hid()?;
             let product = property(hid, "HID_ID")?;
-            format!("bluetooth/{address}/{product}")
+            (format!("bluetooth/{address}/{product}"), true)
         } else {
             let interface = self.usb()?;
             let product = property(interface, "PRODUCT")?;
-            format!(
-                "usb/{}/{product}",
-                interface.strip_prefix("/sys/devices").ok()?.to_str()?
+            (
+                format!(
+                    "usb/{}/{product}",
+                    interface.strip_prefix("/sys/devices").ok()?.to_str()?
+                ),
+                false,
             )
         };
         let source = self.source.name();
@@ -213,7 +218,7 @@ impl DeviceNode {
                 .to_owned(),
             Source::Hidraw => property(self.hid()?, "HID_NAME")?,
         };
-        Some(format!("linux:{source}:{locator}:{name}"))
+        Some((format!("linux:{source}:{locator}:{name}"), wireless))
     }
 
     pub(crate) fn find(id: &str) -> io::Result<Self> {
@@ -235,7 +240,12 @@ impl DeviceNode {
             .map(|entry| entry.path())
             .filter(|path| source.owns(path))
             .filter_map(|path| Self::from_path(&path))
-            .filter(|node| !node.is_virtual() && node.id().as_deref() == Some(id));
+            .filter(|node| {
+                !node.is_virtual()
+                    && node
+                        .identity()
+                        .is_some_and(|(candidate, _)| candidate == id)
+            });
         let node = matches.next().ok_or(io::ErrorKind::NotFound)?;
         if matches.next().is_some() {
             return Err(io::Error::new(

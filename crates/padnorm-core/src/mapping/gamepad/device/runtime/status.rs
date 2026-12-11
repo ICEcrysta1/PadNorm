@@ -14,8 +14,19 @@ use crate::plugins::runtime::PluginPhase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Battery {
+    Unknown,
+    NoBattery,
     Percent(u8),
     UnknownLevel,
+}
+
+impl Battery {
+    fn with_previous(self, previous: Self) -> Self {
+        match self {
+            Self::Unknown => previous,
+            reading => reading,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +41,7 @@ pub enum Phase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStatus {
     pub info: DeviceInfo,
-    pub battery: Option<Battery>,
+    pub battery: Battery,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
@@ -40,7 +51,7 @@ pub enum DeviceUpdate {
     Inventory(Vec<DeviceStatus>),
     Battery {
         id: String,
-        battery: Option<Battery>,
+        battery: Battery,
     },
     Session {
         id: String,
@@ -157,10 +168,12 @@ impl Status {
         }
     }
 
-    pub(super) fn set_battery(&mut self, id: &str, battery: Option<Battery>) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
-            && device.battery != battery
-        {
+    pub(super) fn set_battery(&mut self, id: &str, battery: Battery) {
+        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id) {
+            let battery = battery.with_previous(device.battery);
+            if device.battery == battery {
+                return;
+            }
             device.battery = battery;
             self.output.emit(Event::Device(DeviceUpdate::Battery {
                 id: id.to_owned(),
@@ -174,7 +187,7 @@ impl Status {
         devices: std::io::Result<&[DeviceInfo]>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
-        battery: impl Fn(&str) -> Option<Battery>,
+        battery: impl Fn(&str) -> Battery,
     ) {
         let devices = match devices {
             Ok(devices) => devices,
@@ -211,10 +224,12 @@ impl Status {
                 .iter_mut()
                 .find(|device| device.info.id == previous.info.id)
             {
-                if device.info.arrival == previous.info.arrival
-                    || active_id == Some(previous.info.id.as_str())
-                    || auto_attempted.contains_key(&device.info.id)
-                {
+                let same_connection = device.info.arrival == previous.info.arrival
+                    || auto_attempted.contains_key(&device.info.id);
+                if same_connection {
+                    device.battery = device.battery.with_previous(previous.battery);
+                }
+                if same_connection || active_id == Some(previous.info.id.as_str()) {
                     device.phase = previous.phase.clone();
                     device.metrics = previous.metrics;
                 }

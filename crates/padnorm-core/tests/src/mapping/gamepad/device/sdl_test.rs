@@ -72,15 +72,22 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     )));
     assert_eq!(
         battery_reading(SDL_POWERSTATE_CHARGING, 10),
-        Some(Battery::Percent(10))
+        Battery::Percent(10)
     );
     assert_eq!(
         battery_reading(SDL_POWERSTATE_ON_BATTERY, 70),
-        Some(Battery::Percent(70))
+        Battery::Percent(70)
     );
     let capabilities = pad.info.capabilities;
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
+
+    for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
+        let pad = sdl.pads.get_mut(&id.0).unwrap();
+        pad.info.connection = connection;
+        assert!(!pad.read_connection(&sdl.api));
+        assert_eq!(pad.info.connection, connection);
+    }
 
     let south = SDL_GAMEPAD_BUTTON_SOUTH.0;
     let xbox_path = format!("sdl:{}", id.0);
@@ -224,12 +231,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 
     let revision = sdl.revision();
     for (state, percent, expected) in [
-        (SDL_POWERSTATE_CHARGING, 0, Some(Battery::Percent(0))),
-        (SDL_POWERSTATE_CHARGED, 100, Some(Battery::Percent(100))),
-        (SDL_POWERSTATE_ON_BATTERY, -1, Some(Battery::UnknownLevel)),
-        (SDL_POWERSTATE_ON_BATTERY, 101, Some(Battery::UnknownLevel)),
-        (SDL_POWERSTATE_UNKNOWN, 0, None),
-        (SDL_POWERSTATE_NO_BATTERY, 100, None),
+        (SDL_POWERSTATE_CHARGING, 0, Battery::Percent(0)),
+        (SDL_POWERSTATE_CHARGED, 100, Battery::Percent(100)),
+        (SDL_POWERSTATE_ON_BATTERY, -1, Battery::UnknownLevel),
+        (SDL_POWERSTATE_ON_BATTERY, 101, Battery::UnknownLevel),
+        (SDL_POWERSTATE_UNKNOWN, 0, Battery::Unknown),
+        (SDL_POWERSTATE_NO_BATTERY, 100, Battery::NoBattery),
     ] {
         let event = SDL_Event {
             jbattery: SDL_JoyBatteryEvent {

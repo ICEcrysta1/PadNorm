@@ -373,9 +373,7 @@ impl Sidebar {
         };
         let mut info = row![
             connection.map(|label| control_text::caption(palette, label)),
-            device
-                .battery
-                .map(|battery| battery_indicator(palette, battery)),
+            battery_indicator(palette, device.battery),
         ]
         .height(theme::CAPTION_LINE_HEIGHT)
         .spacing(6)
@@ -487,36 +485,40 @@ impl Sidebar {
     }
 }
 
-fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
-    let (level, label) = match battery {
-        Battery::Percent(percent) => (percent, Some(percent)),
-        Battery::UnknownLevel => (0, None),
-    };
-    let fill = battery_color(level, [palette.danger, palette.warning, palette.success]);
-    row![
-        battery_icon(palette, level, fill),
-        label.map(|percent| {
-            let text_color = battery_color(
-                percent,
-                [
-                    palette.danger_text,
-                    palette.warning_text,
-                    palette.success_text,
-                ],
+fn battery_indicator(palette: Palette, battery: Battery) -> Option<Element<'static, Message>> {
+    let percent = match battery {
+        Battery::NoBattery => return None,
+        Battery::Unknown | Battery::UnknownLevel => {
+            return Some(
+                graphics::operation_icon(status::BATTERY_UNKNOWN, SIDEBAR_ICON_SIZE, palette.text)
+                    .into(),
             );
-            rich_text::<(), _, _, _>([
-                span(percent.to_string()).color(text_color),
-                span(padnorm_i18n::display::PERCENT_SIGN),
-            ])
-            .font(palette.font())
-            .size(theme::CAPTION_SIZE)
-            .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-            .color(palette.text)
-        }),
-    ]
-    .spacing(4)
-    .align_y(alignment::Vertical::Center)
-    .into()
+        }
+        Battery::Percent(percent) => percent,
+    };
+    let fill = battery_color(percent, [palette.danger, palette.warning, palette.success]);
+    let text_color = battery_color(
+        percent,
+        [
+            palette.danger_text,
+            palette.warning_text,
+            palette.success_text,
+        ],
+    );
+    let label = rich_text::<(), _, _, _>([
+        span(percent.to_string()).color(text_color),
+        span(padnorm_i18n::display::PERCENT_SIGN),
+    ])
+    .font(palette.font())
+    .size(theme::CAPTION_SIZE)
+    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+    .color(palette.text);
+    Some(
+        row![battery_icon(palette, percent, fill), label]
+            .spacing(4)
+            .align_y(alignment::Vertical::Center)
+            .into(),
+    )
 }
 
 fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
