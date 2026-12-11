@@ -42,6 +42,8 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 | 其他 PS5、PS4、PS3 | DualSense |
 | Xbox、D-input、Switch 等其他标准映射 | Xbox 360 |
 
+Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄。重枚举后无法确认隔离或恢复实体输入时，PadNorm 会回滚接管。
+
 ## 快速开始
 
 1. 下载 [Release](https://github.com/ICEcrysta1/PadNorm/releases/latest) 发布包，或[自行编译二进制](#自行编译二进制)

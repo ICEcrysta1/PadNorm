@@ -28,10 +28,19 @@ fn interface_instance_keeps_bluetooth_service_guid_and_usb_identity() {
             source.replace('#', "\\").to_ascii_uppercase()
         );
         assert_eq!(super::uses_xinput_slot(&path), xinput);
-        assert_eq!(super::controller_path(path.clone()), Some(path));
     }
     assert!(super::interface_instance(r"\\?\HID").is_err());
     assert!(super::interface_instance(r"HID#VID_054C&PID_0DF2#{guid}").is_err());
+}
+
+#[test]
+fn xusb_slot_uses_the_driver_player_number() {
+    for slot in 0..4 {
+        assert_eq!(super::xusb_slot_from_led([3, 1, 6 + slot]), Some(slot));
+    }
+    for response in [[3, 1, 0], [3, 1, 5], [3, 1, 10], [2, 1, 7]] {
+        assert_eq!(super::xusb_slot_from_led(response), None);
+    }
 }
 
 #[test]

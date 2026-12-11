@@ -135,8 +135,13 @@ impl HidingLease {
         })
     }
 
-    pub(super) fn refresh(&mut self) -> io::Result<()> {
-        self.0.refresh().map_err(device_error)
+    pub(super) fn refresh(&mut self, sdl: &mut Sdl, can_restart: bool) -> io::Result<bool> {
+        let restart = self.0.refresh(can_restart).map_err(device_error)?;
+        if let Some(restart) = restart {
+            sdl.with_gamepads_closed_if(true, || restart().map_err(device_error))?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     pub(super) fn release(&mut self) -> io::Result<()> {

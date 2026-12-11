@@ -151,7 +151,7 @@ pub fn activate<T>(
         id: preparation.id,
         devices: Vec::new(),
     };
-    lease.refresh()?;
+    let _ = lease.refresh(false)?;
     Ok((lease, None))
 }
 
@@ -169,16 +169,21 @@ impl HidingLease {
         open_output()
     }
 
-    pub fn refresh(&mut self) -> io::Result<()> {
+    pub fn refresh(
+        &mut self,
+        _: bool,
+    ) -> io::Result<Option<impl FnOnce() -> io::Result<()> + use<>>> {
         let result = self.grab_events();
-        result.map_err(|error| {
-            let kind = if error.raw_os_error() == Some(libc::EBUSY) {
-                ErrorKind::Busy
-            } else {
-                ErrorKind::PreparationFailed
-            };
-            Error::wrap(kind, error)
-        })
+        result
+            .map(|()| None::<fn() -> io::Result<()>>)
+            .map_err(|error| {
+                let kind = if error.raw_os_error() == Some(libc::EBUSY) {
+                    ErrorKind::Busy
+                } else {
+                    ErrorKind::PreparationFailed
+                };
+                Error::wrap(kind, error)
+            })
     }
 
     fn grab_events(&mut self) -> io::Result<()> {

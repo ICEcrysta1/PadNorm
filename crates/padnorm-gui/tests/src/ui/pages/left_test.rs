@@ -115,7 +115,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
         "Xbox 360 Controller",
     ]) {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
-            for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::UnknownLevel] {
+            for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::Estimated(70), Battery::UnknownLevel] {
                 for metrics in [
                     None,
                     Some(Metrics {

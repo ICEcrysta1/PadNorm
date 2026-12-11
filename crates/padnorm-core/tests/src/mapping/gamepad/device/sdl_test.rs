@@ -71,12 +71,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadAction::Touch
     )));
     assert_eq!(
-        battery_reading(SDL_POWERSTATE_CHARGING, 10),
-        Battery::Percent(10)
+        battery_reading(true, SDL_POWERSTATE_CHARGING, 10),
+        Battery::NoBattery
     );
     assert_eq!(
-        battery_reading(SDL_POWERSTATE_ON_BATTERY, 70),
-        Battery::Percent(70)
+        battery_reading(true, SDL_POWERSTATE_ON_BATTERY, 70),
+        Battery::Estimated(70)
     );
     let capabilities = pad.info.capabilities;
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };

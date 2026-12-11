@@ -305,24 +305,22 @@ impl Runtime {
     }
 
     fn auto_enable(&mut self) -> bool {
-        if self.active.is_some()
-            || !self.settings.restore_mapping
-            || self.status.discovery_error.is_some()
-        {
+        if self.active.is_some() || !self.settings.restore_mapping {
             return true;
         }
         let state = &self.settings.controller_state;
-        if let Some(device) = self
-            .inventory
-            .devices
-            .iter()
-            .filter(|device| {
-                state.mapped.contains_key(&device.id)
-                    && !self.auto_attempted.contains_key(&device.id)
-                    && device.can_takeover
-                    && self.profiles.contains_key(device.model.id)
-            })
-            .min_by_key(|device| &device.id)
+        if self.status.discovery_error.is_none()
+            && let Some(device) = self
+                .inventory
+                .devices
+                .iter()
+                .filter(|device| {
+                    state.mapped.contains_key(&device.id)
+                        && !self.auto_attempted.contains_key(&device.id)
+                        && device.can_takeover
+                        && self.profiles.contains_key(device.model.id)
+                })
+                .min_by_key(|device| &device.id)
         {
             return self.enable(device.id.clone(), None);
         }
@@ -347,7 +345,7 @@ impl Runtime {
         match Session::recover_input(preparation, &id, &mut self.sdl, &self.status.output) {
             Ok(lease) => {
                 self.pump_inputs();
-                if self.enable(id.clone(), Some(lease)) {
+                if self.status.discovery_error.is_none() && self.enable(id.clone(), Some(lease)) {
                     return true;
                 }
             }

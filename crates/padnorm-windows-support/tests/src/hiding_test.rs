@@ -40,12 +40,10 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         parent_pid: std::process::id(),
         stop_event: String::new(),
         armed_event: String::new(),
-        reconnect_event: String::new(),
         refresh_event: String::new(),
         refreshed_event: String::new(),
         device_instance_id: "lease-device".into(),
         instance_ids: vec!["lease-device".into()],
-        reconnect_baseline: Vec::new(),
         executable: "application".into(),
         before: before.clone(),
     };
@@ -73,65 +71,33 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         retained
     );
     assert_eq!(
-        restored_snapshot(&plan, current.clone(), Some(&plan.instance_ids), false),
+        restored_snapshot(&plan, current.clone(), &plan.instance_ids),
         current
     );
     // 持久状态读取失败时仍用原快照归还本租约的条目。
-    assert_eq!(
-        restored_snapshot(&plan, current.clone(), None, false),
-        before
-    );
+    assert_eq!(restored_snapshot(&plan, current.clone(), &[]), before);
     let mut changed = current;
     changed.blacklist.push("other-device".into());
     changed.whitelist.push("other-application".into());
-    let restored = restored_snapshot(&plan, changed, Some(&[]), false);
+    let restored = restored_snapshot(&plan, changed, &[]);
     assert_eq!(restored.blacklist, ["other-device"]);
     assert_eq!(restored.whitelist, ["other-application"]);
     assert!(restored.active);
 
-    let owned_hid = r"USB\XUSB-HID".to_owned();
-    let remembered_hid = r"USB\XUSB-HID-PRIOR".to_owned();
-    let external_hid = r"HID\EXTERNAL-RULE".to_owned();
-    let lease_hid = r"HID\LEASE-RULE".to_owned();
-    let stale_hid = r"HID\OLD-DEVICE".to_owned();
-    let hid = [owned_hid.clone(), external_hid.clone(), lease_hid.clone()];
+    let hidden = r"HID\ALREADY-HIDDEN".to_owned();
+    let new_hid = r"HID\NEW-INSTANCE".to_owned();
     let mut instances = plan.instance_ids.clone();
-    instances.extend(hid.iter().cloned());
-    plan.instance_ids = instances.clone();
-    plan.instance_ids.push(stale_hid.clone());
-    plan.before.blacklist = vec![
-        owned_hid.clone(),
-        external_hid.clone(),
-        remembered_hid.clone(),
-    ];
+    instances.push(hidden.clone());
+    plan.before.blacklist = vec![hidden.clone()];
     plan.before.active = true;
-    plan.reconnect_baseline = vec![owned_hid.clone(), remembered_hid.clone()];
-
+    assert!(plan.track_isolation(&instances));
+    instances.push(new_hid);
+    // 仅刷新名单无法收回已打开的新句柄。登记新实例供重新启动和最终释放使用。
+    assert!(!plan.track_isolation(&instances));
+    assert_eq!(plan.instance_ids, instances);
     let mut active = plan.before.clone();
-    active.blacklist.extend([lease_hid, stale_hid.clone()]);
-    active.blacklist = plan.reconnect_blacklist(active.blacklist, &instances, &hid);
-    assert_eq!(
-        active.blacklist,
-        [external_hid.clone(), stale_hid, "lease-device".into()]
-    );
-    assert_eq!(
-        restored_snapshot(&plan, active.clone(), None, true).blacklist,
-        [external_hid.clone(), owned_hid.clone(), remembered_hid]
-    );
-    assert_eq!(
-        restored_snapshot(
-            &plan,
-            active.clone(),
-            Some(std::slice::from_ref(&owned_hid)),
-            true
-        )
-        .blacklist,
-        [external_hid.clone(), owned_hid]
-    );
-    assert_eq!(
-        restored_snapshot(&plan, active, Some(&[]), false).blacklist,
-        [external_hid]
-    );
+    active.blacklist = instances;
+    assert_eq!(restored_snapshot(&plan, active, &[]).blacklist, [hidden]);
 }
 
 #[test]

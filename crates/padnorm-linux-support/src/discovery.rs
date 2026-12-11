@@ -49,12 +49,6 @@ pub fn same_path(left: &str, right: &str) -> bool {
     left == right
 }
 
-pub fn controller_path(path: String) -> Option<String> {
-    DeviceNode::from_path(Path::new(&path))?
-        .identity()
-        .map(|(id, _)| id)
-}
-
 pub const fn uses_xinput_slot(_: &str) -> bool {
     false
 }
@@ -68,7 +62,12 @@ pub fn bluetooth_disconnected(id: &str) -> bool {
 }
 
 pub enum Interface {
-    Physical { arrival: u64, wireless: bool },
+    Physical {
+        id: String,
+        arrival: u64,
+        wireless: bool,
+    },
+    Pending,
     Virtual,
     Unknown,
 }
@@ -80,13 +79,17 @@ pub fn physical_interface(path: &str) -> Interface {
     if node.is_virtual() {
         return Interface::Virtual;
     }
-    let Some((_, wireless)) = node.identity() else {
+    let Some((id, wireless)) = node.identity() else {
         return Interface::Unknown;
     };
     let arrival = fs::metadata(&node.path)
         .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
         .map_or(0, timestamp);
-    Interface::Physical { arrival, wireless }
+    Interface::Physical {
+        id,
+        arrival,
+        wireless,
+    }
 }
 
 fn timestamp(time: SystemTime) -> u64 {

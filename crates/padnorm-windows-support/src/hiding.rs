@@ -67,7 +67,6 @@ use crate::discovery::check_config;
 use crate::discovery::device_instance_id;
 use crate::discovery::device_instances;
 use crate::discovery::device_property;
-use crate::discovery::hid_child_of;
 use crate::discovery::interface_instance;
 use crate::discovery::isolation_instances;
 use crate::discovery::physical_interface;
@@ -241,14 +240,6 @@ impl Handle {
             Ok(())
         }
     }
-
-    fn is_signaled(&self) -> io::Result<bool> {
-        match unsafe { WaitForSingleObject(self.0, 0) } {
-            WAIT_OBJECT_0 => Ok(true),
-            WAIT_TIMEOUT => Ok(false),
-            _ => Err(io::Error::last_os_error()),
-        }
-    }
 }
 
 impl Drop for Handle {
@@ -376,12 +367,10 @@ struct GuardianPlan {
     parent_pid: u32,
     stop_event: String,
     armed_event: String,
-    reconnect_event: String,
     refresh_event: String,
     refreshed_event: String,
     device_instance_id: String,
     instance_ids: Vec<String>,
-    reconnect_baseline: Vec<String>,
     executable: String,
     before: Snapshot,
 }
@@ -404,31 +393,13 @@ pub struct Hooks {
 pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
 
 impl GuardianPlan {
-    fn retained_reconnect_entries(&self, retained: Option<&[String]>) -> Vec<String> {
-        self.reconnect_baseline
+    fn track_isolation(&mut self, instances: &[String]) -> bool {
+        // 新出现的接口可能已被游戏打开。名单刷新只会阻止后续打开。
+        let continuously_hidden = instances
             .iter()
-            .filter(|id| retained.is_none_or(|retained| contains(retained, id)))
-            .cloned()
-            .collect()
-    }
-
-    fn reconnect_blacklist(
-        &self,
-        mut blacklist: Vec<String>,
-        instances: &[String],
-        hid: &[String],
-    ) -> Vec<String> {
-        blacklist.retain(|entry| !contains(&self.reconnect_baseline, entry));
-        for id in instances {
-            if contains(hid, id) {
-                if contains(&self.instance_ids, id) && !contains(&self.before.blacklist, id) {
-                    blacklist.retain(|entry| !same(entry, id));
-                }
-            } else if contains(&self.instance_ids, id) && !contains(&blacklist, id) {
-                blacklist.push(id.clone());
-            }
-        }
-        blacklist
+            .all(|id| contains(&self.instance_ids, id) || contains(&self.before.blacklist, id));
+        merge_instances(&mut self.instance_ids, instances);
+        continuously_hidden
     }
 
     fn persist(&self, action: Persistence<'_>, hooks: &Hooks) -> io::Result<Vec<String>> {
@@ -506,7 +477,6 @@ pub struct HidingLease {
     stop: Handle,
     // 主进程保留事件句柄，监护进程在 READY 之前打开同名事件。
     armed: Handle,
-    reconnect: Handle,
     refresh: Handle,
     refreshed: Handle,
     // 主进程和监护进程共同持有；恢复完成前不能创建第二份租约。
@@ -522,30 +492,11 @@ impl HidingLease {
         open_output: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         if preparation.reopens_input() {
-            let instances = isolation_instances(&self.plan.device_instance_id)?;
-            self.prepare_reconnect(&Driver::open()?, &instances.all, &instances.hid)?;
+            hide_instances(&Driver::open()?, &self.plan.instance_ids)?;
             self.open_xbox_output(open_output)
         } else {
             open_output()
         }
-    }
-
-    fn prepare_reconnect(
-        &self,
-        driver: &Driver,
-        instances: &[String],
-        hid: &[String],
-    ) -> io::Result<()> {
-        // 先登记恢复责任，再让 Windows 为同一实体的 HID 子接口打开 Raw Input 句柄。
-        self.reconnect.signal()?;
-        let current = driver.list(GET_BLACKLIST)?;
-        let blacklist = self
-            .plan
-            .reconnect_blacklist(current.clone(), instances, hid);
-        if !same_set(&blacklist, &current) {
-            driver.set_list(SET_BLACKLIST, &blacklist)?;
-        }
-        Ok(())
     }
 
     /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
@@ -557,8 +508,11 @@ impl HidingLease {
         Ok(output)
     }
 
-    /// 重枚举后的子设备可能换实例ID，由监护进程先登记恢复责任再加入隐藏名单。
-    pub fn refresh(&mut self) -> io::Result<()> {
+    /// 监护进程登记并隐藏新实例。若它们曾经可见，下一轮必须先关闭旧句柄。
+    pub fn refresh(
+        &mut self,
+        can_restart: bool,
+    ) -> io::Result<Option<impl FnOnce() -> io::Result<()> + use<>>> {
         if unsafe { ResetEvent(self.refreshed.0) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -567,8 +521,20 @@ impl HidingLease {
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
             WAIT_OBJECT_0 => {
                 let instances = device_instances(&self.plan.device_instance_id)?;
-                merge_instances(&mut self.plan.instance_ids, &instances);
-                Ok(())
+                let blacklist = Driver::open()?.list(GET_BLACKLIST)?;
+                if instances.iter().any(|id| !contains(&blacklist, id)) {
+                    return Err(HidHideError::IsolationAck.into());
+                }
+                if self.plan.track_isolation(&instances) {
+                    Ok(None)
+                } else if can_restart {
+                    let instance = self.plan.device_instance_id.clone();
+                    Ok(Some(move || {
+                        wait_device_task(&launch_device_task(CYCLE_ARGUMENT, &instance, "")?)
+                    }))
+                } else {
+                    Err(HidHideError::IsolationAck.into())
+                }
             }
             WAIT_FAILED => Err(io::Error::last_os_error()),
             _ => Err(HidHideError::IsolationAck.into()),
@@ -634,7 +600,6 @@ pub struct Preparation {
     device_id: String,
     instance_id: String,
     mode: PreparationMode,
-    reconnect_hid: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -651,7 +616,7 @@ impl Preparation {
         use crate::discovery::Interface;
 
         if !uses_xinput_slot(device_id)
-            || !matches!(physical_interface(device_id), Interface::Physical { arrival, wireless: false } if arrival > attempted)
+            || !matches!(physical_interface(device_id), Interface::Physical { arrival, wireless: false, .. } if arrival > attempted)
         {
             return None;
         }
@@ -669,7 +634,6 @@ impl Preparation {
             device_id: device_id.to_owned(),
             instance_id,
             mode: PreparationMode::RestoreMissingInput,
-            reconnect_hid: true,
         })
     }
 
@@ -691,7 +655,6 @@ impl Preparation {
             device_id: device_id.to_owned(),
             instance_id: interface_instance(device_id)?,
             mode,
-            reconnect_hid: input_is_xbox,
         })
     }
 
@@ -717,57 +680,47 @@ pub fn activate<T>(
     if !before.active && !before.blacklist.is_empty() {
         return Err(HidHideError::DisabledEntries.into());
     }
-    let reconnect_baseline = if preparation.reconnect_hid && !before.blacklist.is_empty() {
-        match (hooks.persist)(
+    if preparation.mode == PreparationMode::RestoreMissingInput {
+        // 持有租约后重新核对实际名单，避免已解除隔离或已离线的设备被后台重启。
+        let retained = (hooks.persist)(
             Persistence::ReadDevice(&preparation.device_id),
             &|desired, owned| {
-                desired
-                    .into_iter()
+                instances
+                    .hid
+                    .iter()
                     .filter(|id| {
                         contains(&before.blacklist, id)
+                            && contains(&desired, id)
                             && contains(&owned.hidden_devices, id)
-                            && (contains(&instances.hid, id) || hid_child_of(id, instance_id))
                     })
+                    .cloned()
                     .collect()
             },
-        ) {
-            Ok(baseline) => baseline,
-            Err(error) => {
-                (hooks.report)(Event::PersistenceRestore, error);
-                Vec::new()
-            }
-        }
-    } else {
-        Vec::new()
-    };
-    // 持有租约后重新核对实际名单，避免已解除隔离或已离线的设备被后台重启。
-    if preparation.mode == PreparationMode::RestoreMissingInput
-        && (reconnect_baseline.is_empty()
+        )?;
+        if retained.is_empty()
             || instances
                 .hid
                 .iter()
-                .any(|id| contains(&before.blacklist, id) && !contains(&reconnect_baseline, id))
-            || !xusb_started(instance_id))
-    {
-        return Err(HidHideError::StartupChanged.into());
+                .any(|id| contains(&before.blacklist, id) && !contains(&retained, id))
+            || !xusb_started(instance_id)
+        {
+            return Err(HidHideError::StartupChanged.into());
+        }
     }
     let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
     let plan = GuardianPlan {
         parent_pid: std::process::id(),
         stop_event: format!("{prefix}.stop"),
         armed_event: format!("{prefix}.armed"),
-        reconnect_event: format!("{prefix}.reconnect"),
         refresh_event: format!("{prefix}.refresh"),
         refreshed_event: format!("{prefix}.refreshed"),
         device_instance_id: instance_id.to_owned(),
-        instance_ids: instances.all.clone(),
-        reconnect_baseline,
+        instance_ids: instances.all,
         executable,
         before,
     };
     let stop = Handle::event(&plan.stop_event)?;
     let armed = Handle::event(&plan.armed_event)?;
-    let reconnect = Handle::event(&plan.reconnect_event)?;
     let refresh = Handle::event(&plan.refresh_event)?;
     let refreshed = Handle::event(&plan.refreshed_event)?;
     let guardian = background(&mut Command::new(executable_path))
@@ -781,7 +734,6 @@ pub fn activate<T>(
         hooks,
         stop,
         armed,
-        reconnect,
         refresh,
         refreshed,
         _reservation: reservation,
@@ -827,11 +779,7 @@ pub fn activate<T>(
             whitelist.push(plan.executable.clone());
             driver.set_list(SET_WHITELIST, &whitelist)?;
         }
-        if preparation.reconnect_hid {
-            lease.prepare_reconnect(&driver, &instances.all, &instances.hid)?;
-        } else {
-            hide_instances(&driver, &plan.instance_ids)?;
-        }
+        hide_instances(&driver, &plan.instance_ids)?;
         if !plan.before.active {
             driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
         }
@@ -906,14 +854,6 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
     let armed = Handle::from_raw(unsafe {
         OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, armed_name.as_ptr())
     })?;
-    let reconnect_name = wide(&plan.reconnect_event);
-    let reconnect = Handle::from_raw(unsafe {
-        OpenEventW(
-            SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE,
-            0,
-            reconnect_name.as_ptr(),
-        )
-    })?;
     let refresh_name = wide(&plan.refresh_event);
     let refreshed_name = wide(&plan.refreshed_event);
     let refresh = Handle::from_raw(unsafe {
@@ -945,18 +885,9 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
                     if unsafe { ResetEvent(refresh.0) } == 0 {
                         return Err(io::Error::last_os_error());
                     }
-                    let mut instances = device_instances(&plan.device_instance_id)?;
+                    let instances = device_instances(&plan.device_instance_id)?;
                     merge_instances(&mut plan.instance_ids, &instances);
-                    if reconnect.is_signaled()? && !plan.reconnect_baseline.is_empty() {
-                        // 配置可能已换成新的 HID 实例，旧条目只在仍属于持久隔离时恢复。
-                        let retained = plan.retained_entries(Persistence::Read, &hooks);
-                        let deferred = plan.retained_reconnect_entries(retained.as_deref());
-                        merge_instances(&mut instances, &deferred);
-                    }
-                    hide_instances(&Driver::open()?, &instances)?;
-                    if unsafe { ResetEvent(reconnect.0) } == 0 {
-                        return Err(io::Error::last_os_error());
-                    }
+                    hide_instances(&Driver::open()?, &plan.instance_ids)?;
                     refreshed.signal()?;
                 }
                 _ => return Err(io::Error::last_os_error()),
@@ -974,7 +905,7 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
         // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
         retry_forever(
             Duration::from_millis(500),
-            || restore(&plan, reason, reconnect.is_signaled()?, &hooks),
+            || restore(&plan, reason, &hooks),
             |error| (hooks.report)(Event::RestoreRetry, error),
         );
     }
@@ -1101,27 +1032,14 @@ pub fn sync_persistent(
     Ok(next)
 }
 
-fn restored_snapshot(
-    plan: &GuardianPlan,
-    mut current: Snapshot,
-    retained: Option<&[String]>,
-    reconnecting: bool,
-) -> Snapshot {
+fn restored_snapshot(plan: &GuardianPlan, mut current: Snapshot, retained: &[String]) -> Snapshot {
     // 恢复时读取最新集合，仅撤销本租约新增的条目，保留其他工具的修改。
     current.blacklist.retain(|entry| {
-        contains(retained.unwrap_or_default(), entry)
+        contains(retained, entry)
             || !contains(&plan.instance_ids, entry)
             || contains(&plan.before.blacklist, entry)
     });
-    if reconnecting {
-        merge_instances(
-            &mut current.blacklist,
-            &plan.retained_reconnect_entries(retained),
-        );
-    }
-    if retained.unwrap_or_default().is_empty()
-        && !contains(&plan.before.whitelist, &plan.executable)
-    {
+    if retained.is_empty() && !contains(&plan.before.whitelist, &plan.executable) {
         current
             .whitelist
             .retain(|entry| !same(entry, &plan.executable));
@@ -1136,12 +1054,7 @@ fn restored_snapshot(
     current
 }
 
-fn restore(
-    plan: &GuardianPlan,
-    reason: ReleaseReason,
-    reconnecting: bool,
-    hooks: &Hooks,
-) -> io::Result<()> {
+fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: &Hooks) -> io::Result<()> {
     let action = match reason {
         ReleaseReason::Requested => Persistence::Read,
         ReleaseReason::ParentExited => Persistence::Recover,
@@ -1149,7 +1062,11 @@ fn restore(
     let retained = plan.retained_entries(action, hooks);
     let driver = retry(GUARDIAN_TIMEOUT, Duration::from_millis(20), Driver::open)?;
     let current = driver.snapshot()?;
-    let restored = restored_snapshot(plan, current.clone(), retained.as_deref(), reconnecting);
+    let restored = restored_snapshot(
+        plan,
+        current.clone(),
+        retained.as_deref().unwrap_or_default(),
+    );
     if !same_set(&restored.blacklist, &current.blacklist) {
         driver.set_list(SET_BLACKLIST, &restored.blacklist)?;
     }

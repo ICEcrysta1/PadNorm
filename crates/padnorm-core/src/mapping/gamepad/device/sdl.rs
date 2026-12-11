@@ -12,6 +12,7 @@ use std::path::Path;
 use std::ptr::NonNull;
 use std::ptr::null_mut;
 use std::time::Duration;
+use std::time::Instant;
 
 use padnorm_platform::discovery as platform_discovery;
 use sdl3_sys::events::*;
@@ -99,6 +100,8 @@ pub(super) struct Sdl {
     battery_changes: BTreeSet<u32>,
     // 打开失败的设备仍在 SDL 清单中。其它设备照常读入，热插拔时重新尝试。
     open_errors: BTreeMap<u32, String>,
+    pending: BTreeSet<u32>,
+    next_discovery_retry: Instant,
     // 清单或错误变化时递增，设备线程据此跳过无变化时的快照重建。
     revision: u64,
 }
@@ -142,6 +145,8 @@ impl Sdl {
             pads: BTreeMap::new(),
             battery_changes: BTreeSet::new(),
             open_errors: BTreeMap::new(),
+            pending: BTreeSet::new(),
+            next_discovery_retry: Instant::now(),
             revision: 0,
         };
         sdl.open_gamepads()?;
@@ -167,6 +172,7 @@ impl Sdl {
             unsafe { (self.api.close)(pad.handle.as_ptr()) };
         }
         self.open_errors.clear();
+        self.pending.clear();
         self.battery_changes.clear();
         self.revision += 1;
         unsafe { (self.api.quit_subsystem)(SDL_INIT_GAMEPAD) };
@@ -297,28 +303,63 @@ impl Sdl {
         if self.pads.contains_key(&id.0) {
             return;
         }
+        self.pending.remove(&id.0);
         use platform_discovery::Interface;
 
         let path = unsafe { (self.api.path)(id) };
-        let physical = if path.is_null() {
-            None
+        let interface = if path.is_null() {
+            Interface::Unknown
         } else {
             let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-            match platform_discovery::physical_interface(&path) {
-                Interface::Physical { arrival, wireless } => {
-                    Some((path.into_owned(), arrival, wireless))
-                }
-                Interface::Virtual => {
-                    self.open_errors.remove(&id.0);
-                    self.revision += 1;
+            platform_discovery::physical_interface(&path)
+        };
+        let (path, arrival, connection, can_takeover) = match interface {
+            Interface::Physical {
+                id: path,
+                arrival,
+                wireless,
+            } => {
+                if self
+                    .pads
+                    .values()
+                    .any(|other| platform_discovery::same_path(&other.info.id, &path))
+                {
+                    if self.open_errors.remove(&id.0).is_some() {
+                        self.revision += 1;
+                    }
                     return;
                 }
-                Interface::Unknown => None,
+                let connection = if wireless {
+                    Connection::Wireless
+                } else {
+                    Connection::Wired
+                };
+                (path, arrival, connection, true)
             }
+            Interface::Virtual => {
+                if self.open_errors.remove(&id.0).is_some() {
+                    self.revision += 1;
+                }
+                return;
+            }
+            Interface::Pending => {
+                // SDL 可能先看到槽位，随后 XUSB 才能报告对应的实体接口。
+                self.pending.insert(id.0);
+                return;
+            }
+            Interface::Unknown => (
+                format!("sdl:{}", id.0),
+                u64::from(id.0),
+                Connection::Unknown,
+                false,
+            ),
         };
         let Some(handle) = NonNull::new(unsafe { (self.api.open)(id) }) else {
-            self.open_errors.insert(id.0, self.api.error().to_string());
-            self.revision += 1;
+            let error = self.api.error().to_string();
+            if self.open_errors.get(&id.0) != Some(&error) {
+                self.open_errors.insert(id.0, error);
+                self.revision += 1;
+            }
             return;
         };
         let kind = unsafe { (self.api.kind)(handle.as_ptr()) };
@@ -330,16 +371,12 @@ impl Sdl {
         let mut pad = Pad {
             handle,
             info: DeviceInfo {
-                id: format!("sdl:{}", id.0),
-                arrival: u64::from(id.0),
-                can_takeover: false,
+                id: path,
+                arrival,
+                can_takeover,
                 name: String::new(),
                 model: identify_model(kind, edge_buttons),
-                connection: match physical {
-                    Some((_, _, true)) => Connection::Wireless,
-                    Some((_, _, false)) => Connection::Wired,
-                    None => Connection::Unknown,
-                },
+                connection,
                 capabilities: Default::default(),
             },
             sample: Sample::default(),
@@ -353,24 +390,8 @@ impl Sdl {
                 unsafe { (self.api.enable_sensor)(handle.as_ptr(), sensor, true) };
             }
         }
-        pad.read_state(&self.api);
         self.open_errors.remove(&id.0);
-        if let Some((path, arrival, _)) = physical
-            && let Some(path) = platform_discovery::controller_path(path)
-        {
-            if self
-                .pads
-                .values()
-                .any(|other| platform_discovery::same_path(&other.info.id, &path))
-            {
-                unsafe { (self.api.close)(handle.as_ptr()) };
-                self.revision += 1;
-                return;
-            }
-            pad.info.id = path;
-            pad.info.arrival = arrival;
-            pad.info.can_takeover = true;
-        }
+        pad.read_state(&self.api);
         self.pads.insert(id.0, pad);
         self.revision += 1;
     }
@@ -406,6 +427,12 @@ impl Sdl {
                 self.handle_event(unsafe { event.assume_init_ref() }, &mut on_input);
             }
             if (count as usize) < events.len() {
+                if (!self.pending.is_empty() || !self.open_errors.is_empty())
+                    && Instant::now() >= self.next_discovery_retry
+                {
+                    self.next_discovery_retry = Instant::now() + Duration::from_millis(500);
+                    self.scan()?;
+                }
                 return Ok(());
             }
         }
@@ -418,6 +445,7 @@ impl Sdl {
             SDL_EVENT_GAMEPAD_REMOVED => {
                 let id = unsafe { event.gdevice.which.0 };
                 self.open_errors.remove(&id);
+                self.pending.remove(&id);
                 if let Some(pad) = self.pads.remove(&id) {
                     unsafe { (self.api.close)(pad.handle.as_ptr()) };
                 }
@@ -436,7 +464,11 @@ impl Sdl {
             SDL_EVENT_JOYSTICK_BATTERY_UPDATED => {
                 let event = unsafe { event.jbattery };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
-                    let battery = battery_reading(event.state, event.percent);
+                    let battery = battery_reading(
+                        platform_discovery::uses_xinput_slot(&pad.info.id),
+                        event.state,
+                        event.percent,
+                    );
                     if pad.battery != battery {
                         pad.battery = battery;
                         self.battery_changes.insert(event.which.0);
@@ -518,12 +550,18 @@ fn identify_model(kind: SDL_GamepadType, edge_buttons: bool) -> &'static DeviceD
     }
 }
 
-fn battery_reading(state: SDL_PowerState, percent: i32) -> Battery {
+fn battery_reading(xinput: bool, state: SDL_PowerState, percent: i32) -> Battery {
     match state {
         SDL_POWERSTATE_NO_BATTERY => Battery::NoBattery,
+        // SDL 的 XInput 电量来源将有线供电标为充电，电池档位也只是估计。
+        SDL_POWERSTATE_CHARGING if xinput => Battery::NoBattery,
         SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED => {
             if (0..=100).contains(&percent) {
-                Battery::Percent(percent as u8)
+                if xinput {
+                    Battery::Estimated(percent as u8)
+                } else {
+                    Battery::Percent(percent as u8)
+                }
             } else {
                 Battery::UnknownLevel
             }
@@ -568,7 +606,11 @@ impl Pad {
         self.read_connection(api);
         let mut percent = -1;
         let state = unsafe { (api.power_info)(handle, &mut percent) };
-        self.battery = battery_reading(state, percent);
+        self.battery = battery_reading(
+            platform_discovery::uses_xinput_slot(&self.info.id),
+            state,
+            percent,
+        );
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);

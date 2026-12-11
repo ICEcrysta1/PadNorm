@@ -226,14 +226,20 @@ fn wait_for_input(
     model_name: Option<&'static str>,
     reopened: bool,
 ) -> io::Result<Sample> {
-    let sample = sdl
-        .wait_for_sample(id, Duration::from_secs(10), reopened)?
-        .ok_or_else(|| match model_name {
-            Some(name) => io::Error::new(io::ErrorKind::TimedOut, DeviceError::Disconnected(name)),
-            None => io::ErrorKind::TimedOut.into(),
-        })?;
-    // 实体接口就绪后再刷新受隔离的子设备清单。
-    lease.refresh()?;
+    let read = |sdl: &mut Sdl, reopened| {
+        sdl.wait_for_sample(id, Duration::from_secs(10), reopened)?
+            .ok_or_else(|| match model_name {
+                Some(name) => {
+                    io::Error::new(io::ErrorKind::TimedOut, DeviceError::Disconnected(name))
+                }
+                None => io::ErrorKind::TimedOut.into(),
+            })
+    };
+    let mut sample = read(sdl, reopened)?;
+    if lease.refresh(sdl, reopened)? {
+        sample = read(sdl, true)?;
+        lease.refresh(sdl, false)?;
+    }
     Ok(sample)
 }
 

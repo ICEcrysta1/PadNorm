@@ -3,6 +3,9 @@
 use std::ffi::CStr;
 use std::io;
 use std::mem::size_of;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::FromRawHandle;
+use std::os::windows::io::OwnedHandle;
 use std::path::PathBuf;
 use std::ptr::null;
 use std::ptr::null_mut;
@@ -22,17 +25,14 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Device_Inte
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Parent;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_NORMAL;
-use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_PHANTOM;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_NO_SUCH_DEVNODE;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
-use windows_sys::Win32::Devices::DeviceAndDriverInstallation::MAX_DEVICE_ID_LEN;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
-use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Parent;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Service;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
@@ -40,10 +40,19 @@ use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_STRING;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
 use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::Foundation::GENERIC_READ;
+use windows_sys::Win32::Foundation::GENERIC_WRITE;
+use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+use windows_sys::Win32::Storage::FileSystem::CreateFileW;
+use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE;
+use windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING;
+use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::core::GUID;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
+const XUSB_INTERFACE: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
 
 #[derive(Debug)]
 pub enum Error {
@@ -66,10 +75,10 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// RawInput 保留 HID 路径，并在内部关联 XInput 来补齐双扳机和震动。
+// SDL 的 RawInput 会排斥 XInput，且不能重新发现部分已隔离的 XUSB 手柄。
 pub const SDL_HINTS: &[(&CStr, &CStr)] = &[
-    (c"SDL_JOYSTICK_RAWINPUT", c"1"),
-    (c"SDL_XINPUT_ENABLED", c"0"),
+    (c"SDL_JOYSTICK_RAWINPUT", c"0"),
+    (c"SDL_XINPUT_ENABLED", c"1"),
     (c"SDL_JOYSTICK_GAMEINPUT", c"0"),
 ];
 
@@ -160,7 +169,12 @@ pub fn bluetooth_disconnected(path: &str) -> bool {
 }
 
 pub enum Interface {
-    Physical { arrival: u64, wireless: bool },
+    Physical {
+        id: String,
+        arrival: u64,
+        wireless: bool,
+    },
+    Pending,
     Virtual,
     Unknown,
 }
@@ -186,6 +200,21 @@ fn is_virtual_ancestor(
 
 /// SDL 路径必须解析到有实体 USB 或蓝牙祖先的节点，USB/IP 输出不进入输入候选。
 pub fn physical_interface(path: &str) -> Interface {
+    let resolved;
+    let path = if let Some(slot) = path.strip_prefix("XInput#") {
+        let Some(path) = slot
+            .parse::<u8>()
+            .ok()
+            .filter(|&slot| slot < 4)
+            .and_then(xinput_path)
+        else {
+            return Interface::Pending;
+        };
+        resolved = path;
+        resolved.as_str()
+    } else {
+        path
+    };
     let Ok(instance) = interface_instance(path) else {
         return Interface::Unknown;
     };
@@ -212,6 +241,7 @@ pub fn physical_interface(path: &str) -> Interface {
         bluetooth |= id.starts_with("BTHENUM\\") || id.starts_with("BTHLEDEVICE\\");
         if hardware_bus && id.starts_with("PCI\\") {
             return Interface::Physical {
+                id: path.to_owned(),
                 arrival,
                 wireless: bluetooth,
             };
@@ -220,6 +250,7 @@ pub fn physical_interface(path: &str) -> Interface {
         if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS {
             return if bluetooth {
                 Interface::Physical {
+                    id: path.to_owned(),
                     arrival,
                     wireless: true,
                 }
@@ -315,22 +346,61 @@ pub(crate) fn check_config(status: u32) -> io::Result<()> {
     }
 }
 
-/// Windows 以 IG_ 标记 XInput 兼容 HID。为它解析同一实体的 XUSB 接口，其余手柄沿用 SDL 路径。
-pub fn controller_path(path: String) -> Option<String> {
-    const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
-    let instance = interface_instance(&path).ok()?;
-    if !instance.contains("&IG_") {
-        return Some(path);
+/// SDL 的槽位会复用。只接受驱动报告与 SDL 槽位唯一对应的 XUSB 接口。
+fn xinput_path(slot: u8) -> Option<String> {
+    let mut matching = interfaces(&XUSB_INTERFACE, None)
+        .ok()?
+        .into_iter()
+        .filter(|path| xusb_slot(path) == Some(slot));
+    let path = matching.next()?;
+    matching.next().is_none().then_some(path)
+}
+
+fn xusb_slot(path: &str) -> Option<u8> {
+    // xusb22 的 IOCTL_XUSB_GET_LED_STATE 只读取玩家编号，不接管输入或反馈。
+    const GET_LED_STATE: u32 = 0x8000_e008;
+    let path = wide(path);
+    let handle = unsafe {
+        CreateFileW(
+            path.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            null(),
+            OPEN_EXISTING,
+            0,
+            null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return None;
     }
-    let mut candidate = None;
-    for id in device_instances(&instance).ok()? {
-        for interface in interfaces(&XUSB, Some(&id)).ok()? {
-            if candidate.replace(interface).is_some() {
-                return None;
-            }
-        }
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    let request = [1_u8, 1, 0];
+    let mut response = [0_u8; 3];
+    let mut length = 0;
+    let success = unsafe {
+        DeviceIoControl(
+            handle.as_raw_handle(),
+            GET_LED_STATE,
+            request.as_ptr().cast(),
+            request.len() as u32,
+            response.as_mut_ptr().cast(),
+            response.len() as u32,
+            &mut length,
+            null_mut(),
+        )
+    };
+    if success == 0 || length as usize != response.len() {
+        return None;
     }
-    Some(candidate.unwrap_or(path))
+    xusb_slot_from_led(response)
+}
+
+fn xusb_slot_from_led(response: [u8; 3]) -> Option<u8> {
+    match response {
+        [3, 1, led @ 6..=9] => Some(led - 6),
+        _ => None,
+    }
 }
 
 fn device_class(node: u32) -> io::Result<u128> {
@@ -395,56 +465,6 @@ pub(crate) fn xusb_started(instance_id: &str) -> bool {
         && device_class(node).is_ok_and(|class| class == XUSB_CLASS)
         && device_property(node, &DEVPKEY_Device_DevNodeStatus, DEVPROP_TYPE_UINT32)
             .is_ok_and(|status| u32::from_le_bytes(status) & DN_STARTED != 0)
-}
-
-/// HID 子实例换号后仍可从已安装的离线节点核实它属于哪个实体。
-pub(crate) fn hid_child_of(instance_id: &str, root: &str) -> bool {
-    let mut node = 0;
-    let result = unsafe {
-        CM_Locate_DevNodeW(
-            &mut node,
-            wide(instance_id).as_ptr(),
-            CM_LOCATE_DEVNODE_PHANTOM,
-        )
-    };
-    if result != CR_SUCCESS || !device_class(node).is_ok_and(|class| class == HID_CLASS) {
-        return false;
-    }
-    loop {
-        let mut parent = [0_u16; MAX_DEVICE_ID_LEN as usize];
-        let mut size = std::mem::size_of_val(&parent) as u32;
-        let mut property_type = 0;
-        let result = unsafe {
-            CM_Get_DevNode_PropertyW(
-                node,
-                &DEVPKEY_Device_Parent,
-                &mut property_type,
-                parent.as_mut_ptr().cast(),
-                &mut size,
-                0,
-            )
-        };
-        if result != CR_SUCCESS || property_type != DEVPROP_TYPE_STRING {
-            return false;
-        }
-        let Some(length) = parent.iter().position(|&word| word == 0) else {
-            return false;
-        };
-        if length == 0 {
-            return false;
-        }
-        if String::from_utf16(&parent[..length]).is_ok_and(|id| same_path(&id, root)) {
-            return true;
-        }
-        let mut parent_node = 0;
-        let result = unsafe {
-            CM_Locate_DevNodeW(&mut parent_node, parent.as_ptr(), CM_LOCATE_DEVNODE_PHANTOM)
-        };
-        if result != CR_SUCCESS || parent_node == node {
-            return false;
-        }
-        node = parent_node;
-    }
 }
 
 #[derive(Default)]

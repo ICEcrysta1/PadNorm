@@ -17,6 +17,7 @@ pub enum Battery {
     Unknown,
     NoBattery,
     Percent(u8),
+    Estimated(u8),
     UnknownLevel,
 }
 

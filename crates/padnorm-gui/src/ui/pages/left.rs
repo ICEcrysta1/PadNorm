@@ -504,9 +504,12 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Option<Element<'stat
                     .into(),
             );
         }
-        Battery::Percent(percent) => percent,
+        Battery::Percent(percent) | Battery::Estimated(percent) => percent,
     };
     let fill = battery_color(percent, [palette.danger, palette.warning, palette.success]);
+    if matches!(battery, Battery::Estimated(_)) {
+        return Some(battery_icon(palette, percent, fill).into());
+    }
     let text_color = battery_color(
         percent,
         [
