@@ -42,8 +42,8 @@ use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::plugins::ButtonTarget;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::StickTarget;
@@ -240,6 +240,7 @@ pub(super) fn view<'a>(
                         })
                         .collect::<Vec<_>>(),
                     device.default_output == OutputKind::Xbox360,
+                    output,
                     registry,
                 ))
                 .push(control_layout::divider(palette))
@@ -743,8 +744,21 @@ fn trigger_fields<'a>(
     config: &TriggerConfig,
     other: &[&TriggerTarget],
     xbox: bool,
+    output: OutputKind,
     registry: &'a Registry,
 ) -> Column<'a, Message> {
+    // 仅在预览中使用设备能表示的扳机模式，切换回模拟设备时保留原配置。
+    let digital_only = output == OutputKind::Switch2Pro;
+    let digital_config;
+    let config = if digital_only && config.output_mode != TriggerOutput::Digital {
+        digital_config = TriggerConfig {
+            output_mode: TriggerOutput::Digital,
+            ..config.clone()
+        };
+        &digital_config
+    } else {
+        config
+    };
     let native_threshold =
         xbox.then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
@@ -786,7 +800,7 @@ fn trigger_fields<'a>(
                 palette,
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
-                Some(Message::TriggerOutput),
+                (!digital_only).then_some(Message::TriggerOutput),
                 localized_label,
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),

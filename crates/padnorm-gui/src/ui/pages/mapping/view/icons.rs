@@ -49,8 +49,10 @@ impl Selection {
             Self::Touchpad(TouchpadSide::Right) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if output == OutputKind::Xbox360 => mapping_svg(xbox::XBOX_STICK_TOP_L),
-            Self::RightStick if output == OutputKind::Xbox360 => {
+            Self::LeftStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
+                mapping_svg(xbox::XBOX_STICK_TOP_L)
+            }
+            Self::RightStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
                 mapping_svg(xbox::XBOX_STICK_TOP_R)
             }
             Self::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_L),

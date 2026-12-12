@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::OutputKind;
+use padnorm_viiper::test_support::OutputReport as XboxReport;
 
 use super::*;
 use crate::mapping::StickConfig;
@@ -15,7 +16,6 @@ use crate::mapping::gamepad::outputs::tests::DualSenseReport as DsReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::mapping::gamepad::outputs::tests::encode_dualsense;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
-use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxReport;
 use crate::settings::profile::PluginSlot;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -273,7 +273,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             .trigger_mut()
             .inner_deadzone = 20.0;
         let input = if device.default_output == OutputKind::Xbox360 {
-            TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
+            TestReport::Xbox(XboxReport {
                 buttons: 0x5000,
                 left_stick: [1000, -2000],
                 left_trigger: 50,
@@ -584,7 +584,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             };
         }
         let input = if device.default_output == OutputKind::Xbox360 {
-            TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
+            TestReport::Xbox(XboxReport {
                 left_stick: [1, -2],
                 left_trigger: 50,
                 ..Default::default()
@@ -758,7 +758,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         circular: true,
         ..Default::default()
     };
-    let encoded = crate::mapping::gamepad::outputs::xbox::encode_position(config.with_plugin(
+    let encoded = padnorm_viiper::test_support::encode_xbox_position(config.with_plugin(
         padnorm_plugin_api::StickInput::default(),
         padnorm_plugin_api::StickContribution {
             position: [2.0, 1.0],
@@ -879,8 +879,8 @@ fn plugin_local_values_follow_input_arbitration() {
         let mut mapper = ReportMapper::new(profile, device, registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
             if device.default_output == OutputKind::Xbox360 {
-                TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
-                    buttons: u16::from(pressed) << 12,
+                TestReport::Xbox(XboxReport {
+                    buttons: u32::from(pressed) << 12,
                     left_trigger,
                     right_trigger,
                     ..Default::default()
@@ -1003,8 +1003,8 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
             let input = if device.default_output == OutputKind::Xbox360 {
-                TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
-                    buttons: u16::from(pressed) << 12,
+                TestReport::Xbox(XboxReport {
+                    buttons: u32::from(pressed) << 12,
                     ..Default::default()
                 })
             } else {
@@ -1209,6 +1209,7 @@ mod shift_tests {
     use padnorm_gamepad::models::DEVICES;
     use padnorm_gamepad::models::DeviceDefinition;
     use padnorm_gamepad::models::OutputKind;
+    use padnorm_viiper::test_support::OutputReport as XboxInputReport;
 
     use super::ReportMapper;
     use super::TestReport as InputReport;
@@ -1217,7 +1218,6 @@ mod shift_tests {
     use crate::mapping::Mapper;
     use crate::mapping::Target;
     use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
-    use crate::mapping::gamepad::outputs::xbox::OutputReport as XboxInputReport;
     use crate::mapping::keyboard::Key as KeyboardKey;
     use crate::mapping::mouse::Action as MouseAction;
     use crate::mapping::system::Button as SystemButton;

@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "USB/IP 서비스 시작 실패 ({})" };
     (err_device_usbip_cancel_timeout) => { "USBip 재연결 취소 시간이 초과되었습니다" };
     (err_device_usbip_cleanup) => { "USBip 장치 정리 실패: {error}" };
-    (err_device_dualsense_attach) => { "가상 DualSense를 연결할 수 없습니다" };
-    (err_device_dualsense_feedback) => { "DualSense 피드백을 등록할 수 없습니다" };
-    (err_device_dualsense_submit) => { "DualSense 상태를 전송할 수 없습니다" };
+    (err_device_output_attach) => { "가상 {}를 연결할 수 없습니다" };
+    (err_device_output_feedback) => { "{} 피드백을 등록할 수 없습니다" };
+    (err_device_output_submit) => { "{} 상태를 전송할 수 없습니다" };
     (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_identity) => { "실제 컨트롤러 식별자가 잘못되었습니다" };
     (err_device_xbox_capacity) => { "가상 Xbox 컨트롤러를 추가할 여유가 없습니다" };
-    (err_device_xbox_attach) => { "가상 Xbox 360 생성 또는 연결 실패" };
-    (err_device_xbox_feedback) => { "Xbox 360 듀얼 모터 피드백 등록 실패" };
     (err_device_xbox_ready_timeout) => { "가상 Xbox 컨트롤러 준비 대기 시간이 초과되었습니다" };
     (err_device_feedback_lock) => { "컨트롤러 피드백 잠금이 손상되었습니다" };
-    (err_device_xbox_submit) => { "가상 Xbox 360 상태 제출 실패" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} 실패: {error}" };

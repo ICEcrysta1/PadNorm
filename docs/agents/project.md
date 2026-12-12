@@ -86,7 +86,7 @@ Vision_output/
 │   │           ├── ko.rs               韩文界面及宿主诊断
 │   │           ├── fr.rs               法文界面及宿主诊断
 │   │           └── de.rs               德文界面及宿主诊断
-│   ├── padnorm-gamepad/src/           手柄控件、输入与触点状态、型号、设备能力、隔离约定，详见 devices.md
+│   ├── padnorm-gamepad/src/           手柄控件、输入与触点状态、统一输出帧、型号、设备能力、隔离约定，详见 devices.md
 │   ├── padnorm-sdl/                    SDL3 手柄数据源
 │   │   ├── build.rs                   部署 SDL3 与许可
 │   │   ├── src/                       动态绑定、事件泵、设备识别、统一采样及反馈
@@ -110,8 +110,9 @@ Vision_output/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
-│   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
+│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
+│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码
+│   │   ├── tests/src/server_test.rs    虚拟设备离线挂接和 USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
@@ -204,12 +205,9 @@ crates/padnorm-core/
 │   │   │   │       ├── worker.rs       消费平台设备事件与采样、配置更新、会话启停与转发统计
 │   │   │   │       ├── active.rs       释放键鼠输出，提交映射和插件处理后的手柄或键鼠状态
 │   │   │   │       └── status.rs       经统一显示出口发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更，保留结构化失败详情
-│   │   │   ├── quantization.rs         各输出协议的摇杆量化约束
-│   │   │   └── outputs/                手柄协议编码与虚拟输出
-│   │   │       ├── mod.rs              原生输出模块声明与导出
-│   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
-│   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
+│   │   │   └── outputs/                统一虚拟端点与宿主会话的衔接
+│   │   │       ├── mod.rs              宿主输出模块声明与导出
+│   │   │       └── viiper.rs           打开虚拟端点、转换 VIIPER 错误与重连清理诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、键帽标识与期望按键状态

@@ -63,6 +63,21 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             xbox::XBOX_BUTTON_A,
         ),
         (
+            GamepadButton::South,
+            OutputKind::Switch2Pro,
+            xbox::XBOX_BUTTON_B,
+        ),
+        (
+            GamepadButton::West,
+            OutputKind::Switch2Pro,
+            xbox::XBOX_BUTTON_Y,
+        ),
+        (
+            GamepadButton::South,
+            OutputKind::DualShock4,
+            playstation::PLAYSTATION_BUTTON_CROSS,
+        ),
+        (
             GamepadButton::TouchpadClick,
             OutputKind::Xbox360,
             playstation::PLAYSTATION5_TOUCHPAD_PRESS,
@@ -1517,7 +1532,11 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
-        (&models::DUALSENSE_EDGE, [381.141, 172.060], [385.75, 180.25]),
+        (
+            &models::DUALSENSE_EDGE,
+            [381.141, 172.060],
+            [385.75, 180.25],
+        ),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
         for (id, right) in [

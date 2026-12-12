@@ -1,8 +1,10 @@
 //! Xbox报告映射回归测试。
 
+use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_viiper::test_support::OutputReport;
+use padnorm_viiper::test_support::mask;
 
-use super::*;
 use crate::mapping::Mapper;
 use crate::mapping::Target;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
@@ -56,6 +58,7 @@ fn default_preserves_full_precision_and_independent_triggers() {
             right_stick: [value.wrapping_add(1), value.wrapping_sub(1)],
             left_trigger: value as u8,
             right_trigger: !(value as u8),
+            ..Default::default()
         };
         assert_eq!(apply(&mut mapper, &input), input);
     }

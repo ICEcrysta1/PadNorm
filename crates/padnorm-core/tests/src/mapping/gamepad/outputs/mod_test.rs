@@ -1,17 +1,18 @@
 //! 将测试内合成的协议帧和控件值组合成映射测试输入。
 
+use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
+use padnorm_viiper::test_support::OutputReport;
+use padnorm_viiper::test_support::decode_stick;
+use padnorm_viiper::test_support::from_mapped;
+use padnorm_viiper::test_support::mask;
 
-use super::dualsense::decode_stick;
-use super::xbox::OutputReport;
-use super::xbox::mask;
 use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::quantization::decode_i16;
 
 pub(crate) fn xbox_input(report: &OutputReport) -> Input {
     let mut raw = RawInput::default();
@@ -191,7 +192,7 @@ pub(crate) fn encode_dualsense(
     controls: &[GamepadButton],
     output: &crate::mapping::gamepad::GamepadOutput,
 ) -> DualSenseReport {
-    let state = super::dualsense::from_mapped(
+    let state = from_mapped(
         controls,
         output,
         &padnorm_gamepad::inputs::Sample {
@@ -223,7 +224,12 @@ fn neutral_output_releases_both_protocols() {
     let sample = padnorm_gamepad::inputs::Sample::default();
     assert_eq!(OutputReport::from_mapped(&output), OutputReport::default());
     assert_eq!(
-        super::dualsense::from_mapped(OutputKind::DualSenseEdge.output_buttons(), &output, &sample),
-        padnorm_viiper::dualsense::DeviceState::default()
+        from_mapped(OutputKind::DualSenseEdge.output_buttons(), &output, &sample),
+        padnorm_viiper::test_support::DeviceState::default()
     );
 }
+
+#[path = "dualsense/encoding_test.rs"]
+mod dualsense;
+#[path = "xbox/encoding_test.rs"]
+mod xbox;

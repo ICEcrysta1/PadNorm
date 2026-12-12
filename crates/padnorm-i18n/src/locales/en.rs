@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "Failed to start USB/IP service ({})" };
     (err_device_usbip_cancel_timeout) => { "Timed out cancelling USBip reconnection" };
     (err_device_usbip_cleanup) => { "Cannot clean up USBip device: {error}" };
-    (err_device_dualsense_attach) => { "Failed to attach the virtual DualSense" };
-    (err_device_dualsense_feedback) => { "Failed to register DualSense feedback" };
-    (err_device_dualsense_submit) => { "Failed to submit the DualSense state" };
+    (err_device_output_attach) => { "Failed to attach the virtual {}" };
+    (err_device_output_feedback) => { "Failed to register {} feedback" };
+    (err_device_output_submit) => { "Failed to submit the {} state" };
     (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_identity) => { "Invalid physical controller identity" };
     (err_device_xbox_capacity) => { "No capacity for an additional virtual Xbox controller" };
-    (err_device_xbox_attach) => { "Failed to create or attach virtual Xbox 360" };
-    (err_device_xbox_feedback) => { "Failed to register Xbox 360 dual-motor feedback" };
     (err_device_xbox_ready_timeout) => { "Timed out waiting for the virtual Xbox controller to be ready" };
     (err_device_feedback_lock) => { "The gamepad feedback lock is poisoned" };
-    (err_device_xbox_submit) => { "Failed to submit virtual Xbox 360 state" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} failed: {error}" };

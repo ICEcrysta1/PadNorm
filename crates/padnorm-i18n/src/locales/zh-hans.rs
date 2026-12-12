@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "启动 USB/IP 服务失败（{}）" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重连超时" };
     (err_device_usbip_cleanup) => { "无法执行 USBip 设备清理：{error}" };
-    (err_device_dualsense_attach) => { "无法挂接虚拟 DualSense" };
-    (err_device_dualsense_feedback) => { "无法注册 DualSense 反馈" };
-    (err_device_dualsense_submit) => { "无法提交 DualSense 状态" };
+    (err_device_output_attach) => { "无法挂接虚拟 {}" };
+    (err_device_output_feedback) => { "无法注册 {} 反馈" };
+    (err_device_output_submit) => { "无法提交 {} 状态" };
     (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_identity) => { "实体手柄标识无效" };
     (err_device_xbox_capacity) => { "没有可用容量启动虚拟 Xbox 手柄" };
-    (err_device_xbox_attach) => { "创建或挂接虚拟 Xbox 360 失败" };
-    (err_device_xbox_feedback) => { "注册 Xbox 360 双电机反馈失败" };
     (err_device_xbox_ready_timeout) => { "等待虚拟 Xbox 手柄就绪超时" };
     (err_device_feedback_lock) => { "手柄反馈锁已损坏" };
-    (err_device_xbox_submit) => { "提交虚拟 Xbox 360 状态失败" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失败：{error}" };

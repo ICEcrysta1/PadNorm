@@ -2,18 +2,17 @@
 
 use std::fmt;
 
+use padnorm_gamepad::models::OutputKind;
+
 #[derive(Debug)]
 pub enum Error {
     UsbIpPort,
     UsbIpStart(String),
     BusCreate,
     FeedbackLock,
-    XboxAttach,
-    XboxFeedback,
-    XboxSubmit,
-    DualSenseAttach,
-    DualSenseFeedback,
-    DualSenseSubmit,
+    Attach(OutputKind),
+    Feedback(OutputKind),
+    Submit(OutputKind),
 }
 
 impl fmt::Display for Error {
@@ -25,12 +24,9 @@ impl fmt::Display for Error {
             }
             Self::BusCreate => "创建 USB/IP 总线失败",
             Self::FeedbackLock => "读取设备反馈失败",
-            Self::XboxAttach => "挂接虚拟 Xbox 360 失败",
-            Self::XboxFeedback => "注册虚拟 Xbox 360 反馈失败",
-            Self::XboxSubmit => "提交 Xbox 360 状态失败",
-            Self::DualSenseAttach => "挂接虚拟 DualSense 失败",
-            Self::DualSenseFeedback => "注册虚拟 DualSense 反馈失败",
-            Self::DualSenseSubmit => "提交 DualSense 状态失败",
+            Self::Attach(kind) => return write!(formatter, "挂接虚拟 {} 失败", kind.name()),
+            Self::Feedback(kind) => return write!(formatter, "注册虚拟 {} 反馈失败", kind.name()),
+            Self::Submit(kind) => return write!(formatter, "提交虚拟 {} 状态失败", kind.name()),
         })
     }
 }

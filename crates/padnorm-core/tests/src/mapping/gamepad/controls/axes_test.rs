@@ -1,6 +1,7 @@
+use padnorm_gamepad::decode_i16;
+use padnorm_viiper::test_support::decode_stick;
+
 use super::*;
-use crate::mapping::gamepad::outputs::dualsense::decode_stick;
-use crate::mapping::gamepad::quantization::decode_i16;
 
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
@@ -555,7 +556,7 @@ fn invalid_deadzone_and_non_finite_parameters_are_rejected() {
 
 fn apply_u8(config: &StickConfig, position: [u8; 2], contribution: StickContribution) -> [u8; 2] {
     let [x, y] = position.map(decode_stick);
-    crate::mapping::gamepad::outputs::dualsense::encode_position(
+    padnorm_viiper::test_support::encode_dualsense_position(
         config.with_plugin(StickInput { position: [x, -y] }, contribution),
     )
 }
@@ -565,7 +566,7 @@ fn apply_i16(
     position: [i16; 2],
     contribution: StickContribution,
 ) -> [i16; 2] {
-    crate::mapping::gamepad::outputs::xbox::encode_position(config.with_plugin(
+    padnorm_viiper::test_support::encode_xbox_position(config.with_plugin(
         StickInput {
             position: position.map(decode_i16),
         },

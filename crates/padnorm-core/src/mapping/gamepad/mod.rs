@@ -3,8 +3,8 @@
 pub(crate) mod controls;
 pub(crate) mod device;
 mod mapper;
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) mod outputs;
-mod quantization;
 mod target;
 
 pub use controls::NumberParameter;
@@ -33,9 +33,9 @@ pub use device::Phase;
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
 pub use device::run_internal_task_if_requested;
-pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Mapper;
 pub use padnorm_gamepad::GamepadButton;
+pub(crate) use padnorm_gamepad::GamepadOutput;
 pub use padnorm_gamepad::PressSource;
 pub(super) use padnorm_gamepad::PressTable;
 pub use padnorm_gamepad::TouchpadAction;

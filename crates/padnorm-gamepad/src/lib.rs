@@ -4,6 +4,11 @@
 
 use std::fmt;
 
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisOutput;
+use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::StickOutput;
+
 mod controls;
 pub mod discovery;
 pub mod inputs;
@@ -17,6 +22,57 @@ pub use controls::PressTable;
 pub use controls::TouchpadAction;
 pub use controls::TouchpadSide;
 pub use inputs::decode_i16;
+
+/// 映射生成的统一输出帧，原生协议在提交时读取。
+#[derive(PartialEq)]
+pub struct GamepadOutput {
+    pub buttons: PressTable<ButtonState>,
+    pub axes: AxisTable<AxisOutput>,
+    pub suppress_touch: [bool; 2],
+}
+
+const NEUTRAL_STICK: StickOutput = StickOutput {
+    position: [0.0; 2],
+    boundary: padnorm_plugin_api::StickBoundary::Square,
+    quantization: padnorm_plugin_api::Quantization::Nearest,
+};
+
+impl Default for GamepadOutput {
+    fn default() -> Self {
+        Self {
+            buttons: PressTable::default(),
+            axes: AxisTable::from_fn(|axis| match axis.kind() {
+                padnorm_plugin_api::AxisKind::Stick => AxisOutput::Stick(NEUTRAL_STICK),
+                padnorm_plugin_api::AxisKind::Trigger => {
+                    AxisOutput::Trigger(ButtonState::default())
+                }
+            }),
+            suppress_touch: [false; 2],
+        }
+    }
+}
+
+impl GamepadOutput {
+    pub fn button(&self, button: GamepadButton) -> ButtonState {
+        if let Some(axis) = button.trigger_axis()
+            && let AxisOutput::Trigger(state) = self.axis(axis)
+        {
+            return state;
+        }
+        self.buttons[button.into()]
+    }
+
+    pub fn axis(&self, axis: Axis) -> AxisOutput {
+        self.axes[axis]
+    }
+
+    pub fn stick(&self, axis: Axis) -> StickOutput {
+        if let AxisOutput::Stick(state) = self.axis(axis) {
+            return state;
+        }
+        NEUTRAL_STICK
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OutputError {

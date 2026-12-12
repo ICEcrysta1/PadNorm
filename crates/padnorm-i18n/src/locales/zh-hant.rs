@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "啟動 USB/IP 服務失敗（{}）" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重新連線超時" };
     (err_device_usbip_cleanup) => { "無法執行 USBip 裝置清理：{error}" };
-    (err_device_dualsense_attach) => { "無法掛接虛擬 DualSense" };
-    (err_device_dualsense_feedback) => { "無法註冊 DualSense 回饋" };
-    (err_device_dualsense_submit) => { "無法提交 DualSense 狀態" };
+    (err_device_output_attach) => { "無法掛接虛擬 {}" };
+    (err_device_output_feedback) => { "無法註冊 {} 回饋" };
+    (err_device_output_submit) => { "無法提交 {} 狀態" };
     (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_identity) => { "實體控制器識別碼無效" };
     (err_device_xbox_capacity) => { "沒有足夠容量啟動虛擬 Xbox 控制器" };
-    (err_device_xbox_attach) => { "創建或掛接虛擬 Xbox 360 失敗" };
-    (err_device_xbox_feedback) => { "註冊 Xbox 360 雙電機反饋失敗" };
     (err_device_xbox_ready_timeout) => { "等待虛擬 Xbox 控制器就緒逾時" };
     (err_device_feedback_lock) => { "控制器回饋鎖已損壞" };
-    (err_device_xbox_submit) => { "提交虛擬 Xbox 360 狀態失敗" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失敗：{error}" };

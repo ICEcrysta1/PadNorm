@@ -2234,6 +2234,8 @@ dependencies = [
  "files",
  "libloading",
  "padnorm-build",
+ "padnorm-gamepad",
+ "padnorm-plugin-api",
 ]
 
 [[package]]

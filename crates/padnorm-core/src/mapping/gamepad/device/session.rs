@@ -10,12 +10,13 @@ use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
 use padnorm_platform::gamepad::Attached;
 use padnorm_platform::gamepad::Gamepads;
+use padnorm_viiper::Endpoint;
 
 use super::hiding;
 use crate::integrations::output::Output;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::outputs::Endpoint;
+use crate::mapping::gamepad::outputs;
 
 pub(super) struct Session {
     pub(super) events: Output,
@@ -40,7 +41,7 @@ impl Session {
             output: endpoint,
         } = pads
             .takeover(expected, hiding::hooks(events), kind, || {
-                Endpoint::open(&library, kind, events)
+                outputs::open(&library, kind, events)
             })
             .map_err(hiding::device_error)?;
         Ok((
@@ -72,7 +73,7 @@ impl Session {
         }
 
         let mut open = |kind| {
-            pads.attach_output(kind, || Endpoint::open(&self.library, kind, &self.events))
+            pads.attach_output(kind, || outputs::open(&self.library, kind, &self.events))
                 .map_err(hiding::device_error)
         };
         let (attached, failed) = match open(output) {
@@ -93,6 +94,7 @@ impl Session {
             .as_ref()
             .ok_or(io::ErrorKind::NotConnected)?
             .submit(output, sample)
+            .map_err(outputs::device_error)
     }
 
     pub(super) fn feedback(&self, pads: &mut Gamepads) {
@@ -105,7 +107,9 @@ impl Session {
     fn retire_output(&mut self) -> io::Result<()> {
         // 取走旧端点，中立帧提交失败也会立即释放。
         self.endpoint.take().map_or(Ok(()), |endpoint| {
-            endpoint.submit(&GamepadOutput::default(), &Sample::default())
+            endpoint
+                .submit(&GamepadOutput::default(), &Sample::default())
+                .map_err(outputs::device_error)
         })
     }
 

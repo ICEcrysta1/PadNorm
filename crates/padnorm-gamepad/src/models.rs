@@ -68,16 +68,28 @@ pub enum OutputKind {
     DualSenseEdge,
     #[serde(rename = "xbox_360")]
     Xbox360,
+    #[serde(rename = "dualshock_4")]
+    DualShock4,
+    #[serde(rename = "switch_2_pro")]
+    Switch2Pro,
 }
 
 impl OutputKind {
-    pub const ALL: [Self; 3] = [Self::DualSenseEdge, Self::DualSense, Self::Xbox360];
+    pub const ALL: [Self; 5] = [
+        Self::DualSenseEdge,
+        Self::DualSense,
+        Self::Xbox360,
+        Self::DualShock4,
+        Self::Switch2Pro,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::DualSense => DUALSENSE.name,
             Self::DualSenseEdge => DUALSENSE_EDGE.name,
             Self::Xbox360 => XBOX_360.name,
+            Self::DualShock4 => DUALSHOCK_4.name,
+            Self::Switch2Pro => "Switch 2 Pro",
         }
     }
 
@@ -85,7 +97,9 @@ impl OutputKind {
         match self {
             Self::DualSense => GamepadButton::LeftFunction.before(),
             Self::DualSenseEdge => &GamepadButton::ALL,
-            Self::Xbox360 => GamepadButton::Microphone.before(),
+            Self::Xbox360 => COMMON,
+            Self::DualShock4 => &WITH_TOUCHPAD,
+            Self::Switch2Pro => &WITH_PADDLES,
         }
     }
 }

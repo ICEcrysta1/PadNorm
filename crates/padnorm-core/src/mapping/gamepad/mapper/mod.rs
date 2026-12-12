@@ -3,5 +3,4 @@
 mod contributions;
 mod mapping;
 
-pub(crate) use mapping::GamepadOutput;
 pub(crate) use mapping::Mapper;

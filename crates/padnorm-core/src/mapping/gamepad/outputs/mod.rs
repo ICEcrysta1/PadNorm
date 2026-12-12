@@ -1,13 +1,12 @@
-//! 抽象手柄状态到各原生协议的编码与虚拟输出。
-
-#[cfg(any(padnorm_desktop, test))]
-pub(crate) mod dualsense;
-#[cfg(padnorm_desktop)]
-pub(crate) mod viiper;
-pub(crate) mod xbox;
+//! 连接虚拟输出与宿主会话。
 
 #[cfg(padnorm_desktop)]
-pub(super) use viiper::Endpoint;
+mod viiper;
+
+#[cfg(padnorm_desktop)]
+pub(super) use viiper::device_error;
+#[cfg(padnorm_desktop)]
+pub(super) use viiper::open;
 
 #[cfg(test)]
 #[path = "../../../../tests/src/mapping/gamepad/outputs/mod_test.rs"]

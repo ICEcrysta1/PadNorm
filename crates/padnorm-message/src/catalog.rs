@@ -392,16 +392,10 @@ macro_rules! catalog {
                 err_device_usbip_port,
                 err_device_bus_create,
                 err_device_usbip_cancel_timeout,
-                err_device_dualsense_attach,
-                err_device_dualsense_feedback,
-                err_device_dualsense_submit,
                 err_device_identity,
                 err_device_xbox_capacity,
-                err_device_xbox_attach,
-                err_device_xbox_feedback,
                 err_device_xbox_ready_timeout,
                 err_device_feedback_lock,
-                err_device_xbox_submit,
                 err_input_press,
                 err_input_release,
                 err_input_output,
@@ -501,6 +495,9 @@ macro_rules! catalog {
                 err_device_usbip_start(address: Display) => (address);
                 err_device_usbip_cleanup(error: Display) => (error = error);
                 err_device_library(path: Display, error: Display) => (path, error = error);
+                err_device_output_attach(model: Display) => (model);
+                err_device_output_feedback(model: Display) => (model);
+                err_device_output_submit(model: Display) => (model);
                 err_device_disconnected(model: Display) => (model);
                 err_input_send_failed(context: Display, error: Display) => (context = context, error = error);
                 err_input_rejected(context: Display) => (context = context);

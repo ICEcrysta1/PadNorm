@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::GamepadOutput;
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::InputCapabilities;
@@ -12,7 +13,6 @@ use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::Processor;
-use padnorm_plugin_api::StickOutput;
 
 use super::contributions::LayerPlugins;
 use super::contributions::Output;
@@ -36,56 +36,6 @@ use crate::mapping::system;
 use crate::plugins::Registry;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
-
-#[derive(PartialEq)]
-pub(crate) struct GamepadOutput {
-    buttons: PressTable<ButtonState>,
-    axes: AxisTable<AxisOutput>,
-    pub(crate) suppress_touch: [bool; 2],
-}
-
-const NEUTRAL_STICK: StickOutput = StickOutput {
-    position: [0.0; 2],
-    boundary: padnorm_plugin_api::StickBoundary::Square,
-    quantization: padnorm_plugin_api::Quantization::Nearest,
-};
-
-impl Default for GamepadOutput {
-    fn default() -> Self {
-        Self {
-            buttons: PressTable::default(),
-            axes: AxisTable::from_fn(|axis| match axis.kind() {
-                padnorm_plugin_api::AxisKind::Stick => AxisOutput::Stick(NEUTRAL_STICK),
-                padnorm_plugin_api::AxisKind::Trigger => {
-                    AxisOutput::Trigger(ButtonState::default())
-                }
-            }),
-            suppress_touch: [false; 2],
-        }
-    }
-}
-
-impl GamepadOutput {
-    pub(crate) fn button(&self, button: GamepadButton) -> ButtonState {
-        if let Some(axis) = button.trigger_axis()
-            && let AxisOutput::Trigger(state) = self.axis(axis)
-        {
-            return state;
-        }
-        self.buttons[button.into()]
-    }
-
-    pub(crate) fn axis(&self, axis: Axis) -> AxisOutput {
-        self.axes[axis]
-    }
-
-    pub(crate) fn stick(&self, axis: Axis) -> StickOutput {
-        if let AxisOutput::Stick(state) = self.axis(axis) {
-            return state;
-        }
-        NEUTRAL_STICK
-    }
-}
 
 #[derive(Default)]
 struct TriggerRuntime {

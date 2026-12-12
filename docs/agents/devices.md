@@ -7,7 +7,7 @@
 ```text
 crates/
 ├── padnorm-gamepad/src/
-│   ├── lib.rs                       与平台无关的手柄数据类型和虚拟输出错误
+│   ├── lib.rs                       与平台无关的手柄数据类型、统一映射输出帧和虚拟输出错误
 │   ├── controls.rs                  按键、轴、触摸分区及动作身份和定长控件表
 │   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
 │   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
@@ -41,8 +41,16 @@ crates/
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
-    ├── src/                         EXE 同级运行库定位、C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
-    ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
+    ├── src/
+    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、统一提交与释放
+    │   ├── server.rs                随程序部署的库定位、USB/IP 服务、反馈和清理
+    │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
+    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
+    │   ├── switch.rs                Switch 2 Pro 编码与反馈
+    │   ├── xbox.rs                  Xbox 360 编码与反馈
+    │   └── error.rs                 USB/IP 和虚拟端点错误
+    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码
+    ├── tests/src/server_test.rs      通过 test-support 验证虚拟设备离线创建、DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
 crates/padnorm-core/src/mapping/gamepad/
@@ -60,19 +68,10 @@ crates/padnorm-core/src/mapping/gamepad/
 │   ├── mod.rs                        手柄映射模块声明与导出
 │   ├── mapping.rs                    配置热替换及输入基线恢复、逐帧映射与抽象输出、独立于槽位模式的半区插件绑定
 │   └── contributions.rs              插件输入帧、按键归属、按有效绑定选择单触点及异步贡献
-├── quantization.rs                   各输出协议的摇杆量化约束
 ├── target.rs                         映射目标与原生输出能力校验
 └── outputs/
-    ├── mod.rs                        原生输出模块声明与导出
-    ├── viiper.rs                     原生端点按型号创建、编码提交、反馈分派，重连清理诊断交给端点创建时传入的出口
-    ├── dualsense/
-    │   ├── mod.rs                    DualSense 协议模块声明与导出
-    │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
-    │   └── native.rs                 以 VIIPER 创建指定型号的虚拟端点，转换设备状态及类型化错误
-    └── xbox/
-        ├── mod.rs                    Xbox 协议模块声明与导出
-        ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
-        └── native.rs                 协调 Xbox 360 虚拟端点创建、平台就绪检查和状态提交
+    ├── mod.rs                        宿主输出模块声明与导出
+    └── viiper.rs                     打开统一虚拟端点，转换错误并处理重连清理诊断
 
 crates/padnorm-core/src/mapping/
 ├── keyboard/outputs/native.rs       同步键盘映射状态并提交平台输出

@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use padnorm_gamepad::inputs::Sample;
+use padnorm_viiper::test_support::Contact;
+use padnorm_viiper::test_support::DeviceState;
+use padnorm_viiper::test_support::from_mapped;
 
-use super::Contact;
-use super::DeviceState;
-use super::from_mapped;
 use crate::mapping::ButtonBinding;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;

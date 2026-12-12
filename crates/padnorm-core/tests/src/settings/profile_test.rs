@@ -115,6 +115,8 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
             (OutputKind::DualSense, "dualsense"),
             (OutputKind::DualSenseEdge, "dualsense_edge"),
             (OutputKind::Xbox360, "xbox_360"),
+            (OutputKind::DualShock4, "dualshock_4"),
+            (OutputKind::Switch2Pro, "switch_2_pro"),
         ] {
             let mut profile = fallback.clone();
             profile.output = Some(output);

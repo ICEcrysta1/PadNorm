@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "Impossible de démarrer le service USB/IP ({})" };
     (err_device_usbip_cancel_timeout) => { "Délai d'annulation de la reconnexion USBip dépassé" };
     (err_device_usbip_cleanup) => { "Impossible de nettoyer le périphérique USBip : {error}" };
-    (err_device_dualsense_attach) => { "Impossible de connecter la DualSense virtuelle" };
-    (err_device_dualsense_feedback) => { "Impossible d’enregistrer le retour DualSense" };
-    (err_device_dualsense_submit) => { "Impossible de transmettre l’état DualSense" };
+    (err_device_output_attach) => { "Impossible de connecter la manette virtuelle {}" };
+    (err_device_output_feedback) => { "Impossible d’enregistrer le retour {}" };
+    (err_device_output_submit) => { "Impossible de transmettre l’état {}" };
     (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_identity) => { "Identifiant de la manette physique invalide" };
     (err_device_xbox_capacity) => { "Aucune place disponible pour une manette Xbox virtuelle" };
-    (err_device_xbox_attach) => { "Impossible de créer ou de connecter la Xbox 360 virtuelle" };
-    (err_device_xbox_feedback) => { "Impossible d'enregistrer le retour des deux moteurs Xbox 360" };
     (err_device_xbox_ready_timeout) => { "Délai dépassé avant que la manette Xbox virtuelle soit prête" };
     (err_device_feedback_lock) => { "Le verrou de retour de la manette est invalide" };
-    (err_device_xbox_submit) => { "Impossible de transmettre l'état de la Xbox 360 virtuelle" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "Échec de {context} : {error}" };

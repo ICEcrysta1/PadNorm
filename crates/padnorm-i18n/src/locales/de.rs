@@ -495,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "USB/IP-Dienst konnte nicht gestartet werden ({})" };
     (err_device_usbip_cancel_timeout) => { "Zeitüberschreitung beim Abbrechen der USBip-Wiederverbindung" };
     (err_device_usbip_cleanup) => { "USBip-Gerät konnte nicht bereinigt werden: {error}" };
-    (err_device_dualsense_attach) => { "Virtueller DualSense konnte nicht eingebunden werden" };
-    (err_device_dualsense_feedback) => { "DualSense-Rückmeldung konnte nicht registriert werden" };
-    (err_device_dualsense_submit) => { "DualSense-Zustand konnte nicht übertragen werden" };
+    (err_device_output_attach) => { "Virtueller {} konnte nicht eingebunden werden" };
+    (err_device_output_feedback) => { "{}-Rückmeldung konnte nicht registriert werden" };
+    (err_device_output_submit) => { "{}-Zustand konnte nicht übertragen werden" };
     (err_device_library) => { "Bibliothek des virtuellen Controllers {} kann nicht gelesen werden: {error}" };
     (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
     (err_device_identity) => { "Ungültige Kennung des physischen Controllers" };
     (err_device_xbox_capacity) => { "Kein Platz für einen weiteren virtuellen Xbox-Controller verfügbar" };
-    (err_device_xbox_attach) => { "Virtueller Xbox-360-Controller konnte nicht erstellt oder verbunden werden" };
-    (err_device_xbox_feedback) => { "Xbox-360-Doppelmotor-Feedback konnte nicht registriert werden" };
     (err_device_xbox_ready_timeout) => { "Zeitüberschreitung beim Warten auf die Bereitschaft des virtuellen Xbox-Controllers" };
     (err_device_feedback_lock) => { "Controller-Rückmeldesperre ist beschädigt" };
-    (err_device_xbox_submit) => { "Zustand des virtuellen Xbox-360-Controllers konnte nicht übermittelt werden" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} fehlgeschlagen: {error}" };
