@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::DeviceKind;
 use padnorm_gamepad::models::InputCapabilities;
 use padnorm_message::message;
@@ -28,7 +29,7 @@ impl Session {
         id: &str,
         pads: &mut Gamepads,
         events: &Output,
-        select: impl FnOnce(&DeviceInfo) -> io::Result<DeviceKind>,
+        select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
     ) -> io::Result<(Self, DeviceInfo, Sample)> {
         let library = padnorm_viiper::bundled_library()?;
         let library = library

@@ -17,6 +17,9 @@ fn device(id: &str) -> DeviceInfo {
 #[test]
 fn inventory_reports_changed_errors_and_recovers_without_skipping_a_revision() {
     let mut inventory = Inventory::default();
+    // 提前发现的实体可能在 SDL 初始化前拔出，首次空清单也必须覆盖旧快照。
+    assert!(inventory.update(0, None, false));
+    assert!(!inventory.update(0, None, false));
     assert!(inventory.update(1, None, false));
     assert!(!inventory.update(1, None, false));
     assert!(inventory.update(1, Some("a"), false));
@@ -26,9 +29,9 @@ fn inventory_reports_changed_errors_and_recovers_without_skipping_a_revision() {
     assert!(inventory.update(1, Some("a"), false));
     assert!(!inventory.update(1, Some("a"), false));
     assert!(inventory.update(2, Some("a"), true));
-    assert_eq!(inventory.revision, 1);
+    assert_eq!(inventory.revision, Some(1));
     assert!(inventory.update(2, Some("a"), false));
-    assert_eq!(inventory.revision, 2);
+    assert_eq!(inventory.revision, Some(2));
     assert!(inventory.update(2, None, false));
 }
 

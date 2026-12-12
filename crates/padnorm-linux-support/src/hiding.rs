@@ -9,10 +9,10 @@ use std::os::fd::RawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::isolation::ErrorKind;
 use padnorm_gamepad::isolation::Hooks;
 use padnorm_gamepad::isolation::OwnedEntries;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::DeviceKind;
 use padnorm_sdl::Gamepads;
 
@@ -72,14 +72,14 @@ pub fn takeover<T>(
     pads: &mut Gamepads,
     id: &str,
     hooks: Hooks,
-    select: impl FnOnce(&DeviceInfo) -> io::Result<DeviceKind>,
+    select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
     open: impl FnOnce(DeviceKind) -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
     let device = pads
         .device(id)
         .filter(|device| device.can_takeover)
         .ok_or(io::ErrorKind::NotConnected)?;
-    let kind = select(device)?;
+    let kind = select(device.model)?;
     let mut lease = HidingLease {
         id: device.id.clone(),
         devices: Vec::new(),

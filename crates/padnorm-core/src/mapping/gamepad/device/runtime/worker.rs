@@ -61,7 +61,6 @@ pub(crate) fn run(
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
-    let pads = Gamepads::open().map_err(hiding::device_error)?;
     padnorm_platform::input::prepare();
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
@@ -82,6 +81,12 @@ pub(crate) fn run(
         }
     };
     status.set_remembered_devices(settings.controller_state.remembered_devices());
+    let state = &settings.controller_state;
+    let pads = Gamepads::open(
+        settings.restore_mapping.then_some(&state.mapped),
+        &state.hidden_devices,
+    )
+    .map_err(hiding::device_error)?;
     let mut runtime = Runtime {
         profiles,
         plugin_registry,
@@ -352,10 +357,10 @@ impl Runtime {
             }
         }
         self.status.set_session(&id, Phase::Starting, None);
-        let opened = Session::open(&id, &mut self.pads, &self.status.output, |device| {
+        let opened = Session::open(&id, &mut self.pads, &self.status.output, |model| {
             self.profiles
-                .get(device.model.id)
-                .map(|profile| profile.output_kind(device.model))
+                .get(model.id)
+                .map(|profile| profile.output_kind(model))
                 .ok_or_else(|| io::Error::other(message::err_device_no_profile()))
         });
         let opened = opened.and_then(|(session, device, sample)| {

@@ -96,7 +96,8 @@ impl Gamepads {
                 }
             }
         }
-        let mut sdl = Self {
+        // 首次轮询或接管完成后再初始化。仅初始化手柄子系统就会让 XInput 持有实体句柄。
+        Ok(Self {
             api,
             discovery: Box::new(discovery),
             gamepads_open: false,
@@ -106,9 +107,7 @@ impl Gamepads {
             pending: BTreeMap::new(),
             next_discovery_retry: Instant::now(),
             revision: 0,
-        };
-        sdl.open_gamepads()?;
-        Ok(sdl)
+        })
     }
 
     fn open_gamepads(&mut self) -> io::Result<()> {

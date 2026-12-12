@@ -1,5 +1,6 @@
 //! 按手柄 HID/XUSB 实例隔离，USB按实例组重连；独立监护进程在主进程退出后归还设备。
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
 use std::io::BufRead;
@@ -23,7 +24,9 @@ use padnorm_gamepad::isolation::Event;
 use padnorm_gamepad::isolation::Hooks;
 use padnorm_gamepad::isolation::OwnedEntries;
 use padnorm_gamepad::isolation::Persistence;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::XBOX_360;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
 use padnorm_wait::retry;
@@ -606,25 +609,52 @@ impl Transport {
     }
 }
 
-/// 只允许恢复已记忆、重新到达且由本程序隔离的 XUSB 输入。
-pub fn can_recover(id: &str, attempted: u64, owned: &[String]) -> bool {
-    if !uses_xinput_slot(id)
-        || !matches!(physical_interface(id),Interface::Physical{arrival,wireless:false,..} if arrival>attempted)
-    {
-        return false;
-    }
-    interface_instance(id).is_ok_and(|instance| {
-        xusb_started(&instance)
-            && isolation_instances(&instance)
-                .is_ok_and(|group| group.hid.iter().any(|item| contains(owned, item)))
+/// 保持清单的路径顺序。若更靠前的实体也在线，交给完整的 SDL 清单决定。
+pub fn startup_device(
+    mapped: &BTreeMap<String, Vec<String>>,
+    owned: &[String],
+) -> Option<DeviceInfo> {
+    let id = mapped
+        .keys()
+        .find(|id| matches!(physical_interface(id), Interface::Physical { .. }))?;
+    let arrival = recoverable_arrival(id, 0, owned)?;
+    Some(DeviceInfo {
+        id: id.clone(),
+        arrival,
+        can_takeover: true,
+        name: XBOX_360.name.to_owned(),
+        model: &XBOX_360,
+        connection: Connection::Wired,
+        capabilities: Default::default(),
     })
+}
+
+/// 只允许恢复已记忆、重新到达且由本程序隔离的 XUSB 输入。
+pub fn recoverable_arrival(id: &str, attempted: u64, owned: &[String]) -> Option<u64> {
+    if !uses_xinput_slot(id) {
+        return None;
+    }
+    let Interface::Physical {
+        arrival,
+        wireless: false,
+        ..
+    } = physical_interface(id)
+    else {
+        return None;
+    };
+    let instance = interface_instance(id).ok()?;
+    (arrival > attempted
+        && xusb_started(&instance, id)
+        && isolation_instances(&instance)
+            .is_ok_and(|group| group.hid.iter().any(|item| contains(owned, item))))
+    .then_some(arrival)
 }
 
 pub fn takeover<T>(
     pads: &mut Gamepads,
     id: &str,
     hooks: Hooks,
-    select: impl FnOnce(&DeviceInfo) -> io::Result<DeviceKind>,
+    select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
     open: impl FnOnce(DeviceKind) -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
     let current = pads.device(id);
@@ -644,25 +674,19 @@ pub fn takeover<T>(
     {
         return Err(io::ErrorKind::NotConnected.into());
     }
-    let missing = current.is_none();
-    let mut lease = isolate(hooks, id, transport, missing)?;
+    // 尚无 SDL 输入时，只允许上面已核实的实体 XUSB，恢复后仍须校验实际布局。
+    let model = current.map_or(&XBOX_360, |device| device.model);
+    let kind = select(model)?;
+    let mut lease = isolate(hooks, id, transport, current.is_none())?;
     let opened = (|| {
-        // 被持久隔离挡住的输入需要先恢复，之后才能按实际型号选择配置。
-        if missing {
-            lease.cycle(pads)?;
-            lease.confirm_input(pads)?;
-        }
-        let device = pads
-            .device(id)
-            .filter(|device| device.can_takeover)
-            .ok_or(io::ErrorKind::NotConnected)?;
-        let model = device.model;
-        let kind = select(device)?;
-        if !missing && transport != Transport::Wireless && !transport.output_first(kind) {
+        if transport != Transport::Wireless && !transport.output_first(kind) {
             lease.cycle(pads)?;
         }
         let output = lease.attach_output(pads, kind, || open(kind))?;
-        if pads.device(id).is_none_or(|device| device.model != model) {
+        if pads
+            .device(id)
+            .is_none_or(|device| !device.can_takeover || device.model != model)
+        {
             return Err(io::ErrorKind::NotConnected.into());
         }
         Ok(output)
@@ -714,7 +738,7 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
                 .hid
                 .iter()
                 .any(|id| contains(&before.blacklist, id) && !contains(&retained, id))
-            || !xusb_started(instance_id)
+            || !xusb_started(instance_id, id)
         {
             return Err(HidHideError::StartupChanged.into());
         }

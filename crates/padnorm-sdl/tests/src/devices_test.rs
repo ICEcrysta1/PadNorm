@@ -18,6 +18,15 @@ impl Discovery for VirtualDevices {
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let mut sdl = Gamepads::open(VirtualDevices).unwrap();
+    let was_init = unsafe {
+        *sdl.api
+            ._library
+            .get::<unsafe extern "C" fn(SDL_InitFlags) -> SDL_InitFlags>(b"SDL_WasInit\0")
+            .unwrap()
+    };
+    assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, SDL_INIT_GAMEPAD.0);
     let library = &sdl.api._library;
     let attach = unsafe {
         *library
@@ -384,11 +393,6 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     }
 
     let library = &sdl.api._library;
-    let was_init = unsafe {
-        *library
-            .get::<unsafe extern "C" fn(SDL_InitFlags) -> SDL_InitFlags>(b"SDL_WasInit\0")
-            .unwrap()
-    };
     let get_hint = unsafe {
         *library
             .get::<unsafe extern "C" fn(*const c_char, bool) -> bool>(b"SDL_GetHintBoolean\0")

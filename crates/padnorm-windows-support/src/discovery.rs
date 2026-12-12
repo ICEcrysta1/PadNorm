@@ -506,7 +506,7 @@ pub(crate) fn device_instances(instance_id: &str) -> io::Result<Vec<String>> {
     Ok(isolation_instances(instance_id)?.all)
 }
 
-pub(crate) fn xusb_started(instance_id: &str) -> bool {
+pub(crate) fn xusb_started(instance_id: &str, path: &str) -> bool {
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::DN_STARTED;
     use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_DevNodeStatus;
 
@@ -516,6 +516,8 @@ pub(crate) fn xusb_started(instance_id: &str) -> bool {
         && device_class(node).is_ok_and(|class| class == XUSB_CLASS)
         && device_property(node, &DEVPKEY_Device_DevNodeStatus, DEVPROP_TYPE_UINT32)
             .is_ok_and(|status| u32::from_le_bytes(status) & DN_STARTED != 0)
+        && interfaces(&XUSB_INTERFACE, Some(instance_id))
+            .is_ok_and(|paths| paths.iter().any(|item| same_path(item, path)))
 }
 
 #[derive(Default)]

@@ -9,6 +9,7 @@ use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::DeviceKind;
 use padnorm_gamepad::models::InputCapabilities;
 pub use padnorm_sdl::LoadError;
@@ -21,6 +22,8 @@ pub struct Gamepads {
     active: Option<Active>,
     source: padnorm_sdl::Gamepads,
     inventory: Inventory,
+    #[cfg(target_os = "windows")]
+    startup: Option<DeviceInfo>,
     #[cfg(target_os = "windows")]
     next_recovery: Option<Instant>,
 }
@@ -47,7 +50,7 @@ pub struct Changes {
 
 #[derive(Default)]
 struct Inventory {
-    revision: u64,
+    revision: Option<u64>,
     refreshed_active: Option<String>,
     failed: bool,
 }
@@ -57,11 +60,11 @@ impl Inventory {
     fn update(&mut self, revision: u64, active_id: Option<&str>, failed: bool) -> bool {
         let changed = failed
             || self.failed
-            || self.revision != revision
+            || self.revision != Some(revision)
             || self.refreshed_active.as_deref() != active_id;
         self.failed = failed;
         if changed && !failed {
-            self.revision = revision;
+            self.revision = Some(revision);
             self.refreshed_active = active_id.map(str::to_owned);
         }
         changed
@@ -75,11 +78,16 @@ fn same_connection(expected: &DeviceInfo, actual: &DeviceInfo) -> bool {
 }
 
 impl Gamepads {
-    pub fn open() -> io::Result<Self> {
+    pub fn open(
+        _mapped: Option<&BTreeMap<String, Vec<String>>>,
+        _owned: &[String],
+    ) -> io::Result<Self> {
         Ok(Self {
             active: None,
             source: discovery::open()?,
             inventory: Inventory::default(),
+            #[cfg(target_os = "windows")]
+            startup: _mapped.and_then(|mapped| hiding::startup_device(mapped, _owned)),
             #[cfg(target_os = "windows")]
             next_recovery: None,
         })
@@ -87,6 +95,15 @@ impl Gamepads {
 
     /// 同一路径重新到达或切换布局都属于新连接，不能继续向旧会话投递事件。
     pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, Sample)) -> Changes {
+        // 先发布平台已确认的实体，自动接管完成或放弃后再由 SDL 发布完整清单。
+        #[cfg(target_os = "windows")]
+        if let Some(device) = self.startup.take() {
+            return Changes {
+                devices: Some(Ok(vec![(device, Battery::Unknown)])),
+                batteries: Vec::new(),
+                disconnected: false,
+            };
+        }
         let active = self.active.as_ref();
         let result = self.source.poll(|device, sample| {
             if active.is_some_and(|current| same_connection(&current.device, device)) {
@@ -143,7 +160,7 @@ impl Gamepads {
         &mut self,
         id: &str,
         hooks: Hooks,
-        select: impl FnOnce(&DeviceInfo) -> io::Result<DeviceKind>,
+        select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
         open: impl FnOnce(DeviceKind) -> io::Result<T>,
     ) -> io::Result<Attached<T>> {
         if self.active.is_some() {
@@ -272,7 +289,7 @@ impl Gamepads {
             self.next_recovery = Some(now + Duration::from_millis(500));
             for id in mapped.keys().filter(|id| self.source.device(id).is_none()) {
                 let completed = attempted.get(id).copied().unwrap_or_default();
-                if crate::backend::hiding::can_recover(id, completed, _owned) {
+                if hiding::recoverable_arrival(id, completed, _owned).is_some() {
                     return Some(id.clone());
                 }
             }

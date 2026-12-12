@@ -18,16 +18,16 @@ crates/
 │   ├── src/
 │   │   ├── lib.rs                   平台实体解析接口和动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
-│   │   ├── devices.rs               泵送有序事件、热插拔和重开、身份复核、型号及能力、触点、传感器、电量和反馈
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、型号及能力、触点、传感器、电量和反馈
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
-│   └── tests/src/devices_test.rs    虚拟手柄热插拔、控件事件、触摸板、传感器和电量
+│   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── gamepad.rs                   统一接管、分派当前连接的采样、切换输出、反馈和设备清单变更
+│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、统一接管、分派当前连接的采样、切换输出和反馈
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
-│   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、核实已隔离的 XUSB 恢复候选、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
+│   ├── hiding.rs                    设备接管顺序、在 XInput 初始化前核实已隔离的 XUSB 恢复候选、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               按输出类型挂接虚拟设备和检查 Xbox 槽位就绪、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
