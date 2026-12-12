@@ -71,7 +71,13 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         name: c"PadNorm Test Gamepad".as_ptr(),
         ..Default::default()
     };
-    let id = unsafe { attach(&descriptor) };
+    // 标准手柄有扩展键，但缺少通常会有的 East。
+    let id = unsafe {
+        attach(&SDL_VirtualJoystickDesc {
+            button_mask: !(1 << SDL_GAMEPAD_BUTTON_EAST.0),
+            ..descriptor
+        })
+    };
     assert_ne!(id.0, 0, "{}", sdl.api.error());
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
@@ -79,7 +85,13 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(model.id, "standard");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
-    assert!(pad.info.capabilities.supports(GamepadButton::South.into()));
+    for button in GamepadButton::ALL {
+        assert_eq!(
+            pad.info.capabilities.supports(button.into()),
+            button != GamepadButton::East,
+            "{button:?}"
+        );
+    }
     assert!(pad.info.capabilities.has_axis(Axis::LeftStick));
     assert!(pad.info.capabilities.has_axis(Axis::RightTrigger));
     assert!(!pad.info.capabilities.supports(PressSource::Touchpad(
@@ -115,6 +127,22 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     );
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
+    let pressed = |button: SDL_GamepadButton| SDL_Event {
+        gbutton: SDL_GamepadButtonEvent {
+            r#type: SDL_EVENT_GAMEPAD_BUTTON_DOWN,
+            which: id,
+            button: button.0 as u8,
+            down: true,
+            ..Default::default()
+        },
+    };
+    sdl.handle_event(&pressed(SDL_GAMEPAD_BUTTON_EAST), &mut |_, _| {
+        panic!("未上报的按键不能进入采样")
+    });
+    sdl.handle_event(&pressed(SDL_GAMEPAD_BUTTON_MISC6), &mut |_, _| {});
+    let raw = padnorm_plugin_api::InputState::from(sdl.pads[&id.0].sample.input.raw);
+    assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::East));
+    assert!(raw.buttons[&padnorm_plugin_api::Button::Misc6].pressed);
 
     for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
         let pad = sdl.pads.get_mut(&id.0).unwrap();
@@ -464,24 +492,14 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         assert_eq!(models::find(id), Some(model));
         assert_eq!(model.default_output, output);
     }
-    for model in [&models::XBOX_360, &models::DUALSHOCK_4, &models::SWITCH_PRO] {
-        assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, model), None);
-        assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC2, model), None);
-    }
-    let extended = DeviceDefinition {
-        input_buttons: &[GamepadButton::Misc1, GamepadButton::Misc2],
-        ..models::STANDARD
-    };
-    assert_eq!(
-        input::button(SDL_GAMEPAD_BUTTON_MISC1, &extended),
-        Some(GamepadButton::Misc1)
-    );
-    assert_eq!(
-        input::button(SDL_GAMEPAD_BUTTON_MISC2, &extended),
-        Some(GamepadButton::Misc2)
-    );
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Misc1),
+        (SDL_GAMEPAD_BUTTON_MISC2, GamepadButton::Misc2),
+        (SDL_GAMEPAD_BUTTON_MISC3, GamepadButton::Misc3),
+        (SDL_GAMEPAD_BUTTON_MISC4, GamepadButton::Misc4),
+        (SDL_GAMEPAD_BUTTON_MISC5, GamepadButton::Misc5),
+        (SDL_GAMEPAD_BUTTON_MISC6, GamepadButton::Misc6),
+        (SDL_GAMEPAD_BUTTON_TOUCHPAD, GamepadButton::Touchpad),
         (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle1),
         (
             SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
@@ -493,9 +511,6 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
             GamepadButton::RightPaddle2,
         ),
     ] {
-        assert_eq!(
-            input::button(button, &models::DUALSENSE_EDGE),
-            Some(control)
-        );
+        assert_eq!(input::button(button), Some(control));
     }
 }

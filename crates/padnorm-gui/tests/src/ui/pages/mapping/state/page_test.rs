@@ -156,6 +156,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 #[test]
 fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
     use padnorm_core::mapping::GamepadButton;
+    use padnorm_core::mapping::TouchpadAction;
     use padnorm_core::mapping::gamepad::models::OutputKind;
 
     let unique = std::time::SystemTime::now()
@@ -216,6 +217,29 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         south.into()
     );
     assert_eq!(saved.profile.output_kind(standard), OutputKind::Xbox360);
+    // SDL 实报的布局外按键允许作为来源，不会扩大当前输出协议的目标集合。
+    let extra = GamepadButton::Misc6;
+    let mut live = Page::new(&saved, Output::new(|_| {}));
+    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], false)));
+    drop(live.update(Message::Select(Selection::Button(extra)), &saved, &registry));
+    assert_eq!(live.selected, Selection::Button(extra));
+    drop(live.update(bind(south, extra), &saved, &registry));
+    assert!(!live.dirty());
+    drop(live.update(bind(extra, south), &saved, &registry));
+    assert!(live.layer_changes().contains(&live.selected));
+    let edited = saved.save(&directory, &live.draft).unwrap();
+    let reloaded = Snapshot::read(&directory, standard).unwrap();
+    assert_eq!(
+        reloaded.profile.layers[0].binding(extra).unwrap().target,
+        south.into()
+    );
+    live.set_capabilities(Some(standard.input_capabilities()));
+    assert_ne!(live.selected, Selection::Button(extra));
+    drop(live.update(bind(extra, GamepadButton::East), &edited, &registry));
+    assert_eq!(live.draft, reloaded.profile);
+    live.set_capabilities(Some(InputCapabilities::new([extra], [], false)));
+    drop(live.update(Message::ResetSelected, &edited, &registry));
+    assert_eq!(live.draft, saved.profile);
     assert_eq!(
         Snapshot::read(&directory, device).unwrap().profile,
         page.draft
@@ -225,6 +249,17 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         &directory,
         &padnorm_core::mapping::gamepad::models::DUALSENSE,
     );
+    let click = GamepadButton::Touchpad;
+    let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
+    click_only.set_capabilities(Some(InputCapabilities::new([click], [], false)));
+    assert_eq!(click_only.selected, Selection::Button(click));
+    drop(click_only.update(bind(click, south), &touchpad, &registry));
+    assert_eq!(
+        click_only.draft.layers[0].binding(click).unwrap().target,
+        south.into()
+    );
+    click_only.set_capabilities(Some(touchpad.device.input_capabilities()));
+    assert_ne!(click_only.selected, Selection::Button(click));
     for kind in OutputKind::ALL {
         let mut page = Page::new(&touchpad, Output::new(|_| {}));
         drop(page.update(Message::OutputModel(Some(kind)), &touchpad, &registry));

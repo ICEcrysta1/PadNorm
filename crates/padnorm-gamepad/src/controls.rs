@@ -57,6 +57,10 @@ gamepad_buttons! {
     Guide => Button, "guide";
     Misc1 => Button, "misc1";
     Misc2 => Button, "misc2";
+    Misc3 => Button, "misc3";
+    Misc4 => Button, "misc4";
+    Misc5 => Button, "misc5";
+    Misc6 => Button, "misc6";
     Touchpad => Button, "touchpad";
     LeftPaddle1 => Button, "left_paddle1";
     RightPaddle1 => Button, "right_paddle1";

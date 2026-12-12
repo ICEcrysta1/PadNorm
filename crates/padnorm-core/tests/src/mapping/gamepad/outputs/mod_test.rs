@@ -139,7 +139,7 @@ fn button_field(button: GamepadButton) -> (usize, u8) {
         Start => (9, 0x20),
         Guide => (10, 0x01),
         Misc1 => (10, 0x04),
-        Misc2 => unreachable!("DualSense 报告没有第二个扩展键"),
+        Misc2 | Misc3 | Misc4 | Misc5 | Misc6 => unreachable!("DualSense 只支持第一个扩展键"),
         Touchpad => (10, 0x02),
         LeftPaddle1 => (10, 0x40),
         RightPaddle1 => (10, 0x80),

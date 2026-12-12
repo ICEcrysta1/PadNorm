@@ -70,6 +70,11 @@ impl State {
         for source in PressSource::all() {
             let capture = &mut self.captures[source];
             if let Some(held) = capture {
+                // SDL 重映射移除来源后，切换模式也不会再收到解除按压。
+                if bindings[held.origin][source].is_none() {
+                    *capture = None;
+                    continue;
+                }
                 let pressed = down[held.origin][source];
                 let rising = pressed && !self.previous[held.origin][source];
                 consumed[source] = true;

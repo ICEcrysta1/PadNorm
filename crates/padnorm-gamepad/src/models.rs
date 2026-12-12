@@ -126,7 +126,7 @@ impl OutputKind {
     }
 }
 
-/// 输入类型决定配置目录和可编辑控件。在线设备还需按实际能力筛选。
+/// 输入类型决定配置目录、默认布局和默认输出。在线按键由输入后端提供。
 #[derive(Debug, PartialEq, Eq)]
 pub struct DeviceDefinition {
     pub id: &'static str,
@@ -136,7 +136,7 @@ pub struct DeviceDefinition {
 }
 
 impl DeviceDefinition {
-    /// 未连接的配置编辑与已识别的原生报告使用同一个能力结构。
+    /// 没有连接设备时使用的默认布局。
     pub fn input_capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
             self.input_buttons.iter().copied(),
@@ -160,9 +160,9 @@ impl DeviceDefinition {
         self.input_buttons.contains(&GamepadButton::Touchpad)
     }
 
-    /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
-    pub fn supports_source_button(&self, button: GamepadButton) -> bool {
-        self.mapping_buttons().any(|source| source == button)
+    /// 默认配置和手柄图中包含的普通按键。
+    pub fn has_default_button(&self, button: GamepadButton) -> bool {
+        button != GamepadButton::Touchpad && self.input_buttons.contains(&button)
     }
 
     /// 未指定输出时，按该输入型号的默认协议过滤和校验目标。

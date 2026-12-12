@@ -10,6 +10,7 @@ use padnorm_i18n::message;
 use super::playstation;
 use super::switch;
 use super::xbox;
+use crate::assets::navigation;
 
 enum IconSet {
     Xbox,
@@ -91,7 +92,7 @@ fn button_art(button: GamepadButton, model: OutputKind) -> (&'static str, &'stat
         (Switch, Start) => ("+", switch::SWITCH_BUTTON_PLUS),
         (Switch, Guide) => ("HOME", switch::SWITCH_BUTTON_HOME),
         (Switch, Misc1) => (message::mapping_capture(), switch::SWITCH_BUTTON_CAPTURE),
-        (_, Misc2) => (message::mapping_button_c(), switch::SWITCH_BUTTON_C),
+        (Switch, Misc2) => (message::mapping_button_c(), switch::SWITCH_BUTTON_C),
         (Switch, LeftPaddle1) => ("GL", switch::SWITCH_BUTTON_GL),
         (Switch, RightPaddle1) => ("GR", switch::SWITCH_BUTTON_GR),
 
@@ -165,10 +166,13 @@ fn button_art(button: GamepadButton, model: OutputKind) -> (&'static str, &'stat
         ),
 
         // 切换输出后保留已知扩展键的原意，缺少对应键的设备也能回显旧绑定。
-        (PlayStation | Xbox, Misc1) => (
+        (PlayStation, Misc1) if model.supports_button(Misc1) => (
             message::dualsense_mute(),
             playstation::PLAYSTATION5_BUTTON_MUTE,
         ),
+        (PlayStation | Xbox, Misc1 | Misc2) | (_, Misc3 | Misc4 | Misc5 | Misc6) => {
+            (button.name(), navigation::GAMEPAD)
+        }
         (_, Touchpad) => (
             message::dualsense_touchpad_press(),
             playstation::PLAYSTATION5_TOUCHPAD_PRESS,

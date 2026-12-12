@@ -159,7 +159,7 @@ impl Default for MappingState {
 pub(crate) struct Mapper {
     pub(super) state: MappingState,
     pub(super) last_input: Option<Input>,
-    touchpad_split: bool,
+    touchpad_split: Option<bool>,
     pub(super) output: Output,
     pub(super) profiles: [Layer; LAYER_COUNT],
     pub(super) capabilities: InputCapabilities,
@@ -176,7 +176,7 @@ impl Mapper {
         capabilities: InputCapabilities,
         registry: Arc<Registry>,
     ) -> Self {
-        let touchpad_split = profile.touchpad_split();
+        let touchpad_split = profile.touchpad_split;
         let mut mapper = Self {
             profiles: profile.layers,
             capabilities,
@@ -193,11 +193,7 @@ impl Mapper {
     }
 
     fn prepare_bindings(&mut self) {
-        let split = self.touchpad_split;
-        self.identity = self
-            .profiles
-            .each_ref()
-            .map(|layer| Self::layer_identity(layer, split));
+        let split = self.touchpad_split.unwrap_or_default();
         self.bindings = self.profiles.each_ref().map(|layer| {
             PressTable::from_fn(|source| {
                 if !self.capabilities.supports(source) {
@@ -209,22 +205,20 @@ impl Mapper {
                 })
             })
         });
-        self.prepare_plugin_bindings();
-    }
-
-    /// 直通只取决于配置：所有绑定指向自身且无切换/连发，触摸板无绑定。
-    fn layer_identity(layer: &Layer, split: bool) -> bool {
-        layer.buttons.iter().all(|(&button, binding)| {
-            binding.target == button.into() && !binding.toggle && !binding.turbo
-        }) && layer.touchpad.as_ref().is_none_or(|touchpad| {
-            !TouchpadSide::ALL.into_iter().any(|side| {
-                TouchpadAction::ALL.into_iter().any(|action| {
-                    touchpad.region(side)[action]
-                        .as_ref()
-                        .is_some_and(|binding| binding.accepts_touch(side, split))
-                })
+        // 只按当前设备生效的绑定判断直通，忽略已离线的来源。
+        self.identity = std::array::from_fn(|index| {
+            PressSource::all().all(|source| {
+                self.bindings[index][source]
+                    .as_ref()
+                    .is_none_or(|binding| match source {
+                        PressSource::Button(button) => {
+                            binding.target == button.into() && !binding.toggle && !binding.turbo
+                        }
+                        PressSource::Touchpad(..) => self.profiles[index].binding(source).is_none(),
+                    })
             })
-        })
+        });
+        self.prepare_plugin_bindings();
     }
 
     pub(crate) fn set_input_capabilities(&mut self, capabilities: InputCapabilities) {
@@ -236,7 +230,7 @@ impl Mapper {
     }
 
     pub(crate) fn replace(&mut self, profile: Profile) {
-        let split = profile.touchpad_split();
+        let split = profile.touchpad_split;
         let mode_changed = self.touchpad_split != split;
         let changed = mode_changed || self.profiles != profile.layers;
         if mode_changed {
@@ -262,7 +256,7 @@ impl Mapper {
 
     #[cfg(padnorm_desktop)]
     pub(in crate::mapping::gamepad) fn replace_if_changed(&mut self, profile: Profile) {
-        if self.profiles != profile.layers || self.touchpad_split != profile.touchpad_split() {
+        if self.profiles != profile.layers || self.touchpad_split != profile.touchpad_split {
             self.replace(profile);
         }
     }
@@ -294,7 +288,7 @@ impl Mapper {
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
         self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
-        if !self.touchpad_split {
+        if self.touchpad_split == Some(false) {
             // 整板 Shift 捕获的动作也不能从同一次输入进入半区插件。
             for action in TouchpadAction::ALL {
                 if self.state.consumed[PressSource::Touchpad(TouchpadSide::Whole, action)] {

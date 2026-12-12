@@ -140,9 +140,8 @@ impl Builtin {
         let Definition { layout, controls } =
             serde_saphyr::from_str(layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;
-        let expected: Vec<_> = Selection::for_device(device)
-            .filter(|item| item.is_active(touchpad_split))
-            .collect();
+        let expected: Vec<_> =
+            Selection::available(device, device.input_capabilities(), touchpad_split).collect();
         // 共用轮廓的输入类型只排列本型号可配置的控件。
         let active = |item: &Selection| expected.contains(item);
         let mut selections = Vec::new();

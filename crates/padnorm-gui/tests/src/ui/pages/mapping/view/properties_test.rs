@@ -155,6 +155,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
                 device,
                 output: device.default_output,
                 capabilities: device.input_capabilities(),
+                touchpad_split: false,
                 selection: Selection::LeftStick,
                 profile: &layer,
                 layer: 0,
@@ -535,6 +536,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let palette = theme::Palette::default();
     for (selection, curve) in [
         (Selection::Button(GamepadButton::South), Curve::Linear),
+        (Selection::Button(GamepadButton::Misc6), Curve::Linear),
         (Selection::LeftStick, Curve::Linear),
         (Selection::LeftStick, Curve::Custom),
         (Selection::Button(GamepadButton::LeftTrigger), Curve::Custom),
@@ -554,7 +556,8 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             Editor {
                 device,
                 output: device.default_output,
-                capabilities: device.input_capabilities(),
+                capabilities: InputCapabilities::new(GamepadButton::ALL, Axis::ALL, true),
+                touchpad_split: false,
                 selection,
                 profile: &profile,
                 layer: 0,

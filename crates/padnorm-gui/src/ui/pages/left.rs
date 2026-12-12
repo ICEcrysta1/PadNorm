@@ -647,7 +647,11 @@ fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
 fn navigation_icon(palette: Palette, page: Page) -> graphics::Graphic {
     let data = match page {
         Page::Mapping => {
-            return graphics::operation_icon(navigation::GAMEPAD, SIDEBAR_ICON_SIZE, palette.curve);
+            return graphics::operation_icon(
+                navigation::GAMEPAD.as_bytes(),
+                SIDEBAR_ICON_SIZE,
+                palette.curve,
+            );
         }
         Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),

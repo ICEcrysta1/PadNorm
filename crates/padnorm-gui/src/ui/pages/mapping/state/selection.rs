@@ -7,6 +7,8 @@ use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::Axis;
 use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::settings::profile::PluginSlot;
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -20,19 +22,30 @@ pub(in crate::ui) enum Selection {
 }
 
 impl Selection {
-    pub(in crate::ui::pages::mapping) fn for_device(
-        device: &padnorm_core::mapping::gamepad::models::DeviceDefinition,
-    ) -> impl Iterator<Item = Self> + '_ {
-        device
-            .mapping_buttons()
+    pub(super) fn all() -> impl Iterator<Item = Self> {
+        GamepadButton::ALL
+            .into_iter()
             .map(Self::Button)
             .chain([Self::LeftStick, Self::RightStick])
-            .chain(
-                TouchpadSide::ALL
-                    .into_iter()
-                    .filter(|_| device.has_touchpad())
-                    .map(Self::Touchpad),
-            )
+            .chain(TouchpadSide::ALL.map(Self::Touchpad))
+    }
+
+    pub(in crate::ui::pages::mapping) fn available(
+        device: &DeviceDefinition,
+        capabilities: InputCapabilities,
+        split: bool,
+    ) -> impl Iterator<Item = Self> {
+        let regions =
+            device.has_touchpad() && Self::Touchpad(TouchpadSide::Whole).is_supported(capabilities);
+        Self::all().filter(move |&item| {
+            item.is_supported(capabilities)
+                && item.is_active(split)
+                && match item {
+                    Self::Button(GamepadButton::Touchpad) => !regions,
+                    Self::Touchpad(_) => regions,
+                    _ => true,
+                }
+        })
     }
 
     pub(in crate::ui::pages::mapping) fn is_active(self, touchpad_split: bool) -> bool {
@@ -65,7 +78,7 @@ impl Selection {
 
     pub(in crate::ui::pages::mapping) fn is_supported(
         self,
-        capabilities: padnorm_core::mapping::gamepad::models::InputCapabilities,
+        capabilities: InputCapabilities,
     ) -> bool {
         match self {
             Self::Button(button) => capabilities.supports(button.into()),

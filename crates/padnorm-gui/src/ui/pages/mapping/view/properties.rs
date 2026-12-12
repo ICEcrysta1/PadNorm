@@ -137,6 +137,7 @@ pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
     output: OutputKind,
     capabilities: InputCapabilities,
+    touchpad_split: bool,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
@@ -149,6 +150,7 @@ impl<'a> From<&'a Page> for Editor<'a> {
             device: page.device,
             output: page.draft.output_kind(page.device),
             capabilities: page.capabilities,
+            touchpad_split: page.draft.touchpad_split(),
             selection: page.selected,
             profile: &page.draft.layers[page.layer],
             layer: page.layer,
@@ -168,17 +170,14 @@ pub(super) fn view<'a>(
         device,
         output,
         capabilities,
+        touchpad_split,
         selection,
         profile,
         layer,
         dirty,
     } = editor;
     let selected_binding = if let Selection::Button(button) = selection {
-        #[expect(clippy::expect_used, reason = "选中的可用按钮来自当前设备的映射草稿")]
-        let binding = profile
-            .binding(button)
-            .expect("映射草稿包含当前选中的按钮绑定");
-        Some((button, binding))
+        Some((button, profile.button_binding(button)))
     } else {
         None
     };
@@ -192,19 +191,36 @@ pub(super) fn view<'a>(
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
         Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
     };
-    let kind = match selected_binding.map(|(_, binding)| &binding.target) {
+    let kind = match selected_binding
+        .as_ref()
+        .map(|(_, binding)| &binding.target)
+    {
         Some(Target::Keyboard { .. }) => message::ui_keyboard(),
         Some(Target::Mouse { .. }) => message::ui_mouse(),
         Some(Target::System { .. }) => message::ui_system(),
         Some(Target::Plugin { .. }) => message::ui_plugin(),
         _ => kind,
     };
-    let selected = control_layout::selection_summary(
-        palette,
-        graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
-        selection.label(device),
-        None::<&str>,
-    );
+    let available = || Selection::available(device, capabilities, touchpad_split);
+    let selected = if available()
+        .any(|item| matches!(item, Selection::Button(button) if !device.has_default_button(button)))
+    {
+        select::with_icon(
+            palette,
+            &available().collect::<Vec<_>>(),
+            Some(selection),
+            Some(Message::Select),
+            move |item| item.label(device).into_owned(),
+            move |item| item.icon(palette, device.default_output).into(),
+        )
+    } else {
+        control_layout::selection_summary(
+            palette,
+            graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
+            selection.label(device),
+            None::<&str>,
+        )
+    };
 
     let heading = row![
         caption(palette, breadcrumb(&[message::mapping_properties(), kind])),
@@ -253,7 +269,7 @@ pub(super) fn view<'a>(
             binding_fields(
                 palette,
                 output,
-                binding.clone(),
+                binding,
                 button.into(),
                 layer,
                 registry,
@@ -754,7 +770,11 @@ fn trigger_fields<'a>(
         config
     };
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
-    let samples = || config.response_curve(Some(DEFAULT_TRIGGER_THRESHOLD)).unwrap_or_default();
+    let samples = || {
+        config
+            .response_curve(Some(DEFAULT_TRIGGER_THRESHOLD))
+            .unwrap_or_default()
+    };
     let (points, markers, digital) = if config.curve == Curve::Custom {
         let (points, markers) =
             curve_preview(&config.curve_parameters, boundaries, 1.0, |strength| {

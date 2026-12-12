@@ -8,7 +8,6 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::ButtonBinding;
 use padnorm_core::mapping::SystemButton;
-use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::AxisConfig;
 use padnorm_core::mapping::gamepad::PressSource;
@@ -51,13 +50,13 @@ struct LayerDiff {
 }
 
 impl LayerDiff {
-    fn between(device: &DeviceDefinition, draft: &Layer, current: &Layer) -> Self {
+    fn between(draft: &Layer, current: &Layer) -> Self {
         if draft == current {
             return Self::default();
         }
         Self {
             dirty: true,
-            selections: Selection::for_device(device)
+            selections: Selection::all()
                 .filter(|&selection| changed(selection, draft, current))
                 .collect(),
         }
@@ -84,19 +83,13 @@ impl Page {
 
     pub(super) fn set_capabilities(&mut self, capabilities: Option<InputCapabilities>) {
         self.capabilities = capabilities.unwrap_or_else(|| self.device.input_capabilities());
-        if !self.selected.is_supported(self.capabilities)
-            && let Some(selection) = self
-                .capabilities
-                .buttons()
-                .filter_map(|button| {
-                    self.draft.layers[self.layer]
-                        .binding(button)
-                        .map(|_| Selection::Button(button))
-                })
-                .chain([Selection::LeftStick, Selection::RightStick])
-                .find(|selection| selection.is_supported(self.capabilities))
+        let mut available =
+            Selection::available(self.device, self.capabilities, self.draft.touchpad_split());
+        if let Some(first) = available.next()
+            && self.selected != first
+            && !available.any(|item| item == self.selected)
         {
-            self.selected = selection;
+            self.selected = first;
         }
     }
 
@@ -106,10 +99,7 @@ impl Page {
 
     pub(in crate::ui::pages::mapping) fn has_touchpad(&self) -> bool {
         self.device.has_touchpad()
-            && self.capabilities.supports(PressSource::Touchpad(
-                TouchpadSide::Whole,
-                TouchpadAction::Touch,
-            ))
+            && Selection::Touchpad(TouchpadSide::Whole).is_supported(self.capabilities)
     }
 
     fn replace_draft(&mut self, baseline: Snapshot) {
@@ -140,11 +130,8 @@ impl Page {
 
     fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
         let layer = self.layer;
-        self.differences[layer] = LayerDiff::between(
-            self.device,
-            &self.draft.layers[layer],
-            &baseline.profile.layers[layer],
-        );
+        self.differences[layer] =
+            LayerDiff::between(&self.draft.layers[layer], &baseline.profile.layers[layer]);
     }
 
     /// 基线刷新：按草稿原始基线 saved 判脏（而非 Catalog 旧快照，避免连续外部修改
@@ -168,8 +155,7 @@ impl Page {
         {
             if old_layer != new_layer {
                 profile_changed = true;
-                self.differences[index] =
-                    LayerDiff::between(self.device, &self.draft.layers[index], new_layer);
+                self.differences[index] = LayerDiff::between(&self.draft.layers[index], new_layer);
             }
         }
         if new.path != old.path || profile_changed {
@@ -212,9 +198,8 @@ impl Page {
                 }
             }
             Message::Select(selected) => {
-                if selected.is_supported(self.capabilities)
-                    && selected.is_active(self.draft.touchpad_split())
-                    && !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
+                if Selection::available(self.device, self.capabilities, self.draft.touchpad_split())
+                    .any(|item| item == selected)
                 {
                     self.selected = selected;
                 }
@@ -248,14 +233,11 @@ impl Page {
                 }
                 match self.selected {
                     Selection::Button(button) => {
-                        #[expect(
-                            clippy::expect_used,
-                            reason = "当前选中的按钮绑定已随设备草稿加载"
-                        )]
-                        let binding = self.draft.layers[self.layer]
-                            .binding_mut(button)
-                            .expect("映射草稿包含当前选中的按钮绑定");
-                        *binding = ButtonBinding::identity(button);
+                        self.draft.layers[self.layer].set_button_binding(
+                            self.device,
+                            button,
+                            ButtonBinding::identity(button),
+                        );
                     }
                     Selection::LeftStick | Selection::RightStick => {}
                     Selection::Touchpad(side) => {
@@ -291,10 +273,15 @@ impl Page {
                 }
                 return;
             }
-            Message::Binding(source, ref edit) => {
+            Message::Binding(source, ref edit) if self.capabilities.supports(source) => {
                 let output = self.draft.output_kind(self.device);
-                if self.capabilities.supports(source)
-                    && !matches!(source, PressSource::Touchpad(side, _) if !side.is_active(self.draft.touchpad_split()))
+                if let PressSource::Button(button) = source {
+                    let layer = &mut self.draft.layers[self.layer];
+                    let mut binding = layer.button_binding(button);
+                    edit.clone().apply(&mut binding, output, self.layer);
+                    layer.set_button_binding(self.device, button, binding);
+                } else if let PressSource::Touchpad(side, _) = source
+                    && side.is_active(self.draft.touchpad_split())
                     && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
                 {
                     edit.clone().apply(binding, output, self.layer);

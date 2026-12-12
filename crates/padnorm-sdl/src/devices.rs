@@ -468,7 +468,8 @@ impl Gamepads {
                 let button = unsafe { event.gbutton };
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
                     && let Some(control) =
-                        input::button(SDL_GamepadButton(i32::from(button.button)), pad.info.model)
+                        input::button(SDL_GamepadButton(i32::from(button.button)))
+                    && pad.info.capabilities.supports(control.into())
                 {
                     input::set_button(&mut pad.sample.input, control, button.down);
                     on_input(&pad.info, &pad.sample);
@@ -640,7 +641,7 @@ impl Pad {
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
-            if let Some(button) = input::button(sdl, self.info.model)
+            if let Some(button) = input::button(sdl)
                 && unsafe { (api.has_button)(handle, sdl) }
             {
                 input::set_button(&mut self.sample.input, button, unsafe {

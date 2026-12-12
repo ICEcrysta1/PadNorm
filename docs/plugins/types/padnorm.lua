@@ -72,6 +72,10 @@
 ---@field guide? PadNorm.ButtonState
 ---@field misc1? PadNorm.ButtonState
 ---@field misc2? PadNorm.ButtonState
+---@field misc3? PadNorm.ButtonState
+---@field misc4? PadNorm.ButtonState
+---@field misc5? PadNorm.ButtonState
+---@field misc6? PadNorm.ButtonState
 ---@field touchpad? PadNorm.ButtonState
 ---@field left_paddle1? PadNorm.ButtonState
 ---@field right_paddle1? PadNorm.ButtonState

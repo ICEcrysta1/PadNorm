@@ -113,6 +113,53 @@ impl Mapper {
 }
 
 #[test]
+fn live_buttons_follow_sdl_capabilities_across_remaps() {
+    use GamepadButton::*;
+
+    let mut input = Input::default();
+    for button in [DpadUp, DpadDown, Misc2, Touchpad, LeftPaddle2] {
+        input.raw.set_control(
+            button,
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
+    }
+    let device = &padnorm_gamepad::models::STANDARD;
+    let mut profile = Profile::for_device(device);
+    let layer = &mut profile.layers[0];
+    layer.set_button_binding(device, Misc2, ButtonBinding::identity(South));
+    layer.set_button_binding(device, Touchpad, ButtonBinding::identity(East));
+    let mut mapper = Mapper::new(profile, input.raw.capabilities(true), Arc::default());
+    let output = mapper.apply(input, &[]);
+    assert!(output.button(South).pressed);
+    assert!(output.button(East).pressed);
+    assert!(output.button(LeftPaddle2).pressed);
+    mapper.set_input_capabilities(InputCapabilities::new([DpadUp, DpadDown], [], false));
+    let output = mapper.apply(input, &[]);
+    assert!(!output.button(South).pressed);
+    assert!(!output.button(East).pressed);
+    assert!(!output.button(LeftPaddle2).pressed);
+    assert!(output.button(DpadUp).pressed && output.button(DpadDown).pressed);
+
+    let mut profile = Profile::for_device(device);
+    let shift = ButtonBinding {
+        toggle: true,
+        ..ButtonBinding::identity(Target::System {
+            system: system::Button::Shift1,
+        })
+    };
+    profile.layers[0].set_button_binding(device, Misc2, shift);
+    let mut mapper = Mapper::new(profile, input.raw.capabilities(false), Arc::default());
+    mapper.apply(input, &[]);
+    assert_eq!(mapper.state.shifts.layer, 1);
+    mapper.set_input_capabilities(InputCapabilities::default());
+    mapper.apply(Input::default(), &[]);
+    assert_eq!(mapper.state.shifts.layer, 0);
+}
+
+#[test]
 fn reload_uses_the_same_registry_and_device_capabilities() {
     let device = padnorm_gamepad::models::DEVICES[0];
     let mut registry = Registry::default();

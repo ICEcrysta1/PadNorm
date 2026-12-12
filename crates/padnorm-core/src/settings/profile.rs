@@ -205,6 +205,7 @@ impl Layer {
     fn validate_for_device(
         &self,
         device: &DeviceDefinition,
+        same_device: bool,
         allow_inactive_targets: bool,
     ) -> io::Result<()> {
         if self.touchpad.is_some() != device.has_touchpad() {
@@ -214,25 +215,25 @@ impl Layer {
             ));
         }
         for button in device.mapping_buttons() {
-            let binding = self.buttons.get(&button).ok_or_else(|| {
-                io::Error::new(
+            if !self.buttons.contains_key(&button) {
+                return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     message::err_mapping_missing_button(&button),
-                )
-            })?;
+                ));
+            }
+        }
+        for (&button, binding) in &self.buttons {
+            if !same_device && !device.has_default_button(button) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    message::err_mapping_source_button(&device.name, &button),
+                ));
+            }
             binding.validate()?;
             if !allow_inactive_targets {
                 binding
                     .target
                     .validate_for_device(device, TargetRole::Button)?;
-            }
-        }
-        for button in self.buttons.keys() {
-            if !device.supports_source_button(*button) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    message::err_mapping_source_button(&device.name, &button),
-                ));
             }
         }
         for binding in self.touchpad.iter().flat_map(TouchpadConfig::bindings) {
@@ -250,19 +251,36 @@ impl Layer {
     }
 
     pub(crate) fn source_binding(&self, source: PressSource) -> Option<ButtonBinding> {
-        self.binding(source).cloned().or_else(|| {
-            use GamepadButton::Touchpad;
-            if self.touchpad.is_some()
-                && matches!(
-                    source,
-                    PressSource::Button(Touchpad) | PressSource::Touchpad(_, TouchpadAction::Press)
-                )
-            {
-                Some(ButtonBinding::identity(Touchpad))
-            } else {
-                None
-            }
-        })
+        match source {
+            PressSource::Button(button) => Some(self.button_binding(button)),
+            PressSource::Touchpad(side, action) => self.touchpad.as_ref()?.region(side)[action]
+                .clone()
+                .or_else(|| {
+                    (action == TouchpadAction::Press)
+                        .then(|| ButtonBinding::identity(GamepadButton::Touchpad))
+                }),
+        }
+    }
+
+    /// SDL 实报的扩展键在首次编辑前按原键直通，不写入默认配置。
+    pub fn button_binding(&self, button: GamepadButton) -> ButtonBinding {
+        self.buttons
+            .get(&button)
+            .cloned()
+            .unwrap_or_else(|| ButtonBinding::identity(button))
+    }
+
+    pub fn set_button_binding(
+        &mut self,
+        device: &DeviceDefinition,
+        button: GamepadButton,
+        binding: ButtonBinding,
+    ) {
+        if !device.has_default_button(button) && binding == ButtonBinding::identity(button) {
+            self.buttons.remove(&button);
+        } else {
+            self.buttons.insert(button, binding);
+        }
     }
 
     pub fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
@@ -382,13 +400,13 @@ impl Profile {
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (layer, layer_value) in profile.layers.iter_mut().zip(layers) {
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
-                    for (button, current) in &mut layer.buttons {
-                        if let Some(binding_value) = buttons.get(button.name())
+                    for (name, binding_value) in buttons {
+                        if let Some(button) = GamepadButton::from_name(name)
                             && let Ok(binding) =
                                 serde_json::from_value::<ButtonBinding>(binding_value.clone())
                             && binding.validate().is_ok()
                         {
-                            *current = binding;
+                            layer.buttons.insert(button, binding);
                         }
                     }
                 }
@@ -435,10 +453,9 @@ impl Profile {
     }
 
     pub(crate) fn validate_for_device(&self, device: &DeviceDefinition) -> io::Result<()> {
-        let allow_inactive_targets =
-            self.output.is_some() || self.device.as_deref() == Some(device.id);
+        let same_device = self.device_id() == Some(device.id);
         for (index, layer) in self.layers.iter().enumerate() {
-            layer.validate_for_device(device, allow_inactive_targets)?;
+            layer.validate_for_device(device, same_device, self.output.is_some() || same_device)?;
             let duplicate = if !distinct_axis_plugins(layer, false) {
                 Some(message::ui_stick())
             } else if !distinct_axis_plugins(layer, true) {
@@ -452,15 +469,10 @@ impl Profile {
                     message::err_mapping_duplicate_axis_plugin(&index, &axis),
                 ));
             }
-            let bindings = device
-                .mapping_buttons()
-                .filter_map(|button| layer.binding(button).cloned())
-                .chain(
-                    layer
-                        .touchpad()
-                        .into_iter()
-                        .flat_map(|touchpad| touchpad.bindings().cloned()),
-                );
+            let bindings = layer
+                .buttons
+                .values()
+                .chain(layer.touchpad.iter().flat_map(TouchpadConfig::bindings));
             for binding in bindings {
                 if let Target::System { system } = binding.target
                     && system.layer() == index
@@ -914,7 +926,7 @@ fn profile_source(
         .get_mut("device")
         .and_then(|owner| owner.scalar())
         .and_then(serde_json::Value::as_str);
-    let allow_inactive_targets = output.is_some() || owner == Some(device.id);
+    let same_device = owner == Some(device.id);
     if !device.has_touchpad()
         && let Some(fields) = root.mapping_mut()
     {
@@ -928,7 +940,8 @@ fn profile_source(
                 layer,
                 content,
                 device,
-                allow_inactive_targets,
+                same_device,
+                output.is_some() || same_device,
                 &mut target_error,
             );
         }
@@ -936,22 +949,23 @@ fn profile_source(
     Ok((root.into_value(), output, target_error))
 }
 
-/// 按实体能力过滤输入。同型号或指定了输出的配置保留已识别的抽象目标，由原生编码筛选。
+/// 同型号离线保留 SDL 扩展键，跨型号导入只接收目标型号的默认来源。
 fn filter_layer(
     layer: &mut SourceValue,
     content: &str,
     device: &DeviceDefinition,
+    same_device: bool,
     allow_inactive_targets: bool,
     target_error: &mut Option<Text>,
 ) {
     let Some(fields) = layer.mapping_mut() else {
         return;
     };
+    let supports_button = |button| same_device || device.has_default_button(button);
     let mut discarded = Vec::new();
     if let Some(buttons) = fields.get_mut("buttons").and_then(SourceValue::mapping_mut) {
         buttons.retain(|name, binding| {
-            let supported = GamepadButton::from_name(name)
-                .is_some_and(|button| device.supports_source_button(button));
+            let supported = GamepadButton::from_name(name).is_some_and(supports_button);
             let keep = supported
                 && filter_binding(
                     binding,
@@ -1016,7 +1030,7 @@ fn filter_layer(
                 || slot
                     .strip_prefix("button_")
                     .and_then(GamepadButton::from_name)
-                    .is_some_and(|button| device.supports_source_button(button))
+                    .is_some_and(supports_button)
                 || (has_touchpad
                     && PressSource::all().any(|source| {
                         matches!(source, PressSource::Touchpad(..)) && source.key() == *slot

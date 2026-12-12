@@ -282,7 +282,7 @@ fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
 }
 
 #[test]
-fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sources() {
+fn same_device_preserves_extra_sources_and_inactive_targets() {
     let edge = device();
     let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     let profile = Profile::for_device(standard);
@@ -329,15 +329,26 @@ fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sour
             Profile::parse_for_device(&inactive.to_yaml().unwrap(), standard).unwrap(),
             profile
         );
-        let mut invalid = profile.clone();
-        invalid.layers[0]
-            .buttons
-            .insert(button, ButtonBinding::identity(GamepadButton::South));
-        assert!(invalid.validate_for_device(standard).is_err());
+        let mut extra = profile.clone();
         assert_eq!(
-            Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
-            profile
+            extra.layers[0].source_binding(button.into()),
+            Some(ButtonBinding::identity(button))
         );
+        extra.layers[0].set_button_binding(
+            standard,
+            button,
+            ButtonBinding::identity(GamepadButton::South),
+        );
+        extra.validate_for_device(standard).unwrap();
+        let yaml = extra.to_yaml().unwrap();
+        assert_eq!(Profile::parse_for_device(&yaml, standard).unwrap(), extra);
+        assert_eq!(Profile::repair(&yaml, standard).unwrap(), extra);
+        extra.layers[0].binding_mut(button).unwrap().target = Target::System {
+            system: SystemButton::Shift0,
+        };
+        assert!(extra.validate_for_device(standard).is_err());
+        extra.layers[0].set_button_binding(standard, button, ButtonBinding::identity(button));
+        assert_eq!(extra, profile);
     }
 }
 
@@ -644,10 +655,18 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     let plugin: crate::plugins::ButtonTarget =
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     let mut profile = Profile::for_device(edge);
+    profile.output = Some(OutputKind::Switch2Pro);
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
         plugin: plugin.clone(),
     };
+    layer.set_button_binding(
+        edge,
+        GamepadButton::Misc2,
+        ButtonBinding::identity(Target::Plugin {
+            plugin: plugin.clone(),
+        }),
+    );
     let entry = PluginOverride {
         target: ControlId {
             plugin: "missing_plugin".into(),
@@ -657,6 +676,7 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     };
     for slot in [
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()),
+        PluginSlot::Button(GamepadButton::Misc2.into()),
         crate::settings::profile::PluginSlot::Button(GamepadButton::LeftPaddle1.into()),
         PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
             TouchpadSide::Left,
@@ -676,7 +696,10 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
             "\n          plugin: missing_plugin\n          ignored_id_field: true\n",
         );
     assert!(yaml.contains("ignored_id_field"));
+    assert_eq!(Profile::parse_for_device(&yaml, edge).unwrap(), profile);
+    assert_eq!(Profile::repair(&yaml, edge).unwrap(), profile);
     let loaded = Profile::parse_for_device(&yaml, xbox).unwrap();
+    assert!(loaded.layers[0].binding(GamepadButton::Misc2).is_none());
     assert_eq!(
         loaded.layers[0]
             .binding(GamepadButton::South)
@@ -694,6 +717,18 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
 
 #[test]
 fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
+    for model in [device(), &padnorm_gamepad::models::STANDARD] {
+        let mut profile = Profile::for_device(model);
+        profile.layers[0].set_button_binding(
+            model,
+            GamepadButton::Touchpad,
+            ButtonBinding::identity(GamepadButton::South),
+        );
+        profile.validate_for_device(model).unwrap();
+        let yaml = profile.to_yaml().unwrap();
+        assert_eq!(Profile::parse_for_device(&yaml, model).unwrap(), profile);
+        assert_eq!(Profile::repair(&yaml, model).unwrap(), profile);
+    }
     let profile = Profile::for_device(device());
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     let legacy_entry =

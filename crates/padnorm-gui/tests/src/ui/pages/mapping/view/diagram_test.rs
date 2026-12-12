@@ -129,6 +129,16 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             playstation::PLAYSTATION5_BUTTON_MUTE,
         ),
         (
+            GamepadButton::Misc2,
+            OutputKind::DualSense,
+            crate::assets::navigation::GAMEPAD,
+        ),
+        (
+            GamepadButton::Misc2,
+            OutputKind::Xbox360,
+            crate::assets::navigation::GAMEPAD,
+        ),
+        (
             GamepadButton::South,
             OutputKind::DualShock4,
             playstation::PLAYSTATION_BUTTON_CROSS,

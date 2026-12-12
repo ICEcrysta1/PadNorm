@@ -2,17 +2,13 @@ use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
-use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 use sdl3_sys::gamepad::*;
 
-pub(crate) fn button(
-    control: SDL_GamepadButton,
-    model: &DeviceDefinition,
-) -> Option<GamepadButton> {
+pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
     use GamepadButton::*;
     Some(match control {
         SDL_GAMEPAD_BUTTON_SOUTH => South,
@@ -30,17 +26,17 @@ pub(crate) fn button(
         SDL_GAMEPAD_BUTTON_BACK => Back,
         SDL_GAMEPAD_BUTTON_START => Start,
         SDL_GAMEPAD_BUTTON_GUIDE => Guide,
-        SDL_GAMEPAD_BUTTON_MISC1 if model.input_buttons.contains(&Misc1) => Misc1,
-        SDL_GAMEPAD_BUTTON_MISC2 if model.input_buttons.contains(&Misc2) => Misc2,
+        SDL_GAMEPAD_BUTTON_MISC1 => Misc1,
+        SDL_GAMEPAD_BUTTON_MISC2 => Misc2,
+        SDL_GAMEPAD_BUTTON_MISC3 => Misc3,
+        SDL_GAMEPAD_BUTTON_MISC4 => Misc4,
+        SDL_GAMEPAD_BUTTON_MISC5 => Misc5,
+        SDL_GAMEPAD_BUTTON_MISC6 => Misc6,
         SDL_GAMEPAD_BUTTON_TOUCHPAD => Touchpad,
         SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle1,
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle1,
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model.input_buttons.contains(&LeftPaddle2) => {
-            LeftPaddle2
-        }
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model.input_buttons.contains(&RightPaddle2) => {
-            RightPaddle2
-        }
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 => LeftPaddle2,
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 => RightPaddle2,
         _ => return None,
     })
 }
