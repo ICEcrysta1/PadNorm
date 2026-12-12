@@ -67,15 +67,16 @@
 ---@field right_shoulder? PadNorm.ButtonState
 ---@field left_stick? PadNorm.ButtonState
 ---@field right_stick? PadNorm.ButtonState
----@field select? PadNorm.ButtonState
+---@field back? PadNorm.ButtonState
 ---@field start? PadNorm.ButtonState
----@field home? PadNorm.ButtonState
----@field microphone? PadNorm.ButtonState
----@field touchpad_click? PadNorm.ButtonState
----@field left_function? PadNorm.ButtonState
----@field right_function? PadNorm.ButtonState
----@field left_paddle? PadNorm.ButtonState
----@field right_paddle? PadNorm.ButtonState
+---@field guide? PadNorm.ButtonState
+---@field misc1? PadNorm.ButtonState
+---@field misc2? PadNorm.ButtonState
+---@field touchpad? PadNorm.ButtonState
+---@field left_paddle1? PadNorm.ButtonState
+---@field right_paddle1? PadNorm.ButtonState
+---@field left_paddle2? PadNorm.ButtonState
+---@field right_paddle2? PadNorm.ButtonState
 
 ---@class PadNorm.RawStick: PadNorm.StickInput
 ---@field kind "stick"

@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "右背面ボタン" };
     (mapping_button_a) => { "Aボタン" };
     (mapping_button_b) => { "Bボタン" };
+    (mapping_button_c) => { "Cボタン" };
     (mapping_button_x) => { "Xボタン" };
     (mapping_button_y) => { "Yボタン" };
+    (mapping_capture) => { "キャプチャーボタン" };
     (xbox_lb) => { "左ショルダーボタン" };
     (xbox_rb) => { "右ショルダーボタン" };
     (xbox_lt) => { "左トリガー" };

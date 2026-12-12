@@ -148,7 +148,7 @@ impl Input {
     ) -> PressTable<ButtonState> {
         let click = self
             .raw
-            .control(GamepadButton::TouchpadClick)
+            .control(GamepadButton::Touchpad)
             .unwrap_or_default()
             .pressed;
         let touched = self.touchpad.contacts.map(|contact| contact.is_some());
@@ -165,7 +165,7 @@ impl Input {
                 return ButtonState::default();
             }
             let pressed = match source {
-                PressSource::Button(GamepadButton::TouchpadClick) => native_click,
+                PressSource::Button(GamepadButton::Touchpad) => native_click,
                 PressSource::Button(button) => {
                     return self.raw.control(button).unwrap_or_default();
                 }

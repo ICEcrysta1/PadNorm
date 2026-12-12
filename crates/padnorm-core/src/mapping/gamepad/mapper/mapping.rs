@@ -452,7 +452,7 @@ impl Mapper {
         let whole_mapped = touch_mapped(TouchpadSide::Whole);
         let clicked = input
             .raw
-            .control(GamepadButton::TouchpadClick)
+            .control(GamepadButton::Touchpad)
             .unwrap_or_default()
             .pressed;
         GamepadOutput {

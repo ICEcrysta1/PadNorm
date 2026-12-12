@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "Right Back Button" };
     (mapping_button_a) => { "A Button" };
     (mapping_button_b) => { "B Button" };
+    (mapping_button_c) => { "C Button" };
     (mapping_button_x) => { "X Button" };
     (mapping_button_y) => { "Y Button" };
+    (mapping_capture) => { "Capture Button" };
     (xbox_lb) => { "Left Bumper" };
     (xbox_rb) => { "Right Bumper" };
     (xbox_lt) => { "Left Trigger" };

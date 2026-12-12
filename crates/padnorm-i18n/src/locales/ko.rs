@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "오른쪽 후면 버튼" };
     (mapping_button_a) => { "A 버튼" };
     (mapping_button_b) => { "B 버튼" };
+    (mapping_button_c) => { "C 버튼" };
     (mapping_button_x) => { "X 버튼" };
     (mapping_button_y) => { "Y 버튼" };
+    (mapping_capture) => { "캡처 버튼" };
     (xbox_lb) => { "왼쪽 범퍼" };
     (xbox_rb) => { "오른쪽 범퍼" };
     (xbox_lt) => { "왼쪽 트리거" };

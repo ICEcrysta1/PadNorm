@@ -1085,7 +1085,7 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
         ] {
             input.touchpad.update(contacts.into_iter().flatten());
             input.raw.set_control(
-                GamepadButton::TouchpadClick,
+                GamepadButton::Touchpad,
                 ButtonState {
                     pressed: click,
                     value: if click { 255 } else { 0 },
@@ -1093,7 +1093,7 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
             );
             let output = mapper.apply(input, &[]);
             assert_eq!(
-                output.button(GamepadButton::TouchpadClick),
+                output.button(GamepadButton::Touchpad),
                 ButtonState {
                     pressed: click,
                     value: if click { 255 } else { 0 },
@@ -1674,7 +1674,7 @@ mod shift_tests {
             };
             report.as_bytes_mut()[33] = 0;
             report.as_bytes_mut()[34] = 100;
-            report.set_button(GamepadButton::TouchpadClick, true);
+            report.set_button(GamepadButton::Touchpad, true);
             mapper.apply(&InputReport::DualSense(report));
             report.as_bytes_mut()[33] = 0x80;
             mapper.apply(&InputReport::DualSense(report));
@@ -1685,7 +1685,7 @@ mod shift_tests {
                 unreachable!()
             };
             assert!(mapper.keyboard_state().pressed(KeyboardKey::W));
-            assert!(!output.pressed(GamepadButton::TouchpadClick));
+            assert!(!output.pressed(GamepadButton::Touchpad));
         }
     }
 }

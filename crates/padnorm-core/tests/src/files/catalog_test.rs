@@ -959,7 +959,10 @@ fn imports_for_each_device_without_overwriting_files() {
         layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin {
             plugin: plugin.clone(),
         };
-        layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
+        layer
+            .binding_mut(GamepadButton::LeftPaddle1)
+            .unwrap()
+            .target = GamepadButton::North.into();
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()

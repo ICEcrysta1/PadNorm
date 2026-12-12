@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "右背键" };
     (mapping_button_a) => { "A 键" };
     (mapping_button_b) => { "B 键" };
+    (mapping_button_c) => { "C 键" };
     (mapping_button_x) => { "X 键" };
     (mapping_button_y) => { "Y 键" };
+    (mapping_capture) => { "截图键" };
     (xbox_lb) => { "左肩键" };
     (xbox_rb) => { "右肩键" };
     (xbox_lt) => { "左扳机" };

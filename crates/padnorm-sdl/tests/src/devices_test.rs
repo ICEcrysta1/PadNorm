@@ -466,15 +466,31 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     }
     for model in [&models::XBOX_360, &models::DUALSHOCK_4, &models::SWITCH_PRO] {
         assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, model), None);
+        assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC2, model), None);
     }
+    let extended = DeviceDefinition {
+        input_buttons: &[GamepadButton::Misc1, GamepadButton::Misc2],
+        ..models::STANDARD
+    };
+    assert_eq!(
+        input::button(SDL_GAMEPAD_BUTTON_MISC1, &extended),
+        Some(GamepadButton::Misc1)
+    );
+    assert_eq!(
+        input::button(SDL_GAMEPAD_BUTTON_MISC2, &extended),
+        Some(GamepadButton::Misc2)
+    );
     for (button, control) in [
-        (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Microphone),
-        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle),
-        (SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, GamepadButton::RightPaddle),
-        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, GamepadButton::LeftFunction),
+        (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Misc1),
+        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle1),
+        (
+            SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
+            GamepadButton::RightPaddle1,
+        ),
+        (SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, GamepadButton::LeftPaddle2),
         (
             SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2,
-            GamepadButton::RightFunction,
+            GamepadButton::RightPaddle2,
         ),
     ] {
         assert_eq!(

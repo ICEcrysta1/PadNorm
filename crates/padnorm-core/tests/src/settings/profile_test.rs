@@ -98,7 +98,7 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
             .target,
         GamepadButton::South.into()
     );
-    assert!(!Target::from(GamepadButton::LeftFunction).is_supported_by(xbox.default_output));
+    assert!(!Target::from(GamepadButton::LeftPaddle2).is_supported_by(xbox.default_output));
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
             profile.layers[0]
                 .binding_mut(GamepadButton::South)
                 .unwrap()
-                .target = GamepadButton::LeftFunction.into();
+                .target = GamepadButton::LeftPaddle2.into();
 
             let yaml = profile.to_yaml().unwrap();
             assert!(yaml.contains(&format!("output: {id}")));
@@ -290,7 +290,7 @@ fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sour
     assert!(
         !profile.layers[0]
             .buttons
-            .contains_key(&GamepadButton::LeftFunction)
+            .contains_key(&GamepadButton::LeftPaddle2)
     );
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     assert_eq!(Profile::parse_for_device(&yaml, standard).unwrap(), profile);
@@ -305,10 +305,10 @@ fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sour
     );
 
     for button in [
-        GamepadButton::LeftFunction,
-        GamepadButton::RightFunction,
-        GamepadButton::LeftPaddle,
-        GamepadButton::RightPaddle,
+        GamepadButton::LeftPaddle1,
+        GamepadButton::RightPaddle1,
+        GamepadButton::LeftPaddle2,
+        GamepadButton::RightPaddle2,
     ] {
         let mut inactive = profile.clone();
         inactive.layers[0]
@@ -348,8 +348,8 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     for source in devices {
         let mut original = Profile::for_device(source);
-        let target = if source.supports_output_button(GamepadButton::Microphone) {
-            GamepadButton::Microphone
+        let target = if source.supports_output_button(GamepadButton::Misc1) {
+            GamepadButton::Misc1
         } else {
             GamepadButton::North
         };
@@ -370,7 +370,7 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                 .trigger_mut()
                 .quick_trigger = true;
             if let Some(touchpad) = layer.touchpad_mut() {
-                touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::TouchpadClick));
+                touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::Touchpad));
             }
             layer.plugin_config_mut().insert(
                 crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
@@ -657,7 +657,7 @@ fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     };
     for slot in [
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()),
-        crate::settings::profile::PluginSlot::Button(GamepadButton::LeftPaddle.into()),
+        crate::settings::profile::PluginSlot::Button(GamepadButton::LeftPaddle1.into()),
         PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
             TouchpadSide::Left,
             TouchpadAction::Touch,
@@ -697,7 +697,7 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let profile = Profile::for_device(device());
     let yaml = serde_saphyr::to_string(&profile).unwrap();
     let legacy_entry =
-        "buttons:\n  touchpad_click:\n    target:\n      gamepad: south\n    toggle: true\n";
+        "buttons:\n  touchpad:\n    target:\n      gamepad: south\n    toggle: true\n";
     let mixed = yaml.replacen("buttons:\n", legacy_entry, 1);
     assert!(parse(&mixed).is_err());
     let missing = &yaml[..yaml.find("touchpad:\n").unwrap()];
@@ -708,7 +708,7 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut invalid = Profile::for_device(standard);
     invalid.layers[0].touchpad_mut().unwrap().left.touch =
-        Some(ButtonBinding::identity(GamepadButton::LeftFunction));
+        Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
     assert_eq!(
         Profile::parse_for_device(&invalid.to_yaml().unwrap(), standard).unwrap(),
         invalid

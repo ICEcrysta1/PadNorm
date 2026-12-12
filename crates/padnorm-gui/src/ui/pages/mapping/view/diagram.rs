@@ -51,8 +51,8 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::settings::profile::Layer;
 use padnorm_message::Text;
 use padnorm_message::message;
@@ -125,7 +125,7 @@ struct Builtin {
 }
 
 fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
-    if device.input_buttons.contains(&GamepadButton::LeftFunction) {
+    if device.input_buttons.contains(&GamepadButton::LeftPaddle2) {
         gamepad::DUALSENSE_EDGE
     } else if device.has_touchpad() {
         gamepad::DUALSENSE

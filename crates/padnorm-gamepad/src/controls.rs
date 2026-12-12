@@ -52,15 +52,16 @@ gamepad_buttons! {
     RightTrigger => Axis, "right_trigger";
     LeftStick => Button, "left_stick";
     RightStick => Button, "right_stick";
-    Select => Button, "select";
+    Back => Button, "back";
     Start => Button, "start";
-    Home => Button, "home";
-    Microphone => Button, "microphone";
-    TouchpadClick => Button, "touchpad_click";
-    LeftFunction => Button, "left_function";
-    RightFunction => Button, "right_function";
-    LeftPaddle => Button, "left_paddle";
-    RightPaddle => Button, "right_paddle";
+    Guide => Button, "guide";
+    Misc1 => Button, "misc1";
+    Misc2 => Button, "misc2";
+    Touchpad => Button, "touchpad";
+    LeftPaddle1 => Button, "left_paddle1";
+    RightPaddle1 => Button, "right_paddle1";
+    LeftPaddle2 => Button, "left_paddle2";
+    RightPaddle2 => Button, "right_paddle2";
 }
 
 impl GamepadButton {
@@ -135,7 +136,7 @@ impl PressSource {
     pub fn output_button(self) -> GamepadButton {
         match self {
             Self::Button(button) => button,
-            Self::Touchpad(..) => GamepadButton::TouchpadClick,
+            Self::Touchpad(..) => GamepadButton::Touchpad,
         }
     }
 }

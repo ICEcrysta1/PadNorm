@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "Rechte Rückseitentaste" };
     (mapping_button_a) => { "A-Taste" };
     (mapping_button_b) => { "B-Taste" };
+    (mapping_button_c) => { "C-Taste" };
     (mapping_button_x) => { "X-Taste" };
     (mapping_button_y) => { "Y-Taste" };
+    (mapping_capture) => { "Aufnahmetaste" };
     (xbox_lb) => { "Linke Schultertaste" };
     (xbox_rb) => { "Rechte Schultertaste" };
     (xbox_lt) => { "Linker Trigger" };

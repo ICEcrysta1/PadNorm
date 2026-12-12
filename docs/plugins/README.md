@@ -281,8 +281,10 @@ Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curve
 | 面键 | `south`、`east`、`west`、`north` |
 | 十字键 | `dpad_up`、`dpad_right`、`dpad_down`、`dpad_left` |
 | 肩键及摇杆按压 | `left_shoulder`、`right_shoulder`、`left_stick`、`right_stick` |
-| 其它按钮 | `select`、`start`、`home`、`microphone`、`touchpad_click` |
-| 功能键和背键 | `left_function`、`right_function`、`left_paddle`、`right_paddle` |
+| 系统键 | `back`、`start`、`guide` |
+| 扩展键 | `misc1`、`misc2` |
+| 触摸板按压 | `touchpad` |
+| 背键 | `left_paddle1`、`right_paddle1`、`left_paddle2`、`right_paddle2` |
 
 | 绑定规则 | 行为 |
 | --- | --- |

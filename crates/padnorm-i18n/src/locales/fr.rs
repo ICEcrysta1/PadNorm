@@ -188,8 +188,10 @@ macro_rules! message {
     (dualsense_rear_right) => { "Bouton arrière droit" };
     (mapping_button_a) => { "Bouton A" };
     (mapping_button_b) => { "Bouton B" };
+    (mapping_button_c) => { "Bouton C" };
     (mapping_button_x) => { "Bouton X" };
     (mapping_button_y) => { "Bouton Y" };
+    (mapping_capture) => { "Bouton de capture d’écran" };
     (xbox_lb) => { "Bouton de tranche gauche" };
     (xbox_rb) => { "Bouton de tranche droit" };
     (xbox_lt) => { "Gâchette gauche" };

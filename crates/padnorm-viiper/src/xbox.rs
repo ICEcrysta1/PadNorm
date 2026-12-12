@@ -26,21 +26,21 @@ pub struct OutputReport {
 pub fn mask(button: GamepadButton) -> u32 {
     use GamepadButton::*;
     match button {
-        DpadUp => 0x0001,
-        DpadDown => 0x0002,
-        DpadLeft => 0x0004,
-        DpadRight => 0x0008,
-        Start => 0x0010,
-        Select => 0x0020,
-        LeftStick => 0x0040,
-        RightStick => 0x0080,
-        LeftShoulder => 0x0100,
-        RightShoulder => 0x0200,
-        Home => 0x0400,
         South => 0x1000,
         East => 0x2000,
         West => 0x4000,
         North => 0x8000,
+        DpadUp => 0x0001,
+        DpadRight => 0x0008,
+        DpadDown => 0x0002,
+        DpadLeft => 0x0004,
+        LeftShoulder => 0x0100,
+        RightShoulder => 0x0200,
+        LeftStick => 0x0040,
+        RightStick => 0x0080,
+        Back => 0x0020,
+        Start => 0x0010,
+        Guide => 0x0400,
         _ => 0,
     }
 }

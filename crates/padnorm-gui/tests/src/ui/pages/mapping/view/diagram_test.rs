@@ -68,28 +68,78 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             OutputKind::Switch2Pro,
             switch::SWITCH_BUTTON_B,
         ),
-        (GamepadButton::East, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_A),
-        (GamepadButton::North, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_X),
+        (
+            GamepadButton::East,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_A,
+        ),
         (
             GamepadButton::West,
             OutputKind::Switch2Pro,
             switch::SWITCH_BUTTON_Y,
         ),
-        (GamepadButton::LeftTrigger, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_ZL),
-        (GamepadButton::RightPaddle, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_GR),
-        (GamepadButton::Home, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_HOME),
+        (
+            GamepadButton::North,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_X,
+        ),
+        (
+            GamepadButton::LeftTrigger,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_ZL,
+        ),
+        (
+            GamepadButton::LeftStick,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_STICK_SIDE_L,
+        ),
+        (
+            GamepadButton::RightStick,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_STICK_SIDE_R,
+        ),
+        (
+            GamepadButton::Guide,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_HOME,
+        ),
+        (
+            GamepadButton::Misc1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_CAPTURE,
+        ),
+        (
+            GamepadButton::Misc2,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_C,
+        ),
+        (
+            GamepadButton::LeftPaddle1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_GL,
+        ),
+        (
+            GamepadButton::RightPaddle1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_GR,
+        ),
+        (
+            GamepadButton::Misc1,
+            OutputKind::DualSense,
+            playstation::PLAYSTATION5_BUTTON_MUTE,
+        ),
         (
             GamepadButton::South,
             OutputKind::DualShock4,
             playstation::PLAYSTATION_BUTTON_CROSS,
         ),
         (
-            GamepadButton::TouchpadClick,
+            GamepadButton::Touchpad,
             OutputKind::Xbox360,
             playstation::PLAYSTATION5_TOUCHPAD_PRESS,
         ),
         (
-            GamepadButton::LeftPaddle,
+            GamepadButton::LeftPaddle1,
             OutputKind::Xbox360,
             playstation::PLAYSTATION5_ELITE_LB,
         ),
@@ -686,7 +736,7 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if matches!(
                     target.selection,
-                    Selection::Button(GamepadButton::Select | GamepadButton::Start)
+                    Selection::Button(GamepadButton::Back | GamepadButton::Start)
                 ) {
                     if !split {
                         let diagonal = assert_button_arrival(target, route);

@@ -118,26 +118,26 @@ fn encode(
 fn mask(button: GamepadButton) -> u32 {
     use GamepadButton::*;
     match button {
-        West => 0x000010,
         South => 0x000020,
         East => 0x000040,
+        West => 0x000010,
         North => 0x000080,
         LeftShoulder => 0x000100,
         RightShoulder => 0x000200,
         LeftTrigger => 0x000400,
         RightTrigger => 0x000800,
-        Select => 0x001000,
-        Start => 0x002000,
         LeftStick => 0x004000,
         RightStick => 0x008000,
-        Home => 0x010000,
-        TouchpadClick => 0x020000,
-        Microphone => 0x040000,
-        LeftFunction => 0x100000,
-        RightFunction => 0x200000,
-        LeftPaddle => 0x400000,
-        RightPaddle => 0x800000,
-        DpadUp | DpadDown | DpadLeft | DpadRight => 0,
+        Back => 0x001000,
+        Start => 0x002000,
+        Guide => 0x010000,
+        Misc1 => 0x040000,
+        Touchpad => 0x020000,
+        LeftPaddle1 => 0x400000,
+        RightPaddle1 => 0x800000,
+        LeftPaddle2 => 0x100000,
+        RightPaddle2 => 0x200000,
+        _ => 0,
     }
 }
 

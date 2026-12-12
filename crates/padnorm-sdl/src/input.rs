@@ -20,25 +20,26 @@ pub(crate) fn button(
         SDL_GAMEPAD_BUTTON_WEST => West,
         SDL_GAMEPAD_BUTTON_NORTH => North,
         SDL_GAMEPAD_BUTTON_DPAD_UP => DpadUp,
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT => DpadRight,
         SDL_GAMEPAD_BUTTON_DPAD_DOWN => DpadDown,
         SDL_GAMEPAD_BUTTON_DPAD_LEFT => DpadLeft,
-        SDL_GAMEPAD_BUTTON_DPAD_RIGHT => DpadRight,
         SDL_GAMEPAD_BUTTON_LEFT_SHOULDER => LeftShoulder,
         SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER => RightShoulder,
         SDL_GAMEPAD_BUTTON_LEFT_STICK => LeftStick,
         SDL_GAMEPAD_BUTTON_RIGHT_STICK => RightStick,
-        SDL_GAMEPAD_BUTTON_BACK => Select,
+        SDL_GAMEPAD_BUTTON_BACK => Back,
         SDL_GAMEPAD_BUTTON_START => Start,
-        SDL_GAMEPAD_BUTTON_GUIDE => Home,
-        SDL_GAMEPAD_BUTTON_TOUCHPAD => TouchpadClick,
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle,
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
-        SDL_GAMEPAD_BUTTON_MISC1 if model.input_buttons.contains(&Microphone) => Microphone,
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model.input_buttons.contains(&LeftFunction) => {
-            LeftFunction
+        SDL_GAMEPAD_BUTTON_GUIDE => Guide,
+        SDL_GAMEPAD_BUTTON_MISC1 if model.input_buttons.contains(&Misc1) => Misc1,
+        SDL_GAMEPAD_BUTTON_MISC2 if model.input_buttons.contains(&Misc2) => Misc2,
+        SDL_GAMEPAD_BUTTON_TOUCHPAD => Touchpad,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle1,
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle1,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model.input_buttons.contains(&LeftPaddle2) => {
+            LeftPaddle2
         }
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model.input_buttons.contains(&RightFunction) => {
-            RightFunction
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model.input_buttons.contains(&RightPaddle2) => {
+            RightPaddle2
         }
         _ => return None,
     })

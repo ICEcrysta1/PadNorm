@@ -3,8 +3,8 @@
 # layout 的上下两组从左到右排列，左右两组从上到下排列。
 layout:
   top:
-    - select
-    - home
+    - back
+    - guide
     - start
   left:
     - left_trigger
@@ -24,7 +24,7 @@ layout:
     - west
     - right_stick
     - right_stick_press
-  bottom: [left_paddle, right_paddle]
+  bottom: [left_paddle1, right_paddle1]
 controls:
   - control: left_trigger
     anchor: [430, 90]
@@ -34,7 +34,7 @@ controls:
     anchor: [420, 151]
     hit_size: [110, 45]
     shape_ids: [left_shoulder_region]
-  - control: select
+  - control: back
     anchor: [547.5, 271.3]
     hit_size: [32, 32]
     shape_ids: [_选择]
@@ -98,16 +98,16 @@ controls:
     anchor: [693.632, 379.788]
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆_底座-2]
-  - control: home
+  - control: guide
     anchor: [600, 204]
     hit_size: [45, 45]
     shape_ids: [xbox_logo]
-  - control: left_paddle
+  - control: left_paddle1
     anchor: [383, 472]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
-  - control: right_paddle
+  - control: right_paddle1
     anchor: [817, 472]
     hit_size: [24, 30]
     shape_ids: []

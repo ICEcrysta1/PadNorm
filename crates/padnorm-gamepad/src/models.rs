@@ -100,7 +100,7 @@ impl OutputKind {
             Self::DualSenseEdge => EDGE_BUTTONS,
             Self::Xbox360 => COMMON,
             Self::DualShock4 => WITH_TOUCHPAD,
-            Self::Switch2Pro => WITH_PADDLES,
+            Self::Switch2Pro => SWITCH_2_PRO_BUTTONS,
         }
     }
 
@@ -153,11 +153,11 @@ impl DeviceDefinition {
         self.input_buttons
             .iter()
             .copied()
-            .filter(|&button| button != GamepadButton::TouchpadClick)
+            .filter(|&button| button != GamepadButton::Touchpad)
     }
 
     pub fn has_touchpad(&self) -> bool {
-        self.input_buttons.contains(&GamepadButton::TouchpadClick)
+        self.input_buttons.contains(&GamepadButton::Touchpad)
     }
 
     /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
@@ -204,22 +204,23 @@ macro_rules! buttons {
         &[
             South, East, West, North, DpadUp, DpadRight, DpadDown, DpadLeft,
             LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, LeftStick, RightStick,
-            Select, Start, Home, $($extra),*
+            Back, Start, Guide, $($extra),*
         ]
     }};
 }
 
 const COMMON: &[GamepadButton] = buttons!();
-const WITH_PADDLES: &[GamepadButton] = buttons!(LeftPaddle, RightPaddle);
-const WITH_TOUCHPAD: &[GamepadButton] = buttons!(TouchpadClick);
-const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Microphone, TouchpadClick);
+const WITH_PADDLES: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
+const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
+const WITH_TOUCHPAD: &[GamepadButton] = buttons!(Touchpad);
+const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
 const EDGE_BUTTONS: &[GamepadButton] = buttons!(
-    Microphone,
-    TouchpadClick,
-    LeftFunction,
-    RightFunction,
-    LeftPaddle,
-    RightPaddle,
+    Misc1,
+    Touchpad,
+    LeftPaddle1,
+    RightPaddle1,
+    LeftPaddle2,
+    RightPaddle2,
 );
 
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {

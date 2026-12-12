@@ -251,15 +251,14 @@ impl Layer {
 
     pub(crate) fn source_binding(&self, source: PressSource) -> Option<ButtonBinding> {
         self.binding(source).cloned().or_else(|| {
-            use GamepadButton::TouchpadClick;
+            use GamepadButton::Touchpad;
             if self.touchpad.is_some()
                 && matches!(
                     source,
-                    PressSource::Button(TouchpadClick)
-                        | PressSource::Touchpad(_, TouchpadAction::Press)
+                    PressSource::Button(Touchpad) | PressSource::Touchpad(_, TouchpadAction::Press)
                 )
             {
-                Some(ButtonBinding::identity(TouchpadClick))
+                Some(ButtonBinding::identity(Touchpad))
             } else {
                 None
             }
