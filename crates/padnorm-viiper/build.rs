@@ -3,10 +3,7 @@
 use std::env;
 use std::io;
 use std::path::Path;
-use std::path::PathBuf;
 use std::process::Stdio;
-
-use files::copy_if_changed;
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
@@ -18,27 +15,17 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    let script = "scripts/build_viiper_raw.py";
-    println!("cargo:rerun-if-env-changed=PATH");
-    println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rerun-if-changed=patch/raw.patch");
-    println!("cargo:rerun-if-changed={script}");
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
-    );
+    let out = padnorm_build::out_dir()?;
     let profile = padnorm_build::profile_dir(&out)?;
     let windows_compiler = (target_os.as_deref() == Ok("windows"))
         .then(|| padnorm_build::target_tool("CC"))
         .transpose()?;
-    let built = padnorm_build::run_python(|python| {
+    let built = padnorm_build::run_python("scripts/build_viiper_raw.py", |python| {
         if let Some(compiler) = &windows_compiler {
             python.env("CC", compiler);
         }
-        python
-            .arg(script)
-            .arg(profile)
-            .stderr(Stdio::inherit())
-            .output()
+        python.arg(profile).stderr(Stdio::inherit()).output()
     })?;
     if !built.status.success() {
         return Err(io::Error::other("构建 VIIPER 运行库失败"));
@@ -58,22 +45,20 @@ fn main() -> io::Result<()> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| io::Error::other("VIIPER 运行库路径缺少文件名"))?;
-    let destination = profile.join(library);
-    for path in [
-        Path::new(compiler),
-        source,
-        &destination,
-        &cache.join("build.sha256"),
-        &cache.join("libVIIPER_raw.h"),
-    ] {
-        println!("cargo:rerun-if-changed={}", path.display());
+    // Windows 编译器由 target_tool 选取并追踪，Linux 由构建脚本解析 CC。
+    if windows_compiler.is_none() {
+        println!("cargo:rerun-if-env-changed=CC");
+        println!("cargo:rerun-if-changed={compiler}");
     }
-    copy_if_changed(source, profile, Path::new(library))?;
+    for name in ["build.sha256", "libVIIPER_raw.h"] {
+        println!("cargo:rerun-if-changed={}", cache.join(name).display());
+    }
+    padnorm_build::stage_file(source, profile, library)?;
     println!("cargo:rustc-env=PADNORM_VIIPER_LIBRARY_NAME={library}");
     if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
         println!(
             "cargo:rustc-env=PADNORM_BUILT_VIIPER_LIBRARY={}",
-            destination.display()
+            profile.join(library).display()
         );
     }
     Ok(())

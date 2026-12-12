@@ -47,16 +47,10 @@ pub fn mask(button: GamepadButton) -> u32 {
 
 impl OutputReport {
     pub fn from_mapped(output: &GamepadOutput) -> Self {
-        let buttons = OutputKind::Xbox360
-            .output_buttons()
-            .iter()
-            .copied()
-            .filter(|&button| output.button(button).pressed)
-            .fold(0, |bits, button| bits | mask(button));
         let [left_stick, right_stick] =
             [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
         Self {
-            buttons,
+            buttons: crate::encode_buttons(OutputKind::Xbox360.output_buttons(), output, mask),
             reserved: [0; 6],
             left_stick,
             right_stick,

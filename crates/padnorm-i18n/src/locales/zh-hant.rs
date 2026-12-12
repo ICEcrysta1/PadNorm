@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向互換" };
     (mapping_circular) => { "圓形範圍修正" };
     (mapping_circular_hint) => { "把方形範圍修正為圓形" };
-    (mapping_digital_trigger_hint) => { "數位輸出跟隨原始按下位，無法僅由行程確定" };
     (mapping_trigger_preview_hint) => { "預覽顯示從釋放到逐步壓下時的輸出" };
     (mapping_trigger_advanced) => { "扳機進階" };
     (mapping_default_actuation) => { "使用預設觸發行程" };
-    (mapping_preserve_press) => { "保留原始按下位" };
-    (mapping_native_actuation_hint) => { "原始行程超過 30/255 時按下，關閉後可自訂" };
-    (mapping_custom_actuation_hint) => { "關閉後可設定觸發行程" };
+    (mapping_native_actuation_hint) => { "原始行程超過 {}/{} 時按下，關閉後可自訂" };
     (mapping_quick_trigger) => { "快速觸發" };
     (mapping_quick_trigger_hint) => { "回鬆即釋放，再壓下即觸發" };
     (mapping_curve_linear) => { "線性" };

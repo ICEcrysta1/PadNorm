@@ -58,16 +58,8 @@ impl Selection {
                 Some(PluginSlot::Button(button.into())),
                 button.trigger_axis().map(PluginSlot::Axis),
             ],
-            Self::Touchpad(side) => [
-                Some(PluginSlot::Button(PressSource::Touchpad(
-                    side,
-                    TouchpadAction::Touch,
-                ))),
-                Some(PluginSlot::Button(PressSource::Touchpad(
-                    side,
-                    TouchpadAction::Press,
-                ))),
-            ],
+            Self::Touchpad(side) => TouchpadAction::ALL
+                .map(|action| Some(PluginSlot::Button(PressSource::Touchpad(side, action)))),
         }
     }
 

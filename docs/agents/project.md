@@ -7,7 +7,7 @@
 ## 目录与职责
 
 ```text
-Vision_output/
+PadNorm/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
 ├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
@@ -20,12 +20,10 @@ Vision_output/
 ├── deny.toml                           Rust 依赖的安全公告、版本、许可证和来源检查
 ├── crates/
 │   ├── padnorm-app/                    padnorm 可执行入口与编译时前端选择，详见下方目录树
-│   ├── padnorm-build/                  应用、VIIPER 和 Windows 支持包共用的 Cargo 构建依赖及 Python 脚本辅助
+│   ├── padnorm-build/                  应用、SDL、VIIPER 和 Windows 支持包共用的 Cargo 构建辅助
 │   │   ├── Cargo.toml                  共享构建包元信息
-│   │   ├── src/lib.rs                  定位 Python 和 LLVM-MinGW、编译 Windows 资源、部署 Windows/Linux SDL3 运行库与第三方许可，Windows 上直接启动所选环境的基础解释器
-│   │   └── scripts/
-│   │       ├── path_safety.py         SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
-│   │       └── prepare_sdl.py         校验 Windows SDL3 DLL 归档或构建 Linux x86_64 SDL3 共享库，准备对应许可
+│   │   ├── src/lib.rs                  定位输出目录及目标工具、编译 Windows 资源、运行 Python 脚本、追踪并按需部署各包指定的文件
+│   │   └── scripts/path_safety.py      SDL、VIIPER 和发行打包共用的路径检查，逐级拒绝符号链接及重解析点
 │   ├── padnorm-core/                   核心库包，Rust 导入名 padnorm_core，详见下方目录树
 │   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，使用 padnorm-core 和 padnorm-theme，详见下方目录树
 │   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
@@ -88,7 +86,8 @@ Vision_output/
 │   │           └── de.rs               德文界面及宿主诊断
 │   ├── padnorm-gamepad/src/           手柄控件、输入与触点状态、统一输出帧、型号、设备能力、隔离约定，详见 devices.md
 │   ├── padnorm-sdl/                    SDL3 手柄数据源
-│   │   ├── build.rs                   部署 SDL3 与许可
+│   │   ├── build.rs                   选择目标平台的 SDL3 运行库和缓存目录，部署运行库与许可
+│   │   ├── scripts/prepare_sdl.py     校验 Windows SDL3 DLL 归档或构建 Linux x86_64 SDL3 共享库，准备对应许可
 │   │   ├── src/                       动态绑定、事件泵、设备识别、统一采样及反馈
 │   │   └── tests/src/devices_test.rs  虚拟手柄事件和采样验证
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
@@ -104,7 +103,7 @@ Vision_output/
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
-│   ├── padnorm-wait/                   核心、files 与 Windows 支持包共用的同步等待原语
+│   ├── padnorm-wait/                   SDL、files 与 Windows 支持包共用的同步等待原语
 │   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
 │   │   └── tests/src/lib_test.rs        探测间隔、截止时间、中断与错误返回
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
@@ -168,7 +167,7 @@ crates/padnorm-core/
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引及已注册按钮图标定位
+│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、按类型注册和索引控件及定位已注册按钮图标
 │   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
 │   │   ├── manifest.rs                 插件清单读取、声明校验的字段诊断及相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
@@ -222,7 +221,7 @@ crates/padnorm-core/
 │   │   │       └── native.rs           同步鼠标映射输出并调用平台提交
 │   │   └── system/
 │   │       ├── mod.rs                  系统映射模块声明与导出
-│   │       └── shift.rs                软件 Shift 层级捕获、优先级、放行和解除状态
+│   │       └── shift.rs                定义配置、映射和界面共用的 Shift 层列表，处理层级捕获、优先级、放行和解除状态
 │   ├── files/
 │   │   ├── mod.rs                     核心配置持久化模块入口，底层文件操作直接使用 files 包
 │   │   ├── background.rs              后台任务、保存登记、向传入的出口投递保存错误及退出等待
@@ -329,7 +328,7 @@ crates/padnorm-gui/
 │   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、GUI 主题校验与回退，分别保存和重载核心及 GUI 配置并合并外部变更
 │   │   │   │   └── view/
 │   │   │   │       ├── mod.rs          设置视图模块声明与导出
-│   │   │   │       ├── layout.rs       页面布局与保存、撤销重载及恢复默认操作
+│   │   │   │       ├── layout.rs       设置与映射共用的选项行、设置页布局与保存、撤销重载及恢复默认操作
 │   │   │   │       ├── repositories.rs 在线仓库及来源刷新状态
 │   │   │   │       ├── mappings.rs     持久映射总开关与已记忆设备列表
 │   │   │   │       └── appearance.rs   语言、配色及界面字体选择，列出默认字体与已安装的系统字体族
@@ -347,7 +346,7 @@ crates/padnorm-gui/
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
-│   │   │           ├── properties.rs   实体控件属性、按有效输出型号选择手柄目标、映射参数、曲线预览与局部插件配置
+│   │   │           ├── properties.rs   实体控件属性、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
 │   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
@@ -385,7 +384,7 @@ crates/padnorm-gui/
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按型号选取手柄按键名称和图标，并为按键 SVG 换色
+│   │   │   │   ├── icons.rs             按型号统一选择按键名称、按键及摇杆图标，并为按键 SVG 换色
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材

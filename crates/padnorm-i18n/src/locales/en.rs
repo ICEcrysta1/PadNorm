@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Swap up and down" };
     (mapping_circular) => { "Circular Range" };
     (mapping_circular_hint) => { "Correct the square range to a circle" };
-    (mapping_digital_trigger_hint) => { "Digital output follows the original pressed state and cannot be determined from travel alone" };
     (mapping_trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest" };
     (mapping_trigger_advanced) => { "Advanced Trigger" };
     (mapping_default_actuation) => { "Default Actuation" };
-    (mapping_preserve_press) => { "Keep Original Pressed State" };
-    (mapping_native_actuation_hint) => { "Pressed above 30/255 raw travel. Disable to customize" };
-    (mapping_custom_actuation_hint) => { "Disable to set an actuation point" };
+    (mapping_native_actuation_hint) => { "Pressed above {}/{} raw travel. Disable to customize" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Release as the trigger moves back; reactivate on renewed press" };
     (mapping_curve_linear) => { "Linear" };

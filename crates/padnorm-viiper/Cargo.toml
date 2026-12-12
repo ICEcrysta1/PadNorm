@@ -19,5 +19,4 @@ padnorm-gamepad = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 
 [build-dependencies]
-files = { workspace = true }
 padnorm-build = { workspace = true }

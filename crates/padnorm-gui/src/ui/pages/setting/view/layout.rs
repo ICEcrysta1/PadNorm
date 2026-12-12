@@ -1,4 +1,6 @@
-//! 设置页标题、操作入口、状态和分区布局。
+//! 设置页标题、操作入口、状态和分区布局，以及映射和设置共用的选项行。
+
+use std::borrow::Cow;
 
 use iced_controls::Element;
 use iced_controls::button;
@@ -27,6 +29,29 @@ use crate::assets::action;
 use crate::assets::navigation;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
+
+pub(in crate::ui::pages) fn setting_row<'a, M: 'a>(
+    palette: Palette,
+    title: impl Into<Cow<'a, str>>,
+    hint: impl Into<Cow<'a, str>>,
+    control: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    container(
+        row![
+            column![
+                control_text::label(palette, title).line_height(Pixels(19.0)),
+                control_text::caption(palette, hint).line_height(Pixels(16.0)),
+            ]
+            .spacing(3)
+            .width(Fill),
+            control.into(),
+        ]
+        .spacing(12)
+        .align_y(iced_controls::layout::Center),
+    )
+    .padding(12)
+    .into()
+}
 
 impl Page {
     pub(in crate::ui) fn view<'a>(

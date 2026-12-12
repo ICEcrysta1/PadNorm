@@ -7,6 +7,7 @@ use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::ButtonBinding;
+use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::AxisConfig;
@@ -33,7 +34,7 @@ pub(in crate::ui) struct Page {
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     pub(super) saved: Snapshot,
     pub(in crate::ui::pages::mapping) draft: Profile,
-    differences: [LayerDiff; 4],
+    differences: [LayerDiff; SystemButton::ALL.len()],
     profile_fields_changed: bool,
     pub(in crate::ui::pages::mapping) layer: usize,
     pub(in crate::ui::pages::mapping) selected: Selection,

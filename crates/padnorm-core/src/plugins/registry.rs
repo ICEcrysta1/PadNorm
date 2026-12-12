@@ -57,7 +57,9 @@ pub struct Registry {
     triggers: Vec<TriggerTarget>,
     diagnostics: Vec<Diagnostic>,
     pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
-    locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
+    button_locations: BTreeMap<ButtonTarget, (usize, usize)>,
+    stick_locations: BTreeMap<StickTarget, (usize, usize)>,
+    trigger_locations: BTreeMap<TriggerTarget, (usize, usize)>,
     pub(crate) preferences: BTreeMap<String, Preference>,
 }
 
@@ -181,7 +183,7 @@ pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
 
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
 macro_rules! control_target {
-    ($name:ident, $field:ident, $list:ident, $kind:expr) => {
+    ($name:ident, $field:ident, $list:ident, $locations:ident) => {
         #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
         pub struct $name(Arc<ControlId>);
 
@@ -189,8 +191,21 @@ macro_rules! control_target {
             pub fn key(&self) -> &ControlId {
                 &self.0
             }
-            pub(crate) fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
-                registry.locations[$kind].get(self.key()).copied()
+            fn register(registry: &mut Registry, manifest: &Manifest) {
+                let plugin = registry.manifests.len();
+                for (control, item) in manifest.$field.iter().enumerate() {
+                    let target = Self(Arc::new(ControlId {
+                        plugin: manifest.guid.clone(),
+                        id: item.id.clone(),
+                    }));
+                    registry
+                        .$locations
+                        .insert(target.clone(), (plugin, control));
+                    registry.$field.push(target);
+                }
+            }
+            fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
+                registry.$locations.get(self).copied()
             }
             pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
@@ -228,9 +243,9 @@ macro_rules! control_target {
         }
     };
 }
-control_target!(ButtonTarget, buttons, button_targets, 0);
-control_target!(StickTarget, sticks, sticks, 1);
-control_target!(TriggerTarget, triggers, triggers, 2);
+control_target!(ButtonTarget, buttons, button_targets, button_locations);
+control_target!(StickTarget, sticks, sticks, stick_locations);
+control_target!(TriggerTarget, triggers, triggers, trigger_locations);
 
 impl ButtonTarget {
     /// 返回由当前注册快照选中的插件声明所指定的图标路径。
@@ -426,25 +441,9 @@ impl Registry {
         {
             return Err(invalid(message::err_plugin_duplicate_guid(&manifest.guid)));
         }
-        let plugin = self.manifests.len();
-        for (kind, items) in [
-            (0, &manifest.buttons),
-            (1, &manifest.sticks),
-            (2, &manifest.triggers),
-        ] {
-            for (control, item) in items.iter().enumerate() {
-                let key = Arc::new(ControlId {
-                    plugin: manifest.guid.clone(),
-                    id: item.id.clone(),
-                });
-                self.locations[kind].insert(key.clone(), (plugin, control));
-                match kind {
-                    0 => self.buttons.push(ButtonTarget(key)),
-                    1 => self.sticks.push(StickTarget(key)),
-                    _ => self.triggers.push(TriggerTarget(key)),
-                }
-            }
-        }
+        ButtonTarget::register(self, &manifest);
+        StickTarget::register(self, &manifest);
+        TriggerTarget::register(self, &manifest);
         self.manifests.push(manifest);
         self.directories.push(directory);
         Ok(())

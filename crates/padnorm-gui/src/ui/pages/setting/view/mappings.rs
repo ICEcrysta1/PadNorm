@@ -17,6 +17,7 @@ use iced_controls::toggle;
 use padnorm_i18n::message;
 
 use super::super::Message;
+use super::setting_row;
 use crate::assets::action;
 use crate::ui::theme::Palette;
 
@@ -34,26 +35,16 @@ pub(super) fn view(
             bottom: 10.0,
             ..Padding::ZERO
         }),
-        container(
-            row![
-                column![
-                    control_text::label(palette, message::settings_restore_mapping())
-                        .line_height(Pixels(19.0)),
-                    control_text::caption(palette, message::settings_restore_mapping_hint())
-                        .line_height(Pixels(16.0)),
-                ]
-                .spacing(3)
-                .width(Fill),
-                toggle::view(
-                    palette,
-                    restore_mapping,
-                    Some(Message::RestoreMapping(!restore_mapping))
-                ),
-            ]
-            .spacing(12)
-            .align_y(iced_controls::layout::Center),
-        )
-        .padding(12),
+        setting_row(
+            palette,
+            message::settings_restore_mapping(),
+            message::settings_restore_mapping_hint(),
+            toggle::view(
+                palette,
+                restore_mapping,
+                Some(Message::RestoreMapping(!restore_mapping)),
+            ),
+        ),
         control_layout::divider(palette),
     ];
     for (id, name) in mappings {

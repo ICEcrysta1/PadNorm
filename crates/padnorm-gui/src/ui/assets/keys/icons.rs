@@ -10,11 +10,25 @@ use padnorm_i18n::message;
 use super::playstation;
 use super::xbox;
 
+fn uses_lettered_buttons(model: OutputKind) -> bool {
+    match model {
+        OutputKind::Xbox360 | OutputKind::Switch2Pro => true,
+        OutputKind::DualSense | OutputKind::DualSenseEdge | OutputKind::DualShock4 => false,
+    }
+}
+
+/// 左右摇杆的俯视图与按键沿用同一套素材。
+pub(crate) fn stick_icons(model: OutputKind) -> (&'static str, &'static str) {
+    if uses_lettered_buttons(model) {
+        (xbox::XBOX_STICK_TOP_L, xbox::XBOX_STICK_TOP_R)
+    } else {
+        (playstation::PLAYSTATION_STICK_TOP_L, playstation::PLAYSTATION_STICK_TOP_R)
+    }
+}
+
 /// 按钮身份按物理位置保存，任天堂的 ABXY 字母和 Xbox 相反。
 fn button_art(button: GamepadButton, model: OutputKind) -> (bool, GamepadButton) {
     use GamepadButton::*;
-    let lettered = matches!(model, OutputKind::Xbox360 | OutputKind::Switch2Pro)
-        && OutputKind::Xbox360.output_buttons().contains(&button);
     let button = match (model, button) {
         (OutputKind::Switch2Pro, South) => East,
         (OutputKind::Switch2Pro, East) => South,
@@ -22,7 +36,7 @@ fn button_art(button: GamepadButton, model: OutputKind) -> (bool, GamepadButton)
         (OutputKind::Switch2Pro, North) => West,
         _ => button,
     };
-    (lettered, button)
+    (uses_lettered_buttons(model), button)
 }
 
 /// 按设备型号选择显示名称，保留不受当前输出型号支持的按键名称。
@@ -94,54 +108,48 @@ pub(crate) fn button_icon(
     output: OutputKind,
     foreground: Color,
 ) -> svg::Handle {
-    let (lettered, button) = button_art(button, output);
-    let source = if lettered {
-        match button {
-            GamepadButton::South => xbox::XBOX_BUTTON_A,
-            GamepadButton::East => xbox::XBOX_BUTTON_B,
-            GamepadButton::West => xbox::XBOX_BUTTON_X,
-            GamepadButton::North => xbox::XBOX_BUTTON_Y,
-            GamepadButton::DpadUp => xbox::XBOX_DPAD_UP,
-            GamepadButton::DpadRight => xbox::XBOX_DPAD_RIGHT,
-            GamepadButton::DpadDown => xbox::XBOX_DPAD_DOWN,
-            GamepadButton::DpadLeft => xbox::XBOX_DPAD_LEFT,
-            GamepadButton::LeftShoulder => xbox::XBOX_LB,
-            GamepadButton::RightShoulder => xbox::XBOX_RB,
-            GamepadButton::LeftTrigger => xbox::XBOX_LT,
-            GamepadButton::RightTrigger => xbox::XBOX_RT,
-            GamepadButton::LeftStick => xbox::XBOX_STICK_SIDE_L,
-            GamepadButton::RightStick => xbox::XBOX_STICK_SIDE_R,
-            GamepadButton::Select => xbox::XBOX_BUTTON_VIEW,
-            GamepadButton::Start => xbox::XBOX_BUTTON_MENU,
-            GamepadButton::Home => xbox::XBOX_GUIDE,
-            _ => unreachable!("Xbox 只展示其声明的控件"),
-        }
-    } else {
-        match button {
-            GamepadButton::South => playstation::PLAYSTATION_BUTTON_CROSS,
-            GamepadButton::East => playstation::PLAYSTATION_BUTTON_CIRCLE,
-            GamepadButton::West => playstation::PLAYSTATION_BUTTON_SQUARE,
-            GamepadButton::North => playstation::PLAYSTATION_BUTTON_TRIANGLE,
-            GamepadButton::DpadUp => playstation::PLAYSTATION_DPAD_UP,
-            GamepadButton::DpadRight => playstation::PLAYSTATION_DPAD_RIGHT,
-            GamepadButton::DpadDown => playstation::PLAYSTATION_DPAD_DOWN,
-            GamepadButton::DpadLeft => playstation::PLAYSTATION_DPAD_LEFT,
-            GamepadButton::LeftShoulder => playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE,
-            GamepadButton::RightShoulder => playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE,
-            GamepadButton::LeftTrigger => playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE,
-            GamepadButton::RightTrigger => playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE,
-            GamepadButton::LeftStick => playstation::PLAYSTATION_STICK_SIDE_L,
-            GamepadButton::RightStick => playstation::PLAYSTATION_STICK_SIDE_R,
-            GamepadButton::Select => playstation::PLAYSTATION5_BUTTON_CREATE,
-            GamepadButton::Start => playstation::PLAYSTATION5_BUTTON_OPTIONS,
-            GamepadButton::Home => playstation::PLAYSTATION_BUTTON_ANALOG,
-            GamepadButton::Microphone => playstation::PLAYSTATION5_BUTTON_MUTE,
-            GamepadButton::TouchpadClick => playstation::PLAYSTATION5_TOUCHPAD_PRESS,
-            GamepadButton::LeftFunction => playstation::PLAYSTATION5_ELITE_FN_L,
-            GamepadButton::RightFunction => playstation::PLAYSTATION5_ELITE_FN_R,
-            GamepadButton::LeftPaddle => playstation::PLAYSTATION5_ELITE_LB,
-            GamepadButton::RightPaddle => playstation::PLAYSTATION5_ELITE_RB,
-        }
+    use GamepadButton::*;
+    let source = match button_art(button, output) {
+        (true, South) => xbox::XBOX_BUTTON_A,
+        (true, East) => xbox::XBOX_BUTTON_B,
+        (true, West) => xbox::XBOX_BUTTON_X,
+        (true, North) => xbox::XBOX_BUTTON_Y,
+        (true, DpadUp) => xbox::XBOX_DPAD_UP,
+        (true, DpadRight) => xbox::XBOX_DPAD_RIGHT,
+        (true, DpadDown) => xbox::XBOX_DPAD_DOWN,
+        (true, DpadLeft) => xbox::XBOX_DPAD_LEFT,
+        (true, LeftShoulder) => xbox::XBOX_LB,
+        (true, RightShoulder) => xbox::XBOX_RB,
+        (true, LeftTrigger) => xbox::XBOX_LT,
+        (true, RightTrigger) => xbox::XBOX_RT,
+        (true, LeftStick) => xbox::XBOX_STICK_SIDE_L,
+        (true, RightStick) => xbox::XBOX_STICK_SIDE_R,
+        (true, Select) => xbox::XBOX_BUTTON_VIEW,
+        (true, Start) => xbox::XBOX_BUTTON_MENU,
+        (true, Home) => xbox::XBOX_GUIDE,
+        (false, South) => playstation::PLAYSTATION_BUTTON_CROSS,
+        (false, East) => playstation::PLAYSTATION_BUTTON_CIRCLE,
+        (false, West) => playstation::PLAYSTATION_BUTTON_SQUARE,
+        (false, North) => playstation::PLAYSTATION_BUTTON_TRIANGLE,
+        (false, DpadUp) => playstation::PLAYSTATION_DPAD_UP,
+        (false, DpadRight) => playstation::PLAYSTATION_DPAD_RIGHT,
+        (false, DpadDown) => playstation::PLAYSTATION_DPAD_DOWN,
+        (false, DpadLeft) => playstation::PLAYSTATION_DPAD_LEFT,
+        (false, LeftShoulder) => playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE,
+        (false, RightShoulder) => playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE,
+        (false, LeftTrigger) => playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE,
+        (false, RightTrigger) => playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE,
+        (false, LeftStick) => playstation::PLAYSTATION_STICK_SIDE_L,
+        (false, RightStick) => playstation::PLAYSTATION_STICK_SIDE_R,
+        (false, Select) => playstation::PLAYSTATION5_BUTTON_CREATE,
+        (false, Start) => playstation::PLAYSTATION5_BUTTON_OPTIONS,
+        (false, Home) => playstation::PLAYSTATION_BUTTON_ANALOG,
+        (_, Microphone) => playstation::PLAYSTATION5_BUTTON_MUTE,
+        (_, TouchpadClick) => playstation::PLAYSTATION5_TOUCHPAD_PRESS,
+        (_, LeftFunction) => playstation::PLAYSTATION5_ELITE_FN_L,
+        (_, RightFunction) => playstation::PLAYSTATION5_ELITE_FN_R,
+        (_, LeftPaddle) => playstation::PLAYSTATION5_ELITE_LB,
+        (_, RightPaddle) => playstation::PLAYSTATION5_ELITE_RB,
     };
     recolor_icon(source, foreground)
 }

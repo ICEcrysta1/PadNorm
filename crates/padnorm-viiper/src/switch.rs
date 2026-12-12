@@ -19,44 +19,40 @@ pub(super) struct DeviceState {
     pub(super) gyro: [i16; 3],
 }
 
+fn mask(button: GamepadButton) -> u32 {
+    use GamepadButton::*;
+    match button {
+        South => 0x01,
+        East => 0x02,
+        West => 0x04,
+        North => 0x08,
+        RightShoulder => 0x10,
+        RightTrigger => 0x20,
+        Start => 0x40,
+        RightStick => 0x80,
+        DpadDown => 0x100,
+        DpadRight => 0x200,
+        DpadLeft => 0x400,
+        DpadUp => 0x800,
+        LeftShoulder => 0x1000,
+        LeftTrigger => 0x2000,
+        Select => 0x4000,
+        LeftStick => 0x8000,
+        Home => 0x10000,
+        RightPaddle => 0x40000,
+        LeftPaddle => 0x80000,
+        _ => 0,
+    }
+}
+
 impl DeviceState {
     pub(super) fn from_mapped(output: &GamepadOutput, sample: &Sample) -> Self {
-        use GamepadButton::*;
-        let buttons = OutputKind::Switch2Pro
-            .output_buttons()
-            .iter()
-            .copied()
-            .filter(|&button| output.button(button).pressed)
-            .fold(0, |bits, button| {
-                bits | match button {
-                    South => 0x01,
-                    East => 0x02,
-                    West => 0x04,
-                    North => 0x08,
-                    RightShoulder => 0x10,
-                    RightTrigger => 0x20,
-                    Start => 0x40,
-                    RightStick => 0x80,
-                    DpadDown => 0x100,
-                    DpadRight => 0x200,
-                    DpadLeft => 0x400,
-                    DpadUp => 0x800,
-                    LeftShoulder => 0x1000,
-                    LeftTrigger => 0x2000,
-                    Select => 0x4000,
-                    LeftStick => 0x8000,
-                    Home => 0x10000,
-                    RightPaddle => 0x40000,
-                    LeftPaddle => 0x80000,
-                    _ => 0,
-                }
-            });
         // VIIPER 的原始 IMU 坐标按 X、-Z、Y 排列，量程分别为 8g 和 34.8 rad/s。
         let motion = |[x, y, z]: [f32; 3], range: f32| {
             [x, -z, y].map(|value| (value * f32::from(i16::MAX) / range).round() as i16)
         };
         Self {
-            buttons,
+            buttons: crate::encode_buttons(OutputKind::Switch2Pro.output_buttons(), output, mask),
             sticks: [Axis::LeftStick, Axis::RightStick]
                 .map(|axis| encode_position(output.stick(axis))),
             accel: motion(sample.accel, 8.0 * 9.80665),

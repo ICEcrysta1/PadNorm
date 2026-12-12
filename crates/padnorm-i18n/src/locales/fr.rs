@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Inverser le haut et le bas" };
     (mapping_circular) => { "Plage circulaire" };
     (mapping_circular_hint) => { "Corriger la plage carrée en cercle" };
-    (mapping_digital_trigger_hint) => { "La sortie numérique suit l'appui d'origine ; la course seule ne suffit pas" };
     (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement" };
     (mapping_trigger_advanced) => { "Gâchette · Avancé" };
     (mapping_default_actuation) => { "Seuil d'activation par défaut" };
-    (mapping_preserve_press) => { "Conserver l'état d'appui initial" };
-    (mapping_native_actuation_hint) => { "Course brute > 30/255 : appui. Désactiver pour personnaliser" };
-    (mapping_custom_actuation_hint) => { "Désactivez pour définir le seuil d'activation" };
+    (mapping_native_actuation_hint) => { "Course brute > {}/{} : appui. Désactiver pour personnaliser" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (mapping_curve_linear) => { "Linéaire" };

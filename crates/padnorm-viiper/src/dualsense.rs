@@ -101,11 +101,7 @@ fn encode(
     // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。
     DeviceState {
         sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
-        buttons: controls
-            .iter()
-            .copied()
-            .filter(|&button| output.button(button).pressed)
-            .fold(0, |bits, button| bits | mask(button)),
+        buttons: crate::encode_buttons(controls, output, mask),
         dpad,
         triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
         contacts,

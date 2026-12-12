@@ -57,7 +57,8 @@ impl InputCapabilities {
     }
 }
 
-pub const XBOX_TRIGGER_THRESHOLD: u8 = 30;
+/// 实体扳机的原始行程超过此值时视为按下，采样与曲线预览共用。
+pub const DEFAULT_TRIGGER_THRESHOLD: u8 = 30;
 
 /// 映射后可创建的虚拟手柄。输入类型共用输出协议，不共享配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +103,17 @@ impl OutputKind {
             Self::Switch2Pro => &WITH_PADDLES,
         }
     }
+
+    pub fn supports_button(self, button: GamepadButton) -> bool {
+        self.output_buttons().contains(&button)
+    }
+
+    pub const fn has_analog_triggers(self) -> bool {
+        match self {
+            Self::Switch2Pro => false,
+            Self::DualSense | Self::DualSenseEdge | Self::DualShock4 | Self::Xbox360 => true,
+        }
+    }
 }
 
 /// 输入类型决定配置目录和可编辑控件。在线设备还需按实际能力筛选。
@@ -122,19 +134,20 @@ impl DeviceDefinition {
                 GamepadButton::for_axis(*axis)
                     .is_none_or(|button| self.input_buttons.contains(&button))
             }),
-            self.input_buttons.contains(&GamepadButton::TouchpadClick),
+            self.has_touchpad(),
         )
     }
 
     /// 触摸板点击由独立区域配置，不作为普通按键源。
     pub fn mapping_buttons(&self) -> impl Iterator<Item = GamepadButton> + '_ {
-        self.input_capabilities()
-            .buttons()
+        self.input_buttons
+            .iter()
+            .copied()
             .filter(|&button| button != GamepadButton::TouchpadClick)
     }
 
     pub fn has_touchpad(&self) -> bool {
-        self.input_capabilities().touchpad
+        self.input_buttons.contains(&GamepadButton::TouchpadClick)
     }
 
     /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
@@ -142,9 +155,9 @@ impl DeviceDefinition {
         self.mapping_buttons().any(|source| source == button)
     }
 
-    /// 输出目标能力；加载过滤与结构校验共用。
+    /// 未指定输出时，按该输入型号的默认协议过滤和校验目标。
     pub fn supports_output_button(&self, button: GamepadButton) -> bool {
-        self.default_output.output_buttons().contains(&button)
+        self.default_output.supports_button(button)
     }
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。

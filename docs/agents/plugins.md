@@ -9,10 +9,13 @@
 根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde，并定义插件主题回调采用的 `ThemeAppearance` 与 `ThemeRadii`。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
 ```text
-Vision_output/
+PadNorm/
 ├── Cargo.toml                         工作区成员与公共依赖，含 ureq 在线清单请求
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
+│   ├── padnorm-gamepad/src/
+│   │   ├── controls.rs                按键与插件抽象控件身份的对应关系
+│   │   └── models.rs                  实体输入能力与可用插件控件枚举
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
 │   ├── padnorm-i18n/                  前端的插件界面文案与结构化诊断渲染
 │   ├── padnorm-theme/src/lib.rs        共享默认配色、圆角和排版，合并插件接口包提供的可选 RGB 与圆角覆盖
@@ -93,7 +96,7 @@ Vision_output/
 │           ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │           ├── plugins/
 │           │   ├── mod.rs                      插件模块声明与统一入口
-│           │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引及已注册按钮图标定位
+│           │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、按类型注册和索引控件及定位已注册按钮图标
 │           │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
 │           │   ├── manifest.rs                 插件清单读取、声明校验的字段诊断及相对路径校验
 │           │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
@@ -109,7 +112,6 @@ Vision_output/
 │                   │   ├── mod.rs                 手柄映射模块声明与导出
 │                   │   ├── mapping.rs             抽象输入、Shift 与插件映射结果合并、独立于槽位模式的半区插件绑定
 │                   │   └── contributions.rs       会话共享的插件注册快照、按采样共享原始输入、按绑定共享预解析曲线与局部参数、曲线前的轴输入、按键归属、按有效绑定选择单触点及异步贡献
-│                   ├── device/models.rs           实体输入能力与插件抽象控件身份
 │                   └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
 ├── docs/plugins/                      LuaJIT SDK 的可分发内容
 │   ├── README.md                      开发、调试与发布说明

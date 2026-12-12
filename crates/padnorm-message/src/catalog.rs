@@ -122,13 +122,9 @@ macro_rules! catalog {
                 mapping_invert_y_hint,
                 mapping_circular,
                 mapping_circular_hint,
-                mapping_digital_trigger_hint,
                 mapping_trigger_preview_hint,
                 mapping_trigger_advanced,
                 mapping_default_actuation,
-                mapping_preserve_press,
-                mapping_native_actuation_hint,
-                mapping_custom_actuation_hint,
                 mapping_quick_trigger,
                 mapping_quick_trigger_hint,
                 mapping_curve_linear,
@@ -431,6 +427,7 @@ macro_rules! catalog {
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
+                mapping_native_actuation_hint(threshold: Display, maximum: Display) => (threshold, maximum);
                 err_plugin_slider_pair(field: Display) => (field);
                 plugin_enabled_count(count: Display) => (count = count);
                 plugin_update_version(version: Display) => (version);

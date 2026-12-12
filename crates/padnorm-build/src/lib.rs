@@ -12,6 +12,13 @@ use files::copy_if_changed;
 
 const STANDARD_LIBRARY: [&str; 4] = ["-I", "-S", "-X", "utf8"];
 
+/// 当前包的 Cargo 构建输出目录。
+pub fn out_dir() -> io::Result<PathBuf> {
+    env::var_os("OUT_DIR")
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))
+}
+
 /// 从 Cargo 的 `OUT_DIR` 找到同一配置的产物目录。
 pub fn profile_dir(out: &Path) -> io::Result<&Path> {
     out.ancestors()
@@ -54,18 +61,18 @@ pub fn target_tool(tool: &str) -> io::Result<PathBuf> {
             .find_map(|directory| find_executable(directory.join(program)))
     }
     .ok_or_else(|| io::Error::other(format!("找不到 {key} 指定的工具 {}", program.display())))?;
-    std::path::absolute(executable)
+    let executable = std::path::absolute(executable)?;
+    println!("cargo:rerun-if-changed={}", executable.display());
+    Ok(executable)
 }
 
 /// 在 Cargo 的输出目录生成并编译 Windows 资源。
-#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 #[expect(
     clippy::disallowed_methods,
     reason = "在 Cargo 的 OUT_DIR 生成资源定义"
 )]
 pub fn compile_windows_resource(out: &Path, name: &str, resource: &str) -> io::Result<PathBuf> {
     let windres = target_tool("WINDRES")?;
-    println!("cargo:rerun-if-changed={}", windres.display());
     let source = format!("{name}.rc");
     let object = format!("{name}.o");
     fs::write(out.join(&source), resource)?;
@@ -83,60 +90,22 @@ pub fn compile_windows_resource(out: &Path, name: &str, resource: &str) -> io::R
     Ok(out.join(object))
 }
 
-/// 准备目标平台的 SDL3，并将运行库和许可复制到 Cargo 产物目录。
+/// 追踪源文件与产物，源文件变化或产物缺失时重新部署。
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-pub fn stage_sdl(profile: &Path, target: &str) -> io::Result<()> {
-    let (cache, library) = match target {
-        "windows" => ("sdl3", "SDL3.dll"),
-        "linux" => ("sdl3_linux", "libSDL3.so.0"),
-        _ => return Err(io::Error::other(format!("不支持 SDL3 构建目标：{target}"))),
-    };
-    let cache = profile.with_file_name(cache);
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/prepare_sdl.py");
-    println!("cargo:rerun-if-changed={script}");
-    println!("cargo:rerun-if-env-changed=PATH");
-    if target == "linux" {
-        println!("cargo:rerun-if-env-changed=CC");
-        println!("cargo:rerun-if-env-changed=CPATH");
-    }
-    let status = run_python(|python| python.arg(script).arg(target).arg(&cache).status())?;
-    if !status.success() {
-        return Err(io::Error::other("准备 SDL3 运行库失败"));
-    }
-    for (source, relative) in [
-        (library, library),
-        ("LICENSE.txt", "licenses/SDL3/LICENSE.txt"),
-        ("HIDAPI-LICENSE.txt", "licenses/SDL3/HIDAPI-LICENSE.txt"),
-        ("YUV2RGB-LICENSE.txt", "licenses/SDL3/YUV2RGB-LICENSE.txt"),
-    ] {
-        let source = cache.join(source);
-        println!("cargo:rerun-if-changed={}", source.display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            profile.join(relative).display()
-        );
-        copy_if_changed(&source, profile, Path::new(relative))?;
-    }
-    Ok(())
-}
-
-/// 将仓库的第三方许可声明复制到程序同级。
-#[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-pub fn stage_third_party_notices() -> io::Result<()> {
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
-    );
-    let profile = profile_dir(&out)?;
-    let name = Path::new("THIRD_PARTY_NOTICES.md");
-    let source = Path::new("../../third_party").join(name);
-    for path in [&source, &profile.join(name)] {
+pub fn stage_file(source: &Path, profile: &Path, relative: &str) -> io::Result<()> {
+    for path in [source, &profile.join(relative)] {
         println!("cargo:rerun-if-changed={}", path.display());
     }
-    copy_if_changed(&source, profile, name)
+    copy_if_changed(source, profile, Path::new(relative))
 }
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-pub fn run_python<T>(invoke: impl Fn(&mut Command) -> io::Result<T>) -> io::Result<T> {
+pub fn run_python<T>(
+    script: &str,
+    invoke: impl Fn(&mut Command) -> io::Result<T>,
+) -> io::Result<T> {
+    println!("cargo:rerun-if-changed={script}");
+    println!("cargo:rerun-if-env-changed=PATH");
     println!(
         "cargo:rerun-if-changed={}",
         concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/path_safety.py")
@@ -146,7 +115,7 @@ pub fn run_python<T>(invoke: impl Fn(&mut Command) -> io::Result<T>) -> io::Resu
     } else {
         ("python3", "../../.venv/bin/python3")
     };
-    let run = |python| invoke(command(python)?.args(STANDARD_LIBRARY));
+    let run = |python| invoke(command(python)?.args(STANDARD_LIBRARY).arg(script));
     run(system).or_else(|error| {
         if error.kind() == io::ErrorKind::NotFound && Path::new(venv).is_file() {
             println!("cargo:rerun-if-changed={venv}");

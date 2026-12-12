@@ -8,13 +8,14 @@
 crates/
 ├── padnorm-gamepad/src/
 │   ├── lib.rs                       与平台无关的手柄数据类型、统一映射输出帧和虚拟输出错误
-│   ├── controls.rs                  按键、轴、触摸分区及动作身份和定长控件表
+│   ├── controls.rs                  统一声明按键顺序、配置名称和插件控件身份，定义轴、触摸分区及动作和定长控件表
 │   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
 │   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
 │   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
-│   └── models.rs                    输入类型、可配置控件、默认虚拟输出及各输出协议能力
+│   └── models.rs                    输入类型、可配置控件、采样与预览共用的扳机阈值、默认虚拟输出及各协议的按键与扳机能力
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
+│   ├── scripts/prepare_sdl.py       校验 SDL3 归档、准备平台运行库及许可
 │   ├── src/
 │   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
@@ -42,7 +43,7 @@ crates/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
     ├── src/
-    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、统一提交与释放
+    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、按协议掩码汇总按键位、统一提交与释放
     │   ├── server.rs                随程序部署的库定位、USB/IP 服务、反馈和清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
     │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈

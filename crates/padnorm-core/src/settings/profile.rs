@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::apply_draft_diff;
+use crate::mapping::SystemButton;
 use crate::mapping::TargetRole;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisConfig;
@@ -326,7 +327,7 @@ pub struct Profile {
     pub output: Option<OutputKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touchpad_split: Option<bool>,
-    pub layers: [Layer; 4],
+    pub layers: [Layer; SystemButton::ALL.len()],
 }
 
 impl Profile {
@@ -379,8 +380,7 @@ impl Profile {
         profile.output = output;
         profile.touchpad_split = root.get("touchpad_split").and_then(Value::as_bool);
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
-            for (index, layer_value) in layers.iter().enumerate().take(4) {
-                let layer = &mut profile.layers[index];
+            for (layer, layer_value) in profile.layers.iter_mut().zip(layers) {
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
                     for (button, current) in &mut layer.buttons {
                         if let Some(binding_value) = buttons.get(button.name())
@@ -973,10 +973,13 @@ fn filter_layer(
         .get_mut("touchpad")
         .and_then(SourceValue::mapping_mut)
     {
-        for side in TouchpadSide::ALL.map(TouchpadSide::name) {
-            if let Some(region) = touchpad.get_mut(side).and_then(SourceValue::mapping_mut) {
-                for action in ["touch", "press"] {
-                    if let Some(binding) = region.get_mut(action)
+        for side in TouchpadSide::ALL {
+            if let Some(region) = touchpad
+                .get_mut(side.name())
+                .and_then(SourceValue::mapping_mut)
+            {
+                for action in TouchpadAction::ALL {
+                    if let Some(binding) = region.get_mut(action.name())
                         && !binding.scalar().is_some_and(serde_json::Value::is_null)
                         && !filter_binding(
                             binding,
@@ -987,7 +990,7 @@ fn filter_layer(
                         )
                     {
                         binding.value = SourceKind::Scalar(serde_json::Value::Null);
-                        discarded.push(format!("touchpad_{side}_{action}"));
+                        discarded.push(PressSource::Touchpad(side, action).key());
                     }
                 }
             }

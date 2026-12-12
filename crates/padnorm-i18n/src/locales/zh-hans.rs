@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向互换" };
     (mapping_circular) => { "圆形范围修正" };
     (mapping_circular_hint) => { "把方形范围修正为圆形" };
-    (mapping_digital_trigger_hint) => { "数字输出跟随原始按下位，无法仅由行程确定" };
     (mapping_trigger_preview_hint) => { "预览显示从释放到逐步压下时的输出" };
     (mapping_trigger_advanced) => { "扳机进阶" };
     (mapping_default_actuation) => { "使用默认触发行程" };
-    (mapping_preserve_press) => { "保留原始按下位" };
-    (mapping_native_actuation_hint) => { "原始行程超过 30/255 时按下，关闭后可自定义" };
-    (mapping_custom_actuation_hint) => { "关闭后可设置触发行程" };
+    (mapping_native_actuation_hint) => { "原始行程超过 {}/{} 时按下，关闭后可自定义" };
     (mapping_quick_trigger) => { "快速触发" };
     (mapping_quick_trigger_hint) => { "回松即释放，再压下即触发" };
     (mapping_curve_linear) => { "线性" };

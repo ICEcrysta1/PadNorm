@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向を入れ替える" };
     (mapping_circular) => { "円形範囲に補正" };
     (mapping_circular_hint) => { "四角形の範囲を円形に補正する" };
-    (mapping_digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない" };
     (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー" };
     (mapping_trigger_advanced) => { "トリガーの詳細設定" };
     (mapping_default_actuation) => { "既定の作動点を使用" };
-    (mapping_preserve_press) => { "元の押下状態を維持" };
-    (mapping_native_actuation_hint) => { "実機の押し込み量 > 30/255 で作動。オフで変更可能" };
-    (mapping_custom_actuation_hint) => { "オフにすると作動点を設定できます" };
+    (mapping_native_actuation_hint) => { "実機の押し込み量 > {}/{} で作動。オフで変更可能" };
     (mapping_quick_trigger) => { "ラピッドトリガー" };
     (mapping_quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
     (mapping_curve_linear) => { "リニア" };

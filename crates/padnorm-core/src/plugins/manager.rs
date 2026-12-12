@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::mpsc;
@@ -19,11 +20,13 @@ use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Manifest;
 
+use super::PluginEntry;
 use super::PluginSource;
 use super::Registry;
 use super::directory;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
+use super::manifest::validate_manifest;
 use super::preferences::Preferences;
 use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
@@ -32,6 +35,7 @@ use super::registry;
 use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
+use crate::mapping::gamepad::Command;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
@@ -71,7 +75,7 @@ fn save(
 pub fn set_enabled(
     guid: &str,
     enabled: bool,
-    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
+    commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
@@ -86,7 +90,7 @@ pub fn set_enabled(
     })?;
     let (complete, applied) = mpsc::channel();
     commands
-        .send(crate::mapping::gamepad::Command::PluginsChanged { complete })
+        .send(Command::PluginsChanged { complete })
         .map_err(|_| io::Error::other(message::err_device_thread_stopped()))
         .and_then(|_| {
             wake.signal();
@@ -188,7 +192,7 @@ pub fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result
 /// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
 pub fn install_online(
     plugin: &super::repository::Plugin,
-    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
+    commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
@@ -218,10 +222,44 @@ pub fn install_online(
     crate::with_cleanup(result, cleanup, crate::Cleanup::PluginDirectory)
 }
 
+/// 更新和卸载只操作来源目录下的直属插件，等待进程停止后还需重新检查路径。
+fn installed_directory<'a>(
+    entry: &'a PluginEntry,
+    library: &Path,
+    invalid: fn() -> Text,
+) -> io::Result<(PathBuf, &'a Path)> {
+    let root = checked_target(Some(library), Path::new(entry.source.folder()))?;
+    let relative = entry
+        .directory
+        .file_name()
+        .filter(|_| entry.directory.parent() == Some(root.as_path()))
+        .map(Path::new)
+        .ok_or_else(|| io::Error::other(invalid()))?;
+    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
+        return Err(io::Error::other(invalid()));
+    }
+    Ok((root, relative))
+}
+
+fn stop_plugin(path: &Path, commands: &mpsc::Sender<Command>, wake: &Wake) -> io::Result<()> {
+    let (complete, stopped) = mpsc::channel();
+    commands
+        .send(Command::StopPlugin {
+            directory: path.to_owned(),
+            complete,
+        })
+        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))?;
+    wake.signal();
+    stopped
+        .recv()
+        .map_err(|_| io::Error::other(message::err_plugin_stop_interrupted()))?
+        .map_err(io::Error::other)
+}
+
 fn install_downloaded(
     guid: &str,
     source: &Path,
-    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
+    commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
@@ -246,34 +284,15 @@ fn install_downloaded(
         return Err(io::Error::other(message::err_plugin_offline_guid()));
     }
     let library = directory()?;
-    let root = checked_target(Some(&library), Path::new(PluginSource::Online.folder()))?;
-    let relative = existing
-        .directory
-        .file_name()
-        .filter(|_| existing.directory.parent() == Some(root.as_path()))
-        .map(Path::new)
-        .ok_or_else(|| io::Error::other(message::err_plugin_update_directory()))?;
-    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
-        return Err(io::Error::other(message::err_plugin_update_directory()));
-    }
+    let (root, relative) =
+        installed_directory(existing, &library, message::err_plugin_update_directory)?;
     let backup_name = format!("padnorm-plugin-backup-{guid}");
     let backup = Path::new(&backup_name);
     let backup_path = checked_target(Some(&library), backup)?;
     if backup_path.exists() {
         return Err(io::Error::other(message::err_plugin_backup_exists()));
     }
-    let (complete, stopped) = mpsc::channel();
-    commands
-        .send(crate::mapping::gamepad::Command::StopPlugin {
-            directory: existing.directory.clone(),
-            complete,
-        })
-        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))?;
-    wake.signal();
-    stopped
-        .recv()
-        .map_err(|_| io::Error::other(message::err_plugin_stop_interrupted()))?
-        .map_err(io::Error::other)?;
+    stop_plugin(&existing.directory, commands, wake)?;
     let target = checked_target(Some(&root), relative);
     if let Err(error) = target.and_then(|target| fs::rename(target, &backup_path)) {
         let restore = super::publish((*current).clone(), output).map(|_| wake.signal());
@@ -319,10 +338,10 @@ fn install_directory(
         .parent()
         .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
     let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
-    let manifest: Manifest =
+    let mut manifest: Manifest =
         serde_saphyr::from_str(&read_text(&manifest_path)?).map_err(io::Error::other)?;
-    let mut validation = Registry::default();
-    validation.register(manifest.clone())?;
+    manifest.guid.make_ascii_lowercase();
+    validate_manifest(&manifest)?;
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(io::Error::other(message::err_plugin_missing_main()));
     }
@@ -369,7 +388,7 @@ fn install_directory(
             fs::create_dir_all(parent)?;
             fs::copy(path, target)?;
         }
-        let next = current.reload(&directory()?)?;
+        let next = current.reload(&library)?;
         if !next
             .entries
             .iter()
@@ -379,10 +398,7 @@ fn install_directory(
         }
         save(next, wake, output, |registry| {
             if replacement.is_none() {
-                let preference = registry
-                    .preferences
-                    .entry(manifest.guid.to_ascii_lowercase())
-                    .or_default();
+                let preference = registry.preferences.entry(manifest.guid).or_default();
                 preference.enabled = false;
                 preference.last_used = 0;
             }
@@ -399,7 +415,7 @@ fn install_directory(
 
 pub fn uninstall(
     path: &Path,
-    commands: &mpsc::Sender<crate::mapping::gamepad::Command>,
+    commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
@@ -411,31 +427,13 @@ pub fn uninstall(
         .find(|entry| entry.directory == path)
         .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;
     let library = directory()?;
-    let root = checked_target(Some(&library), Path::new(entry.source.folder()))?;
-    let relative = path
-        .file_name()
-        .filter(|_| path.parent() == Some(root.as_path()))
-        .map(Path::new)
-        .ok_or_else(|| io::Error::other(message::err_plugin_uninstall_directory()))?;
-    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
-        return Err(io::Error::other(message::err_plugin_uninstall_directory()));
-    }
-    let (sender, result) = mpsc::channel();
-    commands
-        .send(crate::mapping::gamepad::Command::StopPlugin {
-            directory: path.to_owned(),
-            complete: sender,
-        })
-        .map_err(|_| io::Error::other(message::err_device_thread_stopped()))?;
-    wake.signal();
-    result
-        .recv()
-        .map_err(|_| io::Error::other(message::err_plugin_stop_interrupted()))?
-        .map_err(io::Error::other)?;
+    let (root, relative) =
+        installed_directory(entry, &library, message::err_plugin_uninstall_directory)?;
+    stop_plugin(path, commands, wake)?;
     let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
     let refresh = (|| {
-        let next = with_preferences(current.reload(&directory()?)?)?;
+        let next = with_preferences(current.reload(&library)?)?;
         super::publish(next, output)?;
         wake.signal();
         Ok(())

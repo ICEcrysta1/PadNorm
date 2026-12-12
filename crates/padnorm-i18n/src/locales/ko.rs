@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "위아래 방향 바꾸기" };
     (mapping_circular) => { "원형 범위 보정" };
     (mapping_circular_hint) => { "사각형 범위를 원형으로 보정" };
-    (mapping_digital_trigger_hint) => { "디지털 출력은 원래 눌림 상태를 따르며, 눌림 깊이만으로 결정되지 않습니다" };
     (mapping_trigger_preview_hint) => { "놓인 상태에서 서서히 누를 때의 출력 미리 보기" };
     (mapping_trigger_advanced) => { "트리거 고급 설정" };
     (mapping_default_actuation) => { "기본 작동 지점 사용" };
-    (mapping_preserve_press) => { "원래 눌림 상태 유지" };
-    (mapping_native_actuation_hint) => { "원본 눌림 값 > 30/255일 때 작동. 끄면 직접 설정 가능" };
-    (mapping_custom_actuation_hint) => { "끄면 작동 지점을 설정할 수 있습니다" };
+    (mapping_native_actuation_hint) => { "원본 눌림 값 > {}/{}일 때 작동. 끄면 직접 설정 가능" };
     (mapping_quick_trigger) => { "래피드 트리거" };
     (mapping_quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
     (mapping_curve_linear) => { "선형" };

@@ -96,7 +96,7 @@ impl<'de> Deserialize<'de> for Target {
 impl Target {
     pub fn is_supported_by(&self, output: OutputKind) -> bool {
         match self {
-            Self::Gamepad { gamepad } => output.output_buttons().contains(gamepad),
+            Self::Gamepad { gamepad } => output.supports_button(*gamepad),
             _ => true,
         }
     }

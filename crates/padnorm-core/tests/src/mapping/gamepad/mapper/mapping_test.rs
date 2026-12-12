@@ -601,7 +601,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             device,
             std::sync::Arc::new(registry.clone()),
         );
-        mapper.invalidate_layer_plugins(&[0, 1]);
+        mapper.invalidate_layer_plugins([0, 1]);
         assert_eq!(
             mapper.take_invalidated_plugins(),
             std::collections::BTreeSet::from([0])

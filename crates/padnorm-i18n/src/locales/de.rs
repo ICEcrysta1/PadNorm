@@ -139,13 +139,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Oben/unten tauschen" };
     (mapping_circular) => { "Kreisförmiger Bereich" };
     (mapping_circular_hint) => { "Quadratischen Bereich zum Kreis korrigieren" };
-    (mapping_digital_trigger_hint) => { "Digitale Ausgabe folgt dem ursprünglichen Druckzustand, nicht allein dem Auslöseweg" };
     (mapping_trigger_preview_hint) => { "Vorschau: Ausgabe beim schrittweisen Drücken aus gelöster Stellung" };
     (mapping_trigger_advanced) => { "Trigger · Erweitert" };
     (mapping_default_actuation) => { "Standard-Auslösepunkt" };
-    (mapping_preserve_press) => { "Original-Druckzustand behalten" };
-    (mapping_native_actuation_hint) => { "Rohweg > 30/255: gedrückt. Zum Anpassen ausschalten" };
-    (mapping_custom_actuation_hint) => { "Deaktivieren, um den Auslösepunkt festzulegen" };
+    (mapping_native_actuation_hint) => { "Rohweg > {}/{}: gedrückt. Zum Anpassen ausschalten" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Beim Zurückgehen lösen, beim erneuten Drücken auslösen" };
     (mapping_curve_linear) => { "Linear" };

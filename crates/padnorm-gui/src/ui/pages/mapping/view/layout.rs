@@ -22,6 +22,7 @@ use iced_controls::text::caption;
 use iced_controls::text::label;
 use iced_controls::text::text;
 use padnorm_core::files::catalog::Snapshot;
+use padnorm_core::mapping::SystemButton;
 use padnorm_core::plugins::Registry;
 use padnorm_i18n::message;
 
@@ -195,11 +196,12 @@ pub(super) fn profile_bar<'a>(
         .spacing(12)
         .align_y(iced_controls::layout::Center);
     if let Some((id, current_layer)) = layer {
+        let layers: [usize; SystemButton::ALL.len()] = std::array::from_fn(|index| index);
         bar = bar
             .push(label(palette, message::mapping_layer()).color(palette.text_bright))
             .push(segmented::view(
                 palette,
-                &[0, 1, 2, 3],
+                &layers,
                 |layer| layer == current_layer,
                 |layer| Some(WorkspaceMessage::ButtonMapping(id, Message::Layer(layer))),
                 segmented::Appearance::Inset,

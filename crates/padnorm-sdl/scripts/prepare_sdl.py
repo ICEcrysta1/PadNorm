@@ -17,10 +17,11 @@ from urllib.request import urlopen
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
+ROOT = Path(__file__).resolve().parents[3]
 VERSION = "3.4.22"
 
 check_path = partial(
-    run_path(str(Path(__file__).resolve().with_name("path_safety.py")))["check_path"],
+    run_path(str(ROOT / "crates/padnorm-build/scripts/path_safety.py"))["check_path"],
     context="SDL 构建路径",
 )
 

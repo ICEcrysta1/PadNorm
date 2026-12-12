@@ -3,8 +3,8 @@
 use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
+use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_gamepad::models::OutputKind;
-use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 use padnorm_viiper::test_support::OutputReport;
@@ -31,7 +31,7 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
         raw.set_control(
             button,
             ButtonState {
-                pressed: value > XBOX_TRIGGER_THRESHOLD,
+                pressed: value > DEFAULT_TRIGGER_THRESHOLD,
                 value,
             },
         );

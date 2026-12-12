@@ -14,3 +14,4 @@ pub(crate) mod xbox;
 pub(crate) use icons::button_icon;
 pub(crate) use icons::button_label;
 pub(crate) use icons::recolor_icon;
+pub(crate) use icons::stick_icons;

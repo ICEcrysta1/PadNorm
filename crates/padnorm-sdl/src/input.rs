@@ -1,8 +1,8 @@
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
 use padnorm_plugin_api::ButtonState;
@@ -71,7 +71,7 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
                 button,
                 ButtonState {
                     value,
-                    pressed: value > XBOX_TRIGGER_THRESHOLD,
+                    pressed: value > DEFAULT_TRIGGER_THRESHOLD,
                 },
             );
             return;

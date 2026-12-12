@@ -1,12 +1,10 @@
-//! Windows 进程清单及 SDL3 和 LLVM-MinGW 运行库的 Cargo 构建入口。
+//! Windows 进程清单和 LLVM-MinGW 运行库的 Cargo 构建入口。
 
 use std::env;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
-
-use files::copy_if_changed;
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn main() -> io::Result<()> {
@@ -27,9 +25,7 @@ fn main() -> io::Result<()> {
         )));
     }
 
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
-    );
+    let out = padnorm_build::out_dir()?;
     let profile = padnorm_build::profile_dir(&out)?;
 
     build_manifest(&out)?;
@@ -37,7 +33,6 @@ fn main() -> io::Result<()> {
     println!("cargo:rustc-link-lib=static:+whole-archive=padnorm_windows_manifest");
 
     let compiler = padnorm_build::target_tool("CC")?;
-    println!("cargo:rerun-if-changed={}", compiler.display());
     let output = Command::new(compiler)
         .arg("--print-file-name=../bin/libunwind.dll")
         .output()?;
@@ -46,20 +41,13 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("查找 LLVM 运行库失败"));
     }
 
-    println!("cargo:rerun-if-changed={}", unwind.display());
-    println!(
-        "cargo:rerun-if-changed={}",
-        profile.join("libunwind.dll").display()
-    );
-    copy_if_changed(&unwind, profile, Path::new("libunwind.dll"))?;
-    Ok(())
+    padnorm_build::stage_file(&unwind, profile, "libunwind.dll")
 }
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
 fn build_manifest(out: &Path) -> io::Result<()> {
     let archiver = padnorm_build::target_tool("AR")?;
     println!("cargo:rerun-if-changed=padnorm.manifest");
-    println!("cargo:rerun-if-changed={}", archiver.display());
     let object = padnorm_build::compile_windows_resource(
         out,
         "windows-utf8",
