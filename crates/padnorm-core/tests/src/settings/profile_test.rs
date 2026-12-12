@@ -348,6 +348,11 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     for source in devices {
         let mut original = Profile::for_device(source);
+        let target = if source.supports_output_button(GamepadButton::Microphone) {
+            GamepadButton::Microphone
+        } else {
+            GamepadButton::North
+        };
         for (index, layer) in original.layers.iter_mut().enumerate() {
             layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
                 plugin: plugin.clone(),
@@ -355,8 +360,7 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
             layer.binding_mut(GamepadButton::East).unwrap().target = Target::Keyboard {
                 keyboard: crate::mapping::keyboard::Key::N,
             };
-            layer.binding_mut(GamepadButton::West).unwrap().target =
-                GamepadButton::Microphone.into();
+            layer.binding_mut(GamepadButton::West).unwrap().target = target.into();
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
                 .stick_mut()
@@ -366,7 +370,7 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                 .trigger_mut()
                 .quick_trigger = true;
             if let Some(touchpad) = layer.touchpad_mut() {
-                touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::Microphone));
+                touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::TouchpadClick));
             }
             layer.plugin_config_mut().insert(
                 crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
@@ -378,13 +382,6 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                     values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
                 },
             );
-        }
-        // Xbox 不支持麦克风目标；源配置本身仍使用有效输出。
-        if source.default_output == OutputKind::Xbox360 {
-            for layer in &mut original.layers {
-                layer.binding_mut(GamepadButton::West).unwrap().target =
-                    GamepadButton::North.into();
-            }
         }
         let yaml = original.to_yaml().unwrap();
         for destination in devices {
@@ -418,16 +415,10 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                     layer.plugin_config(),
                     original.layers[index].plugin_config()
                 );
-                let expected = if destination.default_output == OutputKind::Xbox360
-                    && source.default_output != OutputKind::Xbox360
-                {
-                    GamepadButton::West.into()
+                let expected = if destination.supports_output_button(target) {
+                    target.into()
                 } else {
-                    original.layers[index]
-                        .binding(GamepadButton::West)
-                        .unwrap()
-                        .target
-                        .clone()
+                    GamepadButton::West.into()
                 };
                 assert_eq!(layer.binding(GamepadButton::West).unwrap().target, expected);
                 assert_eq!(layer.touchpad().is_some(), destination.has_touchpad());

@@ -205,7 +205,7 @@ pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
     id: "dualshock_4",
     name: "DualShock 4",
     input_buttons: &WITH_TOUCHPAD,
-    default_output: OutputKind::DualSense,
+    default_output: OutputKind::DualShock4,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
@@ -223,7 +223,7 @@ pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
     id: "switch_pro",
     name: "Switch Pro",
     input_buttons: COMMON,
-    default_output: OutputKind::Xbox360,
+    default_output: OutputKind::Switch2Pro,
 };
 pub static STANDARD: DeviceDefinition = DeviceDefinition {
     id: "standard",

@@ -239,7 +239,10 @@ pub(super) fn view<'a>(
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
-                    device.default_output == OutputKind::Xbox360,
+                    matches!(
+                        device.default_output,
+                        OutputKind::Xbox360 | OutputKind::Switch2Pro
+                    ),
                     output,
                     registry,
                 ))
@@ -743,7 +746,7 @@ fn trigger_fields<'a>(
     palette: Palette,
     config: &TriggerConfig,
     other: &[&TriggerTarget],
-    xbox: bool,
+    has_native_threshold: bool,
     output: OutputKind,
     registry: &'a Registry,
 ) -> Column<'a, Message> {
@@ -759,8 +762,8 @@ fn trigger_fields<'a>(
     } else {
         config
     };
-    let native_threshold =
-        xbox.then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
+    let native_threshold = has_native_threshold
+        .then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
     let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
         let (points, markers) =
@@ -859,12 +862,12 @@ fn trigger_fields<'a>(
             body(palette, message::mapping_trigger_advanced()).color(palette.text),
             toggle_row(
                 palette,
-                if xbox {
+                if has_native_threshold {
                     message::mapping_default_actuation()
                 } else {
                     message::mapping_preserve_press()
                 },
-                if xbox {
+                if has_native_threshold {
                     message::mapping_native_actuation_hint()
                 } else {
                     message::mapping_custom_actuation_hint()

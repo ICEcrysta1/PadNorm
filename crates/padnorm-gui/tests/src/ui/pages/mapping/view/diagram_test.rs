@@ -650,10 +650,10 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                         target.selection.label(device)
                     );
                 }
-                if device.default_output == OutputKind::Xbox360
+                if !device.has_touchpad()
                     && target.selection == Selection::Button(GamepadButton::West)
                 {
-                    assert_eq!(route[0].x, route[1].x, "{size:?}: X键应先竖直出线");
+                    assert_eq!(route[0].x, route[1].x, "{size:?}: 左侧面键应先竖直出线");
                 }
             }
         }

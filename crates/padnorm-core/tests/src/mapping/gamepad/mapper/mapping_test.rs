@@ -7,7 +7,6 @@
 use std::collections::BTreeMap;
 
 use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::OutputKind;
 use padnorm_viiper::test_support::OutputReport as XboxReport;
 
 use super::*;
@@ -272,7 +271,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .inner_deadzone = 20.0;
-        let input = if device.default_output == OutputKind::Xbox360 {
+        let input = if !device.has_touchpad() {
             TestReport::Xbox(XboxReport {
                 buttons: 0x5000,
                 left_stick: [1000, -2000],
@@ -583,7 +582,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 plugin: registry.button_targets()[0].clone(),
             };
         }
-        let input = if device.default_output == OutputKind::Xbox360 {
+        let input = if !device.has_touchpad() {
             TestReport::Xbox(XboxReport {
                 left_stick: [1, -2],
                 left_trigger: 50,
@@ -878,7 +877,7 @@ fn plugin_local_values_follow_input_arbitration() {
         assert!(profile.layers[1].plugin_config().is_empty());
         let mut mapper = ReportMapper::new(profile, device, registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
-            if device.default_output == OutputKind::Xbox360 {
+            if !device.has_touchpad() {
                 TestReport::Xbox(XboxReport {
                     buttons: u32::from(pressed) << 12,
                     left_trigger,
@@ -1002,7 +1001,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         }
         let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
-            let input = if device.default_output == OutputKind::Xbox360 {
+            let input = if !device.has_touchpad() {
                 TestReport::Xbox(XboxReport {
                     buttons: u32::from(pressed) << 12,
                     ..Default::default()
@@ -1230,7 +1229,7 @@ mod shift_tests {
     ];
 
     fn input(device: &DeviceDefinition, down: [bool; 3]) -> InputReport {
-        if device.default_output == OutputKind::Xbox360 {
+        if !device.has_touchpad() {
             InputReport::Xbox(XboxInputReport {
                 buttons: down
                     .into_iter()

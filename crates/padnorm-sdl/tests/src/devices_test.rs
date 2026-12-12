@@ -447,7 +447,7 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         (SDL_GAMEPAD_TYPE_STANDARD, false, "standard", Xbox360),
         (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard", Xbox360),
         (SDL_GAMEPAD_TYPE_PS3, false, "dualsense", DualSense),
-        (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualSense),
+        (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualShock4),
         (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
         (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge", DualSenseEdge),
         (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360", Xbox360),
@@ -456,7 +456,7 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
             SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
             false,
             "switch_pro",
-            Xbox360,
+            Switch2Pro,
         ),
     ] {
         let model = identify_model(kind, edge_buttons);
