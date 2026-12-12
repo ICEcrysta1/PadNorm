@@ -614,15 +614,16 @@ pub fn startup_device(
     mapped: &BTreeMap<String, Vec<String>>,
     owned: &[String],
 ) -> Option<DeviceInfo> {
-    let id = mapped
-        .keys()
-        .find(|id| matches!(physical_interface(id), Interface::Physical { .. }))?;
-    let arrival = recoverable_arrival(id, 0, owned)?;
+    let (id, name) = mapped.keys().find_map(|id| match physical_interface(id) {
+        Interface::Physical { id, name, .. } => Some((id, name)),
+        _ => None,
+    })?;
+    let arrival = recoverable_arrival(&id, 0, owned)?;
     Some(DeviceInfo {
-        id: id.clone(),
+        id,
         arrival,
         can_takeover: true,
-        name: XBOX_360.name.to_owned(),
+        name: name.unwrap_or_else(|| XBOX_360.name.to_owned()),
         model: &XBOX_360,
         connection: Connection::Wired,
         capabilities: Default::default(),

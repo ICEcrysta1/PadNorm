@@ -11,6 +11,7 @@ pub use devices::Gamepads;
 pub enum Interface {
     Physical {
         id: String,
+        name: Option<String>,
         arrival: u64,
         wireless: bool,
     },

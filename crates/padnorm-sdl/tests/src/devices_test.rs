@@ -422,7 +422,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
     // 保留连接 ID 时，重新映射事件也必须按当前控件能力重新识别。
-    sdl.pads.get_mut(&id.0).unwrap().info.model = &models::XBOX_360;
+    let info = &mut sdl.pads.get_mut(&id.0).unwrap().info;
+    info.model = &models::XBOX_360;
+    info.name = "Test Edge".into();
     let remapped = SDL_Event {
         gdevice: SDL_GamepadDeviceEvent {
             r#type: SDL_EVENT_GAMEPAD_REMAPPED,
@@ -431,7 +433,8 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         },
     };
     sdl.handle_event(&remapped, &mut |device, _| {
-        assert_eq!(device.model.id, "dualsense_edge")
+        assert_eq!(device.model.id, "dualsense_edge");
+        assert_eq!(device.name, "Test Edge");
     });
     assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
     assert!(unsafe { detach(id) });

@@ -16,7 +16,7 @@ crates/
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
 │   ├── src/
-│   │   ├── lib.rs                   平台实体解析接口和动态库错误
+│   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
 │   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、型号及能力、触点、传感器、电量和反馈
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
@@ -26,13 +26,13 @@ crates/
 │   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、统一接管、分派当前连接的采样、切换输出和反馈
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
-│   ├── discovery.rs                 Windows 设备树、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
+│   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
 │   ├── hiding.rs                    设备接管顺序、在 XInput 初始化前核实已隔离的 XUSB 恢复候选、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               按输出类型挂接虚拟设备和检查 Xbox 槽位就绪、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
-│   ├── discovery.rs                 SDL 路径、sysfs 实体身份、USB/蓝牙连接类型及虚拟设备过滤
+│   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型及虚拟设备过滤
 │   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入并在结束时释放
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义

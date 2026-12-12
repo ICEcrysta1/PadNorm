@@ -52,16 +52,22 @@ impl padnorm_sdl::Discovery for Devices {
         if node.is_virtual() {
             return Interface::Virtual;
         }
-        let Some((id, wireless)) = node.identity() else {
+        let Some((id, usb, name)) = node.identity() else {
             return Interface::Unknown;
         };
         let arrival = fs::metadata(&node.path)
             .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
             .map_or(0, timestamp);
+        let product = usb
+            .and_then(Path::parent)
+            .and_then(|usb| read_sysfs(&usb.join("product")))
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
         Interface::Physical {
             id,
+            name: product.or_else(|| (!name.is_empty()).then_some(name)),
             arrival,
-            wireless,
+            wireless: usb.is_none(),
         }
     }
 }
@@ -175,11 +181,11 @@ impl DeviceNode {
         property(hid, "HID_UNIQ").filter(|value| !value.is_empty())
     }
 
-    fn identity(&self) -> Option<(String, bool)> {
-        let (locator, wireless) = if let Some(address) = self.bluetooth() {
+    fn identity(&self) -> Option<(String, Option<&Path>, String)> {
+        let (locator, usb) = if let Some(address) = self.bluetooth() {
             let hid = self.hid()?;
             let product = property(hid, "HID_ID")?;
-            (format!("bluetooth/{address}/{product}"), true)
+            (format!("bluetooth/{address}/{product}"), None)
         } else {
             let interface = self.usb()?;
             let product = property(interface, "PRODUCT")?;
@@ -188,7 +194,7 @@ impl DeviceNode {
                     "usb/{}/{product}",
                     interface.strip_prefix("/sys/devices").ok()?.to_str()?
                 ),
-                false,
+                Some(interface),
             )
         };
         let source = self.source.name();
@@ -198,7 +204,7 @@ impl DeviceNode {
                 .to_owned(),
             Source::Hidraw => property(self.hid()?, "HID_NAME")?,
         };
-        Some((format!("linux:{source}:{locator}:{name}"), wireless))
+        Some((format!("linux:{source}:{locator}:{name}"), usb, name))
     }
 
     pub(crate) fn find(id: &str) -> io::Result<Self> {
@@ -224,7 +230,7 @@ impl DeviceNode {
                 !node.is_virtual()
                     && node
                         .identity()
-                        .is_some_and(|(candidate, _)| candidate == id)
+                        .is_some_and(|(candidate, ..)| candidate == id)
             });
         let node = matches.next().ok_or(io::ErrorKind::NotFound)?;
         if matches.next().is_some() {

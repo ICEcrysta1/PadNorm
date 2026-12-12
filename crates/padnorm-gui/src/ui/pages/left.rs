@@ -207,6 +207,12 @@ impl Sidebar {
         }
     }
 
+    pub(in crate::ui) fn selected_name(&self) -> Option<&str> {
+        self.selected_device()
+            .map(|device| connected_device_name(&device.info.name))
+            .or_else(|| self.selected_model().map(|model| model.name))
+    }
+
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> + '_ {
         DEVICES.iter().copied().filter(|model| {
             self.debug
@@ -488,9 +494,13 @@ fn connected_device_name(name: &str) -> &str {
         " Wireless Controller",
         " Wired Controller",
         " Controller",
+        " Control",
     ]
     .into_iter()
-    .find_map(|suffix| name.strip_suffix(suffix))
+    .find_map(|suffix| {
+        let (product, ending) = name.split_at_checked(name.len().checked_sub(suffix.len())?)?;
+        ending.eq_ignore_ascii_case(suffix).then_some(product.trim_end())
+    })
     .filter(|name| !matches!(*name, "" | "Wireless" | "Wired"))
     .unwrap_or(name)
 }

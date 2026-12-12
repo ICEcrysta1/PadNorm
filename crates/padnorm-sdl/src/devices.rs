@@ -272,7 +272,7 @@ impl Gamepads {
         let pending_since = self.pending.remove(&id.0);
 
         let interface = resolve(&self.api, self.discovery.as_ref(), id);
-        let (path, arrival, connection, can_takeover) = match interface {
+        let (path, name, arrival, connection, can_takeover) = match interface {
             Interface::Virtual => {
                 self.clear_open_error(id);
                 return;
@@ -283,6 +283,7 @@ impl Gamepads {
             }
             Interface::Physical {
                 id: path,
+                name,
                 arrival,
                 wireless,
             } => {
@@ -291,7 +292,7 @@ impl Gamepads {
                 } else {
                     Connection::Wired
                 };
-                (path, arrival, connection, true)
+                (path, name, arrival, connection, true)
             }
             Interface::Pending
                 if pending_since.is_none_or(|since| since.elapsed() < Duration::from_secs(2)) =>
@@ -304,6 +305,7 @@ impl Gamepads {
             // 一直无法唯一匹配时展示不可接管的卡片，下次设备树变化再解析。
             Interface::Unknown | Interface::Pending => (
                 format!("sdl:{}", id.0),
+                None,
                 u64::from(id.0),
                 Connection::Unknown,
                 false,
@@ -318,13 +320,32 @@ impl Gamepads {
             return;
         };
         let (model, power) = Pad::layout(&self.api, handle);
+        let mapped = NonNull::new(unsafe { (self.api.name)(handle.as_ptr()) }.cast_mut())
+            .map(|ptr| {
+                unsafe { CStr::from_ptr(ptr.as_ptr()) }
+                    .to_string_lossy()
+                    .trim()
+                    .to_owned()
+            })
+            .filter(|name| !name.is_empty());
+        // SDL 能补全产品名（如 Nintendo Switch Pro Controller），但通用协议名不能覆盖品牌型号。
+        let name = match (name, mapped) {
+            (Some(product), Some(mapped))
+                if mapped
+                    .strip_suffix(&product)
+                    .is_some_and(|prefix| prefix.ends_with(' ')) =>
+            {
+                mapped
+            }
+            (product, mapped) => product.or(mapped).unwrap_or_else(|| model.name.to_owned()),
+        };
         let mut pad = Pad {
             handle,
             info: DeviceInfo {
                 id: path,
                 arrival,
                 can_takeover,
-                name: String::new(),
+                name,
                 model,
                 connection,
                 capabilities: Default::default(),
@@ -611,14 +632,6 @@ impl Pad {
 
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
-        self.info.name = NonNull::new(unsafe { (api.name)(handle) }.cast_mut())
-            .map(|name| {
-                unsafe { CStr::from_ptr(name.as_ptr()) }
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| self.info.model.name.to_owned());
         self.read_connection(api);
         let mut percent = -1;
         let state = unsafe { (api.power_info)(handle, &mut percent) };

@@ -156,9 +156,9 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
-                device("1", "Edge", edge),
-                device("2", "Edge", edge),
-                device("3", "Generic", xbox),
+                device("1", "Edge One Wireless Controller", edge),
+                device("2", "Edge Two control", edge),
+                device("3", "8BitDo Pro 2", xbox),
             ]),
             DeviceUpdate::Session {
                 id: "1".into(),
@@ -169,6 +169,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         .into_iter(),
     );
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
+    assert_eq!(sidebar.selected_name(), Some("Edge One"));
     assert!(
         !sidebar.update_devices(
             [DeviceUpdate::Battery {
@@ -181,6 +182,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
+    assert_eq!(sidebar.selected_name(), Some("Edge Two"));
     assert_eq!(
         sidebar.selected_device().unwrap().battery,
         Battery::Percent(65)
@@ -191,8 +193,8 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );
     sidebar
-        .update_devices([DeviceUpdate::Inventory(vec![device("3", "Generic", xbox)])].into_iter());
-    assert_eq!(sidebar.selected_device().unwrap().info.name, "Generic");
+        .update_devices([DeviceUpdate::Inventory(vec![device("3", "8BitDo Pro 2", xbox)])].into_iter());
+    assert_eq!(sidebar.selected_name(), Some("8BitDo Pro 2"));
     assert_eq!(sidebar.selected_model(), Some(xbox));
     sidebar.update(Message::SetEnabled("3".into(), true));
     assert!(matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "3"));

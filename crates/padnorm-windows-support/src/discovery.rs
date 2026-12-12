@@ -41,7 +41,9 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_NO_SUCH_DEVNODE
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::HCMNOTIFICATION;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_BusReportedDeviceDesc;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
+use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Service;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_FILETIME;
@@ -49,6 +51,7 @@ use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_GUID;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_STRING;
 use windows_sys::Win32::Devices::Properties::DEVPROP_TYPE_UINT32;
 use windows_sys::Win32::Devices::Usb::GUID_DEVINTERFACE_USB_HUB;
+use windows_sys::Win32::Foundation::DEVPROPKEY;
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::Foundation::GENERIC_READ;
 use windows_sys::Win32::Foundation::GENERIC_WRITE;
@@ -274,6 +277,8 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
         .unwrap_or(0);
     let mut hardware_bus = false;
     let mut bluetooth = false;
+    let mut usb_device_node = None;
+    let mut name = None;
     loop {
         let Ok(id) = device_instance_id(node) else {
             return Interface::Unknown;
@@ -285,10 +290,23 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
             return Interface::Virtual;
         }
         hardware_bus |= id.starts_with("USB\\ROOT_HUB");
-        bluetooth |= bluetooth_node(&id);
+        // 蓝牙只取外设名称，不能沿父链取到适配器。复合 USB 则取实体的产品名。
+        if bluetooth_node(&id) {
+            bluetooth = true;
+            name = name.or_else(|| device_name(node, &DEVPKEY_Device_FriendlyName));
+        } else if !bluetooth
+            && id.starts_with("USB\\VID_")
+            && !id.contains("&MI_")
+            && !id.contains("&IG_")
+        {
+            usb_device_node.get_or_insert(node);
+        }
         if hardware_bus && id.starts_with("PCI\\") {
             return Interface::Physical {
                 id: path.to_owned(),
+                name: name.or_else(|| {
+                    device_name(usb_device_node?, &DEVPKEY_Device_BusReportedDeviceDesc)
+                }),
                 arrival,
                 wireless: bluetooth,
             };
@@ -298,6 +316,7 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
             return if bluetooth {
                 Interface::Physical {
                     id: path.to_owned(),
+                    name,
                     arrival,
                     wireless: true,
                 }
@@ -359,13 +378,42 @@ pub(crate) fn interfaces(
     }
 }
 
+fn device_name(node: u32, key: &DEVPROPKEY) -> Option<String> {
+    let mut bytes = [0; 512];
+    let size = read_property(node, key, DEVPROP_TYPE_STRING, &mut bytes).ok()?;
+    let (words, tail) = bytes[..size].as_chunks::<2>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let wide: Vec<_> = words
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
+        .take_while(|&ch| ch != 0)
+        .collect();
+    let name = String::from_utf16_lossy(&wide).trim().to_owned();
+    (!name.is_empty()).then_some(name)
+}
+
 pub(crate) fn device_property<const N: usize>(
     node: u32,
-    key: &windows_sys::Win32::Foundation::DEVPROPKEY,
+    key: &DEVPROPKEY,
     expected_type: u32,
 ) -> io::Result<[u8; N]> {
     let mut value = [0; N];
-    let mut size = N as u32;
+    if read_property(node, key, expected_type, &mut value)? != N {
+        return Err(io::Error::other(Error::InvalidProperty));
+    }
+    Ok(value)
+}
+
+fn read_property(
+    node: u32,
+    key: &DEVPROPKEY,
+    expected_type: u32,
+    value: &mut [u8],
+) -> io::Result<usize> {
+    let mut size = value.len() as u32;
     let mut property_type = 0;
     check_config(unsafe {
         CM_Get_DevNode_PropertyW(
@@ -377,10 +425,10 @@ pub(crate) fn device_property<const N: usize>(
             0,
         )
     })?;
-    if size as usize != N || property_type != expected_type {
+    if property_type != expected_type {
         return Err(io::Error::other(Error::InvalidProperty));
     }
-    Ok(value)
+    Ok(size as usize)
 }
 
 pub(crate) fn check_config(status: u32) -> io::Result<()> {
