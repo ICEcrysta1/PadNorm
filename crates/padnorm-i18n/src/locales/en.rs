@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Disconnected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };
-    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout" };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };

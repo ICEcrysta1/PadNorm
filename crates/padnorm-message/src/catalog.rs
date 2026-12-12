@@ -43,7 +43,6 @@ macro_rules! catalog {
                 device_disconnected,
                 device_sdl_wired,
                 device_sdl_wireless,
-                device_sdl_unconfigured,
                 device_starting,
                 device_stopping,
                 device_takeover_unavailable,

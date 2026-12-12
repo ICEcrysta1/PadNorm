@@ -63,3 +63,14 @@ fn virtual_usbip_host_is_identified_by_driver_service() {
         panic!("实体 PCI 主控不查询 USBip 服务")
     }));
 }
+
+#[test]
+fn bluetooth_services_never_select_the_usb_adapter() {
+    for id in [
+        r"BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}",
+        r"BTHLEDEVICE\{00001812-0000-1000-8000-00805F9B34FB}",
+    ] {
+        assert!(super::bluetooth_node(id));
+    }
+    assert!(!super::bluetooth_node(r"USB\VID_045E&PID_028E"));
+}

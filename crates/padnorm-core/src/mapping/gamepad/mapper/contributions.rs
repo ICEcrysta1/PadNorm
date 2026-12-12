@@ -309,7 +309,7 @@ impl Mapper {
         )]
         let physical = self.last_input.as_ref().expect("插件输入前已收到实体状态");
         let raw = physical.raw;
-        let [left_touch, right_touch] = physical.touchpad;
+        let [left_touch, right_touch] = physical.touchpad.contacts();
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
         // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。

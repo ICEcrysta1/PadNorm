@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Non connectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };
-    (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée" };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_starting) => { "Redémarrage, prise en main…" };
     (device_stopping) => { "Libération de la manette…" };

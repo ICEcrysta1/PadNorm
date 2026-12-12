@@ -1,6 +1,5 @@
 //! Windows XInput 槽位与 USB/IP 重连清理。
 
-use std::fmt;
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
@@ -8,6 +7,8 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use libloading::os::windows::Library;
+use padnorm_gamepad::OutputError;
+use padnorm_gamepad::models::DeviceKind;
 use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 
@@ -51,25 +52,11 @@ impl XInputSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum OutputError {
-    CapacityExhausted,
-    ReadyTimeout,
-}
-
-impl fmt::Display for OutputError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::CapacityExhausted => "没有可用的虚拟手柄输出容量",
-            Self::ReadyTimeout => "等待虚拟手柄输出就绪超时",
-        })
+/// 只有 Xbox 输出需要预留槽位，挂接成功后才能恢复实体。
+pub(crate) fn attach<T>(kind: DeviceKind, attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    if kind != DeviceKind::Xbox360 {
+        return attach();
     }
-}
-
-impl std::error::Error for OutputError {}
-
-/// 挂接 Xbox 虚拟输出并等待系统识别后返回端点。
-pub fn attach_xbox<T>(attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     let slot =
         XInputSlot::available()?.ok_or_else(|| io::Error::other(OutputError::CapacityExhausted))?;
     let output = attach()?;

@@ -1,0 +1,20 @@
+[package]
+name = "padnorm-sdl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+padnorm-plugin-api = { workspace = true }
+padnorm-gamepad = { workspace = true }
+padnorm-wait = { workspace = true }
+libloading = { workspace = true }
+sdl3-sys = { workspace = true }
+
+[build-dependencies]
+padnorm-build = { workspace = true }

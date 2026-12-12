@@ -1,30 +1,19 @@
 use super::*;
 
 #[test]
-fn preparation_keeps_wireless_input_and_attaches_xbox_output_first() {
-    use PreparationMode::*;
-
-    for (input_is_xbox, output_is_xbox, wireless, expected) in [
-        (true, true, false, OutputFirst),
-        (true, true, true, OutputFirst),
-        (true, false, false, Reconnect),
-        (true, false, true, Reconnect),
-        (false, true, false, Reconnect),
-        (false, true, true, KeepConnection),
-        (false, false, false, Reconnect),
-        (false, false, true, KeepConnection),
+fn only_xusb_takes_the_slot_before_reopening_input() {
+    let xusb = r"\\?\USB#fixture#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}";
+    let hid = r"\\?\HID#fixture#{guid}";
+    for (id, wireless, expected) in [
+        (xusb, false, Transport::Xusb),
+        (xusb, true, Transport::Xusb),
+        (hid, false, Transport::Usb),
+        (hid, true, Transport::Wireless),
     ] {
-        let preparation = Preparation::for_device(
-            r"\\?\HID#fixture#{guid}",
-            input_is_xbox,
-            output_is_xbox,
-            wireless,
-        )
-        .unwrap();
-        assert_eq!(preparation.mode, expected);
-        assert_eq!(preparation.reopens_input(), expected != KeepConnection);
-        let output = OutputPreparation::for_devices(input_is_xbox, output_is_xbox);
-        assert_eq!(output.reopens_input(), expected == OutputFirst);
+        let transport = Transport::from_interface(id, wireless);
+        assert_eq!(transport, expected);
+        assert_eq!(transport.output_first(DeviceKind::Xbox360), id == xusb);
+        assert!(!transport.output_first(DeviceKind::DualSense5));
     }
 }
 
@@ -53,6 +42,28 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         active: true,
         inverse: false,
     };
+    assert!(current.confirms(&plan.executable, &plan.instance_ids));
+    for invalid in [
+        Snapshot {
+            active: false,
+            ..current.clone()
+        },
+        Snapshot {
+            inverse: true,
+            ..current.clone()
+        },
+        Snapshot {
+            whitelist: vec![],
+            ..current.clone()
+        },
+        Snapshot {
+            blacklist: vec![],
+            ..current.clone()
+        },
+    ] {
+        assert!(!invalid.confirms(&plan.executable, &plan.instance_ids));
+    }
+    assert!(!current.confirms(&plan.executable, &[]));
     let mut owned = OwnedEntries::default();
     assert!(
         plan.reconcile(Persistence::Read, plan.instance_ids.clone(), &mut owned)

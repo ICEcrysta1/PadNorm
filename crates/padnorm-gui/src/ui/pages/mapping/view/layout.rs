@@ -235,8 +235,6 @@ impl Workspace {
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {
             message::mapping_loading()
-        } else if self.unconfigured {
-            message::device_sdl_unconfigured()
         } else {
             message::device_connect_hint()
         };

@@ -126,7 +126,7 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
     assert!(native.response_curve(None).is_none());
     assert!(TriggerConfig::default().response_curve(None).is_some());
 
-    let threshold = crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
+    let threshold = padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
     let points = native.response_curve(Some(threshold)).unwrap();
     assert_eq!(points[usize::from(threshold)][1], 0.0);
     assert_eq!(points[usize::from(threshold) + 1][1], 1.0);

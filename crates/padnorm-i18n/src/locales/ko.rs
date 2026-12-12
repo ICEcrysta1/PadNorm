@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "연결 안 됨" };
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };
-    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다" };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_starting) => { "재시작 및 제어권 획득 중…" };
     (device_stopping) => { "제어권 해제 중…" };

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
 
+use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_gamepad::models::DeviceKind;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::BindingConfig;
@@ -30,8 +32,6 @@ use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::plugins::Registry;
 use crate::plugins::validate_id;
 

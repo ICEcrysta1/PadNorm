@@ -5,12 +5,19 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[cfg(padnorm_desktop)]
+pub use padnorm_gamepad::discovery::Battery;
+#[cfg(padnorm_desktop)]
+pub use padnorm_gamepad::discovery::Connection;
+#[cfg(padnorm_desktop)]
+pub use padnorm_gamepad::discovery::DeviceInfo;
+pub use padnorm_gamepad::models::DeviceDefinition;
+pub use padnorm_gamepad::models::DeviceKind;
+pub use padnorm_gamepad::models::InputCapabilities;
 use padnorm_message::Language;
 use padnorm_message::Text;
 
 pub use crate::files::catalog::Snapshot;
-#[cfg(padnorm_desktop)]
-pub use crate::mapping::gamepad::device::Battery;
 #[cfg(padnorm_desktop)]
 pub use crate::mapping::gamepad::device::DeviceStatus;
 #[cfg(padnorm_desktop)]
@@ -19,13 +26,6 @@ pub use crate::mapping::gamepad::device::DeviceUpdate;
 pub use crate::mapping::gamepad::device::Metrics;
 #[cfg(padnorm_desktop)]
 pub use crate::mapping::gamepad::device::Phase;
-pub use crate::mapping::gamepad::device::models::DeviceDefinition;
-pub use crate::mapping::gamepad::device::models::DeviceKind;
-pub use crate::mapping::gamepad::device::models::InputCapabilities;
-#[cfg(padnorm_desktop)]
-pub use crate::mapping::gamepad::discovery::Connection;
-#[cfg(padnorm_desktop)]
-pub use crate::mapping::gamepad::discovery::DeviceInfo;
 #[cfg(padnorm_desktop)]
 pub use crate::plugins::Diagnostic;
 #[cfg(padnorm_desktop)]

@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use ::files::read_text;
 use ::files::watch::Refresh;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
@@ -23,7 +24,6 @@ use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
 
@@ -136,7 +136,7 @@ impl CatalogWatch {
         output: &Output,
         revision: &AtomicU64,
     ) -> Self {
-        let profiles = crate::mapping::gamepad::device::models::DEVICES
+        let profiles = padnorm_gamepad::models::DEVICES
             .iter()
             .map(|&device| {
                 let revision = revision.load(Ordering::Relaxed);

@@ -3,6 +3,7 @@
 use std::io;
 use std::path::Path;
 
+use padnorm_gamepad::models::DeviceKind;
 use padnorm_viiper::Feedback;
 use padnorm_viiper::dualsense::DeviceState;
 use padnorm_viiper::dualsense::DualSense;
@@ -10,7 +11,6 @@ use padnorm_viiper::dualsense::Model;
 
 use super::super::viiper;
 use crate::integrations::output::Output;
-use crate::mapping::gamepad::device::models::DeviceKind;
 
 pub(crate) struct NativeDevice(DualSense);
 

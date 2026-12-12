@@ -161,7 +161,7 @@ impl Settings {
     /// 补齐设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
         let mut rewritten = false;
-        for device in crate::mapping::gamepad::device::models::DEVICES {
+        for device in padnorm_gamepad::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())
             {

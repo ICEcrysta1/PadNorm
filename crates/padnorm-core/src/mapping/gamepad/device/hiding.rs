@@ -3,19 +3,18 @@
 use std::fmt;
 use std::io;
 
+use padnorm_gamepad::isolation::ErrorKind;
+use padnorm_gamepad::isolation::Event;
+use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::isolation::OwnedEntries;
+use padnorm_gamepad::isolation::Persistence;
+use padnorm_gamepad::isolation::Reconcile;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_platform::discovery;
 use padnorm_platform::hiding as native;
-use padnorm_platform::hiding::ErrorKind;
-use padnorm_platform::hiding::Event;
-use padnorm_platform::hiding::OutputPreparation;
-use padnorm_platform::hiding::OwnedEntries;
-use padnorm_platform::hiding::Persistence;
-use padnorm_platform::hiding::Reconcile;
 
-use super::sdl::Sdl;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
@@ -63,8 +62,16 @@ impl std::error::Error for IsolationError {
 
 pub(super) fn device_error(error: io::Error) -> io::Error {
     let kind = error.kind();
+    let error = match error.downcast::<padnorm_gamepad::OutputError>() {
+        Ok(error) => return io::Error::new(kind, DeviceError::Output(error)),
+        Err(error) => error,
+    };
     let error = match error.downcast::<native::Error>() {
         Ok(error) => return io::Error::new(kind, IsolationError(error)),
+        Err(error) => error,
+    };
+    let error = match error.downcast::<padnorm_platform::gamepad::LoadError>() {
+        Ok(error) => return io::Error::new(kind, DeviceError::SdlLoad(error.0, error.1)),
         Err(error) => error,
     };
     match error.downcast::<discovery::Error>() {
@@ -73,9 +80,9 @@ pub(super) fn device_error(error: io::Error) -> io::Error {
     }
 }
 
-fn hooks(output: &Output) -> native::Hooks {
+pub(super) fn hooks(output: &Output) -> Hooks {
     let output = output.clone();
-    native::Hooks {
+    Hooks {
         persist: |action, reconcile| {
             let path = crate::files::directory()?.join("settings.yaml");
             restore_persistence(&path, action, reconcile)
@@ -117,46 +124,6 @@ fn report(output: &Output, event: Event, error: io::Error) {
         Event::SuspendRetry => message::err_device_restore_retry(&error),
     };
     output.diagnostic(text);
-}
-
-pub(super) struct HidingLease(native::HidingLease);
-
-impl HidingLease {
-    pub(super) fn attach_output<T>(
-        &self,
-        sdl: &mut Sdl,
-        preparation: OutputPreparation,
-        open_output: impl FnOnce() -> io::Result<T>,
-    ) -> io::Result<T> {
-        sdl.with_gamepads_closed_if(preparation.reopens_input(), || {
-            self.0
-                .attach_output(preparation, open_output)
-                .map_err(device_error)
-        })
-    }
-
-    pub(super) fn refresh(&mut self, sdl: &mut Sdl, can_restart: bool) -> io::Result<bool> {
-        let restart = self.0.refresh(can_restart).map_err(device_error)?;
-        if let Some(restart) = restart {
-            sdl.with_gamepads_closed_if(true, || restart().map_err(device_error))?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    pub(super) fn release(&mut self) -> io::Result<()> {
-        self.0.release().map_err(device_error)
-    }
-}
-
-pub(super) fn activate<T>(
-    preparation: native::Preparation,
-    output: &Output,
-    open_output: impl FnOnce() -> io::Result<T>,
-) -> io::Result<(HidingLease, Option<T>)> {
-    native::activate(hooks(output), preparation, open_output)
-        .map(|(lease, device)| (HidingLease(lease), device))
-        .map_err(device_error)
 }
 
 pub fn run_internal_task_if_requested(output: &Output) -> io::Result<bool> {

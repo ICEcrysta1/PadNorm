@@ -1,5 +1,9 @@
 //! 将测试内合成的协议帧和控件值组合成映射测试输入。
 
+use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::inputs::RawInput;
+use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 
@@ -7,10 +11,6 @@ use super::dualsense::decode_stick;
 use super::xbox::OutputReport;
 use super::xbox::mask;
 use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::Input;
-use crate::mapping::gamepad::RawInput;
-use crate::mapping::gamepad::device::models::DeviceKind;
-use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
 use crate::mapping::gamepad::quantization::decode_i16;
 
 pub(crate) fn xbox_input(report: &OutputReport) -> Input {
@@ -147,7 +147,11 @@ fn button_field(button: GamepadButton) -> (usize, u8) {
     }
 }
 
-pub(crate) fn dualsense_input(report: &DualSenseReport, controls: &[GamepadButton]) -> Input {
+pub(crate) fn dualsense_input(
+    report: &DualSenseReport,
+    controls: &[GamepadButton],
+    touchpad: &mut padnorm_gamepad::inputs::Touchpad,
+) -> Input {
     let mut raw = RawInput::default();
     for &button in controls {
         let pressed = report.pressed(button);
@@ -175,14 +179,11 @@ pub(crate) fn dualsense_input(report: &DualSenseReport, controls: &[GamepadButto
             crate::mapping::gamepad::AxisInput::Stick(StickInput { position: [x, -y] }),
         );
     }
-    let mut input = Input {
+    touchpad.update(report.contacts().into_iter().flatten());
+    Input {
         raw,
-        ..Default::default()
-    };
-    for position in report.contacts().into_iter().flatten() {
-        input.record_touch(position);
+        touchpad: *touchpad,
     }
-    input
 }
 
 pub(crate) fn encode_dualsense(
@@ -193,7 +194,7 @@ pub(crate) fn encode_dualsense(
     let state = super::dualsense::from_mapped(
         controls,
         output,
-        &crate::mapping::gamepad::inputs::Sample {
+        &padnorm_gamepad::inputs::Sample {
             contacts: source.contacts(),
             ..Default::default()
         },
@@ -219,7 +220,7 @@ pub(crate) fn encode_dualsense(
 #[test]
 fn neutral_output_releases_both_protocols() {
     let output = crate::mapping::gamepad::GamepadOutput::default();
-    let sample = crate::mapping::gamepad::inputs::Sample::default();
+    let sample = padnorm_gamepad::inputs::Sample::default();
     assert_eq!(OutputReport::from_mapped(&output), OutputReport::default());
     assert_eq!(
         super::dualsense::from_mapped(DeviceKind::DualSenseEdge.output_buttons(), &output, &sample),

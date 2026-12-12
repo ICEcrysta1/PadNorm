@@ -8,7 +8,7 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
         serde_saphyr::from_str("target: {keyboard: n}\nturbo: true\nturbo_interval_ms: 100\n")
             .unwrap();
     assert_eq!(legacy.turbo_jitter_ms, 0);
-    for device in crate::mapping::gamepad::device::models::DEVICES {
+    for device in padnorm_gamepad::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for layer in &mut profile.layers {
             for button in device.input_capabilities().buttons() {
@@ -35,7 +35,7 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
 
 #[test]
 fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
-    for device in crate::mapping::gamepad::device::models::DEVICES {
+    for device in padnorm_gamepad::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for (index, &system) in SystemButton::ALL.iter().enumerate() {
             let source = device.input_capabilities().buttons().next().unwrap();
@@ -77,7 +77,7 @@ fn layers_roundtrip_and_reject_self_shift_for_all_devices() {
 
 #[test]
 fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
-    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let mut profile = Profile::for_device(xbox);
     let target = &mut profile.layers[0]
         .buttons
@@ -103,7 +103,7 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
 
 #[test]
 fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
-    use crate::mapping::gamepad::device::models::DEVICES;
+    use padnorm_gamepad::models::DEVICES;
 
     for input in DEVICES {
         let fallback = Profile::for_device(input);
@@ -136,8 +136,11 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
 
 #[test]
 fn virtual_target_capability_is_independent_of_physical_buttons() {
-    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
-    let device = xbox.with_test_inputs(&[GamepadButton::South]);
+    let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
+    let device = DeviceDefinition {
+        input_buttons: &[GamepadButton::South],
+        ..*xbox
+    };
     let mut profile = Profile::for_device(&device);
     let layer = &mut profile.layers[0];
     assert!(layer.binding(GamepadButton::North).is_none());
@@ -146,7 +149,7 @@ fn virtual_target_capability_is_independent_of_physical_buttons() {
 }
 
 fn device() -> &'static DeviceDefinition {
-    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
+    padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
 fn parse(content: &str) -> io::Result<Profile> {
@@ -155,10 +158,10 @@ fn parse(content: &str) -> io::Result<Profile> {
 
 #[test]
 fn device_identity_is_optional_and_does_not_change_compatibility_loading() {
-    for source in crate::mapping::gamepad::device::models::DEVICES {
+    for source in padnorm_gamepad::models::DEVICES {
         let yaml = Profile::for_device(source).to_yaml().unwrap();
         assert!(yaml.contains(&format!("device: {}\n", source.id)));
-        for destination in crate::mapping::gamepad::device::models::DEVICES {
+        for destination in padnorm_gamepad::models::DEVICES {
             let loaded = Profile::parse_for_device(&yaml, destination).unwrap();
             assert_eq!(loaded, Profile::for_device(destination));
             let legacy = yaml.replace(&format!("device: {}\n", source.id), "");
@@ -275,7 +278,7 @@ fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
 #[test]
 fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sources() {
     let edge = device();
-    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
     let profile = Profile::for_device(standard);
     assert_eq!(profile.layers[0].buttons.len(), 18);
     assert!(
@@ -334,7 +337,7 @@ fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sour
 
 #[test]
 fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
-    let devices = crate::mapping::gamepad::device::models::DEVICES;
+    let devices = padnorm_gamepad::models::DEVICES;
     let plugin: crate::plugins::ButtonTarget =
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     for source in devices {
@@ -608,7 +611,7 @@ fn loading_preserves_plugin_id_scalar_strings() {
 #[test]
 fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     let edge = device();
-    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let plugin: crate::plugins::ButtonTarget =
         serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
     let mut profile = Profile::for_device(edge);
@@ -673,7 +676,7 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let legacy = missing.replacen("buttons:\n", legacy_entry, 1);
     assert!(parse(&legacy).is_err());
 
-    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
     let mut invalid = Profile::for_device(standard);
     invalid.layers[0].touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(GamepadButton::LeftFunction));
@@ -724,7 +727,7 @@ fn touchpad_mode_preserves_existing_bindings_and_explicit_single_slot() {
     assert_eq!(Profile::parse_for_device(&yaml, device).unwrap(), merged);
     assert_eq!(Profile::repair(&yaml, device).unwrap(), merged);
 
-    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let imported = Profile::parse_for_device(&base.to_yaml().unwrap(), xbox).unwrap();
     assert!(imported.touchpad_split.is_none());
 }

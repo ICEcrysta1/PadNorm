@@ -1,7 +1,25 @@
 //! 已发现实体的标识、连接类型和抽象输入能力。
 
-use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::device::models::InputCapabilities;
+use crate::models::DeviceDefinition;
+use crate::models::InputCapabilities;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Battery {
+    Unknown,
+    NoBattery,
+    Percent(u8),
+    Estimated(u8),
+    UnknownLevel,
+}
+
+impl Battery {
+    pub fn with_previous(self, previous: Self) -> Self {
+        match self {
+            Self::Unknown => previous,
+            reading => reading,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Connection {
@@ -17,7 +35,7 @@ pub struct DeviceInfo {
     pub arrival: u64,
     pub can_takeover: bool,
     pub name: String,
-    /// SDL 模式选定的映射配置。
+    /// 输入模式选定的映射配置。
     pub model: &'static DeviceDefinition,
     pub connection: Connection,
     pub capabilities: InputCapabilities,

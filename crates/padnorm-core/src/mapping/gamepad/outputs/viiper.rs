@@ -3,9 +3,9 @@
 use std::io;
 use std::path::Path;
 
+use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::models::DeviceKind;
 use padnorm_message::message;
-use padnorm_platform::virtual_usb;
-use padnorm_platform::virtual_usb::OutputError;
 use padnorm_viiper::Feedback;
 
 use super::dualsense;
@@ -13,8 +13,6 @@ use super::xbox;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::GamepadOutput;
-use crate::mapping::gamepad::device::models::DeviceKind;
-use crate::mapping::gamepad::inputs::Sample;
 
 pub(in crate::mapping::gamepad) enum Endpoint {
     DualSense5(dualsense::NativeDevice),
@@ -28,7 +26,7 @@ impl Endpoint {
         kind: DeviceKind,
         output: &Output,
     ) -> io::Result<Self> {
-        virtual_usb::attach(kind == DeviceKind::Xbox360, || match kind {
+        match kind {
             DeviceKind::DualSense5 => {
                 dualsense::NativeDevice::open(library, kind, output).map(Self::DualSense5)
             }
@@ -36,14 +34,7 @@ impl Endpoint {
                 dualsense::NativeDevice::open(library, kind, output).map(Self::DualSenseEdge)
             }
             DeviceKind::Xbox360 => xbox::NativeDevice::open(library, 0, output).map(Self::Xbox360),
-        })
-        .map_err(|error| {
-            let kind = error.kind();
-            match error.downcast::<OutputError>() {
-                Ok(error) => io::Error::new(kind, DeviceError::Output(error)),
-                Err(error) => error,
-            }
-        })
+        }
     }
 
     pub(in crate::mapping::gamepad) fn kind(&self) -> DeviceKind {
@@ -83,7 +74,7 @@ pub(super) fn device_error(error: io::Error) -> io::Error {
 }
 
 pub(super) fn cancel_reconnect(output: &Output, port: u16, bus: u32) {
-    match virtual_usb::cancel_reconnect(port, bus) {
+    match padnorm_platform::cancel_reconnect(port, bus) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::TimedOut => {
             output.diagnostic(message::err_device_usbip_cancel_timeout())

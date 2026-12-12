@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未接続" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_starting) => { "再起動・制御取得中…" };
     (device_stopping) => { "制御を解放中…" };

@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未連接" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unconfigured) => { "已讀取控制器輸入，此型號暫無內建映射配置" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };

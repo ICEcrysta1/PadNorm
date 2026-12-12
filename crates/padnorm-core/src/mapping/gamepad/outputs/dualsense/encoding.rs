@@ -1,5 +1,6 @@
-//! 映射和标准 SDL 采样到 VIIPER 的 DualSense 状态。
+//! 映射和统一手柄采样到 VIIPER 的 DualSense 状态。
 
+use padnorm_gamepad::inputs::Sample;
 use padnorm_plugin_api::StickOutput;
 use padnorm_viiper::dualsense::Contact;
 use padnorm_viiper::dualsense::DeviceState;
@@ -7,7 +8,6 @@ use padnorm_viiper::dualsense::DeviceState;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
-use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::quantization::quantize;
 
 pub(crate) fn from_mapped(

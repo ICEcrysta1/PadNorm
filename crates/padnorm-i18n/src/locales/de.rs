@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "Nicht verbunden" };
     (device_sdl_wired) => { "Kabel" };
     (device_sdl_wireless) => { "Drahtlos" };
-    (device_sdl_unconfigured) => { "Controller-Eingaben sind verfügbar. Für dieses Modell gibt es kein integriertes Layout" };
     (err_device_sdl_load) => { "SDL-Bibliothek {} konnte nicht geladen werden: {error}" };
     (device_starting) => { "Neustart und Übernahme…" };
     (device_stopping) => { "Wird freigegeben…" };

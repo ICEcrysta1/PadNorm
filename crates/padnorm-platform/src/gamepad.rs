@@ -1,0 +1,286 @@
+//! 手柄数据源与平台隔离的统一入口。只分派当前连接的采样，接管和换输出均返回就绪后的首帧。
+
+use std::collections::BTreeMap;
+use std::io;
+use std::time::Duration;
+use std::time::Instant;
+
+use padnorm_gamepad::discovery::Battery;
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::InputCapabilities;
+pub use padnorm_sdl::LoadError;
+
+use crate::backend::discovery;
+use crate::backend::discovery::same_path;
+use crate::backend::hiding;
+
+pub struct Gamepads {
+    active: Option<Active>,
+    source: padnorm_sdl::Gamepads,
+    inventory: Inventory,
+    #[cfg(target_os = "windows")]
+    next_recovery: Option<Instant>,
+}
+
+struct Active {
+    device: DeviceInfo,
+    lease: hiding::HidingLease,
+    motors: [u8; 2],
+    color: Option<[u8; 3]>,
+    next_rumble: Option<Instant>,
+}
+
+pub struct Attached<T> {
+    pub device: DeviceInfo,
+    pub sample: Sample,
+    pub output: T,
+}
+
+pub struct Changes {
+    pub disconnected: bool,
+    pub devices: Option<io::Result<Vec<(DeviceInfo, Battery)>>>,
+    pub batteries: Vec<(String, Battery)>,
+}
+
+#[derive(Default)]
+struct Inventory {
+    revision: u64,
+    refreshed_active: Option<String>,
+    failed: bool,
+}
+
+impl Inventory {
+    /// 错误文本可能变化，恢复时也要推送一次。失败期间不推进已发布的清单版本。
+    fn update(&mut self, revision: u64, active_id: Option<&str>, failed: bool) -> bool {
+        let changed = failed
+            || self.failed
+            || self.revision != revision
+            || self.refreshed_active.as_deref() != active_id;
+        self.failed = failed;
+        if changed && !failed {
+            self.revision = revision;
+            self.refreshed_active = active_id.map(str::to_owned);
+        }
+        changed
+    }
+}
+
+fn same_connection(expected: &DeviceInfo, actual: &DeviceInfo) -> bool {
+    expected.id == actual.id
+        && expected.arrival == actual.arrival
+        && expected.model.id == actual.model.id
+}
+
+impl Gamepads {
+    pub fn open() -> io::Result<Self> {
+        Ok(Self {
+            active: None,
+            source: discovery::open()?,
+            inventory: Inventory::default(),
+            #[cfg(target_os = "windows")]
+            next_recovery: None,
+        })
+    }
+
+    /// 同一路径重新到达或切换布局都属于新连接，不能继续向旧会话投递事件。
+    pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, Sample)) -> Changes {
+        let active = self.active.as_ref();
+        let result = self.source.poll(|device, sample| {
+            if active.is_some_and(|current| same_connection(&current.device, device)) {
+                consume(device.capabilities, *sample);
+            }
+        });
+        self.collect_changes(result)
+    }
+
+    pub fn changes(&mut self) -> Changes {
+        self.collect_changes(Ok(()))
+    }
+
+    fn collect_changes(&mut self, result: io::Result<()>) -> Changes {
+        let disconnected = self.active.as_ref().is_some_and(|current| {
+            self.source
+                .device(&current.device.id)
+                .is_none_or(|device| !same_connection(&current.device, device))
+        });
+        let revision = self.source.revision();
+        let active_id = self.active.as_ref().map(|active| active.device.id.as_str());
+        let result = result.and_then(|()| {
+            if let Some(error) = self.source.discovery_error()
+                && self.source.devices().next().is_none()
+            {
+                return Err(io::Error::other(error.to_owned()));
+            }
+            Ok(())
+        });
+        let devices = self
+            .inventory
+            .update(revision, active_id, result.is_err())
+            .then(|| {
+                result.map(|()| {
+                    self.source
+                        .inventory()
+                        .map(|(device, battery)| (device.clone(), battery))
+                        .collect()
+                })
+            });
+        let batteries = self
+            .source
+            .take_battery_changes()
+            .map(|(id, value)| (id.to_owned(), value))
+            .collect();
+        Changes {
+            devices,
+            batteries,
+            disconnected,
+        }
+    }
+
+    pub fn takeover<T>(
+        &mut self,
+        id: &str,
+        hooks: Hooks,
+        select: impl FnOnce(&DeviceInfo) -> io::Result<DeviceKind>,
+        open: impl FnOnce(DeviceKind) -> io::Result<T>,
+    ) -> io::Result<Attached<T>> {
+        if self.active.is_some() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        let (lease, output) = hiding::takeover(&mut self.source, id, hooks, select, open)?;
+        let attached = self.attached(id, output)?;
+        let _ = self.source.take_update_count(id);
+        self.active = Some(Active {
+            device: attached.device.clone(),
+            lease,
+            motors: [0; 2],
+            color: None,
+            next_rumble: None,
+        });
+        Ok(attached)
+    }
+
+    fn attached<T>(&self, id: &str, output: T) -> io::Result<Attached<T>> {
+        let device = self
+            .source
+            .device(id)
+            .ok_or(io::ErrorKind::NotConnected)?
+            .clone();
+        let sample = *self
+            .source
+            .sample(&device.id)
+            .ok_or(io::ErrorKind::NotConnected)?;
+        Ok(Attached {
+            device,
+            sample,
+            output,
+        })
+    }
+
+    pub fn attach_output<T>(
+        &mut self,
+        kind: DeviceKind,
+        open: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<Attached<T>> {
+        let active = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let output = active.lease.attach_output(&mut self.source, kind, open)?;
+        self.source.poll(|_, _| {})?;
+        let device = self
+            .source
+            .device(&active.device.id)
+            .filter(|device| device.model.id == active.device.model.id)
+            .ok_or(io::ErrorKind::NotConnected)?;
+        active.device.clone_from(device);
+        self.attached(&device.id, output)
+    }
+
+    pub fn frequency(&mut self, elapsed: Duration) -> Option<u32> {
+        let active = self.active.as_ref()?;
+        self.source
+            .take_update_count(&active.device.id)
+            .map(|count| (f64::from(count.get()) / elapsed.as_secs_f64()).round() as u32)
+    }
+
+    pub fn feedback(&mut self, motors: [u8; 2], color: Option<[u8; 3]>) {
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
+        let id = &active.device.id;
+        let now = Instant::now();
+        if motors != active.motors || active.next_rumble.is_some_and(|next| now >= next) {
+            let [left, right] = motors;
+            active.next_rumble = if self.source.rumble(id, left, right) {
+                (motors != [0; 2]).then_some(now + Duration::from_secs(2))
+            } else {
+                // 手柄刚重连时可能尚未关联震动端点。
+                Some(now + Duration::from_millis(100))
+            };
+            active.motors = motors;
+        }
+        if let Some(color) = color
+            && Some(color) != active.color
+        {
+            self.source.set_led(id, color);
+            active.color = Some(color);
+        }
+    }
+
+    pub fn stop_feedback(&mut self) {
+        if let Some(active) = self.active.as_mut() {
+            self.source.rumble(&active.device.id, 0, 0);
+            active.motors = [0; 2];
+            active.color = None;
+            active.next_rumble = None;
+        }
+    }
+
+    pub fn release(&mut self) -> io::Result<()> {
+        self.stop_feedback();
+        self.active
+            .take()
+            .map_or(Ok(()), |mut active| active.lease.release())
+    }
+
+    pub fn candidate(
+        &mut self,
+        mapped: &BTreeMap<String, Vec<String>>,
+        _owned: &[String],
+        attempted: &BTreeMap<String, u64>,
+        eligible: impl Fn(&DeviceInfo) -> bool,
+    ) -> Option<String> {
+        if let Some(device) = self
+            .source
+            .devices()
+            .filter(|device| {
+                device.can_takeover
+                    && eligible(device)
+                    && mapped.keys().any(|id| same_path(id, &device.id))
+                    && !attempted.contains_key(&device.id)
+            })
+            .min_by_key(|device| &device.id)
+        {
+            return Some(device.id.clone());
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let now = Instant::now();
+            if self.next_recovery.is_some_and(|next| now < next) {
+                return None;
+            }
+            self.next_recovery = Some(now + Duration::from_millis(500));
+            for id in mapped.keys().filter(|id| self.source.device(id).is_none()) {
+                let completed = attempted.get(id).copied().unwrap_or_default();
+                if crate::backend::hiding::can_recover(id, completed, _owned) {
+                    return Some(id.clone());
+                }
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/src/gamepad_test.rs"]
+mod tests;

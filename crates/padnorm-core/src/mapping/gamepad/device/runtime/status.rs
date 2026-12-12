@@ -3,32 +3,15 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use padnorm_gamepad::discovery::Battery;
+use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::Text;
 
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
-use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Diagnostic;
 use crate::plugins::runtime::PluginPhase;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Battery {
-    Unknown,
-    NoBattery,
-    Percent(u8),
-    Estimated(u8),
-    UnknownLevel,
-}
-
-impl Battery {
-    fn with_previous(self, previous: Self) -> Self {
-        match self {
-            Self::Unknown => previous,
-            reading => reading,
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -73,7 +56,7 @@ pub(super) struct Status {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Metrics {
-    /// SDL 可提供连续传感器报告时的观测频率；按键和轴变化不能代表实体回报率。
+    /// 设备提供连续传感器报告时的观测频率；按键和轴变化不能代表实体回报率。
     pub frequency_hz: Option<u32>,
     /// 输入事件和静止期间定时映射在原生提交前的平均处理耗时。
     pub mapping_time: Option<Duration>,
@@ -166,6 +149,9 @@ impl Status {
                 phase,
                 metrics,
             }));
+        } else if let Phase::Failed(error) = phase {
+            // 自动恢复可能在设备进入清单之前失败。
+            self.output.error(Category::Device, error);
         }
     }
 
@@ -185,10 +171,9 @@ impl Status {
 
     pub(super) fn refresh(
         &mut self,
-        devices: std::io::Result<&[DeviceInfo]>,
+        devices: std::io::Result<Vec<(DeviceInfo, Battery)>>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
-        battery: impl Fn(&str) -> Battery,
     ) {
         let devices = match devices {
             Ok(devices) => devices,
@@ -207,14 +192,13 @@ impl Status {
         auto_attempted.retain(|id, completed| {
             devices
                 .iter()
-                .find(|device| &device.id == id)
-                .is_none_or(|device| device.arrival <= *completed)
+                .find(|(device, _)| &device.id == id)
+                .is_none_or(|(device, _)| device.arrival <= *completed)
         });
         let mut devices: Vec<_> = devices
-            .iter()
-            .cloned()
-            .map(|info| DeviceStatus {
-                battery: battery(&info.id),
+            .into_iter()
+            .map(|(info, battery)| DeviceStatus {
+                battery,
                 info,
                 phase: Phase::Released,
                 metrics: None,

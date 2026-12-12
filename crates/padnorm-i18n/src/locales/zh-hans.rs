@@ -47,7 +47,6 @@ macro_rules! message {
     (device_disconnected) => { "未连接" };
     (device_sdl_wired) => { "有线" };
     (device_sdl_wireless) => { "无线" };
-    (device_sdl_unconfigured) => { "已读取手柄输入，此型号暂无内置映射布局" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };

@@ -1,11 +1,11 @@
 //! 抽象映射输出到 Xbox 360 按键位和整数轴值的编码。
 
+use padnorm_gamepad::models::DeviceKind;
 use padnorm_plugin_api::StickOutput;
 
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::GamepadButton;
 use crate::mapping::gamepad::GamepadOutput;
-use crate::mapping::gamepad::device::models::DeviceKind;
 use crate::mapping::gamepad::quantization::decode_i16;
 use crate::mapping::gamepad::quantization::quantize;
 

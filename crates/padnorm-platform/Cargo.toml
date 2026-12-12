@@ -14,6 +14,8 @@ workspace = true
 test-support = ["padnorm-linux-support/test-support", "padnorm-windows-support/test-support"]
 
 [dependencies]
+padnorm-gamepad = { workspace = true }
+padnorm-sdl = { workspace = true }
 files = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]

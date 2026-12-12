@@ -12,11 +12,11 @@ use ::files::read_text;
 use ::files::repair_file;
 use ::files::save_config;
 use ::files::save_file;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::message;
 
 use super::store::SETTINGS_WRITE;
 use crate::integrations::errors::error_at;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;
 use crate::settings::is_default_profile;

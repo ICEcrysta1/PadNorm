@@ -1,14 +1,11 @@
-//! 手柄型号、设备运行时和设备隔离。
+//! 设备运行时和隔离设置。
 
 #[cfg(padnorm_desktop)]
 mod error;
 #[cfg(padnorm_desktop)]
 mod hiding;
-pub mod models;
 #[cfg(padnorm_desktop)]
 mod runtime;
-#[cfg(padnorm_desktop)]
-mod sdl;
 #[cfg(padnorm_desktop)]
 mod session;
 
@@ -18,8 +15,6 @@ pub use error::DeviceError;
 pub(crate) use hiding::IsolationError;
 #[cfg(padnorm_desktop)]
 pub use hiding::run_internal_task_if_requested;
-#[cfg(padnorm_desktop)]
-pub use runtime::Battery;
 #[cfg(padnorm_desktop)]
 pub use runtime::Command;
 #[cfg(padnorm_desktop)]

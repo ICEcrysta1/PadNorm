@@ -31,7 +31,6 @@ fn main() -> io::Result<()> {
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
     );
     let profile = padnorm_build::profile_dir(&out)?;
-    padnorm_build::stage_sdl(profile, "windows")?;
 
     build_manifest(&out)?;
     println!("cargo:rustc-link-search=native={}", out.display());
@@ -53,12 +52,6 @@ fn main() -> io::Result<()> {
         profile.join("libunwind.dll").display()
     );
     copy_if_changed(&unwind, profile, Path::new("libunwind.dll"))?;
-    if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
-        println!(
-            "cargo:rustc-env=PADNORM_BUILT_SDL_LIBRARY={}",
-            profile.join("SDL3.dll").display()
-        );
-    }
     Ok(())
 }
 

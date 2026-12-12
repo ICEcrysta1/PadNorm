@@ -1,14 +1,14 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisKind;
 use serde::Deserialize;
 use serde::Serialize;
 
-use crate::mapping::gamepad::Axis;
-use crate::mapping::gamepad::AxisKind;
-use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::PressSource;
-use crate::mapping::gamepad::PressTable;
-use crate::mapping::gamepad::controls::axes::AxisTable;
+use crate::AxisTable;
+use crate::GamepadButton;
+use crate::PressSource;
+use crate::PressTable;
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -19,7 +19,7 @@ pub struct InputCapabilities {
 }
 
 impl InputCapabilities {
-    pub(in crate::mapping::gamepad) fn new(
+    pub fn new(
         buttons: impl IntoIterator<Item = GamepadButton>,
         axes: impl IntoIterator<Item = Axis>,
         touchpad: bool,
@@ -84,19 +84,11 @@ impl DeviceKind {
 pub struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
-    pub(in crate::mapping::gamepad) input_buttons: &'static [GamepadButton],
+    pub input_buttons: &'static [GamepadButton],
     pub kind: DeviceKind,
 }
 
 impl DeviceDefinition {
-    #[cfg(test)]
-    pub(crate) fn with_test_inputs(&self, input_buttons: &'static [GamepadButton]) -> Self {
-        Self {
-            input_buttons,
-            ..*self
-        }
-    }
-
     /// 未连接的配置编辑与已识别的原生报告使用同一个能力结构。
     pub fn input_capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
@@ -121,17 +113,17 @@ impl DeviceDefinition {
     }
 
     /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
-    pub(crate) fn supports_source_button(&self, button: GamepadButton) -> bool {
+    pub fn supports_source_button(&self, button: GamepadButton) -> bool {
         self.mapping_buttons().any(|source| source == button)
     }
 
     /// 输出目标能力；加载过滤与结构校验共用。
-    pub(crate) fn supports_output_button(&self, button: GamepadButton) -> bool {
+    pub fn supports_output_button(&self, button: GamepadButton) -> bool {
         self.kind.output_buttons().contains(&button)
     }
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
-    pub(crate) fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
+    pub fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
         use padnorm_plugin_api::Control;
         let capabilities = self.input_capabilities();
         capabilities.buttons().map(GamepadButton::control).chain(
@@ -153,19 +145,19 @@ pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-pub(super) static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
 };
-pub(super) static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
+pub static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
     id: "dualsense_5",
     name: "DualSense 5",
     input_buttons: DeviceKind::DualSense5.output_buttons(),
     kind: DeviceKind::DualSense5,
 };
-pub(super) static XBOX_360: DeviceDefinition = DeviceDefinition {
+pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
     input_buttons: DeviceKind::Xbox360.output_buttons(),

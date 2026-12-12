@@ -2,11 +2,11 @@
 
 use std::fmt;
 
+use padnorm_gamepad::OutputError;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_platform::discovery::Error as DiscoveryError;
-use padnorm_platform::virtual_usb::OutputError;
 use padnorm_viiper::Error as ViiperError;
 
 #[derive(Debug)]

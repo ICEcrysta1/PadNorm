@@ -3,13 +3,13 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_gamepad::models;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::ControlId;
 
 use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
-use crate::mapping::gamepad::device::models;
 use crate::mapping::keyboard::Key;
 use crate::settings::profile::Layer;
 
@@ -18,7 +18,7 @@ fn ds(profile: &Profile) -> &Layer {
 }
 
 fn device() -> &'static DeviceDefinition {
-    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
+    padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
         std::env::temp_dir().join(format!("padnorm-delete-{}-{unique}", std::process::id()));
     let settings_path = directory.join("settings.yaml");
     let settings = Settings::load_at(&settings_path).unwrap();
-    for model in crate::mapping::gamepad::device::models::DEVICES {
+    for model in padnorm_gamepad::models::DEVICES {
         load_active(&directory, &settings, model).unwrap();
         let original = Snapshot::read(&directory, model).unwrap();
         assert!(original.delete(&directory, "default.yaml").is_err());
@@ -112,7 +112,7 @@ fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() 
         std::env::temp_dir().join(format!("padnorm-create-{}-{unique}", std::process::id()));
     let settings_path = directory.join("settings.yaml");
     let settings = Settings::load_at(&settings_path).unwrap();
-    for model in crate::mapping::gamepad::device::models::DEVICES {
+    for model in padnorm_gamepad::models::DEVICES {
         load_active(&directory, &settings, model).unwrap();
         let original = Snapshot::read(&directory, model).unwrap();
         let settings_text = fs::read_to_string(&settings_path).unwrap();
@@ -237,7 +237,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
     ));
     let settings_path = root.join("settings.yaml");
     let settings = Settings::load_at(&settings_path).unwrap();
-    for model in crate::mapping::gamepad::device::models::DEVICES {
+    for model in padnorm_gamepad::models::DEVICES {
         load_active(&root, &settings, model).unwrap();
         let original = Snapshot::read(&root, model).unwrap();
         let created = original.create(&root, "原件").unwrap();
@@ -563,7 +563,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
     let edge = device();
-    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
     for model in [edge, standard] {
         let profile = load_active(&directory, &settings, model).unwrap().profile;
         settings
@@ -703,7 +703,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         serde_saphyr::to_string(&settings).unwrap(),
     )
     .unwrap();
-    let standard = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
     let LoadedProfile {
         path: standard_path,
         profile: standard_profile,

@@ -1,15 +1,18 @@
 //! Windows 实例定位、设备树属性和 USB 集线器接口查询。
 
-use std::ffi::CStr;
 use std::io;
 use std::mem::size_of;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::io::FromRawHandle;
 use std::os::windows::io::OwnedHandle;
-use std::path::PathBuf;
 use std::ptr::null;
 use std::ptr::null_mut;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
+use padnorm_sdl::Discovery;
+use padnorm_sdl::Gamepads;
+use padnorm_sdl::Interface;
 use windows_sys::Wdk::Devices::Bluetooth::DEVPKEY_Bluetooth_DeviceAddress;
 use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS;
 use windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS_0;
@@ -27,9 +30,16 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Get_Sibling;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_LOCATE_DEVNODE_NORMAL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_MapCrToWin32Err;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_NOTIFY_ACTION;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_NOTIFY_EVENT_DATA;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_NOTIFY_FILTER;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Register_Notification;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Unregister_Notification;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_BUFFER_SMALL;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_NO_SUCH_DEVNODE;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_SUCCESS;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::HCMNOTIFICATION;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_Address;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ClassGuid;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
@@ -75,27 +85,71 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// SDL 的 RawInput 会排斥 XInput，且不能重新发现部分已隔离的 XUSB 手柄。
-pub const SDL_HINTS: &[(&CStr, &CStr)] = &[
-    (c"SDL_JOYSTICK_RAWINPUT", c"0"),
-    (c"SDL_XINPUT_ENABLED", c"1"),
-    (c"SDL_JOYSTICK_GAMEINPUT", c"0"),
-];
-
-pub fn sdl_library() -> io::Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name("SDL3.dll"))
+// 通知回调不访问 SDL 或会话内存，设备线程在分派下一批事件前核对归属。
+static XUSB_REVISION: AtomicU64 = AtomicU64::new(0);
+struct Devices {
+    notification: HCMNOTIFICATION,
+    revision: u64,
+}
+unsafe extern "system" fn xusb_changed(
+    _: HCMNOTIFICATION,
+    _: *const std::ffi::c_void,
+    _: CM_NOTIFY_ACTION,
+    _: *const CM_NOTIFY_EVENT_DATA,
+    _: u32,
+) -> u32 {
+    XUSB_REVISION.fetch_add(1, Ordering::Relaxed);
+    ERROR_SUCCESS
 }
 
-#[cfg(feature = "test-support")]
-pub fn built_sdl_library() -> &'static std::path::Path {
-    std::path::Path::new(env!("PADNORM_BUILT_SDL_LIBRARY"))
+pub fn open() -> io::Result<Gamepads> {
+    let mut filter = CM_NOTIFY_FILTER {
+        cbSize: size_of::<CM_NOTIFY_FILTER>() as u32,
+        FilterType: CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE,
+        ..Default::default()
+    };
+    filter.u.DeviceInterface.ClassGuid = XUSB_INTERFACE;
+    let mut devices = Devices {
+        notification: null_mut(),
+        revision: XUSB_REVISION.load(Ordering::Relaxed),
+    };
+    check_config(unsafe {
+        CM_Register_Notification(
+            &filter,
+            null(),
+            Some(xusb_changed),
+            &mut devices.notification,
+        )
+    })?;
+    Gamepads::open(devices)
+}
+
+impl Drop for Devices {
+    fn drop(&mut self) {
+        if !self.notification.is_null() {
+            unsafe { CM_Unregister_Notification(self.notification) };
+        }
+    }
+}
+
+impl Discovery for Devices {
+    fn resolve(&self, path: &str) -> Interface {
+        physical_interface(path)
+    }
+    fn same_path(&self, left: &str, right: &str) -> bool {
+        same_path(left, right)
+    }
+    fn changed(&mut self) -> bool {
+        let current = XUSB_REVISION.load(Ordering::Relaxed);
+        std::mem::replace(&mut self.revision, current) != current
+    }
 }
 
 pub fn same_path(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 
-pub fn uses_xinput_slot(path: &str) -> bool {
+pub(crate) fn uses_xinput_slot(path: &str) -> bool {
     path.rsplit_once('#').is_some_and(|(_, interface)| {
         interface.eq_ignore_ascii_case("{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}")
     })
@@ -120,7 +174,7 @@ pub(crate) fn interface_instance(path: &str) -> io::Result<String> {
 }
 
 /// 蓝牙链路断开后 Windows 仍可能保留 HID 节点，按所选实例对应的蓝牙地址查询连接状态。
-pub fn bluetooth_disconnected(path: &str) -> bool {
+pub(crate) fn bluetooth_disconnected(path: &str) -> bool {
     let Ok(instance) = interface_instance(path) else {
         return false;
     };
@@ -168,17 +222,6 @@ pub fn bluetooth_disconnected(path: &str) -> bool {
     status == ERROR_SUCCESS && device.fConnected == 0
 }
 
-pub enum Interface {
-    Physical {
-        id: String,
-        arrival: u64,
-        wireless: bool,
-    },
-    Pending,
-    Virtual,
-    Unknown,
-}
-
 const USBIP_UDE_SERVICE: &[u8] = b"usbip2_ude\0";
 
 fn is_virtual_ancestor(
@@ -198,8 +241,12 @@ fn is_virtual_ancestor(
             }))
 }
 
+fn bluetooth_node(id: &str) -> bool {
+    id.starts_with("BTHENUM\\") || id.starts_with("BTHLEDEVICE\\")
+}
+
 /// SDL 路径必须解析到有实体 USB 或蓝牙祖先的节点，USB/IP 输出不进入输入候选。
-pub fn physical_interface(path: &str) -> Interface {
+pub(crate) fn physical_interface(path: &str) -> Interface {
     let resolved;
     let path = if let Some(slot) = path.strip_prefix("XInput#") {
         let Some(path) = slot
@@ -238,7 +285,7 @@ pub fn physical_interface(path: &str) -> Interface {
             return Interface::Virtual;
         }
         hardware_bus |= id.starts_with("USB\\ROOT_HUB");
-        bluetooth |= id.starts_with("BTHENUM\\") || id.starts_with("BTHLEDEVICE\\");
+        bluetooth |= bluetooth_node(&id);
         if hardware_bus && id.starts_with("PCI\\") {
             return Interface::Physical {
                 id: path.to_owned(),
@@ -429,6 +476,10 @@ pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
         let mut parent = 0;
         check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
         let parent_id = device_instance_id(parent)?;
+        // 不允许把蓝牙适配器当作手柄的 USB 端口暂停或重置。
+        if bluetooth_node(&parent_id.to_ascii_uppercase()) {
+            return Err(io::Error::other(Error::UnsupportedDevice));
+        }
         if let Some(hub_path) = interfaces(&GUID_DEVINTERFACE_USB_HUB, Some(&parent_id))?
             .into_iter()
             .next()
@@ -473,7 +524,7 @@ pub(crate) struct IsolationInstances {
     pub(crate) hid: Vec<String>,
 }
 
-/// 蓝牙从所选 BTHENUM HID 服务收集父子实例，USB 从复合设备收集具有隔离驱动的实例。
+/// 蓝牙从所选的经典或低功耗 HID 服务收集父子实例，USB 从复合设备收集具有隔离驱动的实例。
 pub(crate) fn isolation_instances(instance_id: &str) -> io::Result<IsolationInstances> {
     let instance = wide(instance_id);
     let mut node = 0;
@@ -483,10 +534,7 @@ pub(crate) fn isolation_instances(instance_id: &str) -> io::Result<IsolationInst
     }
     let mut parent = 0;
     check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
-    if device_instance_id(parent)?
-        .to_ascii_uppercase()
-        .starts_with("BTHENUM\\")
-    {
+    if bluetooth_node(&device_instance_id(parent)?.to_ascii_uppercase()) {
         controller_instances(parent)
     } else {
         controller_instances(usb_device(instance_id)?.node)

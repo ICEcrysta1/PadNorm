@@ -1,9 +1,10 @@
 //! Xbox报告映射回归测试。
 
+use padnorm_gamepad::models::DeviceDefinition;
+
 use super::*;
 use crate::mapping::Mapper;
 use crate::mapping::Target;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
 use crate::mapping::gamepad::outputs::tests::xbox_input;
 use crate::mapping::keyboard::Key as KeyboardKey;
 use crate::settings::profile::Layer;
@@ -14,7 +15,31 @@ fn apply(mapper: &mut Mapper, input: &OutputReport) -> OutputReport {
 }
 
 fn device() -> &'static DeviceDefinition {
-    crate::mapping::gamepad::device::models::find("xbox_360").unwrap()
+    padnorm_gamepad::models::find("xbox_360").unwrap()
+}
+
+#[test]
+fn mapped_button_edges_replace_the_source_in_the_report() {
+    let mut profile = Profile::for_device(device());
+    profile.layers[0]
+        .buttons
+        .get_mut(&GamepadButton::South)
+        .unwrap()
+        .target = GamepadButton::East.into();
+    let mut mapper = Mapper::new(profile, device().input_capabilities(), Default::default());
+    let mut input = padnorm_gamepad::inputs::Input::default();
+    for pressed in [true, false] {
+        input.raw.set_control(
+            GamepadButton::South,
+            padnorm_plugin_api::ButtonState {
+                pressed,
+                value: if pressed { 255 } else { 0 },
+            },
+        );
+        let report = OutputReport::from_mapped(&mapper.apply(input, &[]));
+        assert_eq!(report.buttons & mask(GamepadButton::South), 0);
+        assert_eq!(report.buttons & mask(GamepadButton::East) != 0, pressed);
+    }
 }
 
 #[test]

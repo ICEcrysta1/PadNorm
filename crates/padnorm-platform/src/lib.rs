@@ -21,20 +21,30 @@ macro_rules! desktop {
 }
 
 pub mod directory_watch;
+#[cfg(padnorm_desktop)]
+pub mod gamepad;
 pub mod notification;
 #[cfg(not(target_os = "windows"))]
 mod portable;
 #[cfg(padnorm_desktop)]
-pub mod virtual_usb;
-
-#[cfg(padnorm_desktop)]
 pub use backend::dialogs;
 #[cfg(padnorm_desktop)]
-pub use backend::discovery;
+pub use backend::virtual_usb::cancel_reconnect;
+#[cfg(padnorm_desktop)]
+pub mod discovery {
+    pub use crate::backend::discovery::Error;
+    pub use crate::backend::discovery::arrival_timestamp;
+    pub use crate::backend::discovery::same_path;
+}
 #[cfg(target_os = "windows")]
 pub use backend::filesystem;
 #[cfg(padnorm_desktop)]
-pub use backend::hiding;
+pub mod hiding {
+    pub use crate::backend::hiding::Error;
+    pub use crate::backend::hiding::isolation_targets;
+    pub use crate::backend::hiding::run_internal_task_if_requested;
+    pub use crate::backend::hiding::sync_persistent;
+}
 #[cfg(padnorm_desktop)]
 pub use backend::input;
 #[cfg(padnorm_desktop)]
