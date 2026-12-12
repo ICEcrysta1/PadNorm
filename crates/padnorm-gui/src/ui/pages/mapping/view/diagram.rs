@@ -124,19 +124,17 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
-fn controller_art(id: &str) -> Option<(&'static [u8], &'static str)> {
-    match id {
-        "dualsense_5" => Some(gamepad::DUALSENSE_5),
-        "dualsense_edge" => Some(gamepad::DUALSENSE_EDGE),
-        "xbox_360" => Some(gamepad::XBOX_360),
-        _ => None,
+fn controller_art(kind: DeviceKind) -> (&'static [u8], &'static str) {
+    match kind {
+        DeviceKind::DualSense => gamepad::DUALSENSE,
+        DeviceKind::DualSenseEdge => gamepad::DUALSENSE_EDGE,
+        DeviceKind::Xbox360 => gamepad::XBOX_360,
     }
 }
 
 impl Builtin {
     fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
-        let (svg, layout) = controller_art(device.id)
-            .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
+        let (svg, layout) = controller_art(device.kind);
         let Definition { layout, controls } =
             serde_saphyr::from_str(layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;

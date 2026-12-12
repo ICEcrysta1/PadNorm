@@ -17,7 +17,7 @@ pub(crate) struct NativeDevice(DualSense);
 impl NativeDevice {
     pub fn open(path: &Path, kind: DeviceKind, output: &Output) -> io::Result<Self> {
         let model = match kind {
-            DeviceKind::DualSense5 => Model::Standard,
+            DeviceKind::DualSense => Model::Standard,
             DeviceKind::DualSenseEdge => Model::Edge,
             DeviceKind::Xbox360 => unreachable!("Xbox 使用独立的 VIIPER 状态接口"),
         };

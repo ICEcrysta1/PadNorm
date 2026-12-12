@@ -444,9 +444,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     for (kind, edge_buttons, model) in [
         (SDL_GAMEPAD_TYPE_STANDARD, false, "xbox_360"),
-        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense_5"),
-        (SDL_GAMEPAD_TYPE_PS4, false, "dualsense_5"),
-        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense_5"),
+        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense"),
+        (SDL_GAMEPAD_TYPE_PS4, false, "dualsense"),
+        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense"),
         (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge"),
         (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360"),
         (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_360"),

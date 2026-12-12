@@ -278,7 +278,7 @@ fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
 #[test]
 fn device_capabilities_keep_same_device_inactive_targets_and_filter_invalid_sources() {
     let edge = device();
-    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     let profile = Profile::for_device(standard);
     assert_eq!(profile.layers[0].buttons.len(), 18);
     assert!(
@@ -676,7 +676,7 @@ fn touchpad_requires_explicit_regions_and_rejects_legacy_sources() {
     let legacy = missing.replacen("buttons:\n", legacy_entry, 1);
     assert!(parse(&legacy).is_err());
 
-    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut invalid = Profile::for_device(standard);
     invalid.layers[0].touchpad_mut().unwrap().left.touch =
         Some(ButtonBinding::identity(GamepadButton::LeftFunction));

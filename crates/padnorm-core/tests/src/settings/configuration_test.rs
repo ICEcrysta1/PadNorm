@@ -47,7 +47,7 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     let mut older = defaults;
     older.language = Language::ZhHant;
     older.restore_mapping = false;
-    older.devices.remove("dualsense_5");
+    older.devices.remove("dualsense");
     older
         .devices
         .get_mut("dualsense_edge")
@@ -60,7 +60,7 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     assert_eq!(expanded.language, Language::ZhHant);
     assert!(!expanded.restore_mapping);
     assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
-    assert_eq!(expanded.devices["dualsense_5"].active, "default.yaml");
+    assert_eq!(expanded.devices["dualsense"].active, "default.yaml");
 
     let missing_devices = "restore_mapping: false\n";
     for invalid in [
@@ -102,8 +102,8 @@ devices:
     profiles: [custom.yaml, '../escape.yaml', CUSTOM.yaml]
     active: missing.yaml
     unknown: discard
-  dualsense_5: broken
-  DUALSENSE_5: {profiles: [alias.yaml], active: alias.yaml}
+  dualsense: broken
+  DUALSENSE: {profiles: [alias.yaml], active: alias.yaml}
 "#;
     fs::write(&path, repairable).unwrap();
     let repaired = Settings::load_at(&path).unwrap();
@@ -116,8 +116,8 @@ devices:
     );
     assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);
     assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
-    assert_eq!(repaired.devices["dualsense_5"], DeviceProfiles::default());
-    assert!(!repaired.devices.contains_key("DUALSENSE_5"));
+    assert_eq!(repaired.devices["dualsense"], DeviceProfiles::default());
+    assert!(!repaired.devices.contains_key("DUALSENSE"));
     assert_eq!(repaired.repositories.list().len(), 2);
     assert!(!repaired.repositories.list()[1].enabled);
     let content = fs::read_to_string(&path).unwrap();
@@ -134,7 +134,7 @@ fn device_catalogs_select_profiles_in_separate_directories() {
   dualsense_edge:
     profiles: [default.yaml, 自定义.yaml]
     active: 自定义.yaml
-  dualsense_5: {}
+  dualsense: {}
   xbox_one: {}
 "#,
     )
@@ -150,8 +150,8 @@ fn device_catalogs_select_profiles_in_separate_directories() {
         root.join("dualsense_edge/自定义.yaml")
     );
     assert_eq!(
-        settings.active_profile_path(root, "dualsense_5").unwrap(),
-        root.join("dualsense_5/default.yaml")
+        settings.active_profile_path(root, "dualsense").unwrap(),
+        root.join("dualsense/default.yaml")
     );
     assert!(settings.active_profile_path(root, "missing").is_err());
 }

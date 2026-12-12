@@ -141,7 +141,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     let original = fs::read_to_string(&path).unwrap();
     load_active(&directory, &settings, device()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
-    let other = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let other = padnorm_gamepad::models::find("dualsense").unwrap();
     let other_path = load_active(&directory, &settings, other).unwrap().path;
     // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
     fs::write(&other_path, "buttons: [").unwrap();

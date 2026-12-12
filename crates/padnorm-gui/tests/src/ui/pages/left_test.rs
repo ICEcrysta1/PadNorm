@@ -206,20 +206,20 @@ fn debug_previews_follow_connections() {
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
 
-    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
-    sidebar.update(Message::Select(Selection::Preview(ds5.id)));
+    let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
+    sidebar.update(Message::Select(Selection::Preview(dualsense.id)));
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            ds5,
+            dualsense,
         )])]
         .into_iter(),
     );
     assert_eq!(sidebar.selected, Some(Selection::Device("1".into())));
-    assert!(!sidebar.previews().any(|model| model.id == ds5.id));
+    assert!(!sidebar.previews().any(|model| model.id == dualsense.id));
     sidebar.update_devices([DeviceUpdate::Inventory(Vec::new())].into_iter());
-    assert_eq!(sidebar.selected, Some(Selection::Preview(ds5.id)));
+    assert_eq!(sidebar.selected, Some(Selection::Preview(dualsense.id)));
 }
 
 /// 全局 debug 热加载：同步预览开关，关闭时清除失效预览选区并回退已连接设备。
@@ -248,12 +248,12 @@ fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
     // 有已连接设备时关闭 debug：预览选区回退到首个设备。
     sidebar.set_debug(true);
     sidebar.update(Message::Select(Selection::Preview(DEVICES[0].id)));
-    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            ds5,
+            dualsense,
         )])]
         .into_iter(),
     );

@@ -122,7 +122,7 @@ fn preferences_preserve_external_edits_and_validate_language() {
         std::process::id()
     ));
     let path = directory.join("settings.yaml");
-    let minimal = "devices:\n  dualsense_5: {}\n";
+    let minimal = "devices:\n  dualsense: {}\n";
     assert_eq!(
         Settings::parse(minimal).unwrap().language,
         crate::settings::system_language()
@@ -149,8 +149,8 @@ fn preferences_preserve_external_edits_and_validate_language() {
     assert!(Settings::parse(&format!("{minimal}language: unknown\n")).is_err());
     let loaded = Settings::load_at(&path).unwrap();
     let latest = minimal.replace(
-        "dualsense_5: {}",
-        "dualsense_5: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
+        "dualsense: {}",
+        "dualsense: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
     );
     let latest = format!("{latest}language: zh-hant\n");
     fs::write(&path, latest).unwrap();
@@ -189,9 +189,9 @@ fn preferences_preserve_external_edits_and_validate_language() {
     let preferences = Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(preferences.devices, saved.devices);
     assert_eq!(preferences.repositories, saved.repositories);
-    assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
+    assert_eq!(saved.devices["dualsense"].active, "custom.yaml");
     assert_eq!(
-        saved.devices["dualsense_5"].profiles,
+        saved.devices["dualsense"].profiles,
         ["default.yaml", "custom.yaml"]
     );
     fs::remove_dir_all(directory).unwrap();
@@ -236,15 +236,15 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
 
     // 完整性规则与启动一致：外部删除设备条目，热加载补齐而非视为合法残缺。
     let mut partial = reloaded;
-    partial.devices.remove("dualsense_5");
+    partial.devices.remove("dualsense");
     fs::write(&path, serde_saphyr::to_string(&partial).unwrap()).unwrap();
     let filled = Settings::reload_at(&path).unwrap();
-    assert!(filled.devices.contains_key("dualsense_5"));
+    assert!(filled.devices.contains_key("dualsense"));
     assert!(
         Settings::parse(&fs::read_to_string(&path).unwrap())
             .unwrap()
             .devices
-            .contains_key("dualsense_5")
+            .contains_key("dualsense")
     );
 
     // 读取失败（路径被目录占据，模拟访问拒绝/共享冲突）：不得覆盖，保留内存权威。

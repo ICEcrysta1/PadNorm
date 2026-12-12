@@ -32,7 +32,7 @@ pub(crate) fn button(control: SDL_GamepadButton, kind: DeviceKind) -> Option<Gam
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
         _ => {
             return match kind {
-                DeviceKind::DualSense5 | DeviceKind::DualSenseEdge => {
+                DeviceKind::DualSense | DeviceKind::DualSenseEdge => {
                     dualsense_button(control, kind)
                 }
                 DeviceKind::Xbox360 => None,

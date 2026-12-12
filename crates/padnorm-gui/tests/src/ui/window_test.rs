@@ -371,7 +371,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings =
         padnorm_core::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
-    let device = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     let snapshot = default_snapshot(&directory, device);
     let output = Output::new(|_| {});
     let mapping = pages::mapping::Page::new(&snapshot, output.clone());

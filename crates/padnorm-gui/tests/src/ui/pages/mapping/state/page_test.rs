@@ -30,7 +30,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 
     // 未脏：外部修改直接同步草稿，不报冲突。
     let mut external = baseline.profile.clone();
-    external.output = Some(DeviceKind::DualSense5);
+    external.output = Some(DeviceKind::DualSense);
     external.layers[0]
         .binding_mut(padnorm_core::mapping::GamepadButton::South)
         .unwrap()

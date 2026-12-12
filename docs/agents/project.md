@@ -383,7 +383,7 @@ crates/padnorm-gui/
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
 │   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
+│   │   │   │   ├── PlayStation Series/  DualSense 和 DualSense Edge 的轮廓及布局
 │   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口

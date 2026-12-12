@@ -50,7 +50,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     let content = std::fs::read_to_string(&path).unwrap();
     // 读到需要归一化的有效设置时，正常释放只使用内存结果，不能写回修正。
     let mut unnormalized = Settings::parse(&content).unwrap();
-    unnormalized.devices.remove("dualsense_5");
+    unnormalized.devices.remove("dualsense");
     let unnormalized = serde_saphyr::to_string(&unnormalized).unwrap();
     std::fs::write(&path, &unnormalized).unwrap();
     assert_eq!(

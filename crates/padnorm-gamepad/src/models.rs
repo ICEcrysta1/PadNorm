@@ -61,8 +61,8 @@ pub const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceKind {
-    #[serde(rename = "dualsense_5")]
-    DualSense5,
+    #[serde(rename = "dualsense")]
+    DualSense,
     #[serde(rename = "dualsense_edge")]
     DualSenseEdge,
     #[serde(rename = "xbox_360")]
@@ -72,7 +72,7 @@ pub enum DeviceKind {
 impl DeviceKind {
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
-            Self::DualSense5 => GamepadButton::LeftFunction.before(),
+            Self::DualSense => GamepadButton::LeftFunction.before(),
             Self::DualSenseEdge => &GamepadButton::ALL,
             Self::Xbox360 => GamepadButton::Microphone.before(),
         }
@@ -139,7 +139,7 @@ impl DeviceDefinition {
     }
 }
 
-pub const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE_5, &XBOX_360];
+pub const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE, &XBOX_360];
 
 pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
@@ -151,11 +151,11 @@ pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     input_buttons: &GamepadButton::ALL,
     kind: DeviceKind::DualSenseEdge,
 };
-pub static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
-    id: "dualsense_5",
-    name: "DualSense 5",
-    input_buttons: DeviceKind::DualSense5.output_buttons(),
-    kind: DeviceKind::DualSense5,
+pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
+    id: "dualsense",
+    name: "DualSense",
+    input_buttons: DeviceKind::DualSense.output_buttons(),
+    kind: DeviceKind::DualSense,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",

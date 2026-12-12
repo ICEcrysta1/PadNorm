@@ -542,7 +542,7 @@ fn resolve(api: &Api, discovery: &dyn Discovery, id: SDL_JoystickID) -> Interfac
 fn identify_model(kind: SDL_GamepadType, edge_buttons: bool) -> &'static DeviceDefinition {
     match kind {
         SDL_GAMEPAD_TYPE_PS5 if edge_buttons => &models::DUALSENSE_EDGE,
-        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS4 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE_5,
+        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS4 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE,
         // SDL 已提供标准按键映射，其他实体手柄共用 Xbox 360 配置和默认输出。
         _ => &models::XBOX_360,
     }

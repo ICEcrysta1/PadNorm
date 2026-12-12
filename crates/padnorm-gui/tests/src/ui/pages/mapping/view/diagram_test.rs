@@ -1335,7 +1335,7 @@ fn sample(
 fn xbox_trigger_gaps_keep_the_outer_glow() {
     use iced_controls::render::renderer::Headless;
 
-    let geometry = SvgGeometry::from_line_art(controller_art("xbox_360").unwrap().0).unwrap();
+    let geometry = SvgGeometry::from_line_art(controller_art(DeviceKind::Xbox360).0).unwrap();
     #[expect(clippy::disallowed_methods, reason = "测试以红色通道单独测量外发光")]
     let style = iced_controls::graphics::SvgStyle {
         foreground: Color::BLACK,
@@ -1399,7 +1399,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
 fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
     for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-        let geometry = SvgGeometry::from_line_art(controller_art(device.id).unwrap().0).unwrap();
+        let geometry = SvgGeometry::from_line_art(controller_art(device.kind).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.prepare(palette, width, None).unwrap().handle();
             let iced_controls::render::image::Handle::Rgba {
@@ -1449,7 +1449,7 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
         } else {
             (155.0, 164.0)
         };
-        let (svg, _) = controller_art(device.id).unwrap();
+        let (svg, _) = controller_art(device.kind);
         let geometry = SvgGeometry::from_line_art(svg).unwrap();
         let original: String = std::str::from_utf8(svg)
             .unwrap()
@@ -1512,11 +1512,11 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
 #[test]
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
-        ("xbox_360", [420.0, 151.0], [410.0, 169.0]),
-        ("dualsense_5", [381.141, 172.060], [382.25, 180.75]),
-        ("dualsense_edge", [381.141, 172.060], [385.75, 180.25]),
+        (DeviceKind::Xbox360, [420.0, 151.0], [410.0, 169.0]),
+        (DeviceKind::DualSense, [381.141, 172.060], [382.25, 180.75]),
+        (DeviceKind::DualSenseEdge, [381.141, 172.060], [385.75, 180.25]),
     ] {
-        let geometry = SvgGeometry::from_line_art(controller_art(model).unwrap().0).unwrap();
+        let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
         for (id, right) in [
             ("left_shoulder_region", false),
             ("right_shoulder_region", true),
@@ -1525,25 +1525,25 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
             let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);
             let inside = point(anchor);
             let body = point(body);
-            assert!(shape.contains_fill(inside), "{model} {id} 丢失肩键区域");
+            assert!(shape.contains_fill(inside), "{model:?} {id} 丢失肩键区域");
             // 这些机身采样点落在真实上沿与旧的直线闭合边之间。
-            assert!(!shape.contains_fill(body), "{model} {id} 的填充侵入机身");
+            assert!(!shape.contains_fill(body), "{model:?} {id} 的填充侵入机身");
 
             let style = theme::controller_style(Palette::default());
             let width = geometry.bounds.width;
             let image = geometry.prepare(style, width, Some(&shape)).unwrap();
             let (before, after) = sample(&image, &geometry, inside, width);
-            assert_ne!(before, after, "{model} {id} 缺少选中高亮");
+            assert_ne!(before, after, "{model:?} {id} 缺少选中高亮");
             // 机身采样往里移开描边宽度，检查内发光有无越界。
             let (before, after) = sample(&image, &geometry, body + Vector::new(0.0, 3.0), width);
-            assert_eq!(before, after, "{model} {id}");
+            assert_eq!(before, after, "{model:?} {id}");
         }
     }
 }
 
 #[test]
 fn xbox_dpad_highlights_the_four_keycap_outlines() {
-    let geometry = SvgGeometry::from_line_art(controller_art("xbox_360").unwrap().0).unwrap();
+    let geometry = SvgGeometry::from_line_art(controller_art(DeviceKind::Xbox360).0).unwrap();
     let directions = [
         (
             "xbox_dpad_up",

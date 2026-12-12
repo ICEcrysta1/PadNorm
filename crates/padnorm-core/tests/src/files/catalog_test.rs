@@ -563,7 +563,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
     let edge = device();
-    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     for model in [edge, standard] {
         let profile = load_active(&directory, &settings, model).unwrap().profile;
         settings
@@ -679,7 +679,7 @@ fn active_profiles_and_device_directories_stay_separate() {
     ::files::save_file(&xbox, "xbox: independent", ::files::WriteMode::CreateNew).unwrap();
     settings
         .devices
-        .insert("dualsense_5".into(), Default::default());
+        .insert("dualsense".into(), Default::default());
     assert_eq!(
         load_active(&directory, &settings, device())
             .unwrap()
@@ -687,7 +687,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         custom
     );
     assert_eq!(fs::read_to_string(&xbox).unwrap(), "xbox: independent");
-    assert!(!directory.join("dualsense_5").exists());
+    assert!(!directory.join("dualsense").exists());
 
     settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
     let LoadedProfile {
@@ -703,13 +703,13 @@ fn active_profiles_and_device_directories_stay_separate() {
         serde_saphyr::to_string(&settings).unwrap(),
     )
     .unwrap();
-    let standard = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let standard = padnorm_gamepad::models::find("dualsense").unwrap();
     let LoadedProfile {
         path: standard_path,
         profile: standard_profile,
         ..
     } = load_active(&directory, &settings, standard).unwrap();
-    assert_eq!(standard_path, directory.join("dualsense_5/default.yaml"));
+    assert_eq!(standard_path, directory.join("dualsense/default.yaml"));
     assert_eq!(ds(&standard_profile).buttons.len(), 18);
     let edge_before = fs::read_to_string(&path).unwrap();
     let snapshot = Snapshot::read(&directory, standard).unwrap();

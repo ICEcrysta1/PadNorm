@@ -15,7 +15,7 @@ use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::GamepadOutput;
 
 pub(in crate::mapping::gamepad) enum Endpoint {
-    DualSense5(dualsense::NativeDevice),
+    DualSense(dualsense::NativeDevice),
     DualSenseEdge(dualsense::NativeDevice),
     Xbox360(xbox::NativeDevice),
 }
@@ -27,8 +27,8 @@ impl Endpoint {
         output: &Output,
     ) -> io::Result<Self> {
         match kind {
-            DeviceKind::DualSense5 => {
-                dualsense::NativeDevice::open(library, kind, output).map(Self::DualSense5)
+            DeviceKind::DualSense => {
+                dualsense::NativeDevice::open(library, kind, output).map(Self::DualSense)
             }
             DeviceKind::DualSenseEdge => {
                 dualsense::NativeDevice::open(library, kind, output).map(Self::DualSenseEdge)
@@ -39,7 +39,7 @@ impl Endpoint {
 
     pub(in crate::mapping::gamepad) fn kind(&self) -> DeviceKind {
         match self {
-            Self::DualSense5(_) => DeviceKind::DualSense5,
+            Self::DualSense(_) => DeviceKind::DualSense,
             Self::DualSenseEdge(_) => DeviceKind::DualSenseEdge,
             Self::Xbox360(_) => DeviceKind::Xbox360,
         }
@@ -51,7 +51,7 @@ impl Endpoint {
         sample: &Sample,
     ) -> io::Result<()> {
         match self {
-            Self::DualSense5(native) | Self::DualSenseEdge(native) => native.submit(
+            Self::DualSense(native) | Self::DualSenseEdge(native) => native.submit(
                 dualsense::from_mapped(self.kind().output_buttons(), mapped, sample),
             ),
             Self::Xbox360(native) => native.submit(&xbox::OutputReport::from_mapped(mapped)),
@@ -60,7 +60,7 @@ impl Endpoint {
 
     pub(in crate::mapping::gamepad) fn feedback(&self) -> Feedback {
         match self {
-            Self::DualSense5(native) | Self::DualSenseEdge(native) => native.feedback(),
+            Self::DualSense(native) | Self::DualSenseEdge(native) => native.feedback(),
             Self::Xbox360(native) => native.feedback(),
         }
     }

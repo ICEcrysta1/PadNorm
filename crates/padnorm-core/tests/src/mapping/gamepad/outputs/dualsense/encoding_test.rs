@@ -627,7 +627,7 @@ fn turbo_period_requires_both_press_and_release_intervals() {
 
 #[test]
 fn keyboard_targets_merge_sources_and_preserve_unmapped_dualsense_controls() {
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     for button in [
         GamepadButton::South,
@@ -678,7 +678,7 @@ fn keyboard_targets_merge_sources_and_preserve_unmapped_dualsense_controls() {
 
 #[test]
 fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -724,7 +724,7 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
 
 #[test]
 fn mouse_targets_roundtrip_merge_sources_and_consume_only_mapped_ds_fields() {
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let original = Layer::for_device(device).to_yaml().unwrap();
     for &action in MouseAction::ALL {
         let mut profile = Layer::for_device(device);
@@ -819,7 +819,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         assert_eq!(keyboard, KeyboardState::default());
     }
 
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -866,7 +866,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
 
 #[test]
 fn standard_dualsense_does_not_encode_edge_buttons() {
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -930,7 +930,7 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
 
 #[test]
 fn targets_roundtrip_with_one_explicit_device_field() {
-    let device = padnorm_gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let profile = Layer::for_device(device);
     let yaml = profile.to_yaml().unwrap();
     assert!(yaml.contains("target:\n      gamepad: south"));

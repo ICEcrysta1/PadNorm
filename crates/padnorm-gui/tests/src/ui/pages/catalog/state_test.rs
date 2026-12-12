@@ -85,7 +85,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
 fn selection_uses_baselines_published_per_device() {
     let palette = crate::ui::theme::Palette::default();
     let (directory, device, snapshot) = setup();
-    let other = models::find("dualsense_5").unwrap();
+    let other = models::find("dualsense").unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     assert!(catalog.snapshot(device.id).is_none());
     assert_eq!(catalog.selected(), None);
@@ -428,7 +428,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
 #[test]
 fn switching_device_cancels_profile_name_edit() {
     let (directory, device, snapshot) = setup();
-    let other = models::find("dualsense_5").unwrap();
+    let other = models::find("dualsense").unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot);
     drop(catalog.update(Message::NewProfile));
@@ -476,7 +476,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     assert!(workspace.save(device.id, &mut catalog).units() > 0);
     assert!(catalog.busy());
     assert!(revision(&catalog) > initial_revision);
-    drop(catalog.select(models::find("dualsense_5")));
+    drop(catalog.select(models::find("dualsense")));
     drop(catalog.update(Message::Synced(
         device.id,
         revision(&catalog),

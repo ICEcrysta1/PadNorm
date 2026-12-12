@@ -639,7 +639,7 @@ mod selection {
             "padnorm-properties-{}-{unique}",
             std::process::id()
         ));
-        let device = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
+        let device = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
         let saved = default_snapshot(&directory, device);
         let page = crate::ui::pages::mapping::Page::new(
             &saved,
