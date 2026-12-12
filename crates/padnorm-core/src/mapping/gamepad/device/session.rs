@@ -5,9 +5,8 @@ use std::path::PathBuf;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::inputs::Sample;
-use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
 use padnorm_gamepad::models::InputCapabilities;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
 use padnorm_platform::gamepad::Attached;
 use padnorm_platform::gamepad::Gamepads;
@@ -26,10 +25,10 @@ pub(super) struct Session {
 
 impl Session {
     pub(super) fn open(
-        id: &str,
+        expected: &DeviceInfo,
         pads: &mut Gamepads,
         events: &Output,
-        select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
+        kind: OutputKind,
     ) -> io::Result<(Self, DeviceInfo, Sample)> {
         let library = padnorm_viiper::bundled_library()?;
         let library = library
@@ -40,7 +39,7 @@ impl Session {
             sample,
             output: endpoint,
         } = pads
-            .takeover(id, hiding::hooks(events), select, |kind| {
+            .takeover(expected, hiding::hooks(events), kind, || {
                 Endpoint::open(&library, kind, events)
             })
             .map_err(hiding::device_error)?;
@@ -55,13 +54,13 @@ impl Session {
         ))
     }
 
-    pub(super) fn output_kind(&self) -> Option<DeviceKind> {
+    pub(super) fn output_kind(&self) -> Option<OutputKind> {
         self.endpoint.as_ref().map(Endpoint::kind)
     }
 
     pub(super) fn switch_output(
         &mut self,
-        output: DeviceKind,
+        output: OutputKind,
         pads: &mut Gamepads,
     ) -> io::Result<(Sample, InputCapabilities, Option<io::Error>)> {
         let previous = self.output_kind().ok_or(io::ErrorKind::NotConnected)?;

@@ -7,11 +7,11 @@ use std::time::Instant;
 
 use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::discovery::RememberedDevice;
 use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::isolation::Hooks;
-use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
 use padnorm_gamepad::models::InputCapabilities;
+use padnorm_gamepad::models::OutputKind;
 pub use padnorm_sdl::LoadError;
 
 use crate::backend::discovery;
@@ -79,7 +79,7 @@ fn same_connection(expected: &DeviceInfo, actual: &DeviceInfo) -> bool {
 
 impl Gamepads {
     pub fn open(
-        _mapped: Option<&BTreeMap<String, Vec<String>>>,
+        _mapped: Option<&BTreeMap<String, RememberedDevice>>,
         _owned: &[String],
     ) -> io::Result<Self> {
         Ok(Self {
@@ -158,15 +158,23 @@ impl Gamepads {
 
     pub fn takeover<T>(
         &mut self,
-        id: &str,
+        expected: &DeviceInfo,
         hooks: Hooks,
-        select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
-        open: impl FnOnce(DeviceKind) -> io::Result<T>,
+        kind: OutputKind,
+        open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<Attached<T>> {
         if self.active.is_some() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        let (lease, output) = hiding::takeover(&mut self.source, id, hooks, select, open)?;
+        let id = &expected.id;
+        if self
+            .source
+            .device(id)
+            .is_some_and(|device| !same_connection(expected, device))
+        {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        let (lease, output) = hiding::takeover(&mut self.source, expected, hooks, kind, open)?;
         let attached = self.attached(id, output)?;
         let _ = self.source.take_update_count(id);
         self.active = Some(Active {
@@ -198,7 +206,7 @@ impl Gamepads {
 
     pub fn attach_output<T>(
         &mut self,
-        kind: DeviceKind,
+        kind: OutputKind,
         open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<Attached<T>> {
         let active = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
@@ -262,23 +270,25 @@ impl Gamepads {
 
     pub fn candidate(
         &mut self,
-        mapped: &BTreeMap<String, Vec<String>>,
+        mapped: &BTreeMap<String, RememberedDevice>,
         _owned: &[String],
         attempted: &BTreeMap<String, u64>,
         eligible: impl Fn(&DeviceInfo) -> bool,
-    ) -> Option<String> {
-        if let Some(device) = self
-            .source
-            .devices()
-            .filter(|device| {
-                device.can_takeover
-                    && eligible(device)
-                    && mapped.keys().any(|id| same_path(id, &device.id))
-                    && !attempted.contains_key(&device.id)
-            })
-            .min_by_key(|device| &device.id)
+    ) -> Option<DeviceInfo> {
+        // SDL 清单读取失败时，Windows 仍可通过实体接口恢复已隔离的 XUSB 手柄。
+        if !self.inventory.failed
+            && let Some(device) = self
+                .source
+                .devices()
+                .filter(|device| {
+                    device.can_takeover
+                        && eligible(device)
+                        && mapped.keys().any(|id| same_path(id, &device.id))
+                        && !attempted.contains_key(&device.id)
+                })
+                .min_by_key(|device| &device.id)
         {
-            return Some(device.id.clone());
+            return Some(device.clone());
         }
         #[cfg(target_os = "windows")]
         {
@@ -287,10 +297,15 @@ impl Gamepads {
                 return None;
             }
             self.next_recovery = Some(now + Duration::from_millis(500));
-            for id in mapped.keys().filter(|id| self.source.device(id).is_none()) {
+            for (id, remembered) in mapped
+                .iter()
+                .filter(|(id, _)| self.source.device(id).is_none())
+            {
                 let completed = attempted.get(id).copied().unwrap_or_default();
-                if hiding::recoverable_arrival(id, completed, _owned).is_some() {
-                    return Some(id.clone());
+                if let Some(device) = hiding::recoverable_device(id, remembered, completed, _owned)
+                    && eligible(&device)
+                {
+                    return Some(device);
                 }
             }
         }

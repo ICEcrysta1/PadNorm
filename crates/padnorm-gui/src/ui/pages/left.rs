@@ -210,7 +210,7 @@ impl Sidebar {
     pub(in crate::ui) fn selected_name(&self) -> Option<&str> {
         self.selected_device()
             .map(|device| connected_device_name(&device.info.name))
-            .or_else(|| self.selected_model().map(|model| model.name))
+            .or_else(|| self.selected_model().map(input_name))
     }
 
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> + '_ {
@@ -427,7 +427,7 @@ impl Sidebar {
     ) -> Element<'_, Message> {
         self.device_card(
             palette,
-            model.name,
+            input_name(model),
             Some(control_text::caption(palette, message::device_debug_preview()).into()),
             None,
             Some(Selection::Preview(model.id)),
@@ -484,6 +484,14 @@ impl Sidebar {
         } else {
             card.into()
         }
+    }
+}
+
+pub(super) fn input_name(model: &DeviceDefinition) -> &'static str {
+    if model.id == padnorm_core::mapping::gamepad::models::STANDARD.id {
+        message::device_standard_gamepad()
+    } else {
+        model.name
     }
 }
 

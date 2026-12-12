@@ -19,14 +19,14 @@ use std::time::Duration;
 
 use padnorm_gamepad::discovery::Connection;
 use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::discovery::RememberedDevice;
 use padnorm_gamepad::isolation::ErrorKind;
 use padnorm_gamepad::isolation::Event;
 use padnorm_gamepad::isolation::Hooks;
 use padnorm_gamepad::isolation::OwnedEntries;
 use padnorm_gamepad::isolation::Persistence;
-use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
-use padnorm_gamepad::models::XBOX_360;
+use padnorm_gamepad::models;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
 use padnorm_wait::retry;
@@ -470,7 +470,7 @@ impl HidingLease {
     pub fn attach_output<T>(
         &mut self,
         pads: &mut Gamepads,
-        kind: DeviceKind,
+        kind: OutputKind,
         open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         let attach = || crate::virtual_usb::attach(kind, open);
@@ -604,60 +604,66 @@ impl Transport {
         }
     }
 
-    fn output_first(self, kind: DeviceKind) -> bool {
-        self == Self::Xusb && kind == DeviceKind::Xbox360
+    fn output_first(self, kind: OutputKind) -> bool {
+        self == Self::Xusb && kind == OutputKind::Xbox360
     }
 }
 
 /// 保持清单的路径顺序。若更靠前的实体也在线，交给完整的 SDL 清单决定。
 pub fn startup_device(
-    mapped: &BTreeMap<String, Vec<String>>,
+    mapped: &BTreeMap<String, RememberedDevice>,
     owned: &[String],
 ) -> Option<DeviceInfo> {
-    let (id, name) = mapped.keys().find_map(|id| match physical_interface(id) {
-        Interface::Physical { id, name, .. } => Some((id, name)),
-        _ => None,
-    })?;
-    let arrival = recoverable_arrival(&id, 0, owned)?;
-    Some(DeviceInfo {
+    let (id, remembered) = mapped
+        .iter()
+        .find(|(id, _)| matches!(physical_interface(id), Interface::Physical { .. }))?;
+    recoverable_device(id, remembered, 0, owned)
+}
+
+/// 只允许恢复已记忆、重新到达且由本程序隔离的 XUSB 输入。
+pub fn recoverable_device(
+    id: &str,
+    remembered: &RememberedDevice,
+    attempted: u64,
+    owned: &[String],
+) -> Option<DeviceInfo> {
+    if !uses_xinput_slot(id) {
+        return None;
+    }
+    let model = models::find(&remembered.model)?;
+    let Interface::Physical {
+        id,
+        name,
+        arrival,
+        wireless: false,
+    } = physical_interface(id)
+    else {
+        return None;
+    };
+    let instance = interface_instance(&id).ok()?;
+    (arrival > attempted
+        && xusb_started(&instance, &id)
+        && isolation_instances(&instance)
+            .is_ok_and(|group| group.hid.iter().any(|item| contains(owned, item))))
+    .then(|| DeviceInfo {
         id,
         arrival,
         can_takeover: true,
-        name: name.unwrap_or_else(|| XBOX_360.name.to_owned()),
-        model: &XBOX_360,
+        name: name.unwrap_or_else(|| remembered.name.clone()),
+        model,
         connection: Connection::Wired,
         capabilities: Default::default(),
     })
 }
 
-/// 只允许恢复已记忆、重新到达且由本程序隔离的 XUSB 输入。
-pub fn recoverable_arrival(id: &str, attempted: u64, owned: &[String]) -> Option<u64> {
-    if !uses_xinput_slot(id) {
-        return None;
-    }
-    let Interface::Physical {
-        arrival,
-        wireless: false,
-        ..
-    } = physical_interface(id)
-    else {
-        return None;
-    };
-    let instance = interface_instance(id).ok()?;
-    (arrival > attempted
-        && xusb_started(&instance, id)
-        && isolation_instances(&instance)
-            .is_ok_and(|group| group.hid.iter().any(|item| contains(owned, item))))
-    .then_some(arrival)
-}
-
 pub fn takeover<T>(
     pads: &mut Gamepads,
-    id: &str,
+    expected: &DeviceInfo,
     hooks: Hooks,
-    select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
-    open: impl FnOnce(DeviceKind) -> io::Result<T>,
+    kind: OutputKind,
+    open: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
+    let id = &expected.id;
     let current = pads.device(id);
     let Interface::Physical {
         wireless, arrival, ..
@@ -669,24 +675,22 @@ pub fn takeover<T>(
         id,
         wireless || current.is_some_and(|device| device.connection == Connection::Wireless),
     );
-    if current.is_some_and(|device| !device.can_takeover || device.arrival != arrival)
+    if expected.arrival != arrival
+        || current.is_some_and(|device| !device.can_takeover)
         || (current.is_none() && (transport != Transport::Xusb || wireless))
         || (transport == Transport::Wireless && bluetooth_disconnected(id))
     {
         return Err(io::ErrorKind::NotConnected.into());
     }
-    // 尚无 SDL 输入时，只允许上面已核实的实体 XUSB，恢复后仍须校验实际布局。
-    let model = current.map_or(&XBOX_360, |device| device.model);
-    let kind = select(model)?;
     let mut lease = isolate(hooks, id, transport, current.is_none())?;
     let opened = (|| {
         if transport != Transport::Wireless && !transport.output_first(kind) {
             lease.cycle(pads)?;
         }
-        let output = lease.attach_output(pads, kind, || open(kind))?;
+        let output = lease.attach_output(pads, kind, open)?;
         if pads
             .device(id)
-            .is_none_or(|device| !device.can_takeover || device.model != model)
+            .is_none_or(|device| !device.can_takeover || device.model != expected.model)
         {
             return Err(io::ErrorKind::NotConnected.into());
         }

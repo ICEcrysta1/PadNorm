@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "Sortie" };
     (other_configuration_output_mode) => { "Mode de sortie" };
     (other_configuration_output_mode_hint) => { "Choisir le modèle de manette virtuelle pour le mappage" };
-    (other_configuration_follow_device) => { "Comme la manette physique" };
+    (other_configuration_default_output) => { "Par défaut" };
     (other_configuration_touchpad_split) => { "Diviser le pavé tactile en deux" };
     (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément" };
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette" };
     (device_gamepad) => { "Manette" };
+    (device_standard_gamepad) => { "Manette standard" };
     (device_disconnected) => { "Non connectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };

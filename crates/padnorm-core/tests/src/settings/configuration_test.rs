@@ -89,8 +89,7 @@ window:
   right_width: broken
   unknown: discard
 controller_state:
-  mapped: {offline: ['HID\offline']}
-  device_names: {offline: DualSense Edge}
+  mapped: {offline: {name: DualSense Edge, model: dualsense_edge, targets: ['HID\offline']}}
   hidden_devices: ['HID\offline']
   unknown: discard
 repositories:
@@ -111,7 +110,7 @@ devices:
     assert!(!repaired.restore_mapping);
     assert_eq!(repaired.controller_state.hidden_devices, [r"HID\offline"]);
     assert_eq!(
-        repaired.controller_state.device_names["offline"],
+        repaired.controller_state.mapped["offline"].name,
         "DualSense Edge"
     );
     assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);

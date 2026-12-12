@@ -1,7 +1,7 @@
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
@@ -9,7 +9,10 @@ use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 use sdl3_sys::gamepad::*;
 
-pub(crate) fn button(control: SDL_GamepadButton, kind: DeviceKind) -> Option<GamepadButton> {
+pub(crate) fn button(
+    control: SDL_GamepadButton,
+    model: &DeviceDefinition,
+) -> Option<GamepadButton> {
     use GamepadButton::*;
     Some(match control {
         SDL_GAMEPAD_BUTTON_SOUTH => South,
@@ -30,28 +33,15 @@ pub(crate) fn button(control: SDL_GamepadButton, kind: DeviceKind) -> Option<Gam
         SDL_GAMEPAD_BUTTON_TOUCHPAD => TouchpadClick,
         SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle,
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
-        _ => {
-            return match kind {
-                DeviceKind::DualSense | DeviceKind::DualSenseEdge => {
-                    dualsense_button(control, kind)
-                }
-                DeviceKind::Xbox360 => None,
-            };
+        SDL_GAMEPAD_BUTTON_MISC1 if model.input_buttons.contains(&Microphone) => Microphone,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model.input_buttons.contains(&LeftFunction) => {
+            LeftFunction
         }
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model.input_buttons.contains(&RightFunction) => {
+            RightFunction
+        }
+        _ => return None,
     })
-}
-
-fn dualsense_button(control: SDL_GamepadButton, kind: DeviceKind) -> Option<GamepadButton> {
-    match control {
-        SDL_GAMEPAD_BUTTON_MISC1 => Some(GamepadButton::Microphone),
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if kind == DeviceKind::DualSenseEdge => {
-            Some(GamepadButton::LeftFunction)
-        }
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if kind == DeviceKind::DualSenseEdge => {
-            Some(GamepadButton::RightFunction)
-        }
-        _ => None,
-    }
 }
 
 pub(crate) fn set_button(input: &mut Input, button: GamepadButton, pressed: bool) {

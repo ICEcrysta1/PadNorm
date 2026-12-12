@@ -2,7 +2,7 @@
 
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
@@ -15,7 +15,7 @@ use crate::mapping::gamepad::quantization::decode_i16;
 
 pub(crate) fn xbox_input(report: &OutputReport) -> Input {
     let mut raw = RawInput::default();
-    for &button in DeviceKind::Xbox360.output_buttons() {
+    for &button in OutputKind::Xbox360.output_buttons() {
         let value = match button {
             GamepadButton::LeftTrigger => report.left_trigger,
             GamepadButton::RightTrigger => report.right_trigger,
@@ -223,7 +223,7 @@ fn neutral_output_releases_both_protocols() {
     let sample = padnorm_gamepad::inputs::Sample::default();
     assert_eq!(OutputReport::from_mapped(&output), OutputReport::default());
     assert_eq!(
-        super::dualsense::from_mapped(DeviceKind::DualSenseEdge.output_buttons(), &output, &sample),
+        super::dualsense::from_mapped(OutputKind::DualSenseEdge.output_buttons(), &output, &sample),
         padnorm_viiper::dualsense::DeviceState::default()
     );
 }

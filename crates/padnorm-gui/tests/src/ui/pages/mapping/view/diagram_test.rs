@@ -1,3 +1,4 @@
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
@@ -53,22 +54,22 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     for (button, output, expected) in [
         (
             GamepadButton::South,
-            DeviceKind::DualSenseEdge,
+            OutputKind::DualSenseEdge,
             playstation::PLAYSTATION_BUTTON_CROSS,
         ),
         (
             GamepadButton::South,
-            DeviceKind::Xbox360,
+            OutputKind::Xbox360,
             xbox::XBOX_BUTTON_A,
         ),
         (
             GamepadButton::TouchpadClick,
-            DeviceKind::Xbox360,
+            OutputKind::Xbox360,
             playstation::PLAYSTATION5_TOUCHPAD_PRESS,
         ),
         (
             GamepadButton::LeftPaddle,
-            DeviceKind::Xbox360,
+            OutputKind::Xbox360,
             playstation::PLAYSTATION5_ELITE_LB,
         ),
     ] {
@@ -127,7 +128,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                 &profile,
                 &changed,
                 device.input_capabilities(),
-                device.kind,
+                device.default_output,
                 &icons,
             );
             sensor_tree.diff(&view);
@@ -187,7 +188,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                 &profile,
                 &changed,
                 device.input_capabilities(),
-                device.kind,
+                device.default_output,
                 &icons,
             );
             let mut tree = Tree::new(&view);
@@ -634,7 +635,9 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                         target.selection.label(device)
                     );
                 }
-                if device.is_xbox() && target.selection == Selection::Button(GamepadButton::West) {
+                if device.default_output == OutputKind::Xbox360
+                    && target.selection == Selection::Button(GamepadButton::West)
+                {
                     assert_eq!(route[0].x, route[1].x, "{size:?}: X键应先竖直出线");
                 }
             }
@@ -662,7 +665,7 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
                 ) {
                     if !split {
                         let diagonal = assert_button_arrival(target, route);
-                        if device.kind == DeviceKind::DualSenseEdge
+                        if device.default_output == OutputKind::DualSenseEdge
                             || (size.width >= CANVAS.width && size.height >= CANVAS.height)
                         {
                             let room_for_straight =
@@ -712,7 +715,7 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
 
 #[test]
 fn triangle_leader_clears_circle() {
-    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -887,7 +890,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 
 #[test]
 fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
-    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -1010,7 +1013,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &draft,
             &changed,
             device.input_capabilities(),
-            device.kind,
+            device.default_output,
             &icons,
         );
         tree.diff(&view);
@@ -1145,7 +1148,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             &layer,
             &changed,
             device.input_capabilities(),
-            device.kind,
+            device.default_output,
             &icons,
         );
         let mut tree = Tree::new(&view);
@@ -1335,7 +1338,7 @@ fn sample(
 fn xbox_trigger_gaps_keep_the_outer_glow() {
     use iced_controls::render::renderer::Headless;
 
-    let geometry = SvgGeometry::from_line_art(controller_art(DeviceKind::Xbox360).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
     #[expect(clippy::disallowed_methods, reason = "测试以红色通道单独测量外发光")]
     let style = iced_controls::graphics::SvgStyle {
         foreground: Color::BLACK,
@@ -1398,8 +1401,8 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
 #[test]
 fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
-    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
-        let geometry = SvgGeometry::from_line_art(controller_art(device.kind).0).unwrap();
+    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+        let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.prepare(palette, width, None).unwrap().handle();
             let iced_controls::render::image::Handle::Rgba {
@@ -1443,13 +1446,13 @@ fn dualsense_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
 #[test]
 fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
     let palette = theme::controller_style(Palette::default());
-    for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
+    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
         let (outside_y, top_inside_y) = if device.id == "dualsense_edge" {
             (170.0, 180.0)
         } else {
             (155.0, 164.0)
         };
-        let (svg, _) = controller_art(device.kind);
+        let (svg, _) = controller_art(device);
         let geometry = SvgGeometry::from_line_art(svg).unwrap();
         let original: String = std::str::from_utf8(svg)
             .unwrap()
@@ -1512,9 +1515,9 @@ fn touchpad_regions_follow_their_curved_tops_without_changing_the_display() {
 #[test]
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
-        (DeviceKind::Xbox360, [420.0, 151.0], [410.0, 169.0]),
-        (DeviceKind::DualSense, [381.141, 172.060], [382.25, 180.75]),
-        (DeviceKind::DualSenseEdge, [381.141, 172.060], [385.75, 180.25]),
+        (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
+        (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
+        (&models::DUALSENSE_EDGE, [381.141, 172.060], [385.75, 180.25]),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
         for (id, right) in [
@@ -1543,7 +1546,7 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
 
 #[test]
 fn xbox_dpad_highlights_the_four_keycap_outlines() {
-    let geometry = SvgGeometry::from_line_art(controller_art(DeviceKind::Xbox360).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
     let directions = [
         (
             "xbox_dpad_up",

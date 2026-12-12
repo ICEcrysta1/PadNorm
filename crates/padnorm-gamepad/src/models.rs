@@ -59,8 +59,9 @@ impl InputCapabilities {
 
 pub const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
+/// 映射后可创建的虚拟手柄。输入类型共用输出协议，不共享配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DeviceKind {
+pub enum OutputKind {
     #[serde(rename = "dualsense")]
     DualSense,
     #[serde(rename = "dualsense_edge")]
@@ -69,7 +70,17 @@ pub enum DeviceKind {
     Xbox360,
 }
 
-impl DeviceKind {
+impl OutputKind {
+    pub const ALL: [Self; 3] = [Self::DualSenseEdge, Self::DualSense, Self::Xbox360];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DualSense => DUALSENSE.name,
+            Self::DualSenseEdge => DUALSENSE_EDGE.name,
+            Self::Xbox360 => XBOX_360.name,
+        }
+    }
+
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
             Self::DualSense => GamepadButton::LeftFunction.before(),
@@ -79,13 +90,13 @@ impl DeviceKind {
     }
 }
 
-/// 设备型号和控件能力。
+/// 输入类型决定配置目录和可编辑控件。在线设备还需按实际能力筛选。
 #[derive(Debug, PartialEq, Eq)]
 pub struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
     pub input_buttons: &'static [GamepadButton],
-    pub kind: DeviceKind,
+    pub default_output: OutputKind,
 }
 
 impl DeviceDefinition {
@@ -119,7 +130,7 @@ impl DeviceDefinition {
 
     /// 输出目标能力；加载过滤与结构校验共用。
     pub fn supports_output_button(&self, button: GamepadButton) -> bool {
-        self.kind.output_buttons().contains(&button)
+        self.default_output.output_buttons().contains(&button)
     }
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
@@ -133,33 +144,76 @@ impl DeviceDefinition {
                 .map(Control::Axis),
         )
     }
-
-    pub fn is_xbox(&self) -> bool {
-        self.kind == DeviceKind::Xbox360
-    }
 }
 
-pub const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE, &XBOX_360];
+pub const DEVICES: &[&DeviceDefinition] = &[
+    &DUALSENSE_EDGE,
+    &DUALSENSE,
+    &XBOX_360,
+    &DUALSHOCK_4,
+    &XBOX_ONE,
+    &SWITCH_PRO,
+    &STANDARD,
+];
 
 pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
+const COMMON: &[GamepadButton] = GamepadButton::Microphone.before();
+
+const fn with_extra_buttons<const N: usize>(extra: &[GamepadButton]) -> [GamepadButton; N] {
+    let mut buttons = [GamepadButton::South; N];
+    let (common, tail) = buttons.split_at_mut(COMMON.len());
+    common.copy_from_slice(COMMON);
+    tail.copy_from_slice(extra);
+    buttons
+}
+
+const WITH_PADDLES: [GamepadButton; COMMON.len() + 2] =
+    with_extra_buttons(&[GamepadButton::LeftPaddle, GamepadButton::RightPaddle]);
+const WITH_TOUCHPAD: [GamepadButton; COMMON.len() + 1] =
+    with_extra_buttons(&[GamepadButton::TouchpadClick]);
+
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     input_buttons: &GamepadButton::ALL,
-    kind: DeviceKind::DualSenseEdge,
+    default_output: OutputKind::DualSenseEdge,
 };
 pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
     id: "dualsense",
     name: "DualSense",
-    input_buttons: DeviceKind::DualSense.output_buttons(),
-    kind: DeviceKind::DualSense,
+    input_buttons: GamepadButton::LeftFunction.before(),
+    default_output: OutputKind::DualSense,
+};
+pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
+    id: "dualshock_4",
+    name: "DualShock 4",
+    input_buttons: &WITH_TOUCHPAD,
+    default_output: OutputKind::DualSense,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
-    input_buttons: DeviceKind::Xbox360.output_buttons(),
-    kind: DeviceKind::Xbox360,
+    input_buttons: COMMON,
+    default_output: OutputKind::Xbox360,
+};
+pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
+    id: "xbox_one",
+    name: "Xbox One",
+    input_buttons: &WITH_PADDLES,
+    default_output: OutputKind::Xbox360,
+};
+pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
+    id: "switch_pro",
+    name: "Switch Pro",
+    input_buttons: COMMON,
+    default_output: OutputKind::Xbox360,
+};
+pub static STANDARD: DeviceDefinition = DeviceDefinition {
+    id: "standard",
+    name: "Standard Gamepad",
+    input_buttons: &WITH_PADDLES,
+    default_output: OutputKind::Xbox360,
 };

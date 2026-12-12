@@ -112,7 +112,6 @@ impl Snapshot {
     /// 保留草稿未触碰的外部改动）；磁盘损坏/无法解析或缺失时用草稿整体覆盖。
     /// IfUnchanged 守住保存瞬间的并发写入，不覆盖正在进行的合法保存。
     pub fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
-        edited.validate_for_device(self.device)?;
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
         let _write = SETTINGS_WRITE
             .lock()
@@ -134,6 +133,7 @@ impl Snapshot {
             },
             |profile| {
                 *profile = Profile::merge_three_way(&base, edited, profile);
+                // 按快照所属的输入类型校验合并结果，草稿中的外来型号不能决定输出能力。
                 profile.identify_device(device);
                 Ok(())
             },

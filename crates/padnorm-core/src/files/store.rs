@@ -172,7 +172,6 @@ impl Settings {
             }
             for id in removed_mappings {
                 settings.controller_state.mapped.remove(id);
-                settings.controller_state.device_names.remove(id);
             }
             prepare(settings)
         })

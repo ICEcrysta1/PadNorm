@@ -9,25 +9,25 @@ crates/
 ├── padnorm-gamepad/src/
 │   ├── lib.rs                       与平台无关的手柄数据类型和虚拟输出错误
 │   ├── controls.rs                  按键、轴、触摸分区及动作身份和定长控件表
-│   ├── discovery.rs                 实体身份、连接、电量和设备信息
+│   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
 │   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
 │   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
-│   └── models.rs                    内置型号、输入能力和协议输出能力
+│   └── models.rs                    输入类型、可配置控件、默认虚拟输出及各输出协议能力
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
 │   ├── src/
 │   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
-│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、型号及能力、触点、传感器、电量和反馈
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、能力、触点、传感器、电量和反馈
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
 │   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、统一接管、分派当前连接的采样、切换输出和反馈
+│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
-│   ├── hiding.rs                    设备接管顺序、在 XInput 初始化前核实已隔离的 XUSB 恢复候选、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
+│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               按输出类型挂接虚拟设备和检查 Xbox 槽位就绪、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待

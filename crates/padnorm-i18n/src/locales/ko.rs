@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "출력" };
     (other_configuration_output_mode) => { "출력 모드" };
     (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다" };
-    (other_configuration_follow_device) => { "실제 컨트롤러와 동일" };
+    (other_configuration_default_output) => { "기본값" };
     (other_configuration_touchpad_split) => { "터치패드를 두 슬롯으로 분할" };
     (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (device_gamepad) => { "컨트롤러" };
+    (device_standard_gamepad) => { "일반 게임패드" };
     (device_disconnected) => { "연결 안 됨" };
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };

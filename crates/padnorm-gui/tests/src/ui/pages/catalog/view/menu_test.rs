@@ -379,7 +379,7 @@ mod selection {
                 icons.borrow_mut().push(button);
                 iced_controls::graphics::Icon::from(button_icon(
                     button,
-                    device.kind,
+                    device.default_output,
                     palette.mapping_icon_foreground,
                 ))
             },

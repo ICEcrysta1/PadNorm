@@ -4,18 +4,18 @@ use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
 use padnorm_core::mapping::GamepadButton;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::playstation;
 use super::xbox;
 
-fn is_xbox_button(button: GamepadButton, model: DeviceKind) -> bool {
-    model == DeviceKind::Xbox360 && model.output_buttons().contains(&button)
+fn is_xbox_button(button: GamepadButton, model: OutputKind) -> bool {
+    model == OutputKind::Xbox360 && model.output_buttons().contains(&button)
 }
 
 /// 按设备型号选择显示名称，保留不受当前输出型号支持的按键名称。
-pub(crate) fn button_label(button: GamepadButton, model: DeviceKind) -> &'static str {
+pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static str {
     match (is_xbox_button(button, model), button) {
         (_, GamepadButton::DpadUp) => message::mapping_dpad_up(),
         (_, GamepadButton::DpadRight) => message::mapping_dpad_right(),
@@ -63,7 +63,7 @@ pub(crate) fn recolor_icon(source: &'static str, foreground: Color) -> svg::Hand
 
 pub(crate) fn button_icon(
     button: GamepadButton,
-    output: DeviceKind,
+    output: OutputKind,
     foreground: Color,
 ) -> svg::Handle {
     // 配置中暂时无法由 Xbox 360 输出的绑定仍显示其原有目标图标。

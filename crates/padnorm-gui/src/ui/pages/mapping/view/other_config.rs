@@ -11,8 +11,7 @@ use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm_core::mapping::gamepad::models::DEVICES;
-use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::super::Message;
@@ -36,7 +35,7 @@ pub(in crate::ui::pages) fn view<'a>(
         .and_then(|id| mapping.pages.get(id).zip(catalog.snapshot(id)));
     let (breadcrumb, profile) = match selected {
         Some((page, baseline)) => {
-            let device = page.device.name;
+            let device = crate::ui::pages::input_name(page.device);
             let profile = profile_name(&baseline.settings.devices[page.device.id].active);
             (
                 padnorm_i18n::display::breadcrumb(&[workspace, device, profile, title]),
@@ -57,21 +56,15 @@ pub(in crate::ui::pages) fn view<'a>(
         header = header.push(layout::profile_bar(palette, profile, None));
     }
     let output_models: Vec<_> = std::iter::once(None)
-        .chain(DEVICES.iter().copied().map(Some))
+        .chain(OutputKind::ALL.into_iter().map(Some))
         .collect();
-    let output_model = selected.and_then(|(page, _)| {
-        output_models
-            .iter()
-            .copied()
-            .find(|model| model.map(|model| model.kind) == page.draft.output)
-    });
+    let output_model = selected.map(|(page, _)| page.draft.output);
     let set_output = selected.map(|(page, _)| {
         let id = page.device.id;
-        move |model: Option<&'static DeviceDefinition>| {
-            WorkspaceMessage::ButtonMapping(id, Message::OutputModel(model.map(|model| model.kind)))
-        }
+        move |model| WorkspaceMessage::ButtonMapping(id, Message::OutputModel(model))
     });
-    let follow_device = message::other_configuration_follow_device();
+    let default_label = message::other_configuration_default_output();
+    let default_output = selected.map(|(page, _)| page.device.default_output.name());
     let mut categories = column![category(
         palette,
         message::other_configuration_output_model(),
@@ -82,7 +75,11 @@ pub(in crate::ui::pages) fn view<'a>(
             &output_models,
             output_model,
             set_output,
-            move |model| model.map_or(follow_device, |model| model.name).to_owned(),
+            move |model| match (model, default_output) {
+                (Some(kind), _) => kind.name().to_owned(),
+                (None, Some(name)) => padnorm_i18n::display::detail(default_label, name),
+                (None, None) => default_label.to_owned(),
+            },
             7,
             (theme::CAPTION_SIZE, 16.0),
         ))

@@ -3,6 +3,8 @@
 use std::fmt;
 use std::io;
 
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::discovery::RememberedDevice;
 use padnorm_gamepad::isolation::ErrorKind;
 use padnorm_gamepad::isolation::Event;
 use padnorm_gamepad::isolation::Hooks;
@@ -160,8 +162,8 @@ pub(crate) fn sync_persistent(
     } else {
         Vec::new()
     };
-    if let Some(targets) = active_id.and_then(|id| previous.mapped.get(id)) {
-        desired.extend(targets.iter().cloned());
+    if let Some(device) = active_id.and_then(|id| previous.mapped.get(id)) {
+        desired.extend(device.targets.iter().cloned());
     }
     let mut state = settings.controller_state.clone();
     let owned_entries = native::sync_persistent(&desired, previous.into(), |pending| {
@@ -179,19 +181,23 @@ pub(crate) fn sync_persistent(
 pub(crate) fn remember_mapping(
     path: &std::path::Path,
     id: &str,
-    name: Option<&str>,
-) -> io::Result<crate::settings::ControllerState> {
-    let mapping = name
-        .map(|name| native::isolation_targets(id).map(|targets| (name, targets)))
+    device: Option<&DeviceInfo>,
+) -> io::Result<ControllerState> {
+    let mapping = device
+        .map(|device| {
+            native::isolation_targets(id).map(|targets| RememberedDevice {
+                name: device.name.clone(),
+                model: device.model.id.to_owned(),
+                targets,
+            })
+        })
         .transpose()
         .map_err(device_error)?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
-        if let Some((name, targets)) = mapping {
-            state.mapped.insert(id.to_owned(), targets);
-            state.device_names.insert(id.to_owned(), name.to_owned());
+        if let Some(mapping) = mapping {
+            state.mapped.insert(id.to_owned(), mapping);
         } else {
             state.mapped.remove(id);
-            state.device_names.remove(id);
         }
     })
 }
@@ -214,7 +220,11 @@ fn preserve_mapping(
 }
 
 fn mapping_entries(state: &ControllerState) -> Vec<String> {
-    state.mapped.values().flatten().cloned().collect()
+    state
+        .mapped
+        .values()
+        .flat_map(|device| device.targets.iter().cloned())
+        .collect()
 }
 
 /// 正常释放只读主进程已保存的意图；只有主进程退出后监护才接管设置写入。
@@ -236,8 +246,8 @@ fn restore_persistence(
                     state
                         .mapped
                         .iter()
-                        .find_map(|(key, targets)| {
-                            discovery::same_path(key, id).then(|| targets.clone())
+                        .find_map(|(key, device)| {
+                            discovery::same_path(key, id).then(|| device.targets.clone())
                         })
                         .unwrap_or_default()
                 } else {

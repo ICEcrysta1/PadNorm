@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "輸出" };
     (other_configuration_output_mode) => { "輸出模式" };
     (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號" };
-    (other_configuration_follow_device) => { "跟隨實體控制器" };
+    (other_configuration_default_output) => { "預設" };
     (other_configuration_touchpad_split) => { "啟用觸控板雙槽" };
     (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (device_gamepad) => { "控制器" };
+    (device_standard_gamepad) => { "通用控制器" };
     (device_disconnected) => { "未連接" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };

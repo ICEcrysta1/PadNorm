@@ -48,7 +48,7 @@ pub(super) struct Status {
     pub(super) output: Output,
     pub(super) devices: Vec<DeviceStatus>,
     /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
-    pub(super) discovery_error: Option<Text>,
+    discovery_error: Option<Text>,
     remembered_devices: BTreeMap<String, String>,
     plugin_diagnostics: Vec<Diagnostic>,
     plugin_phases: BTreeMap<String, PluginPhase>,

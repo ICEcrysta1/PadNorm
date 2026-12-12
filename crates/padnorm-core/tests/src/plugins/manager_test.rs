@@ -236,12 +236,14 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(registry().unwrap().enabled(GUID));
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
         crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
-            state
-                .mapped
-                .insert("controller-path".into(), vec!["HID\\test".into()]);
-            state
-                .device_names
-                .insert("controller-path".into(), "DualSense Edge".into());
+            state.mapped.insert(
+                "controller-path".into(),
+                padnorm_gamepad::discovery::RememberedDevice {
+                    name: "DualSense Edge".into(),
+                    model: "dualsense_edge".into(),
+                    targets: vec!["HID\\test".into()],
+                },
+            );
         })
         .unwrap();
         let settings = crate::settings::Settings::current_at(&settings_path).unwrap();

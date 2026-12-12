@@ -9,11 +9,11 @@ use std::os::fd::RawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::isolation::ErrorKind;
 use padnorm_gamepad::isolation::Hooks;
 use padnorm_gamepad::isolation::OwnedEntries;
-use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Gamepads;
 
 use crate::discovery::DeviceNode;
@@ -70,21 +70,20 @@ pub fn isolation_targets(id: &str) -> io::Result<Vec<String>> {
 /// evdev 只在会话期间独占，使用 SDL 已打开的事件描述符。
 pub fn takeover<T>(
     pads: &mut Gamepads,
-    id: &str,
+    expected: &DeviceInfo,
     hooks: Hooks,
-    select: impl FnOnce(&DeviceDefinition) -> io::Result<DeviceKind>,
-    open: impl FnOnce(DeviceKind) -> io::Result<T>,
+    kind: OutputKind,
+    open: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
     let device = pads
-        .device(id)
+        .device(&expected.id)
         .filter(|device| device.can_takeover)
         .ok_or(io::ErrorKind::NotConnected)?;
-    let kind = select(device.model)?;
     let mut lease = HidingLease {
         id: device.id.clone(),
         devices: Vec::new(),
     };
-    match lease.attach_output(pads, kind, || open(kind)) {
+    match lease.attach_output(pads, kind, open) {
         Ok(output) => Ok((lease, output)),
         Err(error) => Err((hooks.cleanup)(error, lease.release())),
     }
@@ -99,7 +98,7 @@ impl HidingLease {
     pub fn attach_output<T>(
         &mut self,
         _: &mut Gamepads,
-        _: DeviceKind,
+        _: OutputKind,
         open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         self.grab_events().map_err(|error| {

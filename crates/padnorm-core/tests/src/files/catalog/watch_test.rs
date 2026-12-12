@@ -51,7 +51,7 @@ fn watch(
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
     encode(
         input,
-        device().kind.output_buttons(),
+        device().default_output.output_buttons(),
         &mapper.apply(
             dualsense_input(
                 input,
@@ -200,9 +200,14 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         for remembered in [true, false] {
             Settings::save_controller_state_at(&settings_path, |state| {
                 if remembered {
-                    state
-                        .mapped
-                        .insert("offline-controller".into(), vec!["HID\\offline".into()]);
+                    state.mapped.insert(
+                        "offline-controller".into(),
+                        padnorm_gamepad::discovery::RememberedDevice {
+                            name: device().name.into(),
+                            model: device().id.into(),
+                            targets: vec!["HID\\offline".into()],
+                        },
+                    );
                 } else {
                     state.mapped.remove("offline-controller");
                 }

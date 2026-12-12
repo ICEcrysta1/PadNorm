@@ -44,6 +44,9 @@ fn reused_path_or_remapped_layout_cannot_feed_the_previous_session() {
     current.arrival += 1;
     assert!(!same_connection(&first, &current));
     current.arrival = first.arrival;
+    current.model = &padnorm_gamepad::models::XBOX_ONE;
+    assert_eq!(first.model.default_output, current.model.default_output);
+    assert!(!same_connection(&first, &current));
     current.model = &padnorm_gamepad::models::DUALSENSE_EDGE;
     assert!(!same_connection(&first, &current));
     assert!(!same_connection(&first, &device("b")));

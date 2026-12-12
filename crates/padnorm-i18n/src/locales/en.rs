@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
     (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping" };
-    (other_configuration_follow_device) => { "Match Physical Controller" };
+    (other_configuration_default_output) => { "Default" };
     (other_configuration_touchpad_split) => { "Split Touchpad into Two Slots" };
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
     (device_gamepad) => { "Controller" };
+    (device_standard_gamepad) => { "Standard Gamepad" };
     (device_disconnected) => { "Disconnected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };

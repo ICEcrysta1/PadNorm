@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_gamepad::models::OutputKind;
 
 use super::*;
 use crate::mapping::StickConfig;
@@ -61,7 +62,7 @@ impl ReportMapper {
         Self {
             mapper: Mapper::new(profile, device.input_capabilities(), registry),
             input_buttons: device.input_buttons,
-            output_buttons: device.kind.output_buttons(),
+            output_buttons: device.default_output.output_buttons(),
             last: None,
             touchpad: Default::default(),
             contributions: Vec::new(),
@@ -271,7 +272,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .inner_deadzone = 20.0;
-        let input = if device.is_xbox() {
+        let input = if device.default_output == OutputKind::Xbox360 {
             TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
                 buttons: 0x5000,
                 left_stick: [1000, -2000],
@@ -582,7 +583,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 plugin: registry.button_targets()[0].clone(),
             };
         }
-        let input = if device.is_xbox() {
+        let input = if device.default_output == OutputKind::Xbox360 {
             TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
                 left_stick: [1, -2],
                 left_trigger: 50,
@@ -877,7 +878,7 @@ fn plugin_local_values_follow_input_arbitration() {
         assert!(profile.layers[1].plugin_config().is_empty());
         let mut mapper = ReportMapper::new(profile, device, registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
-            if device.is_xbox() {
+            if device.default_output == OutputKind::Xbox360 {
                 TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
                     buttons: u16::from(pressed) << 12,
                     left_trigger,
@@ -1001,7 +1002,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         }
         let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
-            let input = if device.is_xbox() {
+            let input = if device.default_output == OutputKind::Xbox360 {
                 TestReport::Xbox(crate::mapping::gamepad::outputs::xbox::OutputReport {
                     buttons: u16::from(pressed) << 12,
                     ..Default::default()
@@ -1207,6 +1208,7 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
 mod shift_tests {
     use padnorm_gamepad::models::DEVICES;
     use padnorm_gamepad::models::DeviceDefinition;
+    use padnorm_gamepad::models::OutputKind;
 
     use super::ReportMapper;
     use super::TestReport as InputReport;
@@ -1228,7 +1230,7 @@ mod shift_tests {
     ];
 
     fn input(device: &DeviceDefinition, down: [bool; 3]) -> InputReport {
-        if device.is_xbox() {
+        if device.default_output == OutputKind::Xbox360 {
             InputReport::Xbox(XboxInputReport {
                 buttons: down
                     .into_iter()
@@ -1305,8 +1307,6 @@ mod shift_tests {
     #[cfg(padnorm_desktop)]
     #[test]
     fn output_only_change_and_release_preserve_shift_state() {
-        use padnorm_gamepad::models::DeviceKind;
-
         let device = DEVICES[0];
         let mut settings = profile(device, true);
         let mut mapper = ReportMapper::new(settings.clone(), device, Default::default());
@@ -1314,7 +1314,7 @@ mod shift_tests {
         mapper.apply(&input(device, [false, false, true]));
         assert_output(&mapper, 1);
 
-        settings.output = Some(DeviceKind::Xbox360);
+        settings.output = Some(OutputKind::Xbox360);
         mapper.replace_if_changed(settings);
         mapper.apply(&input(device, [false, false, true]));
         assert_output(&mapper, 1);
@@ -1607,7 +1607,7 @@ mod shift_tests {
             .register(serde_saphyr::from_str("id: touch_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Touch}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
             .unwrap();
         let registry = Arc::new(registry);
-        for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
+        for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
             for (side, pass_through_shift) in [
                 (TouchpadSide::Left, false),
                 (TouchpadSide::Whole, false),
@@ -1662,7 +1662,7 @@ mod shift_tests {
 
     #[test]
     fn reload_keeps_the_last_touch_region_while_click_remains_held() {
-        for device in DEVICES.iter().filter(|device| !device.is_xbox()) {
+        for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
             let mut profile = profile(device, false);
             profile.touchpad_split = Some(true);
             profile.layers[0].touchpad_mut().unwrap().left.press =

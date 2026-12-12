@@ -3,7 +3,7 @@
 use std::io;
 
 use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -94,7 +94,7 @@ impl<'de> Deserialize<'de> for Target {
 }
 
 impl Target {
-    pub fn is_supported_by(&self, output: DeviceKind) -> bool {
+    pub fn is_supported_by(&self, output: OutputKind) -> bool {
         match self {
             Self::Gamepad { gamepad } => output.output_buttons().contains(gamepad),
             _ => true,

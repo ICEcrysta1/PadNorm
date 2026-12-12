@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 
 use padnorm_gamepad::inputs::Sample;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
 use padnorm_viiper::Feedback;
 
@@ -23,25 +23,25 @@ pub(in crate::mapping::gamepad) enum Endpoint {
 impl Endpoint {
     pub(in crate::mapping::gamepad) fn open(
         library: &Path,
-        kind: DeviceKind,
+        kind: OutputKind,
         output: &Output,
     ) -> io::Result<Self> {
         match kind {
-            DeviceKind::DualSense => {
+            OutputKind::DualSense => {
                 dualsense::NativeDevice::open(library, kind, output).map(Self::DualSense)
             }
-            DeviceKind::DualSenseEdge => {
+            OutputKind::DualSenseEdge => {
                 dualsense::NativeDevice::open(library, kind, output).map(Self::DualSenseEdge)
             }
-            DeviceKind::Xbox360 => xbox::NativeDevice::open(library, 0, output).map(Self::Xbox360),
+            OutputKind::Xbox360 => xbox::NativeDevice::open(library, 0, output).map(Self::Xbox360),
         }
     }
 
-    pub(in crate::mapping::gamepad) fn kind(&self) -> DeviceKind {
+    pub(in crate::mapping::gamepad) fn kind(&self) -> OutputKind {
         match self {
-            Self::DualSense(_) => DeviceKind::DualSense,
-            Self::DualSenseEdge(_) => DeviceKind::DualSenseEdge,
-            Self::Xbox360(_) => DeviceKind::Xbox360,
+            Self::DualSense(_) => OutputKind::DualSense,
+            Self::DualSenseEdge(_) => OutputKind::DualSenseEdge,
+            Self::Xbox360(_) => OutputKind::Xbox360,
         }
     }
 

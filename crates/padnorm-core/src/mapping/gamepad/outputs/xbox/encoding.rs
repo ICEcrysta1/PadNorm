@@ -1,6 +1,6 @@
 //! 抽象映射输出到 Xbox 360 按键位和整数轴值的编码。
 
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::StickOutput;
 
 use crate::mapping::gamepad::Axis;
@@ -41,7 +41,7 @@ pub(crate) fn mask(button: GamepadButton) -> u16 {
 
 impl OutputReport {
     pub(crate) fn from_mapped(output: &GamepadOutput) -> Self {
-        let buttons = DeviceKind::Xbox360
+        let buttons = OutputKind::Xbox360
             .output_buttons()
             .iter()
             .copied()

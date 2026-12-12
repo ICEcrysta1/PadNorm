@@ -10,6 +10,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
 use padnorm_platform::gamepad::Changes;
@@ -256,11 +257,9 @@ impl Runtime {
             &state.mapped,
             &state.hidden_devices,
             &self.auto_attempted,
-            |device| {
-                self.status.discovery_error.is_none() && self.profiles.contains_key(device.model.id)
-            },
+            |device| self.profiles.contains_key(device.model.id),
         );
-        candidate.is_none_or(|id| self.enable(id))
+        candidate.is_none_or(|device| self.enable(device))
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
@@ -318,64 +317,55 @@ impl Runtime {
                     .status
                     .devices
                     .iter()
-                    .any(|device| device.info.id == id)
-                    && self.enable(id);
+                    .find(|device| device.info.id == id)
+                    .map(|device| device.info.clone())
+                    .is_some_and(|device| self.enable(device));
             }
             Command::SetEnabled { id, enabled: false } => return self.disable(id),
         }
         true
     }
 
-    fn enable(&mut self, id: String) -> bool {
+    fn enable(&mut self, expected: DeviceInfo) -> bool {
+        let id = &expected.id;
         if let Some(current) = &self.active {
-            if current.id != id {
+            if &current.id != id {
                 self.status.set_session(
-                    &id,
+                    id,
                     Phase::Failed(message::err_device_release_first()),
                     None,
                 );
             }
             return false;
         }
-        if let Some(device) = self
-            .status
-            .devices
-            .iter()
-            .find(|device| device.info.id == id)
-            .map(|device| &device.info)
-        {
-            let error = if !device.can_takeover {
-                Some(message::err_isolation_invalid_device())
-            } else if !self.profiles.contains_key(device.model.id) {
-                Some(message::err_device_no_profile())
-            } else {
-                None
-            };
-            if let Some(error) = error {
-                self.status.set_session(&id, Phase::Failed(error), None);
-                return false;
-            }
+        if !expected.can_takeover {
+            self.status.set_session(
+                id,
+                Phase::Failed(message::err_isolation_invalid_device()),
+                None,
+            );
+            return false;
         }
-        self.status.set_session(&id, Phase::Starting, None);
-        let opened = Session::open(&id, &mut self.pads, &self.status.output, |model| {
-            self.profiles
-                .get(model.id)
-                .map(|profile| profile.output_kind(model))
-                .ok_or_else(|| io::Error::other(message::err_device_no_profile()))
-        });
+        let Some(profile) = self.profiles.get(expected.model.id) else {
+            self.status
+                .set_session(id, Phase::Failed(message::err_device_no_profile()), None);
+            return false;
+        };
+        self.status.set_session(id, Phase::Starting, None);
+        let kind = profile.output_kind(expected.model);
+        let opened = Session::open(&expected, &mut self.pads, &self.status.output, kind);
         let opened = opened.and_then(|(session, device, sample)| {
-            let name = &device.name;
             let mut active = Active::new(
                 &device,
                 session,
-                self.profiles[device.model.id].clone(),
+                profile.clone(),
                 self.plugin_registry.clone(),
                 self.wake.clone(),
             );
             // 首次映射成功后才记住接管。
             let started = active
                 .forward(Some(sample))
-                .and_then(|_| hiding::remember_mapping(&self.settings_path, &id, Some(name)));
+                .and_then(|_| hiding::remember_mapping(&self.settings_path, id, Some(&device)));
             let state = match started {
                 Ok(state) => state,
                 Err(error) => {
@@ -398,7 +388,7 @@ impl Runtime {
         match opened {
             Ok(active) => {
                 self.status.retain_plugin_diagnostics(|_| false);
-                self.status.set_session(&id, Phase::Active, None);
+                self.status.set_session(id, Phase::Active, None);
                 self.active = Some(active);
                 self.metrics_started = Instant::now();
                 self.mapping_count = 0;
@@ -406,7 +396,7 @@ impl Runtime {
             }
             Err(error) => self
                 .status
-                .set_session(&id, Phase::Failed(to_text(&error)), None),
+                .set_session(id, Phase::Failed(to_text(&error)), None),
         }
         true
     }

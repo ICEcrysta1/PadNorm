@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "Ausgabe" };
     (other_configuration_output_mode) => { "Ausgabemodus" };
     (other_configuration_output_mode_hint) => { "Virtuelles Controllermodell für das Mapping auswählen" };
-    (other_configuration_follow_device) => { "Wie physischer Controller" };
+    (other_configuration_default_output) => { "Standard" };
     (other_configuration_touchpad_split) => { "Touchpad in zwei Bereiche teilen" };
     (other_configuration_touchpad_split_hint) => { "Linke und rechte Hälfte getrennt belegen" };
     (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Der Geräte-Thread wurde beendet. Die Controller-Steuerung kann nicht übernommen oder freigegeben werden" };
     (device_gamepad) => { "Controller" };
+    (device_standard_gamepad) => { "Standard-Gamepad" };
     (device_disconnected) => { "Nicht verbunden" };
     (device_sdl_wired) => { "Kabel" };
     (device_sdl_wireless) => { "Drahtlos" };

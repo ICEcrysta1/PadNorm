@@ -1053,7 +1053,7 @@ fn viiper_state_keeps_touch_positions_and_calibrated_motion() {
     };
     let mut output = mapper.apply(sample.input, &[]);
     output.suppress_touch = [true, false];
-    let state = from_mapped(device.kind.output_buttons(), &output, &sample);
+    let state = from_mapped(device.default_output.output_buttons(), &output, &sample);
     assert_eq!(
         state.contacts,
         [

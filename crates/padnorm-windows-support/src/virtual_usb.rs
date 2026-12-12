@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use libloading::os::windows::Library;
 use padnorm_gamepad::OutputError;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 
@@ -53,8 +53,8 @@ impl XInputSlot {
 }
 
 /// 只有 Xbox 输出需要预留槽位，挂接成功后才能恢复实体。
-pub(crate) fn attach<T>(kind: DeviceKind, attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-    if kind != DeviceKind::Xbox360 {
+pub(crate) fn attach<T>(kind: OutputKind, attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    if kind != OutputKind::Xbox360 {
         return attach();
     }
     let slot =

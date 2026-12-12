@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io;
 
 use padnorm_gamepad::models::DeviceDefinition;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::BindingConfig;
@@ -321,9 +321,9 @@ impl Layer {
 pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
-    /// 未指定时沿用实体型号。切换输出时保留原有按钮目标。
+    /// 未指定时使用输入类型对应的默认输出。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<DeviceKind>,
+    pub output: Option<OutputKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touchpad_split: Option<bool>,
     pub layers: [Layer; 4],
@@ -359,8 +359,8 @@ impl Profile {
         });
     }
 
-    pub fn output_kind(&self, device: &DeviceDefinition) -> DeviceKind {
-        self.output.unwrap_or(device.kind)
+    pub fn output_kind(&self, device: &DeviceDefinition) -> OutputKind {
+        self.output.unwrap_or(device.default_output)
     }
 
     pub fn touchpad_split(&self) -> bool {
@@ -904,12 +904,12 @@ impl SourceValue {
 fn profile_source(
     content: &str,
     device: &DeviceDefinition,
-) -> io::Result<(serde_json::Value, Option<DeviceKind>, Option<Text>)> {
+) -> io::Result<(serde_json::Value, Option<OutputKind>, Option<Text>)> {
     let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
     let output = root
         .get_mut("output")
         .and_then(|output| output.scalar())
-        .and_then(|output| DeviceKind::deserialize(output).ok());
+        .and_then(|output| OutputKind::deserialize(output).ok());
     let owner = root
         .get_mut("device")
         .and_then(|owner| owner.scalar())

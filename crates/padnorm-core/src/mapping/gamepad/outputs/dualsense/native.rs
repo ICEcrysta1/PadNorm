@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_viiper::Feedback;
 use padnorm_viiper::dualsense::DeviceState;
 use padnorm_viiper::dualsense::DualSense;
@@ -15,11 +15,11 @@ use crate::integrations::output::Output;
 pub(crate) struct NativeDevice(DualSense);
 
 impl NativeDevice {
-    pub fn open(path: &Path, kind: DeviceKind, output: &Output) -> io::Result<Self> {
+    pub fn open(path: &Path, kind: OutputKind, output: &Output) -> io::Result<Self> {
         let model = match kind {
-            DeviceKind::DualSense => Model::Standard,
-            DeviceKind::DualSenseEdge => Model::Edge,
-            DeviceKind::Xbox360 => unreachable!("Xbox 使用独立的 VIIPER 状态接口"),
+            OutputKind::DualSense => Model::Standard,
+            OutputKind::DualSenseEdge => Model::Edge,
+            OutputKind::Xbox360 => unreachable!("Xbox 使用独立的 VIIPER 状态接口"),
         };
         // 应用和测试传入随构建部署的 VIIPER 运行库。
         let output = output.clone();

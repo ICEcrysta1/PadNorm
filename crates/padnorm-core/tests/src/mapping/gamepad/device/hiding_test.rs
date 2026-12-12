@@ -28,7 +28,14 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         desired
     };
     Settings::save_controller_state_at(&path, |state| {
-        state.mapped.insert("controller".into(), instances.clone());
+        state.mapped.insert(
+            "controller".into(),
+            RememberedDevice {
+                name: "Xbox One".into(),
+                model: "xbox_one".into(),
+                targets: instances.clone(),
+            },
+        );
     })
     .unwrap();
     assert!(
@@ -84,9 +91,14 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     );
     let other_instance = "other-device".to_owned();
     Settings::save_controller_state_at(&path, |state| {
-        state
-            .mapped
-            .insert("other-controller".into(), vec![other_instance.clone()]);
+        state.mapped.insert(
+            "other-controller".into(),
+            RememberedDevice {
+                name: "Xbox 360".into(),
+                model: "xbox_360".into(),
+                targets: vec![other_instance.clone()],
+            },
+        );
         state.hidden_devices.push(other_instance);
     })
     .unwrap();

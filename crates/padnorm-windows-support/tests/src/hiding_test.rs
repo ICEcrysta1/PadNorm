@@ -12,8 +12,8 @@ fn only_xusb_takes_the_slot_before_reopening_input() {
     ] {
         let transport = Transport::from_interface(id, wireless);
         assert_eq!(transport, expected);
-        assert_eq!(transport.output_first(DeviceKind::Xbox360), id == xusb);
-        assert!(!transport.output_first(DeviceKind::DualSense));
+        assert_eq!(transport.output_first(OutputKind::Xbox360), id == xusb);
+        assert!(!transport.output_first(OutputKind::DualSense));
     }
 }
 

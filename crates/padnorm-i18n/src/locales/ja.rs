@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "出力" };
     (other_configuration_output_mode) => { "出力モード" };
     (other_configuration_output_mode_hint) => { "マッピングに使う仮想コントローラーの機種を選択します" };
-    (other_configuration_follow_device) => { "実機に合わせる" };
+    (other_configuration_default_output) => { "既定" };
     (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
     (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
@@ -44,6 +44,7 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
     (device_gamepad) => { "コントローラー" };
+    (device_standard_gamepad) => { "汎用ゲームパッド" };
     (device_disconnected) => { "未接続" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };

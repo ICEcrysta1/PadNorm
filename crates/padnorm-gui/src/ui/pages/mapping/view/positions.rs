@@ -31,7 +31,7 @@ impl Groups {
     pub(super) fn positions(
         self,
         selections: &[Selection],
-        touchpad_split: bool,
+        active: impl Fn(&Selection) -> bool,
     ) -> io::Result<Vec<(Side, Rectangle)>> {
         let mut positions = vec![None; selections.len()];
         for (side, group) in [
@@ -44,7 +44,7 @@ impl Groups {
                 .iter()
                 .map(|name| Selection::parse(name))
                 .collect::<io::Result<Vec<_>>>()?;
-            group.retain(|item| item.is_active(touchpad_split));
+            group.retain(&active);
             let first_x =
                 (CANVAS.width - BUTTON.width - group.len().saturating_sub(1) as f32 * BUTTON_PITCH)
                     / 2.0;

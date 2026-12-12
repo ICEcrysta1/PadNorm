@@ -42,7 +42,7 @@ use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::ButtonTarget;
 use padnorm_core::plugins::Registry;
@@ -133,7 +133,7 @@ const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutpu
 
 pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
-    output: DeviceKind,
+    output: OutputKind,
     capabilities: InputCapabilities,
     selection: Selection,
     profile: &'a Layer,
@@ -199,7 +199,7 @@ pub(super) fn view<'a>(
     };
     let selected = control_layout::selection_summary(
         palette,
-        graphics::Graphic::square(selection.icon(palette, output), 42).into(),
+        graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
         selection.label(device),
         None::<&str>,
     );
@@ -239,7 +239,7 @@ pub(super) fn view<'a>(
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
-                    device.is_xbox(),
+                    device.default_output == OutputKind::Xbox360,
                     registry,
                 ))
                 .push(control_layout::divider(palette))
@@ -370,7 +370,7 @@ pub(super) fn view<'a>(
 
 fn touchpad_fields<'a>(
     palette: Palette,
-    output: DeviceKind,
+    output: OutputKind,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
@@ -475,7 +475,7 @@ fn output_type(
 
 fn binding_fields<'a>(
     palette: Palette,
-    output: DeviceKind,
+    output: OutputKind,
     binding: ButtonBinding,
     source: PressSource,
     layer: usize,

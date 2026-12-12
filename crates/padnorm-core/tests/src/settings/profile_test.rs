@@ -98,7 +98,7 @@ fn gamepad_targets_use_one_schema_and_validate_output_capabilities() {
             .target,
         GamepadButton::South.into()
     );
-    assert!(!Target::from(GamepadButton::LeftFunction).is_supported_by(xbox.kind));
+    assert!(!Target::from(GamepadButton::LeftFunction).is_supported_by(xbox.default_output));
 }
 
 #[test]
@@ -109,21 +109,25 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
         let fallback = Profile::for_device(input);
         let legacy = fallback.to_yaml().unwrap();
         assert!(!legacy.contains("output:"));
-        assert_eq!(fallback.output_kind(input), input.kind);
+        assert_eq!(fallback.output_kind(input), input.default_output);
 
-        for output in DEVICES {
+        for (output, id) in [
+            (OutputKind::DualSense, "dualsense"),
+            (OutputKind::DualSenseEdge, "dualsense_edge"),
+            (OutputKind::Xbox360, "xbox_360"),
+        ] {
             let mut profile = fallback.clone();
-            profile.output = Some(output.kind);
+            profile.output = Some(output);
             profile.layers[0]
                 .binding_mut(GamepadButton::South)
                 .unwrap()
                 .target = GamepadButton::LeftFunction.into();
 
             let yaml = profile.to_yaml().unwrap();
-            assert!(yaml.contains(&format!("output: {}", output.id)));
+            assert!(yaml.contains(&format!("output: {id}")));
             let loaded = Profile::parse_for_device(&yaml, input).unwrap();
             assert_eq!(loaded, profile);
-            assert_eq!(loaded.output_kind(input), output.kind);
+            assert_eq!(loaded.output_kind(input), output);
             assert_eq!(Profile::repair(&yaml, input).unwrap(), profile);
             assert_eq!(
                 Profile::merge_three_way(&fallback, &profile, &fallback),
@@ -374,7 +378,7 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
             );
         }
         // Xbox 不支持麦克风目标；源配置本身仍使用有效输出。
-        if source.is_xbox() {
+        if source.default_output == OutputKind::Xbox360 {
             for layer in &mut original.layers {
                 layer.binding_mut(GamepadButton::West).unwrap().target =
                     GamepadButton::North.into();
@@ -412,7 +416,9 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                     layer.plugin_config(),
                     original.layers[index].plugin_config()
                 );
-                let expected = if destination.is_xbox() && !source.is_xbox() {
+                let expected = if destination.default_output == OutputKind::Xbox360
+                    && source.default_output != OutputKind::Xbox360
+                {
                     GamepadButton::West.into()
                 } else {
                     original.layers[index]
@@ -422,8 +428,8 @@ fn cross_device_loading_keeps_known_fields_and_discards_incompatible_ones() {
                         .clone()
                 };
                 assert_eq!(layer.binding(GamepadButton::West).unwrap().target, expected);
-                assert_eq!(layer.touchpad().is_some(), !destination.is_xbox());
-                if !source.is_xbox() && !destination.is_xbox() {
+                assert_eq!(layer.touchpad().is_some(), destination.has_touchpad());
+                if source.has_touchpad() && destination.has_touchpad() {
                     assert_eq!(layer.touchpad(), original.layers[index].touchpad());
                 }
             }

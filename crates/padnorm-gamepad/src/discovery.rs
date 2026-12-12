@@ -1,5 +1,8 @@
 //! 已发现实体的标识、连接类型和抽象输入能力。
 
+use serde::Deserialize;
+use serde::Serialize;
+
 use crate::models::DeviceDefinition;
 use crate::models::InputCapabilities;
 
@@ -39,4 +42,12 @@ pub struct DeviceInfo {
     pub model: &'static DeviceDefinition,
     pub connection: Connection,
     pub capabilities: InputCapabilities,
+}
+
+/// 仅在首帧转发成功后记录。重连前的输入类型用于选配置，实际连接仍由 SDL 确认。
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct RememberedDevice {
+    pub name: String,
+    pub model: String,
+    pub targets: Vec<String>,
 }

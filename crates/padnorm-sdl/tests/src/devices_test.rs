@@ -2,7 +2,7 @@ use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::PressSource;
 use padnorm_gamepad::TouchpadAction;
 use padnorm_gamepad::TouchpadSide;
-use padnorm_gamepad::models::DeviceKind;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
 
@@ -76,7 +76,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
     let model = pad.info.model;
-    assert_eq!(model.id, "xbox_360");
+    assert_eq!(model.id, "standard");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
     assert!(pad.info.capabilities.supports(GamepadButton::South.into()));
@@ -124,8 +124,8 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     }
 
     let south = SDL_GAMEPAD_BUTTON_SOUTH.0;
-    let xbox_path = format!("sdl:{}", id.0);
-    let _ = sdl.take_update_count(&xbox_path);
+    let path = format!("sdl:{}", id.0);
+    let _ = sdl.take_update_count(&path);
     unsafe {
         assert!(set_button(joystick, south, true));
         (sdl.api.pump_events)();
@@ -135,7 +135,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let mut edges = Vec::new();
     sdl.poll(|pad, sample| {
         let input = &sample.input;
-        if pad.id == format!("sdl:{}", id.0) {
+        if pad.id == path {
             let down = input
                 .raw
                 .control(GamepadButton::South)
@@ -151,7 +151,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         edges.windows(2).any(|pair| pair == [true, false]),
         "{edges:?}"
     );
-    assert_eq!(sdl.take_update_count(&xbox_path), None);
+    assert_eq!(sdl.take_update_count(&path), None);
 
     unsafe {
         assert!(set_axis(joystick, SDL_GAMEPAD_AXIS_LEFTY.0, i16::MIN));
@@ -188,12 +188,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         state.control(GamepadButton::LeftTrigger),
     );
     assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
-    assert_eq!(sdl.take_update_count(&xbox_path), None);
+    assert_eq!(sdl.take_update_count(&path), None);
     // 空转不会生成实体更新，也不能把循环次数当作 Hz。
     for _ in 0..2300 {
         sdl.poll(|_, _| {}).unwrap();
     }
-    assert_eq!(sdl.take_update_count(&xbox_path), None);
+    assert_eq!(sdl.take_update_count(&path), None);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();
@@ -442,22 +442,31 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 
 #[test]
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
-    for (kind, edge_buttons, model) in [
-        (SDL_GAMEPAD_TYPE_STANDARD, false, "xbox_360"),
-        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense"),
-        (SDL_GAMEPAD_TYPE_PS4, false, "dualsense"),
-        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense"),
-        (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge"),
-        (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360"),
-        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_360"),
-        (SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, false, "xbox_360"),
+    use OutputKind::*;
+    for (kind, edge_buttons, id, output) in [
+        (SDL_GAMEPAD_TYPE_STANDARD, false, "standard", Xbox360),
+        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard", Xbox360),
+        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense", DualSense),
+        (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualSense),
+        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
+        (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge", DualSenseEdge),
+        (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360", Xbox360),
+        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_one", Xbox360),
+        (
+            SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
+            false,
+            "switch_pro",
+            Xbox360,
+        ),
     ] {
-        assert_eq!(identify_model(kind, edge_buttons).id, model);
+        let model = identify_model(kind, edge_buttons);
+        assert_eq!(model.id, id);
+        assert_eq!(models::find(id), Some(model));
+        assert_eq!(model.default_output, output);
     }
-    assert_eq!(
-        input::button(SDL_GAMEPAD_BUTTON_MISC1, DeviceKind::Xbox360),
-        None
-    );
+    for model in [&models::XBOX_360, &models::DUALSHOCK_4, &models::SWITCH_PRO] {
+        assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, model), None);
+    }
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Microphone),
         (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle),
@@ -469,7 +478,7 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         ),
     ] {
         assert_eq!(
-            input::button(button, DeviceKind::DualSenseEdge),
+            input::button(button, &models::DUALSENSE_EDGE),
             Some(control)
         );
     }

@@ -467,10 +467,8 @@ impl Gamepads {
             SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                 let button = unsafe { event.gbutton };
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
-                    && let Some(control) = input::button(
-                        SDL_GamepadButton(i32::from(button.button)),
-                        pad.info.model.kind,
-                    )
+                    && let Some(control) =
+                        input::button(SDL_GamepadButton(i32::from(button.button)), pad.info.model)
                 {
                     input::set_button(&mut pad.sample.input, control, button.down);
                     on_input(&pad.info, &pad.sample);
@@ -542,9 +540,12 @@ fn resolve(api: &Api, discovery: &dyn Discovery, id: SDL_JoystickID) -> Interfac
 fn identify_model(kind: SDL_GamepadType, edge_buttons: bool) -> &'static DeviceDefinition {
     match kind {
         SDL_GAMEPAD_TYPE_PS5 if edge_buttons => &models::DUALSENSE_EDGE,
-        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS4 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE,
-        // SDL 已提供标准按键映射，其他实体手柄共用 Xbox 360 配置和默认输出。
-        _ => &models::XBOX_360,
+        SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE,
+        SDL_GAMEPAD_TYPE_PS4 => &models::DUALSHOCK_4,
+        SDL_GAMEPAD_TYPE_XBOX360 => &models::XBOX_360,
+        SDL_GAMEPAD_TYPE_XBOXONE => &models::XBOX_ONE,
+        SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO => &models::SWITCH_PRO,
+        _ => &models::STANDARD,
     }
 }
 
@@ -639,7 +640,7 @@ impl Pad {
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
-            if let Some(button) = input::button(sdl, self.info.model.kind)
+            if let Some(button) = input::button(sdl, self.info.model)
                 && unsafe { (api.has_button)(handle, sdl) }
             {
                 input::set_button(&mut self.sample.input, button, unsafe {

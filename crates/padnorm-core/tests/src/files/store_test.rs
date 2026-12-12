@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
 
+use padnorm_gamepad::discovery::RememberedDevice;
+
 use super::ControllerState;
 use super::Settings;
 use crate::settings::Language;
@@ -27,9 +29,12 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     let state = ControllerState {
         mapped: BTreeMap::from([(
             "controller-path".into(),
-            vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            RememberedDevice {
+                name: "DualSense Edge".into(),
+                model: "dualsense_edge".into(),
+                targets: vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            },
         )]),
-        device_names: BTreeMap::from([("controller-path".into(), "DualSense Edge".into())]),
         hidden_devices: vec!["HID\\test".into(), "BTHENUM\\test".into()],
         allowed_clients: vec!["application-path".into()],
         owns_activation: true,
@@ -77,12 +82,14 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     );
     // 名称和取消意图只由对应写入者修改；晚到的隐藏所有权快照不能恢复已删除记录。
     Settings::save_controller_state_at(&path, |current| {
-        current
-            .mapped
-            .insert("new-controller".into(), vec!["HID\\new".into()]);
-        current
-            .device_names
-            .insert("new-controller".into(), "Xbox 360".into());
+        current.mapped.insert(
+            "new-controller".into(),
+            RememberedDevice {
+                name: "8BitDo Pro 2".into(),
+                model: "xbox_one".into(),
+                targets: vec!["HID\\new".into()],
+            },
+        );
     })
     .unwrap();
     let removed = BTreeSet::from(["controller-path".into()]);
@@ -100,12 +107,12 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     .unwrap();
     assert_eq!(
         saved.controller_state.remembered_devices(),
-        BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
+        BTreeMap::from([("new-controller".into(), "8BitDo Pro 2".into())])
     );
     let refreshed =
         Settings::save_controller_state_at(&path, |current| current.update_hiding(&state)).unwrap();
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
-    assert_eq!(refreshed.device_names, saved.controller_state.device_names);
+    assert_eq!(refreshed.mapped["new-controller"].model, "xbox_one");
     assert_eq!(refreshed.hidden_devices, state.hidden_devices);
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();

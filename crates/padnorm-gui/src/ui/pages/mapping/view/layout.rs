@@ -49,7 +49,7 @@ impl Page {
         icons: &'a ButtonIcons,
     ) -> Element<'a, WorkspaceMessage> {
         let id = self.device.id;
-        let device = self.device.name;
+        let device = crate::ui::pages::input_name(self.device);
         let profile = profile_name(&baseline.settings.devices[id].active);
         let header = header(
             palette,

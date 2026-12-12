@@ -12,8 +12,8 @@ pub use padnorm_gamepad::discovery::Connection;
 #[cfg(padnorm_desktop)]
 pub use padnorm_gamepad::discovery::DeviceInfo;
 pub use padnorm_gamepad::models::DeviceDefinition;
-pub use padnorm_gamepad::models::DeviceKind;
 pub use padnorm_gamepad::models::InputCapabilities;
+pub use padnorm_gamepad::models::OutputKind;
 use padnorm_message::Language;
 use padnorm_message::Text;
 
