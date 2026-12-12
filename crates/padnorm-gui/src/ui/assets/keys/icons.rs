@@ -8,94 +8,110 @@ use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::playstation;
+use super::switch;
 use super::xbox;
 
-fn uses_lettered_buttons(model: OutputKind) -> bool {
+enum IconSet {
+    Xbox,
+    PlayStation,
+    Switch,
+}
+
+fn icon_set(model: OutputKind) -> IconSet {
     match model {
-        OutputKind::Xbox360 | OutputKind::Switch2Pro => true,
-        OutputKind::DualSense | OutputKind::DualSenseEdge | OutputKind::DualShock4 => false,
+        OutputKind::DualSense | OutputKind::DualSenseEdge | OutputKind::DualShock4 => IconSet::PlayStation,
+        OutputKind::Switch2Pro => IconSet::Switch,
+        // 与未识别手柄的默认输出保持一致。
+        _ => IconSet::Xbox,
     }
 }
 
 /// 左右摇杆的俯视图与按键沿用同一套素材。
 pub(crate) fn stick_icons(model: OutputKind) -> (&'static str, &'static str) {
-    if uses_lettered_buttons(model) {
-        (xbox::XBOX_STICK_TOP_L, xbox::XBOX_STICK_TOP_R)
-    } else {
-        (playstation::PLAYSTATION_STICK_TOP_L, playstation::PLAYSTATION_STICK_TOP_R)
-    }
-}
-
-/// 按钮身份按物理位置保存，任天堂的 ABXY 字母和 Xbox 相反。
-fn button_art(button: GamepadButton, model: OutputKind) -> (bool, GamepadButton) {
-    use GamepadButton::*;
-    let button = match (model, button) {
-        (OutputKind::Switch2Pro, South) => East,
-        (OutputKind::Switch2Pro, East) => South,
-        (OutputKind::Switch2Pro, West) => North,
-        (OutputKind::Switch2Pro, North) => West,
-        _ => button,
-    };
-    (uses_lettered_buttons(model), button)
-}
-
-/// 按设备型号选择显示名称，保留不受当前输出型号支持的按键名称。
-pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static str {
-    if model == OutputKind::Switch2Pro {
-        match button {
-            GamepadButton::LeftShoulder => return "L",
-            GamepadButton::RightShoulder => return "R",
-            GamepadButton::LeftTrigger => return "ZL",
-            GamepadButton::RightTrigger => return "ZR",
-            GamepadButton::LeftPaddle => return "GL",
-            GamepadButton::RightPaddle => return "GR",
-            GamepadButton::Select => return "−",
-            GamepadButton::Start => return "+",
-            GamepadButton::Home => return "HOME",
-            _ => {}
+    match icon_set(model) {
+        IconSet::Xbox => (xbox::XBOX_STICK_TOP_L, xbox::XBOX_STICK_TOP_R),
+        IconSet::Switch => (switch::SWITCH_STICK_TOP_L, switch::SWITCH_STICK_TOP_R),
+        IconSet::PlayStation => {
+            (playstation::PLAYSTATION_STICK_TOP_L, playstation::PLAYSTATION_STICK_TOP_R)
         }
     }
-    if model == OutputKind::DualShock4 && button == GamepadButton::Select {
-        return "SHARE";
+}
+
+/// 按物理位置同时选择名称和图标。
+fn button_art(button: GamepadButton, model: OutputKind) -> (&'static str, &'static str) {
+    use GamepadButton::*;
+    use IconSet::*;
+
+    match (icon_set(model), button) {
+        (Xbox, South) => (message::mapping_button_a(), xbox::XBOX_BUTTON_A),
+        (Xbox, East) => (message::mapping_button_b(), xbox::XBOX_BUTTON_B),
+        (Xbox, West) => (message::mapping_button_x(), xbox::XBOX_BUTTON_X),
+        (Xbox, North) => (message::mapping_button_y(), xbox::XBOX_BUTTON_Y),
+        (Xbox, DpadUp) => (message::mapping_dpad_up(), xbox::XBOX_DPAD_UP),
+        (Xbox, DpadRight) => (message::mapping_dpad_right(), xbox::XBOX_DPAD_RIGHT),
+        (Xbox, DpadDown) => (message::mapping_dpad_down(), xbox::XBOX_DPAD_DOWN),
+        (Xbox, DpadLeft) => (message::mapping_dpad_left(), xbox::XBOX_DPAD_LEFT),
+        (Xbox, LeftShoulder) => (message::xbox_lb(), xbox::XBOX_LB),
+        (Xbox, RightShoulder) => (message::xbox_rb(), xbox::XBOX_RB),
+        (Xbox, LeftTrigger) => (message::xbox_lt(), xbox::XBOX_LT),
+        (Xbox, RightTrigger) => (message::xbox_rt(), xbox::XBOX_RT),
+        (Xbox, LeftStick) => (message::mapping_left_stick_press(), xbox::XBOX_STICK_SIDE_L),
+        (Xbox, RightStick) => (message::mapping_right_stick_press(), xbox::XBOX_STICK_SIDE_R),
+        (Xbox, Select) => (message::xbox_back(), xbox::XBOX_BUTTON_VIEW),
+        (Xbox, Start) => (message::xbox_start(), xbox::XBOX_BUTTON_MENU),
+        (Xbox, Home) => (message::xbox_guide(), xbox::XBOX_GUIDE),
+
+        (Switch, South) => (message::mapping_button_b(), switch::SWITCH_BUTTON_B),
+        (Switch, East) => (message::mapping_button_a(), switch::SWITCH_BUTTON_A),
+        (Switch, West) => (message::mapping_button_y(), switch::SWITCH_BUTTON_Y),
+        (Switch, North) => (message::mapping_button_x(), switch::SWITCH_BUTTON_X),
+        (Switch, DpadUp) => (message::mapping_dpad_up(), switch::SWITCH_DPAD_UP),
+        (Switch, DpadRight) => (message::mapping_dpad_right(), switch::SWITCH_DPAD_RIGHT),
+        (Switch, DpadDown) => (message::mapping_dpad_down(), switch::SWITCH_DPAD_DOWN),
+        (Switch, DpadLeft) => (message::mapping_dpad_left(), switch::SWITCH_DPAD_LEFT),
+        (Switch, LeftShoulder) => ("L", switch::SWITCH_BUTTON_L),
+        (Switch, RightShoulder) => ("R", switch::SWITCH_BUTTON_R),
+        (Switch, LeftTrigger) => ("ZL", switch::SWITCH_BUTTON_ZL),
+        (Switch, RightTrigger) => ("ZR", switch::SWITCH_BUTTON_ZR),
+        (Switch, LeftStick) => (message::mapping_left_stick_press(), switch::SWITCH_STICK_TOP_L),
+        (Switch, RightStick) => (message::mapping_right_stick_press(), switch::SWITCH_STICK_TOP_R),
+        (Switch, Select) => ("−", switch::SWITCH_BUTTON_MINUS),
+        (Switch, Start) => ("+", switch::SWITCH_BUTTON_PLUS),
+        (Switch, Home) => ("HOME", switch::SWITCH_BUTTON_HOME),
+        (Switch, LeftPaddle) => ("GL", switch::SWITCH_BUTTON_GL),
+        (Switch, RightPaddle) => ("GR", switch::SWITCH_BUTTON_GR),
+
+        (PlayStation, South) => (message::dualsense_cross(), playstation::PLAYSTATION_BUTTON_CROSS),
+        (PlayStation, East) => (message::dualsense_circle(), playstation::PLAYSTATION_BUTTON_CIRCLE),
+        (PlayStation, West) => (message::dualsense_square(), playstation::PLAYSTATION_BUTTON_SQUARE),
+        (PlayStation, North) => (message::dualsense_triangle(), playstation::PLAYSTATION_BUTTON_TRIANGLE),
+        (PlayStation, DpadUp) => (message::mapping_dpad_up(), playstation::PLAYSTATION_DPAD_UP),
+        (PlayStation, DpadRight) => (message::mapping_dpad_right(), playstation::PLAYSTATION_DPAD_RIGHT),
+        (PlayStation, DpadDown) => (message::mapping_dpad_down(), playstation::PLAYSTATION_DPAD_DOWN),
+        (PlayStation, DpadLeft) => (message::mapping_dpad_left(), playstation::PLAYSTATION_DPAD_LEFT),
+        (PlayStation, LeftShoulder) => (message::dualsense_l1(), playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE),
+        (PlayStation, RightShoulder) => (message::dualsense_r1(), playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE),
+        (PlayStation, LeftTrigger) => (message::dualsense_l2(), playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE),
+        (PlayStation, RightTrigger) => (message::dualsense_r2(), playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE),
+        (PlayStation, LeftStick) => (message::dualsense_l3(), playstation::PLAYSTATION_STICK_SIDE_L),
+        (PlayStation, RightStick) => (message::dualsense_r3(), playstation::PLAYSTATION_STICK_SIDE_R),
+        (PlayStation, Select) if model == OutputKind::DualShock4 => ("SHARE", playstation::PLAYSTATION5_BUTTON_CREATE),
+        (PlayStation, Select) => (message::dualsense_create(), playstation::PLAYSTATION5_BUTTON_CREATE),
+        (PlayStation, Start) => (message::dualsense_options(), playstation::PLAYSTATION5_BUTTON_OPTIONS),
+        (PlayStation, Home) => (message::dualsense_ps(), playstation::PLAYSTATION_BUTTON_ANALOG),
+
+        // 切换输出后保留已知扩展键的原意，缺少对应键的设备也能回显旧绑定。
+        (PlayStation | Xbox | Switch, Microphone) => (message::dualsense_mute(), playstation::PLAYSTATION5_BUTTON_MUTE),
+        (PlayStation | Xbox | Switch, TouchpadClick) => (message::dualsense_touchpad_press(), playstation::PLAYSTATION5_TOUCHPAD_PRESS),
+        (PlayStation | Xbox | Switch, LeftFunction) => (message::dualsense_fn_left(), playstation::PLAYSTATION5_ELITE_FN_L),
+        (PlayStation | Xbox | Switch, RightFunction) => (message::dualsense_fn_right(), playstation::PLAYSTATION5_ELITE_FN_R),
+        (PlayStation | Xbox, LeftPaddle) => (message::dualsense_rear_left(), playstation::PLAYSTATION5_ELITE_LB),
+        (PlayStation | Xbox, RightPaddle) => (message::dualsense_rear_right(), playstation::PLAYSTATION5_ELITE_RB),
     }
-    match button_art(button, model) {
-        (_, GamepadButton::DpadUp) => message::mapping_dpad_up(),
-        (_, GamepadButton::DpadRight) => message::mapping_dpad_right(),
-        (_, GamepadButton::DpadDown) => message::mapping_dpad_down(),
-        (_, GamepadButton::DpadLeft) => message::mapping_dpad_left(),
-        (true, GamepadButton::South) => message::xbox_a(),
-        (true, GamepadButton::East) => message::xbox_b(),
-        (true, GamepadButton::West) => message::xbox_x(),
-        (true, GamepadButton::North) => message::xbox_y(),
-        (true, GamepadButton::LeftShoulder) => message::xbox_lb(),
-        (true, GamepadButton::RightShoulder) => message::xbox_rb(),
-        (true, GamepadButton::LeftTrigger) => message::xbox_lt(),
-        (true, GamepadButton::RightTrigger) => message::xbox_rt(),
-        (true, GamepadButton::LeftStick) => message::xbox_ls(),
-        (true, GamepadButton::RightStick) => message::xbox_rs(),
-        (true, GamepadButton::Select) => message::xbox_back(),
-        (true, GamepadButton::Start) => message::xbox_start(),
-        (true, GamepadButton::Home) => message::xbox_guide(),
-        (false, GamepadButton::South) => message::dualsense_cross(),
-        (false, GamepadButton::East) => message::dualsense_circle(),
-        (false, GamepadButton::West) => message::dualsense_square(),
-        (false, GamepadButton::North) => message::dualsense_triangle(),
-        (false, GamepadButton::LeftShoulder) => message::dualsense_l1(),
-        (false, GamepadButton::RightShoulder) => message::dualsense_r1(),
-        (false, GamepadButton::LeftTrigger) => message::dualsense_l2(),
-        (false, GamepadButton::RightTrigger) => message::dualsense_r2(),
-        (false, GamepadButton::LeftStick) => message::dualsense_l3(),
-        (false, GamepadButton::RightStick) => message::dualsense_r3(),
-        (false, GamepadButton::Select) => message::dualsense_create(),
-        (false, GamepadButton::Start) => message::dualsense_options(),
-        (false, GamepadButton::Home) => message::dualsense_ps(),
-        (_, GamepadButton::Microphone) => message::dualsense_mute(),
-        (_, GamepadButton::TouchpadClick) => message::dualsense_touchpad_press(),
-        (_, GamepadButton::LeftFunction) => message::dualsense_fn_left(),
-        (_, GamepadButton::RightFunction) => message::dualsense_fn_right(),
-        (_, GamepadButton::LeftPaddle) => message::dualsense_rear_left(),
-        (_, GamepadButton::RightPaddle) => message::dualsense_rear_right(),
-    }
+}
+
+pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static str {
+    button_art(button, model).0
 }
 
 /// 将内置图标的白色和近白色前景替换为主题颜色，保留彩色符号。
@@ -108,48 +124,5 @@ pub(crate) fn button_icon(
     output: OutputKind,
     foreground: Color,
 ) -> svg::Handle {
-    use GamepadButton::*;
-    let source = match button_art(button, output) {
-        (true, South) => xbox::XBOX_BUTTON_A,
-        (true, East) => xbox::XBOX_BUTTON_B,
-        (true, West) => xbox::XBOX_BUTTON_X,
-        (true, North) => xbox::XBOX_BUTTON_Y,
-        (true, DpadUp) => xbox::XBOX_DPAD_UP,
-        (true, DpadRight) => xbox::XBOX_DPAD_RIGHT,
-        (true, DpadDown) => xbox::XBOX_DPAD_DOWN,
-        (true, DpadLeft) => xbox::XBOX_DPAD_LEFT,
-        (true, LeftShoulder) => xbox::XBOX_LB,
-        (true, RightShoulder) => xbox::XBOX_RB,
-        (true, LeftTrigger) => xbox::XBOX_LT,
-        (true, RightTrigger) => xbox::XBOX_RT,
-        (true, LeftStick) => xbox::XBOX_STICK_SIDE_L,
-        (true, RightStick) => xbox::XBOX_STICK_SIDE_R,
-        (true, Select) => xbox::XBOX_BUTTON_VIEW,
-        (true, Start) => xbox::XBOX_BUTTON_MENU,
-        (true, Home) => xbox::XBOX_GUIDE,
-        (false, South) => playstation::PLAYSTATION_BUTTON_CROSS,
-        (false, East) => playstation::PLAYSTATION_BUTTON_CIRCLE,
-        (false, West) => playstation::PLAYSTATION_BUTTON_SQUARE,
-        (false, North) => playstation::PLAYSTATION_BUTTON_TRIANGLE,
-        (false, DpadUp) => playstation::PLAYSTATION_DPAD_UP,
-        (false, DpadRight) => playstation::PLAYSTATION_DPAD_RIGHT,
-        (false, DpadDown) => playstation::PLAYSTATION_DPAD_DOWN,
-        (false, DpadLeft) => playstation::PLAYSTATION_DPAD_LEFT,
-        (false, LeftShoulder) => playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE,
-        (false, RightShoulder) => playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE,
-        (false, LeftTrigger) => playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE,
-        (false, RightTrigger) => playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE,
-        (false, LeftStick) => playstation::PLAYSTATION_STICK_SIDE_L,
-        (false, RightStick) => playstation::PLAYSTATION_STICK_SIDE_R,
-        (false, Select) => playstation::PLAYSTATION5_BUTTON_CREATE,
-        (false, Start) => playstation::PLAYSTATION5_BUTTON_OPTIONS,
-        (false, Home) => playstation::PLAYSTATION_BUTTON_ANALOG,
-        (_, Microphone) => playstation::PLAYSTATION5_BUTTON_MUTE,
-        (_, TouchpadClick) => playstation::PLAYSTATION5_TOUCHPAD_PRESS,
-        (_, LeftFunction) => playstation::PLAYSTATION5_ELITE_FN_L,
-        (_, RightFunction) => playstation::PLAYSTATION5_ELITE_FN_R,
-        (_, LeftPaddle) => playstation::PLAYSTATION5_ELITE_LB,
-        (_, RightPaddle) => playstation::PLAYSTATION5_ELITE_RB,
-    };
-    recolor_icon(source, foreground)
+    recolor_icon(button_art(button, output).1, foreground)
 }

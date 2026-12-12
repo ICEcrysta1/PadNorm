@@ -179,7 +179,7 @@ crates/padnorm-core/
 │   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
-│   │   ├── validation.rs               映射配置校验的结构化错误
+│   │   ├── validation.rs               映射配置校验的结构化错误，曲线错误提示使用实际校验范围
 │   │   ├── injection.rs                键鼠共用的边沿同步、失败处理与 Win32 SendInput 调用
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
 │   │   │   ├── mod.rs                  抽象手柄映射与原生协议模块入口
@@ -231,7 +231,7 @@ crates/padnorm-core/
 │   │       └── watch.rs               从 files 接收目录通知，更新核心设置与映射，向设备和前端发布快照
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
-│       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、校验与字段修复、系统语言和插件语言切换通知
+│       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、按平台规则合并和更新设备记录、校验与字段修复、系统语言和插件语言切换通知
 │       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的非活跃目标、能力校验、修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
     ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
@@ -318,7 +318,7 @@ crates/padnorm-gui/
 │   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
 │   │   │   │       ├── local.rs        本地安装项、分组与排序
 │   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
-│   │   │   │       ├── properties.rs   本地插件详情、状态、能力与配置
+│   │   │   │       ├── properties.rs   本地插件详情和配置，展示核心提供的能力与状态
 │   │   │   │       └── components.rs   共用搜索、排序、分组标题、图标和能力控件
 │   │   │   ├── setting/
 │   │   │   │   ├── mod.rs              设置页模块声明与导出
@@ -384,8 +384,9 @@ crates/padnorm-gui/
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按型号统一选择按键名称、按键及摇杆图标，并为按键 SVG 换色
+│   │   │   │   ├── icons.rs             按型号统一选择按键名称、按键和摇杆图标并为 SVG 换色，未识别型号使用 Xbox 素材
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── Nintendo Switch 2/  Switch 按键和摇杆图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材

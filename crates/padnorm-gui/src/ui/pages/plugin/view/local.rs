@@ -216,9 +216,7 @@ impl Page {
                 control_text::caption(palette, message::plugin_load_failed())
                     .color(palette.danger_text),
             );
-        } else if manifest
-            .is_some_and(|item| matches!(self.phases.get(&item.guid), Some(PluginPhase::Failed)))
-        {
+        } else if self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed) {
             description = description.push(
                 control_text::caption(palette, message::plugin_runtime_failed())
                     .color(palette.danger_text),

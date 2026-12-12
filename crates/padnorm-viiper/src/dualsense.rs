@@ -2,6 +2,7 @@
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
+use padnorm_gamepad::TouchpadSide;
 use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
@@ -95,7 +96,7 @@ fn encode(
         contact.map_or_else(Contact::default, |[x, y]| Contact {
             x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
             y: (y.clamp(0.0, 1.0) * height).round() as u16,
-            active: u8::from(!output.suppress_touch[usize::from(x >= 0.5)]),
+            active: u8::from(!output.suppress_touch[TouchpadSide::half_at(x).index()]),
         })
     });
     // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。

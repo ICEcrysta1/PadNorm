@@ -11,8 +11,54 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginControlKind {
+    Button,
+    Stick,
+    Trigger,
+}
+
+/// 已安装插件和在线预览共用的控件声明，不依赖注册或启用状态。
+pub fn declared_controls(
+    manifest: &Manifest,
+) -> impl Iterator<Item = (PluginControlKind, &ControlDeclaration)> {
+    [
+        (PluginControlKind::Button, &manifest.buttons),
+        (PluginControlKind::Stick, &manifest.sticks),
+        (PluginControlKind::Trigger, &manifest.triggers),
+    ]
+    .into_iter()
+    .flat_map(|(kind, items)| items.iter().map(move |item| (kind, item)))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginCapabilities {
+    pub mapping: bool,
+    pub themes: bool,
+}
+
+impl PluginCapabilities {
+    pub fn of(manifest: &Manifest) -> Self {
+        Self {
+            mapping: declared_controls(manifest).next().is_some(),
+            themes: !manifest.themes.is_empty(),
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        !self.mapping && !self.themes
+    }
+
+    /// 仅纯主题插件无需设备会话。没有扩展控件的普通脚本仍接收输入帧。
+    #[cfg(padnorm_desktop)]
+    pub(super) fn needs_session(self) -> bool {
+        self.mapping || !self.themes
+    }
+}
 
 #[cfg(padnorm_desktop)]
 pub(super) fn name_text(manifest: &Manifest) -> Text {
@@ -135,12 +181,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
         validate_relative_file(file)?;
     }
     let mut ids = BTreeSet::new();
-    for item in manifest
-        .sticks
-        .iter()
-        .chain(&manifest.buttons)
-        .chain(&manifest.triggers)
-    {
+    for (_, item) in declared_controls(manifest) {
         validate_id(&item.id)?;
         validate_name(&item.name, language)?;
         if !ids.insert(&item.id) {

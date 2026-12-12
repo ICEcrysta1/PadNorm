@@ -6,7 +6,7 @@ use padnorm_plugin_api::Control;
 use serde::Deserialize;
 use serde::Serialize;
 
-// 顺序同时决定按键状态表的下标和各型号的按键范围。
+// 声明顺序只决定按键枚举和状态表的下标，型号能力由 models 显式指定。
 macro_rules! gamepad_buttons {
     ($($button:ident => $kind:ident, $name:literal);+ $(;)?) => {
         /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
@@ -66,14 +66,6 @@ gamepad_buttons! {
 impl GamepadButton {
     const fn index(self) -> usize {
         self as usize
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "输出协议的内置范围在控件归属处切分。"
-    )]
-    pub(crate) const fn before(self) -> &'static [Self] {
-        Self::ALL.split_at(self.index()).0
     }
 
     pub const fn for_axis(axis: Axis) -> Option<Self> {
@@ -208,6 +200,11 @@ pub enum TouchpadAction {
 impl TouchpadSide {
     pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
     pub const HALVES: [Self; 2] = [Self::Left, Self::Right];
+
+    /// 归一化触点的中线归右半区，采样和原生触点屏蔽共用。
+    pub const fn half_at(x: f32) -> Self {
+        if x >= 0.5 { Self::Right } else { Self::Left }
+    }
 
     pub const fn is_active(self, split: bool) -> bool {
         matches!(self, Self::Left | Self::Right) == split

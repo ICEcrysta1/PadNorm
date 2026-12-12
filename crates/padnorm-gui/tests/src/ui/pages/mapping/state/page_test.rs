@@ -214,6 +214,22 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     assert_eq!(saved.profile.layers[0].binding(paddle).unwrap().target, south.into());
     assert_eq!(saved.profile.output_kind(standard), OutputKind::Xbox360);
     assert_eq!(Snapshot::read(&directory, device).unwrap().profile, page.draft);
+    // 同一实体触摸板在不同输出协议下新建映射，不能选中该协议不存在的目标。
+    let touchpad = default_snapshot(&directory, &padnorm_core::mapping::gamepad::models::DUALSENSE);
+    for kind in OutputKind::ALL {
+        let mut page = Page::new(&touchpad, Output::new(|_| {}));
+        drop(page.update(Message::OutputModel(Some(kind)), &touchpad, &registry));
+        let expected = match kind {
+            OutputKind::Xbox360 | OutputKind::Switch2Pro => south,
+            _ => GamepadButton::TouchpadClick,
+        };
+        for action in TouchpadAction::ALL {
+            let side = TouchpadSide::Whole;
+            drop(page.update(Message::TouchpadEnabled(side, action, true), &touchpad, &registry));
+            let source = PressSource::Touchpad(side, action);
+            assert_eq!(page.draft.layers[0].binding(source).unwrap().target, expected.into());
+        }
+    }
     std::fs::remove_dir_all(directory).unwrap();
 }
 

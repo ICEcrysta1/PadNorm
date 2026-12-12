@@ -47,6 +47,7 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
 
     use crate::assets::keys::playstation;
     use crate::assets::keys::recolor_icon;
+    use crate::assets::keys::switch;
     use crate::assets::keys::xbox;
 
     let palette = Palette::default();
@@ -59,19 +60,24 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         ),
         (
             GamepadButton::South,
-            OutputKind::Xbox360,
+            models::STANDARD.default_output,
             xbox::XBOX_BUTTON_A,
         ),
         (
             GamepadButton::South,
             OutputKind::Switch2Pro,
-            xbox::XBOX_BUTTON_B,
+            switch::SWITCH_BUTTON_B,
         ),
+        (GamepadButton::East, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_A),
+        (GamepadButton::North, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_X),
         (
             GamepadButton::West,
             OutputKind::Switch2Pro,
-            xbox::XBOX_BUTTON_Y,
+            switch::SWITCH_BUTTON_Y,
         ),
+        (GamepadButton::LeftTrigger, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_ZL),
+        (GamepadButton::RightPaddle, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_GR),
+        (GamepadButton::Home, OutputKind::Switch2Pro, switch::SWITCH_BUTTON_HOME),
         (
             GamepadButton::South,
             OutputKind::DualShock4,
@@ -96,6 +102,10 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             recolor_icon(expected, palette.mapping_icon_foreground).id(),
         );
     }
+    assert_eq!(
+        crate::assets::keys::stick_icons(OutputKind::Switch2Pro),
+        (switch::SWITCH_STICK_TOP_L, switch::SWITCH_STICK_TOP_R),
+    );
 }
 
 #[test]

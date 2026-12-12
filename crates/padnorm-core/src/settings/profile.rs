@@ -53,6 +53,7 @@ impl PluginSlot {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginOverride {
+    #[serde(deserialize_with = "crate::plugins::deserialize_control_id")]
     pub target: ControlId,
     pub(crate) values: BTreeMap<String, ConfigValue>,
 }

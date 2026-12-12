@@ -8,11 +8,11 @@
 crates/
 ├── padnorm-gamepad/src/
 │   ├── lib.rs                       与平台无关的手柄数据类型、统一映射输出帧和虚拟输出错误
-│   ├── controls.rs                  统一声明按键顺序、配置名称和插件控件身份，定义轴、触摸分区及动作和定长控件表
+│   ├── controls.rs                  统一声明按键顺序、配置名称和插件控件身份，定义轴、触摸动作、采样与输出共用的半区判定和定长控件表
 │   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
 │   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
 │   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
-│   └── models.rs                    输入类型、可配置控件、采样与预览共用的扳机阈值、默认虚拟输出及各协议的按键与扳机能力
+│   └── models.rs                    输入类型、公共与扩展按键集合、采样与预览共用的扳机阈值、默认虚拟输出、输出协议能力及新建映射的默认目标
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
 │   ├── scripts/prepare_sdl.py       校验 SDL3 归档、准备平台运行库及许可
@@ -24,7 +24,7 @@ crates/
 │   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
+│   └── gamepad.rs                   按平台路径规则查询设备记录、发布实体清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知

@@ -37,6 +37,7 @@ use padnorm_core::mapping::gamepad::Phase;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_i18n::message;
+use padnorm_platform::gamepad::find_by_path;
 
 use super::main::Page;
 use crate::assets::navigation;
@@ -350,7 +351,7 @@ impl Sidebar {
         let name = connected_device_name(&device.info.name);
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
-                && self.remembered_devices.contains_key(&device.info.id));
+                && find_by_path(&self.remembered_devices, &device.info.id).is_some());
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let switch = toggle::view(
             palette,

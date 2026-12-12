@@ -328,6 +328,12 @@ fn local_install_preferences_refresh_and_uninstall() {
                 == 2
         );
         assert!(!online.enabled(ONLINE_GUID));
+        // 同来源的损坏副本排在前面，更新仍应停止并替换已注册的目录。
+        let broken = directory().unwrap().join("online/a");
+        fs::create_dir(&broken).unwrap();
+        fs::write(broken.join("manifest.yaml"), &online_manifest).unwrap();
+        let refreshed = online.reload(&directory().unwrap()).unwrap();
+        crate::plugins::publish(with_preferences(refreshed).unwrap(), &output).unwrap();
         let expected_online = online.configuration(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
         edited_online.fields[0].control = ConfigControl::Toggle { value: false };
@@ -404,6 +410,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             original
         );
         uninstall(&online_directory, &commands, &wake, &output).unwrap();
+        let remaining = registry().unwrap();
+        let failed = remaining
+            .installed(PluginSource::Online, ONLINE_GUID)
+            .unwrap();
+        assert_eq!(failed.directory, broken);
+        assert!(!failed.is_registered());
+        fs::remove_dir_all(broken).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected

@@ -96,16 +96,26 @@ impl OutputKind {
 
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
-            Self::DualSense => GamepadButton::LeftFunction.before(),
-            Self::DualSenseEdge => &GamepadButton::ALL,
+            Self::DualSense => DUALSENSE_BUTTONS,
+            Self::DualSenseEdge => EDGE_BUTTONS,
             Self::Xbox360 => COMMON,
-            Self::DualShock4 => &WITH_TOUCHPAD,
-            Self::Switch2Pro => &WITH_PADDLES,
+            Self::DualShock4 => WITH_TOUCHPAD,
+            Self::Switch2Pro => WITH_PADDLES,
         }
     }
 
     pub fn supports_button(self, button: GamepadButton) -> bool {
         self.output_buttons().contains(&button)
+    }
+
+    /// 新建手柄映射时优先使用同位按键，缺少该键时选用通用的南侧按键。
+    pub fn default_button(self, source: PressSource) -> GamepadButton {
+        let button = source.output_button();
+        if self.supports_button(button) {
+            button
+        } else {
+            GamepadButton::South
+        }
     }
 
     pub const fn has_analog_triggers(self) -> bool {
@@ -187,37 +197,47 @@ pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-const COMMON: &[GamepadButton] = GamepadButton::Microphone.before();
-
-const fn with_extra_buttons<const N: usize>(extra: &[GamepadButton]) -> [GamepadButton; N] {
-    let mut buttons = [GamepadButton::South; N];
-    let (common, tail) = buttons.split_at_mut(COMMON.len());
-    common.copy_from_slice(COMMON);
-    tail.copy_from_slice(extra);
-    buttons
+// 显式列出公共按键，各型号只追加自身支持的扩展键。
+macro_rules! buttons {
+    ($($extra:ident),* $(,)?) => {{
+        use GamepadButton::*;
+        &[
+            South, East, West, North, DpadUp, DpadRight, DpadDown, DpadLeft,
+            LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, LeftStick, RightStick,
+            Select, Start, Home, $($extra),*
+        ]
+    }};
 }
 
-const WITH_PADDLES: [GamepadButton; COMMON.len() + 2] =
-    with_extra_buttons(&[GamepadButton::LeftPaddle, GamepadButton::RightPaddle]);
-const WITH_TOUCHPAD: [GamepadButton; COMMON.len() + 1] =
-    with_extra_buttons(&[GamepadButton::TouchpadClick]);
+const COMMON: &[GamepadButton] = buttons!();
+const WITH_PADDLES: &[GamepadButton] = buttons!(LeftPaddle, RightPaddle);
+const WITH_TOUCHPAD: &[GamepadButton] = buttons!(TouchpadClick);
+const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Microphone, TouchpadClick);
+const EDGE_BUTTONS: &[GamepadButton] = buttons!(
+    Microphone,
+    TouchpadClick,
+    LeftFunction,
+    RightFunction,
+    LeftPaddle,
+    RightPaddle,
+);
 
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
-    input_buttons: &GamepadButton::ALL,
+    input_buttons: EDGE_BUTTONS,
     default_output: OutputKind::DualSenseEdge,
 };
 pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
     id: "dualsense",
     name: "DualSense",
-    input_buttons: GamepadButton::LeftFunction.before(),
+    input_buttons: DUALSENSE_BUTTONS,
     default_output: OutputKind::DualSense,
 };
 pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
     id: "dualshock_4",
     name: "DualShock 4",
-    input_buttons: &WITH_TOUCHPAD,
+    input_buttons: WITH_TOUCHPAD,
     default_output: OutputKind::DualShock4,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
@@ -229,7 +249,7 @@ pub static XBOX_360: DeviceDefinition = DeviceDefinition {
 pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
     id: "xbox_one",
     name: "Xbox One",
-    input_buttons: &WITH_PADDLES,
+    input_buttons: WITH_PADDLES,
     default_output: OutputKind::Xbox360,
 };
 pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
@@ -241,6 +261,6 @@ pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
 pub static STANDARD: DeviceDefinition = DeviceDefinition {
     id: "standard",
     name: "Standard Gamepad",
-    input_buttons: &WITH_PADDLES,
+    input_buttons: WITH_PADDLES,
     default_output: OutputKind::Xbox360,
 };

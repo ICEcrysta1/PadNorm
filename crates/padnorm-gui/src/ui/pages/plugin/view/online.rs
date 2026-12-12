@@ -113,18 +113,16 @@ impl Page {
                 })
             })
             .collect();
-        let mut listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid).collect();
+        let listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid).collect();
         plugins.extend(
-            self.registry()
-                .entries()
-                .iter()
+            self.listed_entries()
                 .filter(|entry| entry.source == PluginSource::Online)
                 .filter_map(|entry| {
                     let guid = entry
                         .manifest
                         .as_ref()
                         .map(|manifest| manifest.guid.as_str());
-                    guid.is_none_or(|guid| listed.insert(guid)).then(|| Entry {
+                    guid.is_none_or(|guid| !listed.contains(guid)).then(|| Entry {
                         guid,
                         id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
                         name: plugin_name(entry, language),

@@ -11,6 +11,10 @@ use std::sync::LazyLock;
 use padnorm_gamepad::discovery::RememberedDevice;
 use padnorm_message::Language;
 use padnorm_message::message;
+#[cfg(padnorm_desktop)]
+use padnorm_platform::discovery::same_path;
+#[cfg(padnorm_desktop)]
+use padnorm_platform::gamepad::find_by_path;
 use serde::Deserialize;
 use serde::Serialize;
 #[cfg(padnorm_desktop)]
@@ -40,6 +44,38 @@ pub(crate) struct ControllerState {
 }
 
 impl ControllerState {
+    #[cfg(padnorm_desktop)]
+    fn merge_duplicate_paths(&mut self) -> bool {
+        let original = self.mapped.len();
+        if original < 2 {
+            return false;
+        }
+        // 沿用原先恢复时匹配到的首条记录，保留每个别名已登记的隔离目标。
+        for (id, device) in std::mem::take(&mut self.mapped) {
+            if let Some((_, saved)) = self.mapped.iter_mut().find(|(key, _)| same_path(key, &id)) {
+                for target in device.targets {
+                    if !saved.targets.iter().any(|old| same_path(old, &target)) {
+                        saved.targets.push(target);
+                    }
+                }
+            } else {
+                self.mapped.insert(id, device);
+            }
+        }
+        self.mapped.len() != original
+    }
+
+    pub(crate) fn set_mapping(&mut self, id: &str, mapping: Option<RememberedDevice>) {
+        #[cfg(padnorm_desktop)]
+        let id = find_by_path(&self.mapped, id).map_or(id, |(key, _)| key);
+        let key = id.to_owned();
+        if let Some(mapping) = mapping {
+            self.mapped.insert(key, mapping);
+        } else {
+            self.mapped.remove(&key);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn update_hiding(&mut self, next: &Self) {
         self.hidden_devices.clone_from(&next.hidden_devices);
@@ -155,9 +191,13 @@ impl Settings {
         self.controller_state.remembered_devices()
     }
 
-    /// 补齐设备目录并调整默认配置顺序，返回是否需要写回。
+    /// 合并重复的手柄路径，补齐设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
         let mut rewritten = false;
+        #[cfg(padnorm_desktop)]
+        if self.controller_state.merge_duplicate_paths() {
+            rewritten = true;
+        }
         for device in padnorm_gamepad::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())

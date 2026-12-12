@@ -71,8 +71,16 @@ impl Inventory {
     }
 }
 
+/// 设备路径的等价性由发现后端决定，保留记录中的原始拼写。
+pub fn find_by_path<'a, T>(
+    devices: &'a BTreeMap<String, T>,
+    id: &str,
+) -> Option<(&'a String, &'a T)> {
+    devices.iter().find(|(key, _)| same_path(key, id))
+}
+
 fn same_connection(expected: &DeviceInfo, actual: &DeviceInfo) -> bool {
-    expected.id == actual.id
+    same_path(&expected.id, &actual.id)
         && expected.arrival == actual.arrival
         && expected.model.id == actual.model.id
 }
@@ -283,8 +291,8 @@ impl Gamepads {
                 .filter(|device| {
                     device.can_takeover
                         && eligible(device)
-                        && mapped.keys().any(|id| same_path(id, &device.id))
-                        && !attempted.contains_key(&device.id)
+                        && find_by_path(mapped, &device.id).is_some()
+                        && find_by_path(attempted, &device.id).is_none()
                 })
                 .min_by_key(|device| &device.id)
         {
@@ -301,7 +309,7 @@ impl Gamepads {
                 .iter()
                 .filter(|(id, _)| self.source.device(id).is_none())
             {
-                let completed = attempted.get(id).copied().unwrap_or_default();
+                let completed = find_by_path(attempted, id).map_or(0, |(_, time)| *time);
                 if let Some(device) = hiding::recoverable_device(id, remembered, completed, _owned)
                     && eligible(&device)
                 {

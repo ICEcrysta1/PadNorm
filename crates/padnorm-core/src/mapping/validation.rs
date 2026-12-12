@@ -8,6 +8,8 @@ use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 
 use super::GamepadButton;
+use super::gamepad::CURVE_POINT_COUNT;
+use super::gamepad::CURVE_STRENGTH;
 
 #[derive(Debug)]
 pub(crate) enum TargetRole {
@@ -41,8 +43,13 @@ impl ToText for ValidationError {
     fn to_text(&self) -> Text {
         match self {
             Self::AxisKind(axis) => message::err_mapping_axis_kind(&axis.name()),
-            Self::CurveStrength => message::err_mapping_curve_strength(),
-            Self::CurvePoints => message::err_mapping_curve_points(),
+            Self::CurveStrength => {
+                message::err_mapping_curve_strength(CURVE_STRENGTH.start(), CURVE_STRENGTH.end())
+            }
+            Self::CurvePoints => message::err_mapping_curve_points(
+                CURVE_POINT_COUNT.start(),
+                CURVE_POINT_COUNT.end(),
+            ),
             Self::Sensitivity => message::err_mapping_sensitivity(),
             Self::Actuation => message::err_mapping_actuation(),
             Self::Deadzone => message::err_mapping_deadzone(),

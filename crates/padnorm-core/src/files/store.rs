@@ -171,7 +171,7 @@ impl Settings {
                 settings.restore_mapping = restore_mapping;
             }
             for id in removed_mappings {
-                settings.controller_state.mapped.remove(id);
+                settings.controller_state.set_mapping(id, None);
             }
             prepare(settings)
         })

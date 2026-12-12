@@ -26,6 +26,8 @@ use tokio::sync::mpsc as async_mpsc;
 use tokio::sync::oneshot;
 
 use super::Diagnostic;
+use super::PluginCapabilities;
+use super::PluginEntry;
 use super::PluginInput;
 use super::Registry;
 use super::manifest::name_text;
@@ -331,11 +333,35 @@ async fn supervise(
     result
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginPhase {
+    Disabled,
+    WaitingForGamepad,
     Starting,
     Running,
     Failed,
+}
+
+impl Registry {
+    /// 将当前注册和启用状态与设备线程的会话快照合并，纯主题或未注册条目没有会话阶段。
+    pub fn plugin_phase(
+        &self,
+        entry: &PluginEntry,
+        phases: &std::collections::BTreeMap<String, PluginPhase>,
+    ) -> Option<PluginPhase> {
+        let manifest = entry.manifest.as_ref()?;
+        if !entry.is_registered() || !PluginCapabilities::of(manifest).needs_session() {
+            return None;
+        }
+        Some(if self.enabled(&manifest.guid) {
+            phases
+                .get(&manifest.guid)
+                .copied()
+                .unwrap_or(PluginPhase::WaitingForGamepad)
+        } else {
+            PluginPhase::Disabled
+        })
+    }
 }
 
 pub(crate) struct Runtime {
@@ -389,11 +415,7 @@ impl Runtime {
                 (
                     item.clone(),
                     registry.directories[index].clone(),
-                    registry.enabled(&item.guid)
-                        && (!item.buttons.is_empty()
-                            || !item.sticks.is_empty()
-                            || !item.triggers.is_empty()
-                            || item.themes.is_empty()),
+                    registry.enabled(&item.guid) && PluginCapabilities::of(item).needs_session(),
                 )
             })
             .collect();

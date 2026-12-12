@@ -138,6 +138,21 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         plugin_name(&missing.entries()[0], padnorm_message::Language::ZhHans),
         "example"
     );
+    // 在线列表、断网回退和右栏选择应定位同一份已注册声明。
+    let broken = root.join("online/a");
+    std::fs::create_dir(&broken).unwrap();
+    std::fs::write(broken.join("manifest.yaml"), manifest).unwrap();
+    std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
+    page.selected = None;
+    drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
+    assert_eq!(page.listed_entries().count(), 1);
+    assert_eq!(page.selected.as_ref(), Some(&directory));
+    let guid = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
+    drop(page.update(Message::SelectOnline("repo".into(), guid.into()), &mut false));
+    assert_eq!(page.selected.as_ref(), Some(&directory));
+    std::fs::remove_dir_all(&directory).unwrap();
+    drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
+    assert_eq!(page.selected.as_ref(), Some(&broken));
     std::fs::remove_dir_all(root).unwrap();
 }
 

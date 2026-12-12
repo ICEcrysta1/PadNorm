@@ -14,6 +14,7 @@ use padnorm_core::integrations::errors::to_text;
 use padnorm_core::plugins::ButtonTarget;
 use padnorm_core::plugins::Diagnostic;
 use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::declared_controls;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
@@ -42,12 +43,7 @@ impl LocalIcons {
                 .logo
                 .iter()
                 .chain(
-                    manifest
-                        .buttons
-                        .iter()
-                        .chain(&manifest.sticks)
-                        .chain(&manifest.triggers)
-                        .filter_map(|control| control.icon.as_ref()),
+                    declared_controls(manifest).filter_map(|(_, control)| control.icon.as_ref()),
                 )
                 .collect();
             for path in paths {

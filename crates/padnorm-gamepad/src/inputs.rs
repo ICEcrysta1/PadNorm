@@ -126,7 +126,7 @@ impl Touchpad {
     pub fn update(&mut self, positions: impl IntoIterator<Item = [f32; 2]>) {
         self.contacts = [None; 2];
         for position in positions {
-            self.contacts[usize::from(position[0] >= 0.5)].get_or_insert(position);
+            self.contacts[TouchpadSide::half_at(position[0]).index()].get_or_insert(position);
         }
         let touched = self.contacts.map(|contact| contact.is_some());
         if touched.contains(&true) {

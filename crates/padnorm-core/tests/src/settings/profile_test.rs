@@ -608,6 +608,36 @@ fn loading_preserves_plugin_id_scalar_strings() {
 }
 
 #[test]
+fn plugin_overrides_use_the_same_guid_as_bindings() {
+    for (plugin, expected) in [
+        (
+            "019B6BAE-8FC4-49C9-AEF2-2E392D022E7E",
+            "019b6bae-8fc4-49c9-aef2-2e392d022e7e",
+        ),
+        ("LegacyPlugin", "LegacyPlugin"),
+    ] {
+        let yaml = format!(
+            "layers:
+  - buttons:
+      south: {{target: {{plugin: &control {{plugin: {plugin}, id: Action}}}}}}
+    plugin_config:
+      button_south: {{target: *control, values: {{enabled: true}}}}
+  - {{}}
+  - {{}}
+  - {{}}"
+        );
+        let profile = parse(&yaml).unwrap();
+        assert_eq!(Profile::repair(&yaml, device()).unwrap(), profile);
+        let layer = &profile.layers[0];
+        let slot = PluginSlot::Button(GamepadButton::South.into());
+        let target = &layer.plugin_config()[&slot.key()].target;
+        assert_eq!(layer.plugin_target(slot), Some(target));
+        assert_eq!(target.plugin, expected);
+        assert_eq!(target.id, "Action");
+    }
+}
+
+#[test]
 fn loading_filters_incompatible_plugin_sources_and_target_identifiers() {
     let edge = device();
     let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();

@@ -111,8 +111,6 @@ macro_rules! catalog {
                 mapping_curve_custom,
                 mapping_curve_strength,
                 mapping_curve_point_count,
-                err_mapping_curve_strength,
-                err_mapping_curve_points,
                 mapping_custom_digital_preview,
                 mapping_curve_output,
                 mapping_output_mode,
@@ -166,16 +164,16 @@ macro_rules! catalog {
                 dualsense_fn_right,
                 dualsense_rear_left,
                 dualsense_rear_right,
-                xbox_a,
-                xbox_b,
-                xbox_x,
-                xbox_y,
+                mapping_button_a,
+                mapping_button_b,
+                mapping_button_x,
+                mapping_button_y,
                 xbox_lb,
                 xbox_rb,
                 xbox_lt,
                 xbox_rt,
-                xbox_ls,
-                xbox_rs,
+                mapping_left_stick_press,
+                mapping_right_stick_press,
                 xbox_back,
                 xbox_start,
                 xbox_guide,
@@ -427,6 +425,8 @@ macro_rules! catalog {
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
+                err_mapping_curve_strength(minimum: Display, maximum: Display) => (minimum, maximum);
+                err_mapping_curve_points(minimum: Display, maximum: Display) => (minimum, maximum);
                 mapping_native_actuation_hint(threshold: Display, maximum: Display) => (threshold, maximum);
                 err_plugin_slider_pair(field: Display) => (field);
                 plugin_enabled_count(count: Display) => (count = count);

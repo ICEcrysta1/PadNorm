@@ -10,9 +10,12 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text as control_text;
+use padnorm_core::plugins::PluginCapabilities;
+use padnorm_core::plugins::PluginControlKind;
 use padnorm_core::plugins::PluginEntry;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::PluginSource;
+use padnorm_core::plugins::declared_controls;
 use padnorm_core::plugins::repository;
 use padnorm_i18n::display::plugin_id;
 use padnorm_i18n::message;
@@ -146,14 +149,12 @@ impl Page {
         .spacing(10)
         .width(Fill);
         if let Some(manifest) = registered {
-            let has_controls = !manifest.buttons.is_empty()
-                || !manifest.sticks.is_empty()
-                || !manifest.triggers.is_empty();
+            let available = PluginCapabilities::of(manifest);
             let mut hints = Vec::new();
-            if has_controls {
+            if available.mapping {
                 hints.push(message::plugin_available_in_mapping());
             }
-            if !manifest.themes.is_empty() {
+            if available.themes {
                 hints.push(message::plugin_available_in_themes());
             }
             hints.push(message::plugin_identity_hint());
@@ -167,20 +168,13 @@ impl Page {
                     .align_y(iced_controls::layout::Center),
                 );
             }
-            let status = if !has_controls && !manifest.themes.is_empty() {
-                None
-            } else if !self.enabled(entry) {
-                Some((message::plugin_disabled(), palette.text))
-            } else {
-                match self.phases.get(&manifest.guid) {
-                    Some(PluginPhase::Running) => {
-                        Some((message::plugin_running(), palette.success_outline))
-                    }
-                    Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
-                    // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
-                    Some(PluginPhase::Failed) => None,
-                    None => Some((message::plugin_waiting_gamepad(), palette.text)),
-                }
+            let status = match self.registry().plugin_phase(entry, &self.phases) {
+                Some(PluginPhase::Disabled) => Some((message::plugin_disabled(), palette.text)),
+                Some(PluginPhase::WaitingForGamepad) => Some((message::plugin_waiting_gamepad(), palette.text)),
+                Some(PluginPhase::Running) => Some((message::plugin_running(), palette.success_outline)),
+                Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
+                // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
+                Some(PluginPhase::Failed) | None => None,
             };
             if let Some((text, color)) = status {
                 state = state.push(control_text::caption(palette, text).color(color));
@@ -321,18 +315,17 @@ pub(super) fn capabilities(
             .spacing(10)
             .width(Fill);
     if let Some(manifest) = manifest {
-        for (name, items) in [
-            (message::plugin_buttons(), &manifest.buttons),
-            (message::ui_stick(), &manifest.sticks),
-            (message::ui_trigger(), &manifest.triggers),
-        ] {
-            for item in items {
-                capabilities = capabilities.push(detail_row(
-                    palette,
-                    name,
-                    localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
-                ));
-            }
+        for (kind, item) in declared_controls(manifest) {
+            let name = match kind {
+                PluginControlKind::Button => message::plugin_buttons(),
+                PluginControlKind::Stick => message::ui_stick(),
+                PluginControlKind::Trigger => message::ui_trigger(),
+            };
+            capabilities = capabilities.push(detail_row(
+                palette,
+                name,
+                localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
+            ));
         }
         for item in &manifest.themes {
             capabilities = capabilities.push(detail_row(
@@ -341,11 +334,7 @@ pub(super) fn capabilities(
                 localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
             ));
         }
-        if manifest.buttons.is_empty()
-            && manifest.sticks.is_empty()
-            && manifest.triggers.is_empty()
-            && manifest.themes.is_empty()
-        {
+        if PluginCapabilities::of(manifest).is_empty() {
             capabilities = capabilities.push(control_text::caption(
                 palette,
                 message::plugin_no_extra_controls(),

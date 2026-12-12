@@ -401,6 +401,16 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     );
     assert_eq!(duplicate.diagnostics()[0].level, DiagnosticLevel::Error);
     assert!(diagnostic_text(&duplicate.diagnostics()[0].message).contains("GUID 重复"));
+    // 新增目录排序更靠前，刷新时仍应保留原先成功注册的目录。
+    let earlier = root.join("offline/0");
+    fs::create_dir(&earlier).unwrap();
+    fs::copy(&path, earlier.join("manifest.yaml")).unwrap();
+    let refreshed = duplicate.reload(&root).unwrap();
+    assert_eq!(refreshed.entries()[0].directory, earlier);
+    assert!(!refreshed.entries()[0].is_registered());
+    assert!(refreshed.entries()[1].is_registered());
+    assert_eq!(refreshed.manifests()[0].id, "a");
+    fs::remove_dir_all(&earlier).unwrap();
     fs::create_dir_all(root.join("online/conflict")).unwrap();
     fs::write(
         root.join("online/conflict/manifest.yaml"),
@@ -419,6 +429,17 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
                 .iter()
                 .any(|diagnostic| diagnostic_text(&diagnostic.message).contains("两边均拒绝加载"))
     }));
+    let refreshed = refreshed.reload(&root).unwrap();
+    assert_eq!(refreshed.manifests().len(), 1);
+    assert_eq!(refreshed.manifests()[0].id, "a");
+    fs::remove_dir_all(root.join("online/conflict")).unwrap();
+    fs::write(
+        root.join("offline/a/manifest.yaml"),
+        "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\nconfig: missing.yaml\n",
+    )
+    .unwrap();
+    let recovered = refreshed.reload(&root).unwrap();
+    assert_eq!(recovered.manifests()[0].id, "b");
     assert!(
         root.canonicalize()
             .unwrap()

@@ -13,8 +13,10 @@ use std::time::Instant;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
+use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::Changes;
 use padnorm_platform::gamepad::Gamepads;
+use padnorm_platform::gamepad::find_by_path;
 use padnorm_platform::wait::PollTimer;
 use padnorm_platform::wait::Wake;
 
@@ -168,17 +170,14 @@ impl Runtime {
                     if !self.settings.restore_mapping && next.restore_mapping {
                         self.auto_attempted.clear();
                     } else {
-                        self.auto_attempted
-                            .retain(|id, _| next.controller_state.mapped.contains_key(id));
+                        self.auto_attempted.retain(|id, _| {
+                            find_by_path(&next.controller_state.mapped, id).is_some()
+                        });
                     }
                     // 驱动清理失败也不能重新接管已经取消映射的设备。
                     self.settings = next;
                     if self.active.as_ref().is_some_and(|current| {
-                        !self
-                            .settings
-                            .controller_state
-                            .mapped
-                            .contains_key(&current.id)
+                        find_by_path(&self.settings.controller_state.mapped, &current.id).is_none()
                     }) {
                         let _ = self.close_active(None);
                     }
@@ -234,6 +233,11 @@ impl Runtime {
             let _ = self.close_active(Some(error));
         }
         // 切换和回退都可能触发重枚举，尝试边界取清理完成的时刻。
+        self.record_attempt(id);
+    }
+
+    fn record_attempt(&mut self, id: String) {
+        self.auto_attempted.retain(|key, _| !same_path(key, &id));
         self.auto_attempted.insert(id, arrival_timestamp());
     }
 
@@ -317,7 +321,7 @@ impl Runtime {
                     .status
                     .devices
                     .iter()
-                    .find(|device| device.info.id == id)
+                    .find(|device| same_path(&device.info.id, &id))
                     .map(|device| device.info.clone())
                     .is_some_and(|device| self.enable(device));
             }
@@ -329,7 +333,7 @@ impl Runtime {
     fn enable(&mut self, expected: DeviceInfo) -> bool {
         let id = &expected.id;
         if let Some(current) = &self.active {
-            if &current.id != id {
+            if !same_path(&current.id, id) {
                 self.status.set_session(
                     id,
                     Phase::Failed(message::err_device_release_first()),
@@ -382,7 +386,7 @@ impl Runtime {
             Ok(active)
         });
         // 接管期间可能重新枚举，发布最新设备信息后再设置会话状态。
-        self.auto_attempted.insert(id.clone(), arrival_timestamp());
+        self.record_attempt(id.clone());
         let changes = self.pads.changes();
         self.refresh_inventory(changes);
         match opened {
@@ -412,7 +416,11 @@ impl Runtime {
                 return false;
             }
         }
-        if self.active.as_ref().is_some_and(|current| current.id == id) {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|current| same_path(&current.id, &id))
+        {
             let _ = self.close_active(None);
         } else {
             self.status.set_session(&id, Phase::Released, None);
@@ -453,7 +461,8 @@ impl Runtime {
         if let Some(error) = failure {
             let _ = self.close_active(Some(error));
         } else if disconnected && let Some(current) = &self.active {
-            self.auto_attempted.remove(&current.id);
+            self.auto_attempted
+                .retain(|id, _| !same_path(id, &current.id));
             let _ = self.close_active(None);
         }
         received

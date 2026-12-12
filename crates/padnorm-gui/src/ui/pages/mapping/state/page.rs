@@ -302,6 +302,7 @@ impl Page {
             }
             Message::TouchpadEnabled(side, action, enabled) => {
                 let split = self.draft.touchpad_split();
+                let output = self.draft.output_kind(self.device);
                 let layer = &mut self.draft.layers[self.layer];
                 let source = PressSource::Touchpad(side, action);
                 if side.is_active(split)
@@ -311,7 +312,7 @@ impl Page {
                     layer.set_touchpad_binding(
                         side,
                         action,
-                        enabled.then(|| ButtonBinding::identity(source.output_button())),
+                        enabled.then(|| ButtonBinding::identity(output.default_button(source))),
                     );
                 }
             }

@@ -4,6 +4,8 @@ mod icons;
 
 #[path = "Keyboard & Mouse/mod.rs"]
 pub(crate) mod keyboard_mouse;
+#[path = "Nintendo Switch 2/mod.rs"]
+pub(crate) mod switch;
 #[path = "PlayStation Series/mod.rs"]
 pub(crate) mod playstation;
 #[path = "System/mod.rs"]

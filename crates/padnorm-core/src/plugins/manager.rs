@@ -112,7 +112,7 @@ pub fn save_configuration(
     let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
     let manifest = registry
-        .entries
+        .entries()
         .iter()
         .find(|entry| entry.directory == directory && entry.is_registered())
         .and_then(|entry| entry.manifest.as_ref())
@@ -265,13 +265,10 @@ fn install_downloaded(
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let current = registry()?;
-    let existing = current.entries().iter().find(|entry| {
-        entry
-            .manifest
-            .as_ref()
-            .is_some_and(|item| item.guid == guid)
-    });
-    let Some(existing) = existing else {
+    if current.installed(PluginSource::Offline, guid).is_some() {
+        return Err(io::Error::other(message::err_plugin_offline_guid()));
+    }
+    let Some(existing) = current.installed(PluginSource::Online, guid) else {
         return install_directory(
             &source.join("manifest.yaml"),
             wake,
@@ -280,9 +277,6 @@ fn install_downloaded(
             output,
         );
     };
-    if existing.source != PluginSource::Online {
-        return Err(io::Error::other(message::err_plugin_offline_guid()));
-    }
     let library = directory()?;
     let (root, relative) =
         installed_directory(existing, &library, message::err_plugin_update_directory)?;
@@ -346,13 +340,11 @@ fn install_directory(
         return Err(io::Error::other(message::err_plugin_missing_main()));
     }
     let current = registry()?;
-    if current.entries.iter().any(|entry| {
-        entry
-            .manifest
-            .as_ref()
-            .is_some_and(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
-            && replacement != Some(entry.directory.as_path())
-    }) {
+    if PluginSource::ALL
+        .into_iter()
+        .filter_map(|source| current.installed(source, &manifest.guid))
+        .any(|entry| replacement != Some(entry.directory.as_path()))
+    {
         return Err(io::Error::other(message::err_plugin_already_installed()));
     }
     let library = directory()?;
@@ -390,7 +382,7 @@ fn install_directory(
         }
         let next = current.reload(&library)?;
         if !next
-            .entries
+            .entries()
             .iter()
             .any(|entry| entry.directory == destination && entry.is_registered())
         {
@@ -422,7 +414,7 @@ pub fn uninstall(
     let _operation = begin_operation()?;
     let current = registry()?;
     let entry = current
-        .entries
+        .entries()
         .iter()
         .find(|entry| entry.directory == path)
         .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;

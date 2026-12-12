@@ -485,12 +485,6 @@ fn binding_fields<'a>(
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
     let output_buttons = output.output_buttons();
-    let source_button = source.output_button();
-    let default_button = if output.supports_button(source_button) {
-        source_button
-    } else {
-        GamepadButton::South
-    };
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
@@ -552,7 +546,7 @@ fn binding_fields<'a>(
     let output_type = output_type(
         palette,
         binding.target.clone(),
-        default_button,
+        output.default_button(source),
         layer,
         registry.button_targets().first().cloned(),
     );
