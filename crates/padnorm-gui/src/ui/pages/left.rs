@@ -172,7 +172,7 @@ impl Sidebar {
                 .and_then(|model| {
                     self.devices
                         .iter()
-                        .find(|device| device.info.model == Some(model))
+                        .find(|device| device.info.model == model)
                 })
                 .map(|device| Selection::Device(device.info.id.clone()))
                 .or_else(|| preview.map(|model| Selection::Preview(model.id)))
@@ -203,8 +203,14 @@ impl Sidebar {
     pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
         match self.selected.as_ref() {
             Some(Selection::Preview(id)) => padnorm_core::mapping::gamepad::models::find(id),
-            _ => self.selected_device().and_then(|device| device.info.model),
+            _ => self.selected_device().map(|device| device.info.model),
         }
+    }
+
+    pub(in crate::ui) fn selected_name(&self) -> Option<&str> {
+        self.selected_device()
+            .map(|device| connected_device_name(&device.info.name))
+            .or_else(|| self.selected_model().map(input_name))
     }
 
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> + '_ {
@@ -213,7 +219,7 @@ impl Sidebar {
                 && !self
                     .devices
                     .iter()
-                    .any(|device| device.info.model == Some(*model))
+                    .any(|device| device.info.model == *model)
         })
     }
 
@@ -341,16 +347,7 @@ impl Sidebar {
             Connection::Wireless => Some(message::device_sdl_wireless()),
             Connection::Unknown => None,
         };
-        let name = device.info.model.map_or_else(
-            || {
-                if device.info.name.is_empty() {
-                    message::device_sdl_unknown_model()
-                } else {
-                    device.info.name.as_str()
-                }
-            },
-            |model| model.name,
-        );
+        let name = connected_device_name(&device.info.name);
         let enabled = matches!(device.phase, Phase::Active | Phase::Stopping)
             || (matches!(device.phase, Phase::Failed(_))
                 && self.remembered_devices.contains_key(&device.info.id));
@@ -373,10 +370,9 @@ impl Sidebar {
         };
         let mut info = row![
             connection.map(|label| control_text::caption(palette, label)),
-            device
-                .battery
-                .map(|battery| battery_indicator(palette, battery)),
+            battery_indicator(palette, device.battery),
         ]
+        .height(theme::CAPTION_LINE_HEIGHT)
         .spacing(6)
         .align_y(alignment::Vertical::Center);
         let metrics = device
@@ -415,14 +411,10 @@ impl Sidebar {
                     .color(palette.text),
             );
         }
-        let has_info = connection.is_some()
-            || device.battery.is_some()
-            || detail.is_some()
-            || metrics.is_some();
         self.device_card(
             palette,
             name,
-            has_info.then(|| info.into()),
+            Some(info.into()),
             Some(switch),
             Some(Selection::Device(device.info.id.clone())),
         )
@@ -435,7 +427,7 @@ impl Sidebar {
     ) -> Element<'_, Message> {
         self.device_card(
             palette,
-            model.name,
+            input_name(model),
             Some(control_text::caption(palette, message::device_debug_preview()).into()),
             None,
             Some(Selection::Preview(model.id)),
@@ -454,15 +446,20 @@ impl Sidebar {
             .as_ref()
             .is_none_or(|selection| self.selected.as_ref() == Some(selection));
         let heading = row![
-            text(name)
-                .size(theme::TEXT_SIZE)
-                .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
-                .font(Font {
-                    weight: font::Weight::Medium,
-                    ..palette.font()
-                })
-                .color(palette.text_bright)
-                .width(Fill),
+            container(
+                text(name)
+                    .size(theme::TEXT_SIZE)
+                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
+                    .font(Font {
+                        weight: font::Weight::Medium,
+                        ..palette.font()
+                    })
+                    .color(palette.text_bright)
+                    .wrapping(text::Wrapping::None)
+                    .width(Fill),
+            )
+            .width(Fill)
+            .clip(true),
             switch,
         ]
         .align_y(alignment::Vertical::Center);
@@ -490,37 +487,64 @@ impl Sidebar {
     }
 }
 
-fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
-    let (level, label) = match battery {
-        Battery::Percent(percent) => (percent, Some(percent)),
-        Battery::Estimated(level) => (level, None),
-        Battery::UnknownLevel => (0, None),
-    };
-    let fill = battery_color(level, [palette.danger, palette.warning, palette.success]);
-    row![
-        battery_icon(palette, level, fill),
-        label.map(|percent| {
-            let text_color = battery_color(
-                percent,
-                [
-                    palette.danger_text,
-                    palette.warning_text,
-                    palette.success_text,
-                ],
-            );
-            rich_text::<(), _, _, _>([
-                span(percent.to_string()).color(text_color),
-                span(padnorm_i18n::display::PERCENT_SIGN),
-            ])
-            .font(palette.font())
-            .size(theme::CAPTION_SIZE)
-            .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-            .color(palette.text)
-        }),
+pub(super) fn input_name(model: &DeviceDefinition) -> &'static str {
+    if model.id == padnorm_core::mapping::gamepad::models::STANDARD.id {
+        message::device_standard_gamepad()
+    } else {
+        model.name
+    }
+}
+
+fn connected_device_name(name: &str) -> &str {
+    let name = name.trim();
+    [
+        " Controller for Windows",
+        " Wireless Controller",
+        " Wired Controller",
+        " Controller",
+        " Control",
     ]
-    .spacing(4)
-    .align_y(alignment::Vertical::Center)
-    .into()
+    .into_iter()
+    .find_map(|suffix| {
+        let (product, ending) = name.split_at_checked(name.len().checked_sub(suffix.len())?)?;
+        ending.eq_ignore_ascii_case(suffix).then_some(product.trim_end())
+    })
+    .filter(|name| !matches!(*name, "" | "Wireless" | "Wired"))
+    .unwrap_or(name)
+}
+
+fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
+    let percent = match battery {
+        Battery::NoBattery | Battery::Unknown | Battery::UnknownLevel => {
+            return graphics::operation_icon(status::BATTERY_UNKNOWN, SIDEBAR_ICON_SIZE, palette.text)
+                .into();
+        }
+        Battery::Percent(percent) | Battery::Estimated(percent) => percent,
+    };
+    let fill = battery_color(percent, [palette.danger, palette.warning, palette.success]);
+    if matches!(battery, Battery::Estimated(_)) {
+        return battery_icon(palette, percent, fill).into();
+    }
+    let text_color = battery_color(
+        percent,
+        [
+            palette.danger_text,
+            palette.warning_text,
+            palette.success_text,
+        ],
+    );
+    let label = rich_text::<(), _, _, _>([
+        span(percent.to_string()).color(text_color),
+        span(padnorm_i18n::display::PERCENT_SIGN),
+    ])
+    .font(palette.font())
+    .size(theme::CAPTION_SIZE)
+    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+    .color(palette.text);
+    row![battery_icon(palette, percent, fill), label]
+        .spacing(4)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {

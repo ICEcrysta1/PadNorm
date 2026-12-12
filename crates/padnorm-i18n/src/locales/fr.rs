@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "Sortie" };
     (other_configuration_output_mode) => { "Mode de sortie" };
     (other_configuration_output_mode_hint) => { "Choisir le modèle de manette virtuelle pour le mappage" };
-    (other_configuration_follow_device) => { "Comme la manette physique" };
+    (other_configuration_default_output) => { "Par défaut" };
     (other_configuration_touchpad_split) => { "Diviser le pavé tactile en deux" };
     (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément" };
     (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette" };
     (device_gamepad) => { "Manette" };
+    (device_standard_gamepad) => { "Manette standard" };
     (device_disconnected) => { "Non connectée" };
     (device_sdl_wired) => { "Filaire" };
     (device_sdl_wireless) => { "Sans fil" };
-    (device_sdl_unknown_model) => { "Manette sans nom" };
-    (device_sdl_unconfigured) => { "La manette est lisible. Ce modèle ne dispose pas de disposition intégrée" };
     (err_device_sdl_load) => { "Impossible de charger la bibliothèque SDL {} : {error}" };
     (device_starting) => { "Redémarrage, prise en main…" };
     (device_stopping) => { "Libération de la manette…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "restaurer le plugin précédent" };
     (err_plugin_cleanup_directory) => { "nettoyer le répertoire du plugin" };
     (err_cleanup_write) => { "nettoyer l’écriture incomplète" };
-    (err_device_takeover_unsupported) => { "La prise de contrôle physique n'est pas disponible pour ce modèle" };
     (err_device_release_first) => { "Libérez la manette actuellement affectée avant de prendre le contrôle de ce périphérique" };
     (err_device_no_profile) => { "Aucun profil d'affectation valide pour ce modèle" };
     (err_device_thread_stopped) => { "Le thread du périphérique s'est arrêté" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "Impossible de démarrer le service USB/IP ({})" };
     (err_device_usbip_cancel_timeout) => { "Délai d'annulation de la reconnexion USBip dépassé" };
     (err_device_usbip_cleanup) => { "Impossible de nettoyer le périphérique USBip : {error}" };
-    (err_device_dualsense_attach) => { "Impossible de connecter la DualSense virtuelle" };
-    (err_device_dualsense_feedback) => { "Impossible d’enregistrer le retour DualSense" };
-    (err_device_dualsense_submit) => { "Impossible de transmettre l’état DualSense" };
+    (err_device_output_attach) => { "Impossible de connecter la manette virtuelle {}" };
+    (err_device_output_feedback) => { "Impossible d’enregistrer le retour {}" };
+    (err_device_output_submit) => { "Impossible de transmettre l’état {}" };
     (err_device_library) => { "Impossible de lire la bibliothèque de manette virtuelle {} : {error}" };
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_identity) => { "Identifiant de la manette physique invalide" };
     (err_device_xbox_capacity) => { "Aucune place disponible pour une manette Xbox virtuelle" };
-    (err_device_xbox_attach) => { "Impossible de créer ou de connecter la Xbox 360 virtuelle" };
-    (err_device_xbox_feedback) => { "Impossible d'enregistrer le retour des deux moteurs Xbox 360" };
     (err_device_xbox_ready_timeout) => { "Délai dépassé avant que la manette Xbox virtuelle soit prête" };
     (err_device_feedback_lock) => { "Le verrou de retour de la manette est invalide" };
-    (err_device_xbox_submit) => { "Impossible de transmettre l'état de la Xbox 360 virtuelle" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "Échec de {context} : {error}" };

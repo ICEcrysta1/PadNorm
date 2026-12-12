@@ -62,12 +62,25 @@ fn battery_fill_reaches_the_svg_outline() {
     }
 }
 
-fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> DeviceStatus {
+#[test]
+fn unknown_battery_draws_a_slash_inside_the_outline() {
+    use resvg::tiny_skia;
+    use resvg::usvg;
+
+    let tree = usvg::Tree::from_data(status::BATTERY_UNKNOWN, &usvg::Options::default()).unwrap();
+    let mut icon = tiny_skia::Pixmap::new(24, 24).unwrap();
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut icon.as_mut());
+    assert_eq!(icon.pixel(10, 12).unwrap().alpha(), 255);
+    assert_eq!(icon.pixel(6, 12).unwrap().alpha(), 0);
+    assert_eq!(icon.pixel(2, 12).unwrap().alpha(), 255);
+}
+
+fn device(id: &str, name: &str, model: &'static DeviceDefinition) -> DeviceStatus {
     DeviceStatus {
         info: padnorm_core::integrations::output::DeviceInfo {
             id: id.into(),
             arrival: 0,
-            can_takeover: model.is_some(),
+            can_takeover: true,
             name: name.into(),
             model,
             connection: Connection::Wired,
@@ -75,7 +88,58 @@ fn device(id: &str, name: &str, model: Option<&'static DeviceDefinition>) -> Dev
         },
         phase: Phase::Released,
         metrics: None,
-        battery: None,
+        battery: Battery::Unknown,
+    }
+}
+
+#[test]
+fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
+    use iced_controls::layout::Size;
+    use iced_controls::render::Renderer;
+    use iced_controls::render::layout;
+    use iced_controls::render::renderer::Headless;
+    use iced_controls::render::widget::Tree;
+    use padnorm_core::integrations::output::Metrics;
+
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
+    let renderer = runtime
+        .block_on(Renderer::new(theme::FONT, theme::TEXT_SIZE.into(), Some("tiny-skia")))
+        .unwrap();
+    let (commands, _received) = mpsc::channel();
+    let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
+    let palette = Palette::default();
+    let mut expected = None;
+    for (&model, name) in DEVICES.iter().zip([
+        "DualSense Edge Wireless Controller",
+        "A very long third-party Bluetooth gamepad model name",
+        "Xbox 360 Controller",
+    ]) {
+        for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
+            for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::Estimated(70), Battery::UnknownLevel] {
+                for metrics in [
+                    None,
+                    Some(Metrics {
+                        frequency_hz: Some(1000),
+                        mapping_time: Some(Duration::from_micros(25)),
+                    }),
+                ] {
+                    let mut device = device("1", name, model);
+                    device.info.connection = connection;
+                    device.phase = Phase::Active;
+                    device.battery = battery;
+                    device.metrics = metrics;
+                    let mut card = sidebar.connected_device_card(palette, &device);
+                    let mut tree = Tree::new(&card);
+                    let node = card.as_widget_mut().layout(
+                        &mut tree,
+                        &renderer,
+                        &layout::Limits::new(Size::ZERO, Size::new(240.0, 200.0)),
+                    );
+                    let size = node.size();
+                    assert_eq!(size, *expected.get_or_insert(size));
+                }
+            }
+        }
     }
 }
 
@@ -87,13 +151,14 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );
-    let edge = padnorm_core::mapping::gamepad::models::find("dualsense_edge");
+    let edge = DEVICES[0];
+    let xbox = DEVICES[2];
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
-                device("1", "Edge", edge),
-                device("2", "Edge", edge),
-                device("3", "Generic", None),
+                device("1", "Edge One Wireless Controller", edge),
+                device("2", "Edge Two control", edge),
+                device("3", "8BitDo Pro 2", xbox),
             ]),
             DeviceUpdate::Session {
                 id: "1".into(),
@@ -104,33 +169,35 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         .into_iter(),
     );
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
+    assert_eq!(sidebar.selected_name(), Some("Edge One"));
     assert!(
         !sidebar.update_devices(
             [DeviceUpdate::Battery {
                 id: "2".into(),
-                battery: Some(Battery::Percent(65)),
+                battery: Battery::Percent(65),
             }]
             .into_iter(),
         )
     );
-    assert_eq!(sidebar.selected_device().unwrap().battery, None);
+    assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
+    assert_eq!(sidebar.selected_name(), Some("Edge Two"));
     assert_eq!(
         sidebar.selected_device().unwrap().battery,
-        Some(Battery::Percent(65))
+        Battery::Percent(65)
     );
-    assert_eq!(sidebar.selected_model(), edge);
+    assert_eq!(sidebar.selected_model(), Some(edge));
     sidebar.update(Message::SetEnabled("2".into(), true));
     assert!(
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );
     sidebar
-        .update_devices([DeviceUpdate::Inventory(vec![device("3", "Generic", None)])].into_iter());
-    assert_eq!(sidebar.selected_device().unwrap().info.name, "Generic");
-    assert!(sidebar.selected_model().is_none());
+        .update_devices([DeviceUpdate::Inventory(vec![device("3", "8BitDo Pro 2", xbox)])].into_iter());
+    assert_eq!(sidebar.selected_name(), Some("8BitDo Pro 2"));
+    assert_eq!(sidebar.selected_model(), Some(xbox));
     sidebar.update(Message::SetEnabled("3".into(), true));
-    assert!(received.try_recv().is_err());
+    assert!(matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "3"));
 }
 
 #[test]
@@ -139,20 +206,20 @@ fn debug_previews_follow_connections() {
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
 
-    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
-    sidebar.update(Message::Select(Selection::Preview(ds5.id)));
+    let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
+    sidebar.update(Message::Select(Selection::Preview(dualsense.id)));
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            Some(ds5),
+            dualsense,
         )])]
         .into_iter(),
     );
     assert_eq!(sidebar.selected, Some(Selection::Device("1".into())));
-    assert!(!sidebar.previews().any(|model| model.id == ds5.id));
+    assert!(!sidebar.previews().any(|model| model.id == dualsense.id));
     sidebar.update_devices([DeviceUpdate::Inventory(Vec::new())].into_iter());
-    assert_eq!(sidebar.selected, Some(Selection::Preview(ds5.id)));
+    assert_eq!(sidebar.selected, Some(Selection::Preview(dualsense.id)));
 }
 
 /// 全局 debug 热加载：同步预览开关，关闭时清除失效预览选区并回退已连接设备。
@@ -181,12 +248,12 @@ fn debug_hot_reload_syncs_preview_and_clears_stale_selection() {
     // 有已连接设备时关闭 debug：预览选区回退到首个设备。
     sidebar.set_debug(true);
     sidebar.update(Message::Select(Selection::Preview(DEVICES[0].id)));
-    let ds5 = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     sidebar.update_devices(
         [DeviceUpdate::Inventory(vec![device(
             "1",
             "DualSense",
-            Some(ds5),
+            dualsense,
         )])]
         .into_iter(),
     );

@@ -3,6 +3,7 @@
 use std::io;
 use std::time::Duration;
 
+pub(in crate::mapping::gamepad) use padnorm_gamepad::AxisTable;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
@@ -20,30 +21,6 @@ use serde::Serialize;
 
 use crate::mapping::ValidationError;
 use crate::mapping::gamepad::NumberParameter;
-
-/// 数组位置是内部细节，读取和写入统一使用轴身份。
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(in crate::mapping::gamepad) struct AxisTable<T>([T; Axis::ALL.len()]);
-
-impl<T> AxisTable<T> {
-    pub(in crate::mapping::gamepad) fn from_fn(build: impl FnMut(Axis) -> T) -> Self {
-        Self(Axis::ALL.map(build))
-    }
-}
-
-impl<T> std::ops::Index<Axis> for AxisTable<T> {
-    type Output = T;
-
-    fn index(&self, axis: Axis) -> &T {
-        &self.0[axis as usize]
-    }
-}
-
-impl<T> std::ops::IndexMut<Axis> for AxisTable<T> {
-    fn index_mut(&mut self, axis: Axis) -> &mut T {
-        &mut self.0[axis as usize]
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

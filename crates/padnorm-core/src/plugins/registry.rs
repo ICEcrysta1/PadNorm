@@ -561,11 +561,8 @@ impl Registry {
     }
 }
 
-fn device(
-    id: &str,
-) -> io::Result<&'static crate::mapping::gamepad::device::models::DeviceDefinition> {
-    crate::mapping::gamepad::device::models::find(id)
-        .ok_or_else(|| invalid(message::err_unknown_device(id)))
+fn device(id: &str) -> io::Result<&'static padnorm_gamepad::models::DeviceDefinition> {
+    padnorm_gamepad::models::find(id).ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
 fn configuration_stamp(

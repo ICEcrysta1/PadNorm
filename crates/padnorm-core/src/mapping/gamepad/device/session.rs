@@ -2,151 +2,91 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
-use std::time::Instant;
 
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::models::InputCapabilities;
+use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
-use padnorm_platform::hiding::OutputPreparation;
-use padnorm_platform::hiding::Preparation;
+use padnorm_platform::gamepad::Attached;
+use padnorm_platform::gamepad::Gamepads;
+use padnorm_viiper::Endpoint;
 
 use super::hiding;
-use super::sdl::Sdl;
 use crate::integrations::output::Output;
 use crate::mapping::GamepadOutput;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::device::models::DeviceDefinition;
-use crate::mapping::gamepad::device::models::DeviceKind;
-use crate::mapping::gamepad::discovery::Connection;
-use crate::mapping::gamepad::discovery::DeviceInfo;
-use crate::mapping::gamepad::inputs::Sample;
-use crate::mapping::gamepad::outputs::Endpoint;
+use crate::mapping::gamepad::outputs;
 
 pub(super) struct Session {
     pub(super) events: Output,
     endpoint: Option<Endpoint>,
     library: PathBuf,
-    hiding: hiding::HidingLease,
-    motors: [u8; 2],
-    color: Option<[u8; 3]>,
-    next_rumble: Option<Instant>,
 }
 
 impl Session {
     pub(super) fn open(
-        device: &DeviceInfo,
-        model: &'static DeviceDefinition,
-        output: DeviceKind,
-        sdl: &mut Sdl,
+        expected: &DeviceInfo,
+        pads: &mut Gamepads,
         events: &Output,
-    ) -> io::Result<(Self, Sample)> {
+        kind: OutputKind,
+    ) -> io::Result<(Self, DeviceInfo, Sample)> {
         let library = padnorm_viiper::bundled_library()?;
         let library = library
             .canonicalize()
             .map_err(|error| io::Error::new(error.kind(), DeviceError::Library(library, error)))?;
-        let preparation = Preparation::for_device(
-            &device.id,
-            model.is_xbox(),
-            output == DeviceKind::Xbox360,
-            device.connection == Connection::Wireless,
-        )
-        .map_err(hiding::device_error)?;
-        let reopen = preparation.reopens_input();
-        let open_output = || Endpoint::open(&library, output, events);
-        let prepare = || hiding::activate(preparation, events, open_output);
-        let (mut lease, early_output) = if reopen {
-            sdl.with_gamepads_closed(prepare)?
-        } else {
-            prepare()?
-        };
-        let opened = (|| {
-            let sample = wait_for_input(sdl, &mut lease, &device.id, model, reopen)?;
-            // 后端未提前挂接输出时，等待实体输入就绪。
-            let endpoint = match early_output {
-                Some(output) => output,
-                None => open_output()?,
-            };
-            Ok((endpoint, sample))
-        })();
-        match opened {
-            Ok((endpoint, sample)) => Ok((
-                Self {
-                    events: events.clone(),
-                    endpoint: Some(endpoint),
-                    library,
-                    hiding: lease,
-                    motors: [0; 2],
-                    color: None,
-                    next_rumble: None,
-                },
-                sample,
-            )),
-            Err(error) => crate::with_cleanup(Err(error), lease.release(), crate::Cleanup::Device),
-        }
+        let Attached {
+            device,
+            sample,
+            output: endpoint,
+        } = pads
+            .takeover(expected, hiding::hooks(events), kind, || {
+                outputs::open(&library, kind, events)
+            })
+            .map_err(hiding::device_error)?;
+        Ok((
+            Self {
+                events: events.clone(),
+                endpoint: Some(endpoint),
+                library,
+            },
+            device,
+            sample,
+        ))
     }
 
-    pub(super) fn output_kind(&self) -> Option<DeviceKind> {
+    pub(super) fn output_kind(&self) -> Option<OutputKind> {
         self.endpoint.as_ref().map(Endpoint::kind)
     }
 
-    /// 同时返回切换及回退过程中是否按平台要求重开过实体输入。
     pub(super) fn switch_output(
         &mut self,
-        output: DeviceKind,
-        id: &str,
-        model: &DeviceDefinition,
-        sdl: &mut Sdl,
-    ) -> (io::Result<()>, bool) {
-        let Some(previous) = self.output_kind() else {
-            return (Err(io::ErrorKind::NotConnected.into()), false);
-        };
-        sdl.rumble(id, 0, 0);
-        self.motors = [0; 2];
-        self.color = None;
-        self.next_rumble = None;
+        output: OutputKind,
+        pads: &mut Gamepads,
+    ) -> io::Result<(Sample, InputCapabilities, Option<io::Error>)> {
+        let previous = self.output_kind().ok_or(io::ErrorKind::NotConnected)?;
+        pads.stop_feedback();
         if let Err(error) = self.retire_output() {
             self.events.diagnostic(message::err_device_neutral_frame(
                 &crate::integrations::errors::to_text(&error),
             ));
         }
 
-        let mut reopened = false;
         let mut open = |kind| {
-            let preparation =
-                OutputPreparation::for_devices(model.is_xbox(), kind == DeviceKind::Xbox360);
-            let attach = || {
-                self.hiding.attach_output(preparation, || {
-                    Endpoint::open(&self.library, kind, &self.events)
-                })
-            };
-            if preparation.reopens_input() {
-                reopened = true;
-                sdl.with_gamepads_closed(attach)
-            } else {
-                attach()
-            }
+            pads.attach_output(kind, || outputs::open(&self.library, kind, &self.events))
+                .map_err(hiding::device_error)
         };
-        let (endpoint, result) = match open(output) {
-            Ok(endpoint) => (Some(endpoint), Ok(())),
+        let (attached, failed) = match open(output) {
+            Ok(ready) => (ready, None),
             Err(error) => match open(previous) {
-                Ok(endpoint) => (Some(endpoint), Err(error)),
-                Err(restore) => (
-                    None,
-                    crate::with_cleanup(Err(error), Err(restore), crate::Cleanup::Device),
-                ),
+                Ok(ready) => (ready, Some(error)),
+                Err(restore) => {
+                    return crate::with_cleanup(Err(error), Err(restore), crate::Cleanup::Device);
+                }
             },
         };
-        if reopened && endpoint.is_some() {
-            // 即使已恢复旧输出，也须先确认重新枚举的输入和隔离已恢复。
-            let resumed = wait_for_input(sdl, &mut self.hiding, id, model, true);
-            if let Err(error) = resumed {
-                return (
-                    crate::with_cleanup(result, Err(error), crate::Cleanup::Device),
-                    reopened,
-                );
-            }
-        }
-        self.endpoint = endpoint;
-        (result, reopened)
+        self.endpoint = Some(attached.output);
+        Ok((attached.sample, attached.device.capabilities, failed))
     }
 
     pub(super) fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
@@ -154,62 +94,31 @@ impl Session {
             .as_ref()
             .ok_or(io::ErrorKind::NotConnected)?
             .submit(output, sample)
+            .map_err(outputs::device_error)
     }
 
-    pub(super) fn feedback(&mut self, sdl: &Sdl, id: &str) {
-        let Some(endpoint) = &self.endpoint else {
-            return;
-        };
-        let desired = endpoint.feedback();
-        let now = Instant::now();
-        if desired.motors != self.motors || self.next_rumble.is_some_and(|next| now >= next) {
-            let [left, right] = desired.motors;
-            self.next_rumble = if sdl.rumble(id, left, right) {
-                (desired.motors != [0; 2]).then_some(now + Duration::from_secs(2))
-            } else {
-                // SDL 在刚重连时可能尚未关联震动端点。
-                Some(now + Duration::from_millis(100))
-            };
-            self.motors = desired.motors;
-        }
-        if let Some(color) = desired.color
-            && Some(color) != self.color
-        {
-            sdl.set_led(id, color);
-            self.color = Some(color);
+    pub(super) fn feedback(&self, pads: &mut Gamepads) {
+        if let Some(endpoint) = &self.endpoint {
+            let desired = endpoint.feedback();
+            pads.feedback(desired.motors, desired.color);
         }
     }
 
     fn retire_output(&mut self) -> io::Result<()> {
         // 取走旧端点，中立帧提交失败也会立即释放。
         self.endpoint.take().map_or(Ok(()), |endpoint| {
-            endpoint.submit(&GamepadOutput::default(), &Sample::default())
+            endpoint
+                .submit(&GamepadOutput::default(), &Sample::default())
+                .map_err(outputs::device_error)
         })
     }
 
-    pub(super) fn close(mut self, sdl: &Sdl, id: &str) -> io::Result<()> {
+    pub(super) fn close(mut self, pads: &mut Gamepads) -> io::Result<()> {
         let retired = self.retire_output();
-        sdl.rumble(id, 0, 0);
-        crate::with_cleanup(retired, self.hiding.release(), crate::Cleanup::Device)
+        crate::with_cleanup(
+            retired,
+            pads.release().map_err(hiding::device_error),
+            crate::Cleanup::Device,
+        )
     }
-}
-
-fn wait_for_input(
-    sdl: &mut Sdl,
-    lease: &mut hiding::HidingLease,
-    id: &str,
-    model: &DeviceDefinition,
-    reopened: bool,
-) -> io::Result<Sample> {
-    // 实体接口就绪后再刷新受隔离的子设备清单。
-    let sample = sdl
-        .wait_for_sample(id, Duration::from_secs(10), reopened)?
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::TimedOut,
-                DeviceError::Disconnected(model.name),
-            )
-        })?;
-    lease.refresh()?;
-    Ok(sample)
 }

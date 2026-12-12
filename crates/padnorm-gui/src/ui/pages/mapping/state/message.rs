@@ -13,7 +13,7 @@ use padnorm_core::mapping::TriggerOutput;
 use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::settings::profile::PluginSlot;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigValue;
@@ -28,7 +28,7 @@ pub(in crate::ui) enum Message {
     DiagramReady(Result<std::sync::Arc<diagram::Prepared>, Text>),
     Select(Selection),
     Layer(usize),
-    OutputModel(Option<DeviceKind>),
+    OutputModel(Option<OutputKind>),
     TouchpadSplit(bool),
     Binding(PressSource, BindingEdit),
     TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
@@ -100,7 +100,7 @@ pub(in crate::ui) enum BindingEdit {
 }
 
 impl BindingEdit {
-    pub(super) fn apply(self, binding: &mut ButtonBinding, output: DeviceKind, layer: usize) {
+    pub(super) fn apply(self, binding: &mut ButtonBinding, output: OutputKind, layer: usize) {
         match self {
             Self::Target(target)
                 if target.is_supported_by(output)

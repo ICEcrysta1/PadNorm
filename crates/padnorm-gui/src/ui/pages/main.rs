@@ -293,8 +293,6 @@ impl MainPage {
         connected: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
     ) -> Task<Message> {
         self.plugin.select_device(connected);
-        self.mapping
-            .show_unconfigured(connected.is_some() && device.is_none());
         self.mapping.select(
             device,
             connected.map(|device| device.info.capabilities),

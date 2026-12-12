@@ -1,14 +1,14 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisKind;
 use serde::Deserialize;
 use serde::Serialize;
 
-use crate::mapping::gamepad::Axis;
-use crate::mapping::gamepad::AxisKind;
-use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::PressSource;
-use crate::mapping::gamepad::PressTable;
-use crate::mapping::gamepad::controls::axes::AxisTable;
+use crate::AxisTable;
+use crate::GamepadButton;
+use crate::PressSource;
+use crate::PressTable;
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -19,7 +19,7 @@ pub struct InputCapabilities {
 }
 
 impl InputCapabilities {
-    pub(in crate::mapping::gamepad) fn new(
+    pub fn new(
         buttons: impl IntoIterator<Item = GamepadButton>,
         axes: impl IntoIterator<Item = Axis>,
         touchpad: bool,
@@ -59,44 +59,61 @@ impl InputCapabilities {
 
 pub const XBOX_TRIGGER_THRESHOLD: u8 = 30;
 
+/// 映射后可创建的虚拟手柄。输入类型共用输出协议，不共享配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DeviceKind {
-    #[serde(rename = "dualsense_5")]
-    DualSense5,
+pub enum OutputKind {
+    #[serde(rename = "dualsense")]
+    DualSense,
     #[serde(rename = "dualsense_edge")]
     DualSenseEdge,
     #[serde(rename = "xbox_360")]
     Xbox360,
+    #[serde(rename = "dualshock_4")]
+    DualShock4,
+    #[serde(rename = "switch_2_pro")]
+    Switch2Pro,
 }
 
-impl DeviceKind {
+impl OutputKind {
+    pub const ALL: [Self; 5] = [
+        Self::DualSenseEdge,
+        Self::DualSense,
+        Self::Xbox360,
+        Self::DualShock4,
+        Self::Switch2Pro,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DualSense => DUALSENSE.name,
+            Self::DualSenseEdge => DUALSENSE_EDGE.name,
+            Self::Xbox360 => XBOX_360.name,
+            Self::DualShock4 => DUALSHOCK_4.name,
+            Self::Switch2Pro => "Switch 2 Pro",
+        }
+    }
+
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
-            Self::DualSense5 => GamepadButton::LeftFunction.before(),
+            Self::DualSense => GamepadButton::LeftFunction.before(),
             Self::DualSenseEdge => &GamepadButton::ALL,
-            Self::Xbox360 => GamepadButton::Microphone.before(),
+            Self::Xbox360 => COMMON,
+            Self::DualShock4 => &WITH_TOUCHPAD,
+            Self::Switch2Pro => &WITH_PADDLES,
         }
     }
 }
 
-/// 设备型号和控件能力。
+/// 输入类型决定配置目录和可编辑控件。在线设备还需按实际能力筛选。
 #[derive(Debug, PartialEq, Eq)]
 pub struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
-    pub(in crate::mapping::gamepad) input_buttons: &'static [GamepadButton],
-    pub kind: DeviceKind,
+    pub input_buttons: &'static [GamepadButton],
+    pub default_output: OutputKind,
 }
 
 impl DeviceDefinition {
-    #[cfg(test)]
-    pub(crate) fn with_test_inputs(&self, input_buttons: &'static [GamepadButton]) -> Self {
-        Self {
-            input_buttons,
-            ..*self
-        }
-    }
-
     /// 未连接的配置编辑与已识别的原生报告使用同一个能力结构。
     pub fn input_capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
@@ -121,17 +138,17 @@ impl DeviceDefinition {
     }
 
     /// 源按键能力；加载过滤与结构校验共用，避免两处判断标准分叉。
-    pub(crate) fn supports_source_button(&self, button: GamepadButton) -> bool {
+    pub fn supports_source_button(&self, button: GamepadButton) -> bool {
         self.mapping_buttons().any(|source| source == button)
     }
 
     /// 输出目标能力；加载过滤与结构校验共用。
-    pub(crate) fn supports_output_button(&self, button: GamepadButton) -> bool {
-        self.kind.output_buttons().contains(&button)
+    pub fn supports_output_button(&self, button: GamepadButton) -> bool {
+        self.default_output.output_buttons().contains(&button)
     }
 
     /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
-    pub(crate) fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
+    pub fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
         use padnorm_plugin_api::Control;
         let capabilities = self.input_capabilities();
         capabilities.buttons().map(GamepadButton::control).chain(
@@ -141,33 +158,76 @@ impl DeviceDefinition {
                 .map(Control::Axis),
         )
     }
-
-    pub fn is_xbox(&self) -> bool {
-        self.kind == DeviceKind::Xbox360
-    }
 }
 
-pub const DEVICES: &[&DeviceDefinition] = &[&DUALSENSE_EDGE, &DUALSENSE_5, &XBOX_360];
+pub const DEVICES: &[&DeviceDefinition] = &[
+    &DUALSENSE_EDGE,
+    &DUALSENSE,
+    &XBOX_360,
+    &DUALSHOCK_4,
+    &XBOX_ONE,
+    &SWITCH_PRO,
+    &STANDARD,
+];
 
 pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
+const COMMON: &[GamepadButton] = GamepadButton::Microphone.before();
+
+const fn with_extra_buttons<const N: usize>(extra: &[GamepadButton]) -> [GamepadButton; N] {
+    let mut buttons = [GamepadButton::South; N];
+    let (common, tail) = buttons.split_at_mut(COMMON.len());
+    common.copy_from_slice(COMMON);
+    tail.copy_from_slice(extra);
+    buttons
+}
+
+const WITH_PADDLES: [GamepadButton; COMMON.len() + 2] =
+    with_extra_buttons(&[GamepadButton::LeftPaddle, GamepadButton::RightPaddle]);
+const WITH_TOUCHPAD: [GamepadButton; COMMON.len() + 1] =
+    with_extra_buttons(&[GamepadButton::TouchpadClick]);
+
+pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     input_buttons: &GamepadButton::ALL,
-    kind: DeviceKind::DualSenseEdge,
+    default_output: OutputKind::DualSenseEdge,
 };
-static DUALSENSE_5: DeviceDefinition = DeviceDefinition {
-    id: "dualsense_5",
-    name: "DualSense 5",
-    input_buttons: DeviceKind::DualSense5.output_buttons(),
-    kind: DeviceKind::DualSense5,
+pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
+    id: "dualsense",
+    name: "DualSense",
+    input_buttons: GamepadButton::LeftFunction.before(),
+    default_output: OutputKind::DualSense,
 };
-static XBOX_360: DeviceDefinition = DeviceDefinition {
+pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
+    id: "dualshock_4",
+    name: "DualShock 4",
+    input_buttons: &WITH_TOUCHPAD,
+    default_output: OutputKind::DualShock4,
+};
+pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
-    input_buttons: DeviceKind::Xbox360.output_buttons(),
-    kind: DeviceKind::Xbox360,
+    input_buttons: COMMON,
+    default_output: OutputKind::Xbox360,
+};
+pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
+    id: "xbox_one",
+    name: "Xbox One",
+    input_buttons: &WITH_PADDLES,
+    default_output: OutputKind::Xbox360,
+};
+pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
+    id: "switch_pro",
+    name: "Switch Pro",
+    input_buttons: COMMON,
+    default_output: OutputKind::Switch2Pro,
+};
+pub static STANDARD: DeviceDefinition = DeviceDefinition {
+    id: "standard",
+    name: "Standard Gamepad",
+    input_buttons: &WITH_PADDLES,
+    default_output: OutputKind::Xbox360,
 };

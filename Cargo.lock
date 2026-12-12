@@ -2124,20 +2124,26 @@ name = "padnorm-core"
 version = "0.1.0"
 dependencies = [
  "files",
- "libloading",
  "mlua",
+ "padnorm-gamepad",
  "padnorm-i18n",
  "padnorm-message",
  "padnorm-platform",
  "padnorm-plugin-api",
  "padnorm-viiper",
- "padnorm-wait",
- "sdl3-sys",
  "serde",
  "serde-saphyr",
  "serde_json",
  "tokio",
  "ureq",
+]
+
+[[package]]
+name = "padnorm-gamepad"
+version = "0.1.0"
+dependencies = [
+ "padnorm-plugin-api",
+ "serde",
 ]
 
 [[package]]
@@ -2171,7 +2177,8 @@ name = "padnorm-linux-support"
 version = "0.1.0"
 dependencies = [
  "libc",
- "padnorm-build",
+ "padnorm-gamepad",
+ "padnorm-sdl",
  "raw-window-handle",
  "tokio",
 ]
@@ -2188,7 +2195,9 @@ name = "padnorm-platform"
 version = "0.1.0"
 dependencies = [
  "files",
+ "padnorm-gamepad",
  "padnorm-linux-support",
+ "padnorm-sdl",
  "padnorm-windows-support",
 ]
 
@@ -2197,6 +2206,18 @@ name = "padnorm-plugin-api"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "padnorm-sdl"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "padnorm-build",
+ "padnorm-gamepad",
+ "padnorm-plugin-api",
+ "padnorm-wait",
+ "sdl3-sys",
 ]
 
 [[package]]
@@ -2213,6 +2234,8 @@ dependencies = [
  "files",
  "libloading",
  "padnorm-build",
+ "padnorm-gamepad",
+ "padnorm-plugin-api",
 ]
 
 [[package]]
@@ -2226,6 +2249,8 @@ dependencies = [
  "files",
  "libloading",
  "padnorm-build",
+ "padnorm-gamepad",
+ "padnorm-sdl",
  "padnorm-wait",
  "raw-window-handle",
  "serde",

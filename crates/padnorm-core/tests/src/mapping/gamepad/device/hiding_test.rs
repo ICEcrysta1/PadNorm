@@ -28,7 +28,14 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         desired
     };
     Settings::save_controller_state_at(&path, |state| {
-        state.mapped.insert("controller".into(), instances.clone());
+        state.mapped.insert(
+            "controller".into(),
+            RememberedDevice {
+                name: "Xbox One".into(),
+                model: "xbox_one".into(),
+                targets: instances.clone(),
+            },
+        );
     })
     .unwrap();
     assert!(
@@ -50,7 +57,7 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     let content = std::fs::read_to_string(&path).unwrap();
     // 读到需要归一化的有效设置时，正常释放只使用内存结果，不能写回修正。
     let mut unnormalized = Settings::parse(&content).unwrap();
-    unnormalized.devices.remove("dualsense_5");
+    unnormalized.devices.remove("dualsense");
     let unnormalized = serde_saphyr::to_string(&unnormalized).unwrap();
     std::fs::write(&path, &unnormalized).unwrap();
     assert_eq!(
@@ -81,6 +88,28 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
     assert_eq!(
         Settings::parse(&latest).unwrap().language,
         crate::settings::Language::Ja
+    );
+    let other_instance = "other-device".to_owned();
+    Settings::save_controller_state_at(&path, |state| {
+        state.mapped.insert(
+            "other-controller".into(),
+            RememberedDevice {
+                name: "Xbox 360".into(),
+                model: "xbox_360".into(),
+                targets: vec![other_instance.clone()],
+            },
+        );
+        state.hidden_devices.push(other_instance);
+    })
+    .unwrap();
+    assert_eq!(
+        restore_persistence(&path, Persistence::ReadDevice("controller"), &read).unwrap(),
+        retained
+    );
+    assert!(
+        restore_persistence(&path, Persistence::ReadDevice("unknown"), &read)
+            .unwrap()
+            .is_empty()
     );
     // 监护进程没有主进程内存，解析失败由隔离层处理。
     std::fs::write(&path, "devices: [").unwrap();

@@ -49,7 +49,7 @@ impl Page {
         icons: &'a ButtonIcons,
     ) -> Element<'a, WorkspaceMessage> {
         let id = self.device.id;
-        let device = self.device.name;
+        let device = crate::ui::pages::input_name(self.device);
         let profile = profile_name(&baseline.settings.devices[id].active);
         let header = header(
             palette,
@@ -235,8 +235,6 @@ impl Workspace {
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {
             message::mapping_loading()
-        } else if self.unconfigured {
-            message::device_sdl_unconfigured()
         } else {
             message::device_connect_hint()
         };

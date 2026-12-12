@@ -17,7 +17,7 @@ fn group_order_sets_positions_in_selection_order() {
         "right_shoulder",
     ]
     .map(|id| Selection::parse(id).unwrap());
-    let positions = groups.positions(&selections, false).unwrap();
+    let positions = groups.positions(&selections, |_| true).unwrap();
     let [
         (Side::Left, left_shoulder),
         (Side::Top, start),
@@ -70,7 +70,7 @@ fn touchpad_modes_use_the_same_top_button_pitch() {
             .iter()
             .map(|id| Selection::parse(id).unwrap())
             .collect();
-        let positions = groups.positions(&selections, split).unwrap();
+        let positions = groups.positions(&selections, |item| item.is_active(split)).unwrap();
         assert_eq!(positions.len(), slots.len());
         assert!(
             positions
@@ -97,7 +97,7 @@ fn groups_require_each_control_exactly_once() {
         ))
         .unwrap();
         assert!(
-            groups.positions(&selections, false).is_err(),
+            groups.positions(&selections, |_| true).is_err(),
             "布局包含重复、缺失或型号未声明的控件：{top} {left}"
         );
     }

@@ -264,7 +264,12 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     assert!(!page.draft_mappings.contains_key("offline"));
     assert!(page.saved_mappings.contains_key("offline"));
     let mut settings: Settings = serde_saphyr::from_str(
-        "devices: {dualsense_edge: {}}\ncontroller_state:\n  mapped: {other: [], new: []}\n  device_names: {other: Xbox 360, new: DualSense}\n",
+        "devices: {dualsense_edge: {}}
+controller_state:
+  mapped:
+    other: {name: Xbox 360, model: xbox_360, targets: []}
+    new: {name: DualSense, model: dualsense, targets: []}
+",
     )
     .unwrap();
     settings.repositories = page.saved.clone();

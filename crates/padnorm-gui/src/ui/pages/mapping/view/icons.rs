@@ -10,7 +10,7 @@ use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::super::Selection;
@@ -27,7 +27,7 @@ use crate::ui::theme::Palette;
 impl Selection {
     pub(super) fn label(self, device: &DeviceDefinition) -> Cow<'static, str> {
         let label = match self {
-            Self::Button(button) => button_label(button, device.kind),
+            Self::Button(button) => button_label(button, device.default_output),
             Self::Touchpad(TouchpadSide::Whole) => message::ui_touchpad(),
             Self::Touchpad(_) => message::dualsense_touchpad_label(),
             Self::LeftStick => message::mapping_left_stick_label(),
@@ -36,7 +36,7 @@ impl Selection {
         label.into()
     }
 
-    pub(super) fn icon(self, palette: Palette, output: DeviceKind) -> svg::Handle {
+    pub(super) fn icon(self, palette: Palette, output: OutputKind) -> svg::Handle {
         let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
         match self {
             Self::Button(button) => button_icon(button, output, palette.mapping_icon_foreground),
@@ -49,8 +49,10 @@ impl Selection {
             Self::Touchpad(TouchpadSide::Right) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if output == DeviceKind::Xbox360 => mapping_svg(xbox::XBOX_STICK_TOP_L),
-            Self::RightStick if output == DeviceKind::Xbox360 => {
+            Self::LeftStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
+                mapping_svg(xbox::XBOX_STICK_TOP_L)
+            }
+            Self::RightStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
                 mapping_svg(xbox::XBOX_STICK_TOP_R)
             }
             Self::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_L),
@@ -62,7 +64,7 @@ impl Selection {
 pub(super) fn target_icon(
     palette: Palette,
     target: &Target,
-    output: DeviceKind,
+    output: OutputKind,
     icons: &crate::ui::pages::plugin::ButtonIcons,
 ) -> Icon {
     if let Target::Plugin { plugin } = target
@@ -73,7 +75,7 @@ pub(super) fn target_icon(
     builtin_icon(palette, target, output).into()
 }
 
-fn builtin_icon(palette: Palette, target: &Target, output: DeviceKind) -> svg::Handle {
+fn builtin_icon(palette: Palette, target: &Target, output: OutputKind) -> svg::Handle {
     let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
     match target {
         Target::Gamepad { gamepad } => {

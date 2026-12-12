@@ -20,10 +20,8 @@ serde-saphyr = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
-libloading = { workspace = true }
+padnorm-gamepad = { workspace = true }
 padnorm-viiper = { workspace = true }
-padnorm-wait = { workspace = true }
-sdl3-sys = { workspace = true }
 
 [dev-dependencies]
 padnorm-i18n = { workspace = true }

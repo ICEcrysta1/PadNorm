@@ -1,12 +1,32 @@
+use padnorm_gamepad::GamepadButton;
+use padnorm_gamepad::PressSource;
+use padnorm_gamepad::TouchpadAction;
+use padnorm_gamepad::TouchpadSide;
+use padnorm_gamepad::models::OutputKind;
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisInput;
+
 use super::*;
-use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::Mapper;
-use crate::mapping::gamepad::outputs::xbox;
-use crate::settings::profile::Profile;
+
+struct VirtualDevices;
+impl Discovery for VirtualDevices {
+    fn resolve(&self, _: &str) -> Interface {
+        Interface::Unknown
+    }
+}
 
 #[test]
 fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
-    let mut sdl = Sdl::open(platform_discovery::built_sdl_library()).unwrap();
+    let mut sdl = Gamepads::open(VirtualDevices).unwrap();
+    let was_init = unsafe {
+        *sdl.api
+            ._library
+            .get::<unsafe extern "C" fn(SDL_InitFlags) -> SDL_InitFlags>(b"SDL_WasInit\0")
+            .unwrap()
+    };
+    assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
+    sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, SDL_INIT_GAMEPAD.0);
     let library = &sdl.api._library;
     let attach = unsafe {
         *library
@@ -44,25 +64,21 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let descriptor = SDL_VirtualJoystickDesc {
         version: std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32,
         r#type: SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16,
-        vendor_id: 0x045e,
-        product_id: 0x028e,
+        vendor_id: 0x2dc8,
+        product_id: 0x6006,
         naxes: SDL_GAMEPAD_AXIS_COUNT.0 as u16,
         nbuttons: SDL_GAMEPAD_BUTTON_COUNT.0 as u16,
-        name: c"PadNorm Test Xbox".as_ptr(),
+        name: c"PadNorm Test Gamepad".as_ptr(),
         ..Default::default()
     };
     let id = unsafe { attach(&descriptor) };
     assert_ne!(id.0, 0, "{}", sdl.api.error());
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
-    let model = pad.info.model.unwrap();
-    assert_eq!(model.id, "xbox_360");
+    let model = pad.info.model;
+    assert_eq!(model.id, "standard");
     assert!(!pad.info.can_takeover);
     assert!(!pad.info.name.is_empty());
-    use crate::mapping::gamepad::Axis;
-    use crate::mapping::gamepad::PressSource;
-    use crate::mapping::gamepad::TouchpadAction;
-    use crate::mapping::gamepad::TouchpadSide;
     assert!(pad.info.capabilities.supports(GamepadButton::South.into()));
     assert!(pad.info.capabilities.has_axis(Axis::LeftStick));
     assert!(pad.info.capabilities.has_axis(Axis::RightTrigger));
@@ -72,31 +88,44 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     )));
     assert_eq!(
         battery_reading(
-            &pad.info,
-            SDL_GAMEPAD_TYPE_XBOX360,
+            PowerSource::Xbox,
+            Connection::Wired,
             SDL_POWERSTATE_CHARGING,
             10
         ),
-        None
+        Battery::NoBattery
     );
-    let wireless = DeviceInfo {
-        connection: Connection::Wireless,
-        ..pad.info.clone()
-    };
     assert_eq!(
         battery_reading(
-            &wireless,
-            SDL_GAMEPAD_TYPE_XBOX360,
+            PowerSource::Xbox,
+            Connection::Wireless,
+            SDL_POWERSTATE_CHARGING,
+            70
+        ),
+        Battery::Estimated(70)
+    );
+    assert_eq!(
+        battery_reading(
+            PowerSource::Xbox,
+            Connection::Wireless,
             SDL_POWERSTATE_ON_BATTERY,
             70
         ),
-        Some(Battery::Estimated(70))
+        Battery::Estimated(70)
     );
-    let capabilities = pad.info.capabilities;
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
 
+    for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
+        let pad = sdl.pads.get_mut(&id.0).unwrap();
+        pad.info.connection = connection;
+        assert!(!pad.read_connection(&sdl.api));
+        assert_eq!(pad.info.connection, connection);
+    }
+
     let south = SDL_GAMEPAD_BUTTON_SOUTH.0;
+    let path = format!("sdl:{}", id.0);
+    let _ = sdl.take_update_count(&path);
     unsafe {
         assert!(set_button(joystick, south, true));
         (sdl.api.pump_events)();
@@ -104,24 +133,14 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         (sdl.api.pump_events)();
     }
     let mut edges = Vec::new();
-    let mut profile = Profile::for_device(model);
-    profile.layers[0]
-        .buttons
-        .get_mut(&GamepadButton::South)
-        .unwrap()
-        .target = GamepadButton::East.into();
-    let mut mapper = Mapper::new(profile, capabilities, Default::default());
     sdl.poll(|pad, sample| {
         let input = &sample.input;
-        if pad.id == format!("sdl:{}", id.0) {
+        if pad.id == path {
             let down = input
                 .raw
                 .control(GamepadButton::South)
                 .unwrap_or_default()
                 .pressed;
-            let report = xbox::OutputReport::from_mapped(&mapper.apply(*input, &[]));
-            assert_eq!(report.buttons & xbox::mask(GamepadButton::South), 0);
-            assert_eq!(report.buttons & xbox::mask(GamepadButton::East) != 0, down);
             if edges.last() != Some(&down) {
                 edges.push(down);
             }
@@ -132,6 +151,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         edges.windows(2).any(|pair| pair == [true, false]),
         "{edges:?}"
     );
+    assert_eq!(sdl.take_update_count(&path), None);
 
     unsafe {
         assert!(set_axis(joystick, SDL_GAMEPAD_AXIS_LEFTY.0, i16::MIN));
@@ -150,7 +170,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let state = &sdl.pads[&id.0].sample.input.raw;
     assert_eq!(
         state
-            .control(crate::mapping::gamepad::Axis::LeftStick)
+            .control(Axis::LeftStick)
             .unwrap()
             .stick()
             .unwrap()
@@ -164,11 +184,16 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(
         state
             .control(Axis::LeftTrigger)
-            .and_then(crate::mapping::gamepad::AxisInput::trigger),
+            .and_then(AxisInput::trigger),
         state.control(GamepadButton::LeftTrigger),
     );
     assert_eq!(state.control(GamepadButton::RightTrigger).unwrap().value, 0);
-    assert_eq!(sdl.take_report_count(&format!("sdl:{}", id.0)), None);
+    assert_eq!(sdl.take_update_count(&path), None);
+    // 空转不会生成实体更新，也不能把循环次数当作 Hz。
+    for _ in 0..2300 {
+        sdl.poll(|_, _| {}).unwrap();
+    }
+    assert_eq!(sdl.take_update_count(&path), None);
 
     assert!(unsafe { detach(id) });
     sdl.poll(|_, _| {}).unwrap();
@@ -200,7 +225,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_ne!(id.0, 0);
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
-    assert_eq!(pad.info.model.unwrap().id, "dualsense_edge");
+    assert_eq!(pad.info.model.id, "dualsense_edge");
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     let library = &sdl.api._library;
     let touch = unsafe {
@@ -223,19 +248,19 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
     assert_eq!(sample.contacts, [None, Some([0.75, 0.25])]);
-    assert_eq!(sample.input.touchpad, [None, Some([0.75, 0.25])]);
+    assert_eq!(sample.input.touchpad.contacts(), [None, Some([0.75, 0.25])]);
     assert_eq!(sample.gyro, gyro);
     assert_eq!(sample.accel, accel);
     let path = format!("sdl:{}", id.0);
-    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
-    assert_eq!(sdl.take_report_count(&path), None);
 
     let revision = sdl.revision();
     for (state, percent, expected) in [
-        (SDL_POWERSTATE_CHARGING, 0, Some(Battery::Percent(0))),
-        (SDL_POWERSTATE_CHARGED, 100, Some(Battery::Percent(100))),
-        (SDL_POWERSTATE_ON_BATTERY, -1, Some(Battery::UnknownLevel)),
-        (SDL_POWERSTATE_UNKNOWN, 0, None),
+        (SDL_POWERSTATE_CHARGING, 0, Battery::Percent(0)),
+        (SDL_POWERSTATE_CHARGED, 100, Battery::Percent(100)),
+        (SDL_POWERSTATE_ON_BATTERY, -1, Battery::UnknownLevel),
+        (SDL_POWERSTATE_ON_BATTERY, 101, Battery::UnknownLevel),
+        (SDL_POWERSTATE_UNKNOWN, 0, Battery::Unknown),
+        (SDL_POWERSTATE_NO_BATTERY, 100, Battery::NoBattery),
     ] {
         let event = SDL_Event {
             jbattery: SDL_JoyBatteryEvent {
@@ -246,50 +271,128 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
                 ..Default::default()
             },
         };
+        let previous = sdl.pads[&id.0].battery;
         sdl.handle_event(&event, &mut |_, _| panic!("电量事件不能触发映射"));
         assert_eq!(sdl.revision(), revision);
-        assert_eq!(sdl.battery(&path), expected);
+        assert_eq!(
+            sdl.inventory()
+                .find(|(info, _)| info.id == path)
+                .map(|(_, battery)| battery),
+            Some(expected)
+        );
         assert_eq!(
             sdl.take_battery_changes()
                 .find(|(changed, _)| *changed == path),
-            Some((path.as_str(), expected))
+            (previous != expected).then_some((path.as_str(), expected))
         );
     }
 
-    // 只动触摸板与加速度计时，没有新的陀螺仪样本可供计数。
+    // 触摸板与加速度事件独立更新，不依赖陀螺仪。
     assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
     assert!(unsafe { touch(joystick, 0, 1, true, 0.875, 0.75, 1.0) });
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad,
+        sdl.pads[&id.0].sample.input.touchpad.contacts(),
         [Some([0.125, 0.5]), Some([0.875, 0.75])]
     );
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad,
+        sdl.pads[&id.0].sample.input.touchpad.contacts(),
         [Some([0.125, 0.5]), None]
     );
     assert!(unsafe { touch(joystick, 0, 0, false, 0.125, 0.5, 0.0) });
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad,
+        sdl.pads[&id.0].sample.input.touchpad.contacts(),
         [Some([0.25, 0.75]), None]
     );
-    assert_eq!(sdl.take_report_count(&path), None);
 
-    // 保持相同的陀螺仪读值，新到的报告仍然计入。
+    // 保持相同的传感器读值，新事件仍然传递给映射。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
-    sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(sdl.take_report_count(&path).map(NonZeroU32::get), Some(1));
+    let mut sensor_updates = 0;
+    sdl.poll(|info, sample| {
+        if info.id == path {
+            assert_eq!(sample.gyro, gyro);
+            sensor_updates += 1;
+        }
+    })
+    .unwrap();
+    assert!(sensor_updates > 0);
+
+    // 各映射配置使用同一口径，每毫秒的一组连续传感器报告只计一次。
+    let mut timestamp = sdl.pads[&id.0].last_input_timestamp;
+    for &model in models::DEVICES {
+        sdl.pads.get_mut(&id.0).unwrap().info.model = model;
+        let _ = sdl.take_update_count(&path);
+        for _ in 0..1000 {
+            timestamp += 1_000_000;
+            for event in [
+                SDL_Event {
+                    gbutton: SDL_GamepadButtonEvent {
+                        r#type: SDL_EVENT_GAMEPAD_BUTTON_UP,
+                        timestamp,
+                        which: id,
+                        button: SDL_GAMEPAD_BUTTON_SOUTH.0 as u8,
+                        ..Default::default()
+                    },
+                },
+                SDL_Event {
+                    gaxis: SDL_GamepadAxisEvent {
+                        r#type: SDL_EVENT_GAMEPAD_AXIS_MOTION,
+                        timestamp,
+                        which: id,
+                        axis: SDL_GAMEPAD_AXIS_LEFTX.0 as u8,
+                        ..Default::default()
+                    },
+                },
+            ] {
+                sdl.handle_event(&event, &mut |_, _| {});
+            }
+            for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
+                let event = SDL_Event {
+                    gsensor: SDL_GamepadSensorEvent {
+                        r#type: SDL_EVENT_GAMEPAD_SENSOR_UPDATE,
+                        timestamp,
+                        which: id,
+                        sensor: sensor.0,
+                        ..Default::default()
+                    },
+                };
+                sdl.handle_event(&event, &mut |_, _| {});
+            }
+        }
+        assert_eq!(
+            sdl.take_update_count(&path).map(NonZeroU32::get),
+            Some(1000)
+        );
+        // 统计窗口清空后，重复或延迟的旧事件不能再次计数；更新完成通知也不是另一份报告。
+        for event_timestamp in [timestamp, timestamp - 1] {
+            let event = SDL_Event {
+                gsensor: SDL_GamepadSensorEvent {
+                    r#type: SDL_EVENT_GAMEPAD_SENSOR_UPDATE,
+                    timestamp: event_timestamp,
+                    which: id,
+                    sensor: SDL_SENSOR_GYRO.0,
+                    ..Default::default()
+                },
+            };
+            sdl.handle_event(&event, &mut |_, _| {});
+        }
+        let completed = SDL_Event {
+            gdevice: SDL_GamepadDeviceEvent {
+                r#type: SDL_EVENT_GAMEPAD_UPDATE_COMPLETE,
+                timestamp: timestamp + 1,
+                which: id,
+                ..Default::default()
+            },
+        };
+        sdl.handle_event(&completed, &mut |_, _| panic!("完成通知不能触发映射"));
+        assert_eq!(sdl.take_update_count(&path), None);
+    }
 
     let library = &sdl.api._library;
-    let was_init = unsafe {
-        *library
-            .get::<unsafe extern "C" fn(SDL_InitFlags) -> SDL_InitFlags>(b"SDL_WasInit\0")
-            .unwrap()
-    };
     let get_hint = unsafe {
         *library
             .get::<unsafe extern "C" fn(*const c_char, bool) -> bool>(b"SDL_GetHintBoolean\0")
@@ -297,14 +400,19 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     };
     let revision = sdl.revision();
     let failure = sdl
-        .with_gamepads_closed(|| {
-            assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
-            Err::<(), _>(io::Error::other("测试 USB 重枚举失败"))
-        })
+        .with_closed(
+            |error, reopened| {
+                reopened.unwrap();
+                error
+            },
+            || {
+                assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, 0);
+                Err::<(), _>(io::Error::other("测试 USB 重枚举失败"))
+            },
+        )
         .unwrap_err();
     assert_eq!(failure.to_string(), "测试 USB 重枚举失败");
     assert_eq!(unsafe { was_init(SDL_INIT_GAMEPAD) }.0, SDL_INIT_GAMEPAD.0);
-    assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_HIDAPI_PS5, false) });
     assert!(unsafe { get_hint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, false) });
     assert!(!sdl.pads.contains_key(&id.0));
     assert!(sdl.revision() > revision);
@@ -312,25 +420,53 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let id = unsafe { attach(&edge) };
     assert_ne!(id.0, 0);
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(sdl.pads[&id.0].info.model.unwrap().id, "dualsense_edge");
+    assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
+    // 保留连接 ID 时，重新映射事件也必须按当前控件能力重新识别。
+    let info = &mut sdl.pads.get_mut(&id.0).unwrap().info;
+    info.model = &models::XBOX_360;
+    info.name = "Test Edge".into();
+    let remapped = SDL_Event {
+        gdevice: SDL_GamepadDeviceEvent {
+            r#type: SDL_EVENT_GAMEPAD_REMAPPED,
+            which: id,
+            ..Default::default()
+        },
+    };
+    sdl.handle_event(&remapped, &mut |device, _| {
+        assert_eq!(device.model.id, "dualsense_edge");
+        assert_eq!(device.name, "Test Edge");
+    });
+    assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
     assert!(unsafe { detach(id) });
 }
 
 #[test]
-fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
-    for (vendor, product, kind, model) in [
-        (0x054c, 0x0ce6, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_5")),
-        (0x054c, 0x0df2, SDL_GAMEPAD_TYPE_PS5, Some("dualsense_edge")),
-        (0x045e, 0x028e, SDL_GAMEPAD_TYPE_XBOX360, Some("xbox_360")),
-        (0x057e, 0x2009, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, None),
+fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
+    use OutputKind::*;
+    for (kind, edge_buttons, id, output) in [
+        (SDL_GAMEPAD_TYPE_STANDARD, false, "standard", Xbox360),
+        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard", Xbox360),
+        (SDL_GAMEPAD_TYPE_PS3, false, "dualsense", DualSense),
+        (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualShock4),
+        (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
+        (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge", DualSenseEdge),
+        (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360", Xbox360),
+        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_one", Xbox360),
+        (
+            SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
+            false,
+            "switch_pro",
+            Switch2Pro,
+        ),
     ] {
-        assert_eq!(
-            identify_model(vendor, product, kind).map(|model| model.id),
-            model
-        );
+        let model = identify_model(kind, edge_buttons);
+        assert_eq!(model.id, id);
+        assert_eq!(models::find(id), Some(model));
+        assert_eq!(model.default_output, output);
     }
-    assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, None), None);
-    use crate::mapping::gamepad::device::models::DeviceKind;
+    for model in [&models::XBOX_360, &models::DUALSHOCK_4, &models::SWITCH_PRO] {
+        assert_eq!(input::button(SDL_GAMEPAD_BUTTON_MISC1, model), None);
+    }
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Microphone),
         (SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, GamepadButton::LeftPaddle),
@@ -342,7 +478,7 @@ fn sdl_identifies_ds5_edge_and_xbox_without_assigning_unknown_models() {
         ),
     ] {
         assert_eq!(
-            input::button(button, Some(DeviceKind::DualSenseEdge)),
+            input::button(button, &models::DUALSENSE_EDGE),
             Some(control)
         );
     }

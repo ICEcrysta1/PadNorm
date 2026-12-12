@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
     (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping" };
-    (other_configuration_follow_device) => { "Match Physical Controller" };
+    (other_configuration_default_output) => { "Default" };
     (other_configuration_touchpad_split) => { "Split Touchpad into Two Slots" };
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
     (device_gamepad) => { "Controller" };
+    (device_standard_gamepad) => { "Standard Gamepad" };
     (device_disconnected) => { "Disconnected" };
     (device_sdl_wired) => { "Wired" };
     (device_sdl_wireless) => { "Wireless" };
-    (device_sdl_unknown_model) => { "Unnamed gamepad" };
-    (device_sdl_unconfigured) => { "Gamepad input is available. This model has no built-in mapping layout" };
     (err_device_sdl_load) => { "Cannot load SDL library {}: {error}" };
     (device_starting) => { "Restarting and taking control…" };
     (device_stopping) => { "Releasing controller…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "Restore the previous plugin" };
     (err_plugin_cleanup_directory) => { "Clean up the plugin directory" };
     (err_cleanup_write) => { "Clean up the incomplete write" };
-    (err_device_takeover_unsupported) => { "Physical controller takeover is not implemented for this model" };
     (err_device_release_first) => { "Release the currently mapped controller before taking control of this device" };
     (err_device_no_profile) => { "No valid mapping profile is available for this model" };
     (err_device_thread_stopped) => { "Device thread has stopped" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "Failed to start USB/IP service ({})" };
     (err_device_usbip_cancel_timeout) => { "Timed out cancelling USBip reconnection" };
     (err_device_usbip_cleanup) => { "Cannot clean up USBip device: {error}" };
-    (err_device_dualsense_attach) => { "Failed to attach the virtual DualSense" };
-    (err_device_dualsense_feedback) => { "Failed to register DualSense feedback" };
-    (err_device_dualsense_submit) => { "Failed to submit the DualSense state" };
+    (err_device_output_attach) => { "Failed to attach the virtual {}" };
+    (err_device_output_feedback) => { "Failed to register {} feedback" };
+    (err_device_output_submit) => { "Failed to submit the {} state" };
     (err_device_library) => { "Cannot read virtual controller library {}: {error}" };
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_identity) => { "Invalid physical controller identity" };
     (err_device_xbox_capacity) => { "No capacity for an additional virtual Xbox controller" };
-    (err_device_xbox_attach) => { "Failed to create or attach virtual Xbox 360" };
-    (err_device_xbox_feedback) => { "Failed to register Xbox 360 dual-motor feedback" };
     (err_device_xbox_ready_timeout) => { "Timed out waiting for the virtual Xbox controller to be ready" };
     (err_device_feedback_lock) => { "The gamepad feedback lock is poisoned" };
-    (err_device_xbox_submit) => { "Failed to submit virtual Xbox 360 state" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} failed: {error}" };

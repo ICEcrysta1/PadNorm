@@ -9,24 +9,17 @@ use std::os::fd::RawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::isolation::ErrorKind;
+use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::isolation::OwnedEntries;
+use padnorm_gamepad::models::OutputKind;
+use padnorm_sdl::Gamepads;
+
 use crate::discovery::DeviceNode;
 
 // Linux x86_64 的 _IOW('E', 0x90, int)。
 const EVIOCGRAB: libc::c_ulong = 0x4004_4590;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorKind {
-    Busy,
-    InvalidResponse,
-    IsolationUnconfirmed,
-    RestoreTimedOut,
-    RestoreFailed,
-    IncompatibleSettings,
-    SettingsChanged,
-    PreparationFailed,
-    PreparationTimedOut,
-    InvalidDevice,
-}
 
 #[derive(Debug)]
 pub struct Error {
@@ -56,41 +49,6 @@ impl std::error::Error for Error {
     }
 }
 
-pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
-
-pub struct Hooks {
-    pub persist: fn(Persistence, &Reconcile<'_>) -> io::Result<Vec<String>>,
-    pub sync: fn(bool) -> io::Result<()>,
-    pub report: Box<dyn Fn(Event, io::Error) + Send + Sync>,
-    pub cleanup: fn(io::Error, io::Result<()>) -> io::Error,
-}
-
-#[derive(Clone, Copy)]
-pub enum Persistence {
-    Save,
-    Read,
-    Recover,
-}
-
-#[derive(Clone, Copy)]
-pub enum Event {
-    PersistenceSave,
-    PersistenceRestore,
-    RestoreFailed,
-    SuspendRestore,
-    CycleFailed,
-    RestoreRetry,
-    SuspendedRestore,
-    SuspendRetry,
-}
-
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct OwnedEntries {
-    pub hidden_devices: Vec<String>,
-    pub allowed_clients: Vec<String>,
-    pub owns_activation: bool,
-}
-
 pub fn sync_persistent(
     _: &[String],
     previous: OwnedEntries,
@@ -109,45 +67,26 @@ pub fn isolation_targets(id: &str) -> io::Result<Vec<String>> {
     Ok(vec![id.to_owned()])
 }
 
-#[derive(Clone, Copy)]
-pub struct OutputPreparation;
-
-impl OutputPreparation {
-    pub const fn for_devices(_: bool, _: bool) -> Self {
-        Self
-    }
-
-    pub const fn reopens_input(self) -> bool {
-        false
-    }
-}
-
-pub struct Preparation {
-    id: String,
-}
-
-impl Preparation {
-    pub fn for_device(id: &str, _: bool, _: bool, _: bool) -> io::Result<Self> {
-        DeviceNode::find(id).map_err(|error| Error::wrap(ErrorKind::InvalidDevice, error))?;
-        Ok(Self { id: id.to_owned() })
-    }
-
-    pub const fn reopens_input(&self) -> bool {
-        false
-    }
-}
-
-pub fn activate<T>(
-    _: Hooks,
-    preparation: Preparation,
-    _: impl FnOnce() -> io::Result<T>,
-) -> io::Result<(HidingLease, Option<T>)> {
+/// evdev 只在会话期间独占，使用 SDL 已打开的事件描述符。
+pub fn takeover<T>(
+    pads: &mut Gamepads,
+    expected: &DeviceInfo,
+    hooks: Hooks,
+    kind: OutputKind,
+    open: impl FnOnce() -> io::Result<T>,
+) -> io::Result<(HidingLease, T)> {
+    let device = pads
+        .device(&expected.id)
+        .filter(|device| device.can_takeover)
+        .ok_or(io::ErrorKind::NotConnected)?;
     let mut lease = HidingLease {
-        id: preparation.id,
+        id: device.id.clone(),
         devices: Vec::new(),
     };
-    lease.refresh()?;
-    Ok((lease, None))
+    match lease.attach_output(pads, kind, open) {
+        Ok(output) => Ok((lease, output)),
+        Err(error) => Err((hooks.cleanup)(error, lease.release())),
+    }
 }
 
 pub struct HidingLease {
@@ -157,23 +96,21 @@ pub struct HidingLease {
 
 impl HidingLease {
     pub fn attach_output<T>(
-        &self,
-        _: OutputPreparation,
-        open_output: impl FnOnce() -> io::Result<T>,
+        &mut self,
+        _: &mut Gamepads,
+        _: OutputKind,
+        open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        open_output()
-    }
-
-    pub fn refresh(&mut self) -> io::Result<()> {
-        let result = self.grab_events();
-        result.map_err(|error| {
+        self.grab_events().map_err(|error| {
             let kind = if error.raw_os_error() == Some(libc::EBUSY) {
                 ErrorKind::Busy
             } else {
                 ErrorKind::PreparationFailed
             };
             Error::wrap(kind, error)
-        })
+        })?;
+        crate::virtual_usb::prepare()?;
+        open()
     }
 
     fn grab_events(&mut self) -> io::Result<()> {

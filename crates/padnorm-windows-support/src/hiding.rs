@@ -1,5 +1,6 @@
 //! 按手柄 HID/XUSB 实例隔离，USB按实例组重连；独立监护进程在主进程退出后归还设备。
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
 use std::io::BufRead;
@@ -16,6 +17,18 @@ use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use padnorm_gamepad::discovery::Connection;
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::discovery::RememberedDevice;
+use padnorm_gamepad::isolation::ErrorKind;
+use padnorm_gamepad::isolation::Event;
+use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::isolation::OwnedEntries;
+use padnorm_gamepad::isolation::Persistence;
+use padnorm_gamepad::models;
+use padnorm_gamepad::models::OutputKind;
+use padnorm_sdl::Gamepads;
+use padnorm_sdl::Interface;
 use padnorm_wait::retry;
 use padnorm_wait::wait_for;
 use serde::Deserialize;
@@ -24,6 +37,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Disable_DevNode;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Enable_DevNode;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_Locate_DevNodeW;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CR_REMOVE_VETOED;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::DN_STARTED;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_DevNodeStatus;
 use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_LastArrivalDate;
@@ -40,6 +54,7 @@ use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::Foundation::WAIT_FAILED;
 use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
 use windows_sys::Win32::Storage::FileSystem::CreateFileW;
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
@@ -61,13 +76,18 @@ use windows_sys::Win32::System::Threading::SetEvent;
 use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
 use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
+use crate::discovery::bluetooth_disconnected;
 use crate::discovery::check_config;
 use crate::discovery::device_instance_id;
 use crate::discovery::device_instances;
 use crate::discovery::device_property;
 use crate::discovery::interface_instance;
+use crate::discovery::isolation_instances;
+use crate::discovery::physical_interface;
 use crate::discovery::usb_device;
+use crate::discovery::uses_xinput_slot;
 use crate::discovery::wide;
+use crate::discovery::xusb_started;
 use crate::process::background;
 
 const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
@@ -83,21 +103,6 @@ const GET_ACTIVE: u32 = 0x8001_6010;
 const SET_ACTIVE: u32 = 0x8001_6014;
 const GET_INVERSE: u32 = 0x8001_6018;
 const GUARDIAN_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// 终端可据此选择隔离操作的提示；诊断详情由错误来源提供。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorKind {
-    Busy,
-    InvalidResponse,
-    IsolationUnconfirmed,
-    RestoreTimedOut,
-    RestoreFailed,
-    IncompatibleSettings,
-    SettingsChanged,
-    PreparationFailed,
-    PreparationTimedOut,
-    InvalidDevice,
-}
 
 #[derive(Debug)]
 pub struct Error(HidHideError);
@@ -250,6 +255,16 @@ struct Snapshot {
     inverse: bool,
 }
 
+impl Snapshot {
+    fn confirms(&self, executable: &str, instances: &[String]) -> bool {
+        self.active
+            && !self.inverse
+            && !instances.is_empty()
+            && contains(&self.whitelist, executable)
+            && instances.iter().all(|id| contains(&self.blacklist, id))
+    }
+}
+
 struct Driver(Handle);
 
 impl Driver {
@@ -375,27 +390,35 @@ enum ReleaseReason {
     ParentExited,
 }
 
-/// 宿主负责保存设置、记录诊断并保留应用的操作和清理错误。
-pub struct Hooks {
-    pub persist: fn(Persistence, &Reconcile<'_>) -> io::Result<Vec<String>>,
-    pub sync: fn(only_existing: bool) -> io::Result<()>,
-    pub report: Box<dyn Fn(Event, io::Error) + Send + Sync>,
-    pub cleanup: fn(io::Error, io::Result<()>) -> io::Error,
-}
-
-/// 以宿主保存的映射和隔离记录为输入，返回释放租约后仍需隔离的设备。
-pub type Reconcile<'a> = dyn Fn(Vec<String>, &mut OwnedEntries) -> Vec<String> + 'a;
-
 impl GuardianPlan {
-    fn persist(&self, action: Persistence, hooks: &Hooks) -> io::Result<Vec<String>> {
+    fn track_isolation(&mut self, instances: &[String]) -> bool {
+        // 新出现的接口可能已被游戏打开。名单刷新只会阻止后续打开。
+        let continuously_hidden = instances
+            .iter()
+            .all(|id| contains(&self.instance_ids, id) || contains(&self.before.blacklist, id));
+        merge_instances(&mut self.instance_ids, instances);
+        continuously_hidden
+    }
+
+    fn persist(&self, action: Persistence<'_>, hooks: &Hooks) -> io::Result<Vec<String>> {
         (hooks.persist)(action, &|desired, owned| {
             self.reconcile(action, desired, owned)
         })
     }
 
+    fn retained_entries(&self, action: Persistence<'_>, hooks: &Hooks) -> Option<Vec<String>> {
+        match self.persist(action, hooks) {
+            Ok(retained) => Some(retained),
+            Err(error) => {
+                (hooks.report)(Event::PersistenceRestore, error);
+                None
+            }
+        }
+    }
+
     fn reconcile(
         &self,
-        action: Persistence,
+        action: Persistence<'_>,
         mut retained: Vec<String>,
         owned: &mut OwnedEntries,
     ) -> Vec<String> {
@@ -427,25 +450,9 @@ impl GuardianPlan {
     }
 }
 
-#[derive(Clone, Copy)]
-pub enum Persistence {
-    Save,
-    Read,
-    Recover,
-}
-
-pub enum Event {
-    PersistenceSave,
-    PersistenceRestore,
-    RestoreFailed,
-    SuspendRestore,
-    CycleFailed,
-    RestoreRetry,
-    SuspendedRestore,
-    SuspendRetry,
-}
-
 pub struct HidingLease {
+    id: String,
+    transport: Transport,
     plan: GuardianPlan,
     hooks: Hooks,
     stop: Handle,
@@ -461,28 +468,67 @@ pub struct HidingLease {
 
 impl HidingLease {
     pub fn attach_output<T>(
-        &self,
-        preparation: OutputPreparation,
-        open_output: impl FnOnce() -> io::Result<T>,
+        &mut self,
+        pads: &mut Gamepads,
+        kind: OutputKind,
+        open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        if preparation.reopens_input() {
-            self.open_xbox_output(open_output)
+        let attach = || crate::virtual_usb::attach(kind, open);
+        if self.transport.output_first(kind) {
+            self.attach_before_resume(pads, attach)
         } else {
-            open_output()
+            // 包括切换失败后的回退，不能沿用上一次重枚举前的确认。
+            self.confirm_input(pads)?;
+            attach()
         }
     }
 
-    /// 暂停实体 Xbox，等虚拟输出占用 XInput 槽位后再恢复实体。
-    fn open_xbox_output<T>(&self, open_output: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let mut suspended =
-            suspend_device(&self.plan.device_instance_id, self.hooks.report.as_ref())?;
-        let output = open_output()?;
-        suspended.resume()?;
+    fn attach_before_resume<T>(
+        &mut self,
+        pads: &mut Gamepads,
+        open: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        // 暂停占用槽位的实体，等虚拟输出挂接后再恢复输入。
+        let output = pads.with_closed(self.hooks.cleanup, || {
+            hide_instances(&Driver::open()?, &self.plan.instance_ids)?;
+            let mut suspended =
+                suspend_device(&self.plan.device_instance_id, self.hooks.report.as_ref())?;
+            let output = open()?;
+            suspended.resume()?;
+            Ok(output)
+        })?;
+        self.confirm_input(pads)?;
         Ok(output)
     }
 
-    /// 重枚举后的子设备可能换实例ID，由监护进程先登记恢复责任再加入隐藏名单。
-    pub fn refresh(&mut self) -> io::Result<()> {
+    fn cycle(&self, pads: &mut Gamepads) -> io::Result<()> {
+        pads.with_closed(self.hooks.cleanup, || {
+            let task = launch_device_task(CYCLE_ARGUMENT, &self.plan.device_instance_id, "")?;
+            wait_device_task(&task)
+        })
+    }
+
+    fn confirm_input(&mut self, pads: &mut Gamepads) -> io::Result<()> {
+        let can_restart = self.transport != Transport::Wireless;
+        let confirm = |lease: &mut Self, pads: &mut Gamepads| -> io::Result<bool> {
+            pads.wait_for_input(&lease.id, Duration::from_secs(10), can_restart)?
+                .ok_or(HidHideError::ReenumerationTimeout)?;
+            lease.refresh()
+        };
+        if confirm(self, pads)? {
+            return Ok(());
+        }
+        if can_restart {
+            // 新实例曾可见，先让监护登记，重启一次使既有句柄失效。
+            self.cycle(pads)?;
+            if confirm(self, pads)? {
+                return Ok(());
+            }
+        }
+        Err(HidHideError::IsolationAck.into())
+    }
+
+    fn refresh(&mut self) -> io::Result<bool> {
         if unsafe { ResetEvent(self.refreshed.0) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -490,12 +536,12 @@ impl HidingLease {
         let handles = [self.refreshed.0, self.guardian.as_raw_handle()];
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
             WAIT_OBJECT_0 => {
-                for instance in device_instances(&self.plan.device_instance_id)? {
-                    if !contains(&self.plan.instance_ids, &instance) {
-                        self.plan.instance_ids.push(instance);
-                    }
+                let instances = device_instances(&self.plan.device_instance_id)?;
+                let current = Driver::open()?.snapshot()?;
+                if !current.confirms(&self.plan.executable, &instances) {
+                    return Err(HidHideError::IsolationAck.into());
                 }
-                Ok(())
+                Ok(self.plan.track_isolation(&instances))
             }
             WAIT_FAILED => Err(io::Error::last_os_error()),
             _ => Err(HidHideError::IsolationAck.into()),
@@ -540,69 +586,135 @@ impl Drop for HidingLease {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct OutputPreparation {
-    suspend_input: bool,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Transport {
+    Wireless,
+    Usb,
+    Xusb,
 }
 
-impl OutputPreparation {
-    pub const fn for_devices(input_is_xbox: bool, output_is_xbox: bool) -> Self {
-        Self {
-            suspend_input: input_is_xbox && output_is_xbox,
+impl Transport {
+    fn from_interface(id: &str, wireless: bool) -> Self {
+        if uses_xinput_slot(id) {
+            Self::Xusb
+        } else if wireless {
+            Self::Wireless
+        } else {
+            Self::Usb
         }
     }
 
-    pub const fn reopens_input(self) -> bool {
-        self.suspend_input
+    fn output_first(self, kind: OutputKind) -> bool {
+        self == Self::Xusb && kind == OutputKind::Xbox360
     }
 }
 
-pub struct Preparation {
-    instance_id: String,
-    mode: PreparationMode,
+/// 保持清单的路径顺序。若更靠前的实体也在线，交给完整的 SDL 清单决定。
+pub fn startup_device(
+    mapped: &BTreeMap<String, RememberedDevice>,
+    owned: &[String],
+) -> Option<DeviceInfo> {
+    let (id, remembered) = mapped
+        .iter()
+        .find(|(id, _)| matches!(physical_interface(id), Interface::Physical { .. }))?;
+    recoverable_device(id, remembered, 0, owned)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum PreparationMode {
-    KeepConnection,
-    Reconnect,
-    OutputFirst,
-}
-
-impl Preparation {
-    pub fn for_device(
-        device_id: &str,
-        input_is_xbox: bool,
-        output_is_xbox: bool,
-        wireless: bool,
-    ) -> io::Result<Self> {
-        let output = OutputPreparation::for_devices(input_is_xbox, output_is_xbox);
-        let mode = if output.reopens_input() {
-            PreparationMode::OutputFirst
-        } else if wireless && !input_is_xbox {
-            PreparationMode::KeepConnection
-        } else {
-            PreparationMode::Reconnect
-        };
-        Ok(Self {
-            instance_id: interface_instance(device_id)?,
-            mode,
-        })
+/// 只允许恢复已记忆、重新到达且由本程序隔离的 XUSB 输入。
+pub fn recoverable_device(
+    id: &str,
+    remembered: &RememberedDevice,
+    attempted: u64,
+    owned: &[String],
+) -> Option<DeviceInfo> {
+    if !uses_xinput_slot(id) {
+        return None;
     }
-
-    pub fn reopens_input(&self) -> bool {
-        self.mode != PreparationMode::KeepConnection
-    }
+    let model = models::find(&remembered.model)?;
+    let Interface::Physical {
+        id,
+        name,
+        arrival,
+        wireless: false,
+    } = physical_interface(id)
+    else {
+        return None;
+    };
+    let instance = interface_instance(&id).ok()?;
+    (arrival > attempted
+        && xusb_started(&instance, &id)
+        && isolation_instances(&instance)
+            .is_ok_and(|group| group.hid.iter().any(|item| contains(owned, item))))
+    .then(|| DeviceInfo {
+        id,
+        arrival,
+        can_takeover: true,
+        name: name.unwrap_or_else(|| remembered.name.clone()),
+        model,
+        connection: Connection::Wired,
+        capabilities: Default::default(),
+    })
 }
 
-pub fn activate<T>(
+pub fn takeover<T>(
+    pads: &mut Gamepads,
+    expected: &DeviceInfo,
     hooks: Hooks,
-    preparation: Preparation,
-    open_output: impl FnOnce() -> io::Result<T>,
-) -> io::Result<(HidingLease, Option<T>)> {
-    let instance_id = preparation.instance_id.as_str();
+    kind: OutputKind,
+    open: impl FnOnce() -> io::Result<T>,
+) -> io::Result<(HidingLease, T)> {
+    let id = &expected.id;
+    let current = pads.device(id);
+    let Interface::Physical {
+        wireless, arrival, ..
+    } = physical_interface(id)
+    else {
+        return Err(HidHideError::InvalidInstance.into());
+    };
+    let transport = Transport::from_interface(
+        id,
+        wireless || current.is_some_and(|device| device.connection == Connection::Wireless),
+    );
+    if expected.arrival != arrival
+        || current.is_some_and(|device| !device.can_takeover)
+        || (current.is_none() && (transport != Transport::Xusb || wireless))
+        || (transport == Transport::Wireless && bluetooth_disconnected(id))
+    {
+        return Err(io::ErrorKind::NotConnected.into());
+    }
+    let mut lease = isolate(hooks, id, transport, current.is_none())?;
+    let opened = (|| {
+        if transport != Transport::Wireless && !transport.output_first(kind) {
+            lease.cycle(pads)?;
+        }
+        let output = lease.attach_output(pads, kind, open)?;
+        if pads
+            .device(id)
+            .is_none_or(|device| !device.can_takeover || device.model != expected.model)
+        {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        Ok(output)
+    })();
+    match opened {
+        Ok(output) => Ok((lease, output)),
+        Err(error) => {
+            let cleanup = lease.hooks.cleanup;
+            let released = if transport == Transport::Wireless {
+                lease.release()
+            } else {
+                pads.with_closed(cleanup, || lease.release())
+            };
+            Err(cleanup(error, released))
+        }
+    }
+}
+
+fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::Result<HidingLease> {
+    let instance_id = interface_instance(id)?;
+    let instance_id = instance_id.as_str();
     let reservation = Handle::reserve()?;
-    let instance_ids = device_instances(instance_id)?;
+    let instances = isolation_instances(instance_id)?;
     let executable_path = std::env::current_exe()?;
     let executable = nt_image_path()?;
     let before = Driver::open()?.snapshot()?;
@@ -612,6 +724,30 @@ pub fn activate<T>(
     if !before.active && !before.blacklist.is_empty() {
         return Err(HidHideError::DisabledEntries.into());
     }
+    if missing {
+        // 持有租约后重新核对实际名单，避免已解除隔离或已离线的设备被后台重启。
+        let retained = (hooks.persist)(Persistence::ReadDevice(id), &|desired, owned| {
+            instances
+                .hid
+                .iter()
+                .filter(|id| {
+                    contains(&before.blacklist, id)
+                        && contains(&desired, id)
+                        && contains(&owned.hidden_devices, id)
+                })
+                .cloned()
+                .collect()
+        })?;
+        if retained.is_empty()
+            || instances
+                .hid
+                .iter()
+                .any(|id| contains(&before.blacklist, id) && !contains(&retained, id))
+            || !xusb_started(instance_id, id)
+        {
+            return Err(HidHideError::StartupChanged.into());
+        }
+    }
     let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
     let plan = GuardianPlan {
         parent_pid: std::process::id(),
@@ -620,7 +756,7 @@ pub fn activate<T>(
         refresh_event: format!("{prefix}.refresh"),
         refreshed_event: format!("{prefix}.refreshed"),
         device_instance_id: instance_id.to_owned(),
-        instance_ids,
+        instance_ids: instances.all,
         executable,
         before,
     };
@@ -635,6 +771,8 @@ pub fn activate<T>(
         .stderr(Stdio::inherit())
         .spawn()?;
     let mut lease = HidingLease {
+        id: id.to_owned(),
+        transport,
         plan: plan.clone(),
         hooks,
         stop,
@@ -671,7 +809,7 @@ pub fn activate<T>(
             return Err(HidHideError::GuardianReady(result).into());
         }
     }
-    let activated = (|| -> io::Result<Option<T>> {
+    let activated = (|| -> io::Result<()> {
         // HidHide 控制设备是独占句柄；同一次读改写期间保留它，随后立即关闭。
         let driver = Driver::open()?;
         if driver.snapshot()? != plan.before {
@@ -688,18 +826,10 @@ pub fn activate<T>(
         if !plan.before.active {
             driver.ioctl(SET_ACTIVE, &[1], &mut [])?;
         }
-        drop(driver);
-        match preparation.mode {
-            PreparationMode::KeepConnection => Ok(None),
-            PreparationMode::Reconnect => {
-                wait_device_task(&launch_device_task(CYCLE_ARGUMENT, instance_id, "")?)?;
-                Ok(None)
-            }
-            PreparationMode::OutputFirst => lease.open_xbox_output(open_output).map(Some),
-        }
+        Ok(())
     })();
     match activated {
-        Ok(prepared) => Ok((lease, prepared)),
+        Ok(()) => Ok(lease),
         Err(error) => Err((lease.hooks.cleanup)(error, lease.release())),
     }
 }
@@ -791,11 +921,7 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
                         return Err(io::Error::last_os_error());
                     }
                     let instances = device_instances(&plan.device_instance_id)?;
-                    for instance in instances {
-                        if !contains(&plan.instance_ids, &instance) {
-                            plan.instance_ids.push(instance);
-                        }
-                    }
+                    merge_instances(&mut plan.instance_ids, &instances);
                     hide_instances(&Driver::open()?, &plan.instance_ids)?;
                     refreshed.signal()?;
                 }
@@ -824,23 +950,19 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
 fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
     let mut blacklist = driver.list(GET_BLACKLIST)?;
     let previous_len = blacklist.len();
-    for instance in instances {
-        if !contains(&blacklist, instance) {
-            blacklist.push(instance.clone());
-        }
-    }
+    merge_instances(&mut blacklist, instances);
     if blacklist.len() != previous_len {
         driver.set_list(SET_BLACKLIST, &blacklist)?;
     }
     Ok(())
 }
 
-/// 驱动状态修改前先持久化待处理条目，写完后再保存最终拥有的条目。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OwnedEntries {
-    pub hidden_devices: Vec<String>,
-    pub allowed_clients: Vec<String>,
-    pub owns_activation: bool,
+fn merge_instances(blacklist: &mut Vec<String>, instances: &[String]) {
+    for instance in instances {
+        if !contains(blacklist, instance) {
+            blacklist.push(instance.clone());
+        }
+    }
 }
 
 pub fn sync_persistent(
@@ -964,16 +1086,14 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: &Hooks) -> io::Res
         ReleaseReason::Requested => Persistence::Read,
         ReleaseReason::ParentExited => Persistence::Recover,
     };
-    let (persisted, retained) = match plan.persist(action, hooks) {
-        Ok(retained) => (true, retained),
-        Err(error) => {
-            (hooks.report)(Event::PersistenceRestore, error);
-            (false, Vec::new())
-        }
-    };
+    let retained = plan.retained_entries(action, hooks);
     let driver = retry(GUARDIAN_TIMEOUT, Duration::from_millis(20), Driver::open)?;
     let current = driver.snapshot()?;
-    let restored = restored_snapshot(plan, current.clone(), &retained);
+    let restored = restored_snapshot(
+        plan,
+        current.clone(),
+        retained.as_deref().unwrap_or_default(),
+    );
     if !same_set(&restored.blacklist, &current.blacklist) {
         driver.set_list(SET_BLACKLIST, &restored.blacklist)?;
     }
@@ -985,7 +1105,7 @@ fn restore(plan: &GuardianPlan, reason: ReleaseReason, hooks: &Hooks) -> io::Res
     }
     drop(driver);
     if reason == ReleaseReason::ParentExited
-        && persisted
+        && retained.is_some()
         && let Err(error) = (hooks.sync)(true)
     {
         (hooks.report)(Event::PersistenceRestore, error);
@@ -1134,7 +1254,6 @@ fn launch_device_task(argument: &str, instance_id: &str, extra: &str) -> io::Res
 }
 
 fn wait_device_task(process: &Handle) -> io::Result<()> {
-    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
     use windows_sys::Win32::System::Threading::GetExitCodeProcess;
     match unsafe { WaitForSingleObject(process.0, 30_000) } {
         WAIT_OBJECT_0 => {}
@@ -1226,11 +1345,17 @@ fn suspend_until_requested(
     let resume = Handle::from_raw(unsafe {
         OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, resume_name.as_ptr())
     })?;
-    // 先让 HidHide 在新设备栈生效，关闭游戏已有的旧句柄，避免其否决暂停。
-    cycle_usb_port(instance_id)?;
     let usb = usb_device(instance_id)?;
     let root_id = wide(&device_instance_id(usb.node)?);
-    check_config(unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) })?;
+    let suspended = unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) };
+    if suspended == CR_REMOVE_VETOED {
+        // 只有已有句柄否决暂停时才重置端口，使 HidHide 生效并关闭旧句柄。
+        cycle_usb_port(instance_id)?;
+        let usb = usb_device(instance_id)?;
+        check_config(unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) })?;
+    } else {
+        check_config(suspended)?;
+    }
     let paused = (|| {
         ready.signal()?;
         let handles = [parent.0, resume.0];

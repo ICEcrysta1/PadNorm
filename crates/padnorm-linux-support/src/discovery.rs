@@ -1,6 +1,5 @@
 //! 使用 Linux 字符设备和 sysfs 对应 SDL 手柄，保留实体接口的身份。
 
-use std::ffi::CStr;
 use std::fs;
 use std::io;
 use std::os::unix::fs::FileTypeExt;
@@ -8,6 +7,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
+
+use padnorm_sdl::Interface;
 
 #[derive(Debug)]
 pub enum Error {
@@ -30,63 +31,46 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-// 保留内核 evdev 路径或独立的 hidraw 读取句柄，接管时可准确关联输入接口。
-pub const SDL_HINTS: &[(&CStr, &CStr)] = &[
-    (c"SDL_JOYSTICK_LINUX_CLASSIC", c"0"),
-    (c"SDL_HIDAPI_LIBUSB", c"0"),
-];
-
-pub fn sdl_library() -> io::Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name("libSDL3.so.0"))
-}
-
-#[cfg(feature = "test-support")]
-pub fn built_sdl_library() -> &'static Path {
-    Path::new(env!("PADNORM_BUILT_SDL_LIBRARY"))
-}
-
 pub fn same_path(left: &str, right: &str) -> bool {
     left == right
-}
-
-pub fn trust_xbox_charging(_: bool) -> bool {
-    true
-}
-
-pub fn controller_path(path: String, _: bool) -> Option<String> {
-    DeviceNode::from_path(Path::new(&path))?.id()
 }
 
 pub fn arrival_timestamp() -> u64 {
     timestamp(SystemTime::now())
 }
 
-pub fn bluetooth_disconnected(id: &str) -> bool {
-    DeviceNode::find(id).is_err()
+pub fn open() -> io::Result<padnorm_sdl::Gamepads> {
+    padnorm_sdl::Gamepads::open(Devices)
 }
 
-pub enum Interface {
-    Physical(u64),
-    Virtual,
-    Unknown,
-}
-
-pub fn physical_interface(path: &str) -> Interface {
-    let Some(node) = DeviceNode::from_path(Path::new(path)) else {
-        return Interface::Unknown;
-    };
-    if node.is_virtual() {
-        return Interface::Virtual;
+struct Devices;
+impl padnorm_sdl::Discovery for Devices {
+    fn resolve(&self, path: &str) -> Interface {
+        let Some(node) = DeviceNode::from_path(Path::new(path)) else {
+            return Interface::Unknown;
+        };
+        if node.is_virtual() {
+            return Interface::Virtual;
+        }
+        let Some((id, usb, name)) = node.identity() else {
+            return Interface::Unknown;
+        };
+        let arrival = fs::metadata(&node.path)
+            .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
+            .map_or(0, timestamp);
+        let product = usb
+            .and_then(Path::parent)
+            .and_then(|usb| read_sysfs(&usb.join("product")))
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        Interface::Physical {
+            id,
+            name: product.or_else(|| (!name.is_empty()).then_some(name)),
+            arrival,
+            wireless: usb.is_none(),
+        }
     }
-    if node.id().is_none() {
-        return Interface::Unknown;
-    }
-    let arrival = fs::metadata(&node.path)
-        .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
-        .map_or(0, timestamp);
-    Interface::Physical(arrival)
 }
-
 fn timestamp(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .ok()
@@ -197,17 +181,20 @@ impl DeviceNode {
         property(hid, "HID_UNIQ").filter(|value| !value.is_empty())
     }
 
-    fn id(&self) -> Option<String> {
-        let locator = if let Some(address) = self.bluetooth() {
+    fn identity(&self) -> Option<(String, Option<&Path>, String)> {
+        let (locator, usb) = if let Some(address) = self.bluetooth() {
             let hid = self.hid()?;
             let product = property(hid, "HID_ID")?;
-            format!("bluetooth/{address}/{product}")
+            (format!("bluetooth/{address}/{product}"), None)
         } else {
             let interface = self.usb()?;
             let product = property(interface, "PRODUCT")?;
-            format!(
-                "usb/{}/{product}",
-                interface.strip_prefix("/sys/devices").ok()?.to_str()?
+            (
+                format!(
+                    "usb/{}/{product}",
+                    interface.strip_prefix("/sys/devices").ok()?.to_str()?
+                ),
+                Some(interface),
             )
         };
         let source = self.source.name();
@@ -217,7 +204,7 @@ impl DeviceNode {
                 .to_owned(),
             Source::Hidraw => property(self.hid()?, "HID_NAME")?,
         };
-        Some(format!("linux:{source}:{locator}:{name}"))
+        Some((format!("linux:{source}:{locator}:{name}"), usb, name))
     }
 
     pub(crate) fn find(id: &str) -> io::Result<Self> {
@@ -239,7 +226,12 @@ impl DeviceNode {
             .map(|entry| entry.path())
             .filter(|path| source.owns(path))
             .filter_map(|path| Self::from_path(&path))
-            .filter(|node| !node.is_virtual() && node.id().as_deref() == Some(id));
+            .filter(|node| {
+                !node.is_virtual()
+                    && node
+                        .identity()
+                        .is_some_and(|(candidate, ..)| candidate == id)
+            });
         let node = matches.next().ok_or(io::ErrorKind::NotFound)?;
         if matches.next().is_some() {
             return Err(io::Error::new(

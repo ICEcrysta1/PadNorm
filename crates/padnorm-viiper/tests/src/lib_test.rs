@@ -1,0 +1,115 @@
+use padnorm_gamepad::GamepadButton;
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisOutput;
+use padnorm_plugin_api::ButtonState;
+
+use super::*;
+
+#[test]
+fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
+    let mut output = GamepadOutput::default();
+    let sample = Sample::default();
+    let mut stick = output.stick(Axis::LeftStick);
+    assert_eq!(
+        switch::DeviceState::from_mapped(&output, &sample).sticks,
+        [[2048; 2]; 2]
+    );
+    // 同一段微小行程：8 位仍处于中心，12 位移动 1 个刻度，16 位移动 16 个刻度。
+    stick.position = [1.0 / 2048.0, -1.0 / 2048.0];
+    output.axes[Axis::LeftStick] = AxisOutput::Stick(stick);
+    output.axes[Axis::LeftTrigger] = AxisOutput::Trigger(ButtonState {
+        value: 23,
+        pressed: false,
+    });
+    output.axes[Axis::RightTrigger] = AxisOutput::Trigger(ButtonState {
+        value: 91,
+        pressed: true,
+    });
+    let xbox = xbox::OutputReport::from_mapped(&output);
+    assert_eq!(xbox.left_stick, [16, -16]);
+    assert_eq!([xbox.left_trigger, xbox.right_trigger], [23, 91]);
+    let ds = dualsense::from_mapped(OutputKind::DualSense.output_buttons(), &output, &sample);
+    assert_eq!(ds.sticks, [0; 4]);
+    let ds4 = dualsense::Ds4State::from_mapped(&output, &sample);
+    assert_eq!(ds4.sticks, ds.sticks);
+    assert_eq!(ds4.triggers, [23, 91]);
+    let ns = switch::DeviceState::from_mapped(&output, &sample);
+    assert_eq!(ns.sticks[0], [2049, 2047]);
+    assert_eq!(ns.buttons, 0x20);
+    stick.position = [-1.0, 1.0];
+    output.axes[Axis::LeftStick] = AxisOutput::Stick(stick);
+    assert_eq!(
+        switch::DeviceState::from_mapped(&output, &sample).sticks[0],
+        [0, 4095]
+    );
+    assert_eq!(
+        xbox::OutputReport::from_mapped(&output).left_stick,
+        [i16::MIN, i16::MAX]
+    );
+    assert_eq!(
+        dualsense::Ds4State::from_mapped(&output, &sample).sticks,
+        [-128, -128, 0, 0]
+    );
+}
+
+#[test]
+fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
+    use GamepadButton::*;
+    let mut output = GamepadOutput::default();
+    for button in [
+        Home,
+        TouchpadClick,
+        Microphone,
+        South,
+        LeftPaddle,
+        DpadUp,
+        DpadRight,
+    ] {
+        output.buttons[button.into()].pressed = true;
+    }
+    let sample = Sample {
+        contacts: [Some([0.25, 0.5]), None],
+        gyro: [1_f32.to_radians(), 0.0, 0.0],
+        accel: [0.0, 9.80665, 0.0],
+        ..Default::default()
+    };
+    let ds4 = dualsense::Ds4State::from_mapped(&output, &sample);
+    assert_eq!(std::mem::size_of_val(&ds4), 34);
+    assert_eq!(ds4.buttons, 0x23);
+    assert_eq!(ds4.dpad, 9);
+    assert_eq!(ds4.contacts[0].y, 471);
+    assert_eq!(ds4.gyro[0], 16);
+    let ns = switch::DeviceState::from_mapped(&output, &sample);
+    assert_eq!(std::mem::size_of_val(&ns), 24);
+    assert_eq!(ns.buttons, 0x90a01);
+    assert_eq!(ns.accel, [0, 0, 4096]);
+}
+
+#[test]
+fn partial_feedback_updates_preserve_other_channels() {
+    let handle = usize::MAX;
+    let target = FeedbackTarget::new(handle).unwrap();
+    unsafe {
+        dualsense::ds4_feedback(handle, 1, 5, 9, 0, 0, 0, 0, 0);
+        dualsense::ds4_feedback(handle, 2, 0, 0, 1, 2, 3, 0, 0);
+    }
+    assert_eq!(target.latest().motors, [9, 5]);
+    assert_eq!(target.latest().color, Some([1, 2, 3]));
+    let mut packet = switch::OutputState {
+        flags: 1,
+        ..Default::default()
+    };
+    packet.left[..6].copy_from_slice(&[0x50, 0, 0x34, 0x02, 0, 0x45]);
+    unsafe { switch::feedback(handle, packet) };
+    assert_eq!(target.latest().motors, [0x45, 0x23]);
+    unsafe {
+        switch::feedback(
+            handle,
+            switch::OutputState {
+                flags: 1,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(target.latest().motors, [0; 2]);
+}

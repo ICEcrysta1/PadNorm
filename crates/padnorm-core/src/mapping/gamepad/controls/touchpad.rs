@@ -1,66 +1,21 @@
-//! 触摸板整板和左右分区的配置与轻触、按压状态。
+//! 触摸板整板和左右分区的轻触和按压绑定配置。
 
 use serde::Deserialize;
 use serde::Serialize;
 
+use super::super::TouchpadAction;
+use super::super::TouchpadSide;
 use crate::mapping::gamepad::ButtonBinding;
 use crate::mapping::gamepad::Target;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum TouchpadSide {
-    Left,
-    Right,
-    Whole,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum TouchpadAction {
-    Touch,
-    Press,
-}
-
-impl TouchpadSide {
-    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
-    pub(in crate::mapping::gamepad) const HALVES: [Self; 2] = [Self::Left, Self::Right];
-
-    pub const fn is_active(self, split: bool) -> bool {
-        matches!(self, Self::Left | Self::Right) == split
-    }
-
-    pub(in crate::mapping::gamepad) fn accepts_binding(
-        self,
+impl ButtonBinding {
+    pub(in crate::mapping::gamepad) fn accepts_touch(
+        &self,
+        side: TouchpadSide,
         split: bool,
-        binding: &ButtonBinding,
     ) -> bool {
-        self.is_active(split)
-            || self != Self::Whole && matches!(binding.target, Target::Plugin { .. })
-    }
-
-    pub(in crate::mapping::gamepad) const fn index(self) -> usize {
-        self as usize
-    }
-
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Right => "right",
-            Self::Whole => "whole",
-        }
-    }
-}
-
-impl TouchpadAction {
-    pub const ALL: [Self; 2] = [Self::Touch, Self::Press];
-
-    pub(in crate::mapping::gamepad) const fn index(self) -> usize {
-        self as usize
-    }
-
-    pub(in crate::mapping::gamepad) const fn name(self) -> &'static str {
-        match self {
-            Self::Touch => "touch",
-            Self::Press => "press",
-        }
+        side.is_active(split)
+            || side != TouchpadSide::Whole && matches!(self.target, Target::Plugin { .. })
     }
 }
 
@@ -129,33 +84,5 @@ impl TouchpadConfig {
                 .into_iter()
                 .filter_map(move |action| self.region(side)[action].as_ref())
         })
-    }
-}
-
-#[derive(Default)]
-pub(in crate::mapping::gamepad) struct TouchpadState {
-    recent: [bool; 2],
-}
-
-impl TouchpadState {
-    /// 返回各槽的轻触与按压，以及双槽模式下无法定位的原始按压。
-    pub(in crate::mapping::gamepad) fn process(
-        &mut self,
-        regions: [bool; 2],
-        pressed: bool,
-        split: bool,
-    ) -> ([[bool; 2]; TouchpadSide::ALL.len()], bool) {
-        let touched = regions.into_iter().any(|active| active);
-        if touched {
-            self.recent = regions;
-        }
-        let press_regions = if pressed { self.recent } else { [false; 2] };
-        let [left, right] = TouchpadSide::HALVES.map(|side| {
-            let side = side.index();
-            [regions[side] && !pressed, press_regions[side]]
-        });
-        let whole = [!split && touched && !pressed, !split && pressed];
-        let fallback = split && pressed && !press_regions.into_iter().any(|active| active);
-        ([left, right, whole], fallback)
     }
 }

@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
 
+use padnorm_gamepad::discovery::RememberedDevice;
+
 use super::ControllerState;
 use super::Settings;
 use crate::settings::Language;
@@ -27,9 +29,12 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     let state = ControllerState {
         mapped: BTreeMap::from([(
             "controller-path".into(),
-            vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            RememberedDevice {
+                name: "DualSense Edge".into(),
+                model: "dualsense_edge".into(),
+                targets: vec!["HID\\test".into(), "BTHENUM\\test".into()],
+            },
         )]),
-        device_names: BTreeMap::from([("controller-path".into(), "DualSense Edge".into())]),
         hidden_devices: vec!["HID\\test".into(), "BTHENUM\\test".into()],
         allowed_clients: vec!["application-path".into()],
         owns_activation: true,
@@ -77,12 +82,14 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     );
     // 名称和取消意图只由对应写入者修改；晚到的隐藏所有权快照不能恢复已删除记录。
     Settings::save_controller_state_at(&path, |current| {
-        current
-            .mapped
-            .insert("new-controller".into(), vec!["HID\\new".into()]);
-        current
-            .device_names
-            .insert("new-controller".into(), "Xbox 360".into());
+        current.mapped.insert(
+            "new-controller".into(),
+            RememberedDevice {
+                name: "8BitDo Pro 2".into(),
+                model: "xbox_one".into(),
+                targets: vec!["HID\\new".into()],
+            },
+        );
     })
     .unwrap();
     let removed = BTreeSet::from(["controller-path".into()]);
@@ -100,12 +107,12 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     .unwrap();
     assert_eq!(
         saved.controller_state.remembered_devices(),
-        BTreeMap::from([("new-controller".into(), "Xbox 360".into())])
+        BTreeMap::from([("new-controller".into(), "8BitDo Pro 2".into())])
     );
     let refreshed =
         Settings::save_controller_state_at(&path, |current| current.update_hiding(&state)).unwrap();
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
-    assert_eq!(refreshed.device_names, saved.controller_state.device_names);
+    assert_eq!(refreshed.mapped["new-controller"].model, "xbox_one");
     assert_eq!(refreshed.hidden_devices, state.hidden_devices);
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();
@@ -122,7 +129,7 @@ fn preferences_preserve_external_edits_and_validate_language() {
         std::process::id()
     ));
     let path = directory.join("settings.yaml");
-    let minimal = "devices:\n  dualsense_5: {}\n";
+    let minimal = "devices:\n  dualsense: {}\n";
     assert_eq!(
         Settings::parse(minimal).unwrap().language,
         crate::settings::system_language()
@@ -149,8 +156,8 @@ fn preferences_preserve_external_edits_and_validate_language() {
     assert!(Settings::parse(&format!("{minimal}language: unknown\n")).is_err());
     let loaded = Settings::load_at(&path).unwrap();
     let latest = minimal.replace(
-        "dualsense_5: {}",
-        "dualsense_5: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
+        "dualsense: {}",
+        "dualsense: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
     );
     let latest = format!("{latest}language: zh-hant\n");
     fs::write(&path, latest).unwrap();
@@ -189,9 +196,9 @@ fn preferences_preserve_external_edits_and_validate_language() {
     let preferences = Settings::parse(&fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(preferences.devices, saved.devices);
     assert_eq!(preferences.repositories, saved.repositories);
-    assert_eq!(saved.devices["dualsense_5"].active, "custom.yaml");
+    assert_eq!(saved.devices["dualsense"].active, "custom.yaml");
     assert_eq!(
-        saved.devices["dualsense_5"].profiles,
+        saved.devices["dualsense"].profiles,
         ["default.yaml", "custom.yaml"]
     );
     fs::remove_dir_all(directory).unwrap();
@@ -236,15 +243,15 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
 
     // 完整性规则与启动一致：外部删除设备条目，热加载补齐而非视为合法残缺。
     let mut partial = reloaded;
-    partial.devices.remove("dualsense_5");
+    partial.devices.remove("dualsense");
     fs::write(&path, serde_saphyr::to_string(&partial).unwrap()).unwrap();
     let filled = Settings::reload_at(&path).unwrap();
-    assert!(filled.devices.contains_key("dualsense_5"));
+    assert!(filled.devices.contains_key("dualsense"));
     assert!(
         Settings::parse(&fs::read_to_string(&path).unwrap())
             .unwrap()
             .devices
-            .contains_key("dualsense_5")
+            .contains_key("dualsense")
     );
 
     // 读取失败（路径被目录占据，模拟访问拒绝/共享冲突）：不得覆盖，保留内存权威。

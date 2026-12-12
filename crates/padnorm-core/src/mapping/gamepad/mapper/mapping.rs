@@ -5,11 +5,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::GamepadOutput;
+use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::inputs::RawInput;
+use padnorm_gamepad::models::InputCapabilities;
 use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::Processor;
-use padnorm_plugin_api::StickOutput;
 
 use super::contributions::LayerPlugins;
 use super::contributions::Output;
@@ -27,66 +30,12 @@ use crate::mapping::gamepad::TouchpadSide;
 use crate::mapping::gamepad::controls::axes;
 use crate::mapping::gamepad::controls::axes::AxisTable;
 use crate::mapping::gamepad::controls::buttons::ButtonBehavior;
-use crate::mapping::gamepad::controls::touchpad;
-use crate::mapping::gamepad::device::models::InputCapabilities;
-use crate::mapping::gamepad::inputs::Input;
-use crate::mapping::gamepad::inputs::RawInput;
 use crate::mapping::keyboard::State as KeyboardState;
 use crate::mapping::mouse::State as MouseState;
 use crate::mapping::system;
 use crate::plugins::Registry;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
-
-#[derive(PartialEq)]
-pub(crate) struct GamepadOutput {
-    buttons: PressTable<ButtonState>,
-    axes: AxisTable<AxisOutput>,
-    pub(crate) suppress_touch: [bool; 2],
-}
-
-const NEUTRAL_STICK: StickOutput = StickOutput {
-    position: [0.0; 2],
-    boundary: padnorm_plugin_api::StickBoundary::Square,
-    quantization: padnorm_plugin_api::Quantization::Nearest,
-};
-
-impl Default for GamepadOutput {
-    fn default() -> Self {
-        Self {
-            buttons: PressTable::default(),
-            axes: AxisTable::from_fn(|axis| match axis.kind() {
-                padnorm_plugin_api::AxisKind::Stick => AxisOutput::Stick(NEUTRAL_STICK),
-                padnorm_plugin_api::AxisKind::Trigger => {
-                    AxisOutput::Trigger(ButtonState::default())
-                }
-            }),
-            suppress_touch: [false; 2],
-        }
-    }
-}
-
-impl GamepadOutput {
-    pub(crate) fn button(&self, button: GamepadButton) -> ButtonState {
-        if let Some(axis) = button.trigger_axis()
-            && let AxisOutput::Trigger(state) = self.axis(axis)
-        {
-            return state;
-        }
-        self.buttons[button.into()]
-    }
-
-    pub(crate) fn axis(&self, axis: Axis) -> AxisOutput {
-        self.axes[axis]
-    }
-
-    pub(crate) fn stick(&self, axis: Axis) -> StickOutput {
-        if let AxisOutput::Stick(state) = self.axis(axis) {
-            return state;
-        }
-        NEUTRAL_STICK
-    }
-}
 
 #[derive(Default)]
 struct TriggerRuntime {
@@ -208,7 +157,6 @@ impl Default for MappingState {
 pub(crate) struct Mapper {
     pub(super) state: MappingState,
     pub(super) last_input: Option<Input>,
-    touchpad: touchpad::TouchpadState,
     touchpad_split: bool,
     pub(super) output: Output,
     pub(super) profiles: [Layer; 4],
@@ -232,7 +180,6 @@ impl Mapper {
             capabilities,
             state: MappingState::default(),
             last_input: None,
-            touchpad: touchpad::TouchpadState::default(),
             touchpad_split,
             output: Output::new(registry),
             bindings: Default::default(),
@@ -255,7 +202,7 @@ impl Mapper {
                     return None;
                 }
                 layer.source_binding(source).filter(|binding| match source {
-                    PressSource::Touchpad(side, _) => side.accepts_binding(split, binding),
+                    PressSource::Touchpad(side, _) => binding.accepts_touch(side, split),
                     PressSource::Button(_) => true,
                 })
             })
@@ -272,7 +219,7 @@ impl Mapper {
                 TouchpadAction::ALL.into_iter().any(|action| {
                     touchpad.region(side)[action]
                         .as_ref()
-                        .is_some_and(|binding| side.accepts_binding(split, binding))
+                        .is_some_and(|binding| binding.accepts_touch(side, split))
                 })
             })
         })
@@ -319,38 +266,7 @@ impl Mapper {
     }
 
     fn prepare(&mut self, input: &Input) -> [PressTable<bool>; 4] {
-        let click = input
-            .raw
-            .control(GamepadButton::TouchpadClick)
-            .unwrap_or_default()
-            .pressed;
-        let (regions, fallback) = self.touchpad.process(
-            input.touchpad.map(|contact| contact.is_some()),
-            click,
-            self.touchpad_split,
-        );
-        let native_click = fallback
-            || click
-                && !self.capabilities.supports(PressSource::Touchpad(
-                    TouchpadSide::Whole,
-                    TouchpadAction::Press,
-                ));
-        let physical = PressTable::from_fn(|source| {
-            if !self.capabilities.supports(source) {
-                return ButtonState::default();
-            }
-            let pressed = match source {
-                PressSource::Button(GamepadButton::TouchpadClick) => native_click,
-                PressSource::Button(button) => {
-                    return input.raw.control(button).unwrap_or_default();
-                }
-                PressSource::Touchpad(side, action) => regions[side.index()][action.index()],
-            };
-            ButtonState {
-                pressed,
-                value: if pressed { 255 } else { 0 },
-            }
-        });
+        let physical = input.press_states(self.capabilities, self.touchpad_split);
         std::array::from_fn(|index| {
             self.state.layers[index].prepare(&self.profiles[index], &physical)
         })

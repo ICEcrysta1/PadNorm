@@ -9,6 +9,14 @@ use std::sync::Arc;
 
 use super::UsbIpServer;
 use crate::Error;
+pub use crate::dualsense::Contact;
+pub use crate::dualsense::DeviceState;
+pub use crate::dualsense::decode_stick;
+pub use crate::dualsense::encode_position as encode_dualsense_position;
+pub use crate::dualsense::from_mapped;
+pub use crate::xbox::OutputReport;
+pub use crate::xbox::encode_position as encode_xbox_position;
+pub use crate::xbox::mask;
 
 #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
 pub fn built_library() -> &'static Path {
@@ -21,6 +29,13 @@ pub fn built_library() -> &'static Path {
 ///
 /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
 pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
+    // 仅在进程内创建总线和虚拟设备，禁止挂接本机 USB/IP 驱动。
+    for kind in padnorm_gamepad::models::OutputKind::ALL {
+        let server = unsafe { UsbIpServer::load(library_path, None)? };
+        let endpoint = crate::Endpoint::attach(server, kind, false)?;
+        assert_eq!(endpoint.kind(), kind);
+        assert_eq!(endpoint.feedback().motors, [0; 2]);
+    }
     let mut server = unsafe { UsbIpServer::load(library_path, None)? };
     server.start(0)?;
     let port = server.port;

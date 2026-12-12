@@ -2,12 +2,9 @@
 
 pub(crate) mod controls;
 pub(crate) mod device;
-#[cfg(padnorm_desktop)]
-pub(crate) mod discovery;
-pub(crate) mod inputs;
 mod mapper;
+#[cfg(any(padnorm_desktop, test))]
 pub(crate) mod outputs;
-mod quantization;
 mod target;
 
 pub use controls::NumberParameter;
@@ -20,12 +17,8 @@ pub use controls::axes::StickConfig;
 pub use controls::axes::TriggerConfig;
 pub use controls::axes::TriggerOutput;
 pub use controls::buttons::ButtonBinding;
-pub use controls::touchpad::TouchpadAction;
 pub use controls::touchpad::TouchpadConfig;
 pub use controls::touchpad::TouchpadRegionConfig;
-pub use controls::touchpad::TouchpadSide;
-#[cfg(padnorm_desktop)]
-pub use device::Battery;
 #[cfg(padnorm_desktop)]
 pub use device::Command;
 #[cfg(padnorm_desktop)]
@@ -36,20 +29,21 @@ pub use device::DeviceStatus;
 pub use device::DeviceUpdate;
 #[cfg(padnorm_desktop)]
 pub use device::Phase;
-pub use device::models;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
 pub use device::run_internal_task_if_requested;
-pub(crate) use inputs::Input;
-#[cfg(test)]
-pub(crate) use inputs::RawInput;
-pub(crate) use mapper::GamepadOutput;
 pub(crate) use mapper::Mapper;
+pub use padnorm_gamepad::GamepadButton;
+pub(crate) use padnorm_gamepad::GamepadOutput;
+pub use padnorm_gamepad::PressSource;
+pub(super) use padnorm_gamepad::PressTable;
+pub use padnorm_gamepad::TouchpadAction;
+pub use padnorm_gamepad::TouchpadSide;
+#[cfg(padnorm_desktop)]
+pub use padnorm_gamepad::discovery::Battery;
+pub use padnorm_gamepad::models;
 pub use padnorm_plugin_api::Axis;
 pub(crate) use padnorm_plugin_api::AxisInput;
 pub(crate) use padnorm_plugin_api::AxisKind;
-pub use target::GamepadButton;
-pub use target::PressSource;
-pub(super) use target::PressTable;
 pub use target::Target;

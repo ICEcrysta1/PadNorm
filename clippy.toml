@@ -19,9 +19,9 @@ disallowed-macros = [
 disallowed-methods = [
     { path = "tokio::sync::mpsc::UnboundedSender::send", reason = "显示事件由 integrations 统一投递；发布方使用显示出口。" },
     # 抽象控件按身份访问。协议层使用 RawInput 的写入口，业务以 PressSource / Axis 查能力和映射。
-    { path = "padnorm_core::mapping::gamepad::target::GamepadButton::index", reason = "按键数组位置由统一控件表所有。请使用 PressSource 查绑定、RawInput 查输入或 GamepadOutput 查输出。" },
-    { path = "padnorm_core::mapping::gamepad::inputs::state::InputKey::read_sample", reason = "按键、摇杆和扳机统一由 RawInput::control 读取。" },
-    { path = "padnorm_core::mapping::gamepad::inputs::state::InputKey::write_sample", reason = "设备后端统一由 RawInput::set_control 写入按键、摇杆和扳机。" },
+    { path = "padnorm_gamepad::controls::GamepadButton::index", reason = "按键数组位置由统一控件表所有。请使用 PressSource 查绑定、RawInput 查输入或 GamepadOutput 查输出。" },
+    { path = "padnorm_gamepad::inputs::InputKey::read_sample", reason = "按键、摇杆和扳机统一由 RawInput::control 读取。" },
+    { path = "padnorm_gamepad::inputs::InputKey::write_sample", reason = "设备后端统一由 RawInput::set_control 写入按键、摇杆和扳机。" },
     { path = "sdl3_sys::gamepad::SDL_GamepadHasButton", reason = "标准控件能力由 SDL 设备入口集中探测，调用方请使用 InputCapabilities。", allow-invalid = true },
     { path = "sdl3_sys::gamepad::SDL_GamepadHasAxis", reason = "摇杆和扳机能力由 SDL 设备入口集中探测，调用方请使用 InputCapabilities。", allow-invalid = true },
     { path = "sdl3_sys::gamepad::SDL_GetNumGamepadTouchpads", reason = "触摸板能力从 InputCapabilities 获取。", allow-invalid = true },

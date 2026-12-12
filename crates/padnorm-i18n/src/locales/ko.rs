@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "출력" };
     (other_configuration_output_mode) => { "출력 모드" };
     (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다" };
-    (other_configuration_follow_device) => { "실제 컨트롤러와 동일" };
+    (other_configuration_default_output) => { "기본값" };
     (other_configuration_touchpad_split) => { "터치패드를 두 슬롯으로 분할" };
     (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
     (device_gamepad) => { "컨트롤러" };
+    (device_standard_gamepad) => { "일반 게임패드" };
     (device_disconnected) => { "연결 안 됨" };
     (device_sdl_wired) => { "유선" };
     (device_sdl_wireless) => { "무선" };
-    (device_sdl_unknown_model) => { "이름 없는 컨트롤러" };
-    (device_sdl_unconfigured) => { "컨트롤러 입력을 읽었습니다. 이 모델에는 기본 매핑 레이아웃이 없습니다" };
     (err_device_sdl_load) => { "SDL 라이브러리 {}를 불러올 수 없습니다: {error}" };
     (device_starting) => { "재시작 및 제어권 획득 중…" };
     (device_stopping) => { "제어권 해제 중…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "이전 플러그인 복원" };
     (err_plugin_cleanup_directory) => { "플러그인 디렉터리 정리" };
     (err_cleanup_write) => { "완료되지 않은 쓰기 정리" };
-    (err_device_takeover_unsupported) => { "이 모델의 실제 장치 제어는 아직 지원하지 않습니다" };
     (err_device_release_first) => { "현재 매핑 중인 컨트롤러를 해제한 후 이 장치를 제어하세요" };
     (err_device_no_profile) => { "이 모델에 유효한 매핑 프로필이 없습니다" };
     (err_device_thread_stopped) => { "장치 스레드가 종료되었습니다" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "USB/IP 서비스 시작 실패 ({})" };
     (err_device_usbip_cancel_timeout) => { "USBip 재연결 취소 시간이 초과되었습니다" };
     (err_device_usbip_cleanup) => { "USBip 장치 정리 실패: {error}" };
-    (err_device_dualsense_attach) => { "가상 DualSense를 연결할 수 없습니다" };
-    (err_device_dualsense_feedback) => { "DualSense 피드백을 등록할 수 없습니다" };
-    (err_device_dualsense_submit) => { "DualSense 상태를 전송할 수 없습니다" };
+    (err_device_output_attach) => { "가상 {}를 연결할 수 없습니다" };
+    (err_device_output_feedback) => { "{} 피드백을 등록할 수 없습니다" };
+    (err_device_output_submit) => { "{} 상태를 전송할 수 없습니다" };
     (err_device_library) => { "가상 컨트롤러 라이브러리 {} 읽기 실패: {error}" };
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_identity) => { "실제 컨트롤러 식별자가 잘못되었습니다" };
     (err_device_xbox_capacity) => { "가상 Xbox 컨트롤러를 추가할 여유가 없습니다" };
-    (err_device_xbox_attach) => { "가상 Xbox 360 생성 또는 연결 실패" };
-    (err_device_xbox_feedback) => { "Xbox 360 듀얼 모터 피드백 등록 실패" };
     (err_device_xbox_ready_timeout) => { "가상 Xbox 컨트롤러 준비 대기 시간이 초과되었습니다" };
     (err_device_feedback_lock) => { "컨트롤러 피드백 잠금이 손상되었습니다" };
-    (err_device_xbox_submit) => { "가상 Xbox 360 상태 제출 실패" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context} 실패: {error}" };

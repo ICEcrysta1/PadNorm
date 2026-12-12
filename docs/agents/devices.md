@@ -6,17 +6,33 @@
 
 ```text
 crates/
+├── padnorm-gamepad/src/
+│   ├── lib.rs                       与平台无关的手柄数据类型、统一映射输出帧和虚拟输出错误
+│   ├── controls.rs                  按键、轴、触摸分区及动作身份和定长控件表
+│   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
+│   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
+│   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
+│   └── models.rs                    输入类型、可配置控件、默认虚拟输出及各输出协议能力
+├── padnorm-sdl/
+│   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
+│   ├── src/
+│   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
+│   │   ├── api.rs                   SDL3 动态符号绑定
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、能力、触点、传感器、电量和反馈
+│   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
+│   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── virtual_usb.rs               统一调用平台挂接准备及就绪检查，保留结构化输出错误
+│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
+├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
-│   ├── discovery.rs                 Windows 设备树、接口身份、SDL 平台配置和实体识别
-│   ├── hiding.rs                    设备接管顺序、Xbox 槽位优先挂接、HidHide 驱动操作、隔离租约和监护进程
+│   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
+│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
-│   ├── virtual_usb.rs               Xbox 虚拟输出挂接与就绪检查、USB/IP 重连清理与子进程回收
+│   ├── virtual_usb.rs               按输出类型挂接虚拟设备和检查 Xbox 槽位就绪、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
-│   ├── discovery.rs                 SDL 路径、sysfs 实体身份及虚拟设备过滤
+│   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型及虚拟设备过滤
 │   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入并在结束时释放
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
@@ -25,47 +41,37 @@ crates/
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
-    ├── src/                         EXE 同级运行库定位、C ABI、USB/IP 服务、DualSense 与 Xbox 360 虚拟端点及反馈
-    ├── tests/src/server_test.rs      通过 test-support 验证 DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
+    ├── src/
+    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、统一提交与释放
+    │   ├── server.rs                随程序部署的库定位、USB/IP 服务、反馈和清理
+    │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
+    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
+    │   ├── switch.rs                Switch 2 Pro 编码与反馈
+    │   ├── xbox.rs                  Xbox 360 编码与反馈
+    │   └── error.rs                 USB/IP 和虚拟端点错误
+    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码
+    ├── tests/src/server_test.rs      通过 test-support 验证虚拟设备离线创建、DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
 crates/padnorm-core/src/mapping/gamepad/
 ├── device/
-│   ├── mod.rs                        设备运行入口、模型与隔离模块
-│   ├── models.rs                     内置型号、抽象输入能力快照、离线配置能力及协议输出能力
+│   ├── mod.rs                        设备运行入口与隔离设置
 │   ├── error.rs                      设备运行、虚拟端点及原生协议错误，保留消息标识、字段及原始错误
 │   ├── runtime/
 │   │   ├── mod.rs                    设备运行时模块声明与导出
-│   │   ├── worker.rs                 SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
+│   │   ├── worker.rs                 消费平台推送的清单和样本、应用配置、启停映射会话和统计耗时
 │   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
-│   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、统计电量、已记忆设备和插件状态的变更及结构化错误
-│   ├── session.rs                    SDL 实体和隔离租约、按平台准备挂接虚拟端点、切换与回退、实体反馈
-│   ├── sdl.rs                        SDL3 标准手柄发现及型号关联、能力与有序事件、各半区首个触点及传感器快照、实体电量、震动和灯色
-│   └── hiding.rs                     将平台隔离、设备租约和监护接到宿主设置及显式传入的诊断出口
-├── discovery/
-│   ├── mod.rs                        实体发现模块声明与导出
-│   └── state.rs                      实体发现结果、连接类型及能力快照
-├── inputs/
-│   ├── mod.rs                        抽象输入模块声明与导出
-│   ├── state.rs                      按控件身份读写手柄输入、半区触点、输出触点与传感器快照
-│   └── sdl.rs                        SDL 按键与轴转换为统一 Input
+│   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、电池状态、已记忆设备和插件状态的变更及结构化错误，同一连接中的未知读数保留最近有效状态
+│   ├── session.rs                    绑定平台首帧和虚拟输出、切换失败回退与转发反馈
+│   └── hiding.rs                     持久隔离设置、已记忆设备与结构化诊断
 ├── mapper/
 │   ├── mod.rs                        手柄映射模块声明与导出
 │   ├── mapping.rs                    配置热替换及输入基线恢复、逐帧映射与抽象输出、独立于槽位模式的半区插件绑定
 │   └── contributions.rs              插件输入帧、按键归属、按有效绑定选择单触点及异步贡献
-├── quantization.rs                   SDL 与 Xbox 的有符号轴归一化、各输出协议的摇杆量化约束
-├── target.rs                         抽象按键与映射来源身份、控件表内部位置索引、原生输出目标校验
+├── target.rs                         映射目标与原生输出能力校验
 └── outputs/
-    ├── mod.rs                        原生输出模块声明与导出
-    ├── viiper.rs                     原生端点按型号创建、编码提交、反馈分派，重连清理诊断交给端点创建时传入的出口
-    ├── dualsense/
-    │   ├── mod.rs                    DualSense 协议模块声明与导出
-    │   ├── encoding.rs               映射按键与轴、触点与传感器到 VIIPER 的 DualSense 状态
-    │   └── native.rs                 以 VIIPER 创建指定型号的虚拟端点，转换设备状态及类型化错误
-    └── xbox/
-        ├── mod.rs                    Xbox 协议模块声明与导出
-        ├── encoding.rs               从抽象输出生成 Xbox 360 报告及量化轴值
-        └── native.rs                 协调 Xbox 360 虚拟端点创建、平台就绪检查和状态提交
+    ├── mod.rs                        宿主输出模块声明与导出
+    └── viiper.rs                     打开统一虚拟端点，转换错误并处理重连清理诊断
 
 crates/padnorm-core/src/mapping/
 ├── keyboard/outputs/native.rs       同步键盘映射状态并提交平台输出

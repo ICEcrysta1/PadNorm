@@ -4,7 +4,6 @@ mod active;
 mod status;
 mod worker;
 
-pub use status::Battery;
 pub use status::DeviceStatus;
 pub use status::DeviceUpdate;
 pub use status::Metrics;

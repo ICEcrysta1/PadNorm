@@ -12,10 +12,9 @@ workspace = true
 [features]
 test-support = []
 
-[build-dependencies]
-padnorm-build = { workspace = true }
-
 [target.'cfg(target_os = "linux")'.dependencies]
+padnorm-gamepad = { workspace = true }
+padnorm-sdl = { workspace = true }
 libc = "0.2"
 raw-window-handle = { version = "0.6.2", features = ["std"] }
 tokio = { workspace = true }

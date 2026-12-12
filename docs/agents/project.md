@@ -86,15 +86,21 @@ Vision_output/
 │   │           ├── ko.rs               韩文界面及宿主诊断
 │   │           ├── fr.rs               法文界面及宿主诊断
 │   │           └── de.rs               德文界面及宿主诊断
+│   ├── padnorm-gamepad/src/           手柄控件、输入与触点状态、统一输出帧、型号、设备能力、隔离约定，详见 devices.md
+│   ├── padnorm-sdl/                    SDL3 手柄数据源
+│   │   ├── build.rs                   部署 SDL3 与许可
+│   │   ├── src/                       动态绑定、事件泵、设备识别、统一采样及反馈
+│   │   └── tests/src/devices_test.rs  虚拟手柄事件和采样验证
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
 │   │   ├── build.rs                   按目标系统将桌面能力传递给核心构建入口
-│   │   └── src/                        导出各项服务，为 files 适配目录通知，提供标准库回退及 LuaJIT 原生路径字节
+│   │   ├── src/                       统一手柄接管、采样分派、系统服务、目录通知和平台回退
+│   │   └── tests/src/gamepad_test.rs  设备清单变更和连接身份校验
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
-│   │   ├── build.rs                   检查 Linux 后端支持的架构并部署 SDL3 及许可
+│   │   ├── build.rs                   检查 Linux 后端支持的架构
 │   │   ├── src/                       原生窗口装饰、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
 │   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
-│   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单、SDL3 及许可和 LLVM-MinGW 运行库
+│   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
@@ -104,8 +110,9 @@ Vision_output/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs、server.rs（随程序部署的库定位与 USB/IP 服务）、dualsense.rs、xbox.rs 与 error.rs
-│   │   ├── tests/src/server_test.rs    USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
+│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
+│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码
+│   │   ├── tests/src/server_test.rs    虚拟设备离线挂接和 USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
@@ -151,7 +158,7 @@ Vision_output/
 └── .tmp/                               本地临时文件，不入库
 
 crates/padnorm-core/
-├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，SDL3 与 VIIPER 等桌面设备依赖按 Windows 目标启用
+├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，消费平台事件与统一输入，按桌面目标启用 VIIPER
 ├── build.rs                            按目标启用核心桌面能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
@@ -177,7 +184,7 @@ crates/padnorm-core/
 │   │   ├── injection.rs                键鼠共用的边沿同步、失败处理与 Win32 SendInput 调用
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
 │   │   │   ├── mod.rs                  抽象手柄映射与原生协议模块入口
-│   │   │   ├── target.rs               抽象按键与触摸板动作身份、来源表、绑定目标与原生输出能力校验
+│   │   │   ├── target.rs               绑定目标与原生输出能力校验
 │   │   │   ├── mapper/
 │   │   │   │   ├── mod.rs              手柄映射模块声明与导出
 │   │   │   │   ├── mapping.rs          按控件身份访问输出、按轴统一合成、四层行为与 Shift、配置热替换及输入基线恢复、独立于槽位模式的半区插件绑定
@@ -187,32 +194,20 @@ crates/padnorm-core/
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、预设曲线强度、控制点编辑排序及限斜率三次插值、内置处理与插件贡献
 │   │   │   │   ├── buttons.rs          按键绑定、连发、切换及参数校验
 │   │   │   │   ├── parameter.rs        数值参数的范围及写回规则
-│   │   │   │   └── touchpad.rs         触摸板整板及左右分区的轻触、按压配置与状态
+│   │   │   │   └── touchpad.rs         触摸板整板及左右分区的轻触和按压配置
 │   │   │   ├── device/
-│   │   │   │   ├── mod.rs              设备运行入口、模型与隔离模块
-│   │   │   │   ├── models.rs           内置型号、运行时与离线共用的抽象输入能力、协议目标能力
+│   │   │   │   ├── mod.rs              设备运行入口与隔离设置
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
-│   │   │   │   ├── sdl.rs              SDL3 标准手柄发现、型号识别、事件、各半区首个触点及传感器快照、实体电量、震动和灯色
-│   │   │   │   ├── session.rs          SDL 实体和隔离租约、按平台准备挂接虚拟端点、切换与回退、实体反馈
+│   │   │   │   ├── session.rs          接收接管首帧、挂接和切换虚拟端点、失败回退与反馈
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
-│   │   │   │       ├── worker.rs       SDL 设备线程、配置更新、输出切换与消息通知、按会话结果更新实体重枚举后的重试边界、会话启停与转发统计
+│   │   │   │       ├── worker.rs       消费平台设备事件与采样、配置更新、会话启停与转发统计
 │   │   │   │       ├── active.rs       释放键鼠输出，提交映射和插件处理后的手柄或键鼠状态
 │   │   │   │       └── status.rs       经统一显示出口发布实体清单、单设备会话与电量、已记忆设备和插件状态的变更，保留结构化失败详情
-│   │   │   ├── discovery/              发现结果与系统实例查询
-│   │   │   │   ├── mod.rs              实体设备发现模块声明与导出
-│   │   │   │   └── state.rs            实体发现结果、连接类型及能力快照
-│   │   │   ├── inputs/
-│   │   │   │   ├── mod.rs              抽象输入模块声明与导出
-│   │   │   │   ├── state.rs            按控件身份读取原始输入，保存统一手柄输入、半区触点、输出触点与传感器快照
-│   │   │   │   └── sdl.rs              SDL 按键、摇杆和扳机到统一 Input
-│   │   │   ├── quantization.rs         SDL 与 Xbox 的有符号轴归一化、各输出协议的摇杆量化约束
-│   │   │   └── outputs/                手柄协议编码与虚拟输出
-│   │   │       ├── mod.rs              原生输出模块声明与导出
-│   │   │       ├── dualsense/encoding.rs  DualSense 结构化状态编码
-│   │   │       ├── xbox/encoding.rs      Xbox 360 报告编码及轴量化
-│   │   │       └── viiper.rs           原生端点按型号创建、编码提交、反馈分派及 VIIPER 错误与重连清理
+│   │   │   └── outputs/                统一虚拟端点与宿主会话的衔接
+│   │   │       ├── mod.rs              宿主输出模块声明与导出
+│   │   │       └── viiper.rs           打开虚拟端点、转换 VIIPER 错误与重连清理诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
 │   │   │   ├── state.rs                键盘目标、键帽标识与期望按键状态
@@ -254,14 +249,11 @@ crates/padnorm-core/
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
         │   │   ├── device/
         │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-        │   │   │   ├── runtime/worker_test.rs       设备运行时与会话回归
-        │   │   │   ├── runtime/status_test.rs     实体重枚举与自动接管重试边界
-        │   │   │   └── sdl_test.rs                SDL 热插拔、输入归一化、映射与 Xbox 输出报告
-        │   │   ├── discovery/native_test.rs       HID/XUSB 接口实例标识解析
+        │   │   │   └── runtime/status_test.rs     实体重枚举与自动接管重试边界
         │   │   └── outputs/
         │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧和双协议中立报告
         │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
-        │   │       ├── xbox/encoding_test.rs        Xbox 输出精度、独立扳机及热加载基线
+        │   │       ├── xbox/encoding_test.rs        Xbox 按键映射、输出精度、独立扳机及热加载基线
         │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
         │   ├── keyboard/
         │   │   ├── state_test.rs                  跨位集字的独立按键状态
@@ -301,7 +293,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 三栏布局与属性栏、按当前手柄型号更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
@@ -387,10 +379,10 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 三个型号的手柄轮廓和映射布局
+│   │   │   ├── gamepad/                 七种输入类型共用的三套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── PlayStation Series/  DualSense 5 和 DualSense Edge 的轮廓及布局
-│   │   │   │   └── Xbox Series/         Xbox Series 轮廓及 Xbox 360 布局
+│   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按型号选取手柄按键名称和图标，并为按键 SVG 换色

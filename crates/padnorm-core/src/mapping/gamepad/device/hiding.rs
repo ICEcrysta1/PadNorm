@@ -3,17 +3,19 @@
 use std::fmt;
 use std::io;
 
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::discovery::RememberedDevice;
+use padnorm_gamepad::isolation::ErrorKind;
+use padnorm_gamepad::isolation::Event;
+use padnorm_gamepad::isolation::Hooks;
+use padnorm_gamepad::isolation::OwnedEntries;
+use padnorm_gamepad::isolation::Persistence;
+use padnorm_gamepad::isolation::Reconcile;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_platform::discovery;
 use padnorm_platform::hiding as native;
-use padnorm_platform::hiding::ErrorKind;
-use padnorm_platform::hiding::Event;
-use padnorm_platform::hiding::OutputPreparation;
-use padnorm_platform::hiding::OwnedEntries;
-use padnorm_platform::hiding::Persistence;
-use padnorm_platform::hiding::Reconcile;
 
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
@@ -62,8 +64,16 @@ impl std::error::Error for IsolationError {
 
 pub(super) fn device_error(error: io::Error) -> io::Error {
     let kind = error.kind();
+    let error = match error.downcast::<padnorm_gamepad::OutputError>() {
+        Ok(error) => return io::Error::new(kind, DeviceError::Output(error)),
+        Err(error) => error,
+    };
     let error = match error.downcast::<native::Error>() {
         Ok(error) => return io::Error::new(kind, IsolationError(error)),
+        Err(error) => error,
+    };
+    let error = match error.downcast::<padnorm_platform::gamepad::LoadError>() {
+        Ok(error) => return io::Error::new(kind, DeviceError::SdlLoad(error.0, error.1)),
         Err(error) => error,
     };
     match error.downcast::<discovery::Error>() {
@@ -72,9 +82,9 @@ pub(super) fn device_error(error: io::Error) -> io::Error {
     }
 }
 
-fn hooks(output: &Output) -> native::Hooks {
+pub(super) fn hooks(output: &Output) -> Hooks {
     let output = output.clone();
-    native::Hooks {
+    Hooks {
         persist: |action, reconcile| {
             let path = crate::files::directory()?.join("settings.yaml");
             restore_persistence(&path, action, reconcile)
@@ -118,38 +128,6 @@ fn report(output: &Output, event: Event, error: io::Error) {
     output.diagnostic(text);
 }
 
-pub(super) struct HidingLease(native::HidingLease);
-
-impl HidingLease {
-    pub(super) fn attach_output<T>(
-        &self,
-        preparation: OutputPreparation,
-        open_output: impl FnOnce() -> io::Result<T>,
-    ) -> io::Result<T> {
-        self.0
-            .attach_output(preparation, open_output)
-            .map_err(device_error)
-    }
-
-    pub(super) fn refresh(&mut self) -> io::Result<()> {
-        self.0.refresh().map_err(device_error)
-    }
-
-    pub(super) fn release(&mut self) -> io::Result<()> {
-        self.0.release().map_err(device_error)
-    }
-}
-
-pub(super) fn activate<T>(
-    preparation: native::Preparation,
-    output: &Output,
-    open_output: impl FnOnce() -> io::Result<T>,
-) -> io::Result<(HidingLease, Option<T>)> {
-    native::activate(hooks(output), preparation, open_output)
-        .map(|(lease, device)| (HidingLease(lease), device))
-        .map_err(device_error)
-}
-
 pub fn run_internal_task_if_requested(output: &Output) -> io::Result<bool> {
     native::run_internal_task_if_requested(hooks(output)).map_err(device_error)
 }
@@ -184,8 +162,8 @@ pub(crate) fn sync_persistent(
     } else {
         Vec::new()
     };
-    if let Some(targets) = active_id.and_then(|id| previous.mapped.get(id)) {
-        desired.extend(targets.iter().cloned());
+    if let Some(device) = active_id.and_then(|id| previous.mapped.get(id)) {
+        desired.extend(device.targets.iter().cloned());
     }
     let mut state = settings.controller_state.clone();
     let owned_entries = native::sync_persistent(&desired, previous.into(), |pending| {
@@ -203,19 +181,23 @@ pub(crate) fn sync_persistent(
 pub(crate) fn remember_mapping(
     path: &std::path::Path,
     id: &str,
-    name: Option<&str>,
-) -> io::Result<crate::settings::ControllerState> {
-    let mapping = name
-        .map(|name| native::isolation_targets(id).map(|targets| (name, targets)))
+    device: Option<&DeviceInfo>,
+) -> io::Result<ControllerState> {
+    let mapping = device
+        .map(|device| {
+            native::isolation_targets(id).map(|targets| RememberedDevice {
+                name: device.name.clone(),
+                model: device.model.id.to_owned(),
+                targets,
+            })
+        })
         .transpose()
         .map_err(device_error)?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
-        if let Some((name, targets)) = mapping {
-            state.mapped.insert(id.to_owned(), targets);
-            state.device_names.insert(id.to_owned(), name.to_owned());
+        if let Some(mapping) = mapping {
+            state.mapped.insert(id.to_owned(), mapping);
         } else {
             state.mapped.remove(id);
-            state.device_names.remove(id);
         }
     })
 }
@@ -238,13 +220,17 @@ fn preserve_mapping(
 }
 
 fn mapping_entries(state: &ControllerState) -> Vec<String> {
-    state.mapped.values().flatten().cloned().collect()
+    state
+        .mapped
+        .values()
+        .flat_map(|device| device.targets.iter().cloned())
+        .collect()
 }
 
 /// 正常释放只读主进程已保存的意图；只有主进程退出后监护才接管设置写入。
 fn restore_persistence(
     path: &std::path::Path,
-    action: Persistence,
+    action: Persistence<'_>,
     reconcile: &Reconcile<'_>,
 ) -> io::Result<Vec<String>> {
     if !path.is_file() {
@@ -252,11 +238,22 @@ fn restore_persistence(
     }
     match action {
         Persistence::Save => preserve_mapping(path, reconcile),
-        Persistence::Read => {
+        Persistence::Read | Persistence::ReadDevice(_) => {
             let settings = crate::settings::Settings::read_existing_at(path)?;
             Ok(if settings.restore_mapping {
                 let state = &settings.controller_state;
-                reconcile(mapping_entries(state), &mut state.into())
+                let targets = if let Persistence::ReadDevice(id) = action {
+                    state
+                        .mapped
+                        .iter()
+                        .find_map(|(key, device)| {
+                            discovery::same_path(key, id).then(|| device.targets.clone())
+                        })
+                        .unwrap_or_default()
+                } else {
+                    mapping_entries(state)
+                };
+                reconcile(targets, &mut state.into())
             } else {
                 Vec::new()
             })

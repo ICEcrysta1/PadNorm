@@ -5,9 +5,9 @@
     reason = "资源分类入口集中声明嵌入资源"
 )]
 
-pub(crate) const DUALSENSE_5: (&[u8], &str) = (
-    include_bytes!("PlayStation Series/dualsense_5.svg"),
-    include_str!("PlayStation Series/dualsense_5.yaml"),
+pub(crate) const DUALSENSE: (&[u8], &str) = (
+    include_bytes!("PlayStation Series/dualsense.svg"),
+    include_str!("PlayStation Series/dualsense.yaml"),
 );
 pub(crate) const DUALSENSE_EDGE: (&[u8], &str) = (
     include_bytes!("PlayStation Series/dualsense_edge.svg"),

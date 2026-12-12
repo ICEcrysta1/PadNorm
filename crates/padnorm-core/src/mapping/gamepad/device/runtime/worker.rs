@@ -10,15 +10,15 @@ use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::message;
 use padnorm_platform::discovery::arrival_timestamp;
-use padnorm_platform::discovery::bluetooth_disconnected;
-use padnorm_platform::discovery::sdl_library;
+use padnorm_platform::gamepad::Changes;
+use padnorm_platform::gamepad::Gamepads;
 use padnorm_platform::wait::PollTimer;
 use padnorm_platform::wait::Wake;
 
 use super::super::hiding;
-use super::super::sdl::Sdl;
 use super::super::session::Session;
 use super::active::Active;
 use super::status::Metrics;
@@ -30,8 +30,6 @@ use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
-use crate::mapping::gamepad::discovery::Connection;
-use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Registry;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
@@ -64,8 +62,6 @@ pub(crate) fn run(
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
-    let library = sdl_library()?;
-    let sdl = Sdl::open(&library)?;
     padnorm_platform::input::prepare();
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
@@ -86,6 +82,12 @@ pub(crate) fn run(
         }
     };
     status.set_remembered_devices(settings.controller_state.remembered_devices());
+    let state = &settings.controller_state;
+    let pads = Gamepads::open(
+        settings.restore_mapping.then_some(&state.mapped),
+        &state.hidden_devices,
+    )
+    .map_err(hiding::device_error)?;
     let mut runtime = Runtime {
         profiles,
         plugin_registry,
@@ -95,12 +97,12 @@ pub(crate) fn run(
         settings_path,
         wake,
         active: None,
-        sdl,
+        pads,
         auto_attempted: BTreeMap::new(),
+
         metrics_started: Instant::now(),
         mapping_count: 0,
         mapping_time: Duration::ZERO,
-        inventory: Inventory::default(),
     };
     let timer = PollTimer::new(INPUT_POLL_INTERVAL);
     loop {
@@ -119,14 +121,17 @@ pub(crate) fn run(
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => break,
         };
-        let command = command.or_else(|| runtime.auto_command());
         if let Err(error) = runtime.sync_registry() {
             return runtime.close_active(Some(error));
         }
-        if runtime.apply_command(command) {
+        let forward = match command {
+            Some(command) => runtime.apply_command(command),
+            None => runtime.auto_enable(),
+        };
+        if forward {
             runtime.forward(received);
         }
-        // SDL 静止时仍需推进定时映射，命令和插件结果可以提前唤醒设备线程。
+        // 手柄静止时仍需推进定时映射，命令和插件结果可以提前唤醒设备线程。
         if runtime.active.is_some() {
             timer.wait(&runtime.wake, IDLE_POLL_INTERVAL);
         } else {
@@ -142,48 +147,18 @@ struct Runtime {
     registry_version: u64,
     status: Status,
     active: Option<Active>,
-    sdl: Sdl,
+    pads: Gamepads,
     settings: Settings,
     settings_path: PathBuf,
     wake: Wake,
     auto_attempted: BTreeMap<String, u64>,
+
     metrics_started: Instant,
     mapping_count: u32,
     mapping_time: Duration,
-    inventory: Inventory,
 }
 
 /// 设备清单缓存：代数只标记实际完成重建的清单，错误期间到达的拓扑变化留到恢复后重建。
-#[derive(Default)]
-struct Inventory {
-    devices: Vec<DeviceInfo>,
-    revision: u64,
-    refreshed_active: Option<String>,
-}
-
-impl Inventory {
-    /// 错误态一律刷新，由状态层按错误文本去重；本轮成功但状态层仍持有发现错误时
-    /// 也必须刷新，让恢复轮清除错误。稳态只在拓扑或会话边界变化时刷新。
-    fn needs_refresh(
-        &self,
-        revision: u64,
-        error: bool,
-        active_id: Option<&str>,
-        pending_error: bool,
-    ) -> bool {
-        revision != self.revision
-            || error
-            || pending_error
-            || active_id != self.refreshed_active.as_deref()
-    }
-
-    /// 重建清单并推进代数；只在成功取得清单时调用，错误分支不得推进代数。
-    fn rebuild(&mut self, revision: u64, devices: Vec<DeviceInfo>) {
-        self.devices = devices;
-        self.revision = revision;
-    }
-}
-
 impl Runtime {
     fn apply_update(&mut self, next: Update) {
         match next {
@@ -237,52 +212,29 @@ impl Runtime {
             return;
         }
 
-        let (switched, reopened) = match current.release_injected_inputs() {
-            Ok(()) => current
-                .device
-                .switch_output(kind, &current.id, current.model, &mut self.sdl),
-            Err(error) => (Err(error), false),
-        };
-        let reenumerated = reopened.then(|| current.id.clone());
-        let failure = if current.device.output_kind().is_some() {
-            let resumed = (|| {
-                // 切换或回退后取当前实体样本，不能把暂停前的输出再次发送。
-                self.sdl.poll(|_, _| {})?;
-                let sample = self.sdl.sample(&current.id).copied().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotConnected,
-                        DeviceError::Disconnected(current.model.name),
-                    )
-                })?;
-                if switched.is_ok() {
-                    current.mapping.replace_if_changed(profile.clone());
-                }
-                if let Some(device) = self.sdl.devices().find(|device| device.id == current.id) {
-                    current.mapping.set_input_capabilities(device.capabilities);
-                }
-                current.forward(Some(sample)).map(drop)
-            })();
-            match resumed {
-                Ok(()) => {
-                    if let Err(error) = switched {
-                        self.status.output.error(Category::Mapping, to_text(&error));
-                    }
-                    None
-                }
-                Err(error) => {
-                    crate::with_cleanup(switched, Err(error), crate::Cleanup::Device).err()
-                }
+        let id = current.id.clone();
+        let switched = (|| {
+            current.release_injected_inputs()?;
+            let (sample, capabilities, failed) =
+                current.device.switch_output(kind, &mut self.pads)?;
+            if let Some(error) = failed {
+                self.status.output.error(Category::Mapping, to_text(&error));
+            } else {
+                current.mapping.replace_if_changed(profile.clone());
             }
-        } else {
-            switched.err()
-        };
-        if let Some(error) = failure {
+            current.mapping.set_input_capabilities(capabilities);
+            current.forward(Some(sample)).map(drop)
+        })();
+        if let Err(error) = switched {
+            let error = if error.kind() == io::ErrorKind::NotConnected {
+                io::Error::new(error.kind(), DeviceError::Disconnected(current.model.name))
+            } else {
+                error
+            };
             let _ = self.close_active(Some(error));
         }
-        if let Some(id) = reenumerated {
-            // 也涵盖切换失败后的清理，避免本次重枚举触发自动接管。
-            self.auto_attempted.insert(id, arrival_timestamp());
-        }
+        // 切换和回退都可能触发重枚举，尝试边界取清理完成的时刻。
+        self.auto_attempted.insert(id, arrival_timestamp());
     }
 
     fn sync_persistence(&mut self) -> io::Result<()> {
@@ -296,33 +248,18 @@ impl Runtime {
         result
     }
 
-    fn auto_command(&self) -> Option<Command> {
-        if self.active.is_some()
-            || !self.settings.restore_mapping
-            || self.status.discovery_error.is_some()
-        {
-            return None;
+    fn auto_enable(&mut self) -> bool {
+        if self.active.is_some() || !self.settings.restore_mapping {
+            return true;
         }
-        let device = self
-            .inventory
-            .devices
-            .iter()
-            .filter(|device| {
-                self.settings
-                    .controller_state
-                    .mapped
-                    .contains_key(&device.id)
-                    && !self.auto_attempted.contains_key(&device.id)
-                    && device.can_takeover
-                    && device
-                        .model
-                        .is_some_and(|model| self.profiles.contains_key(model.id))
-            })
-            .min_by_key(|device| &device.id)?;
-        Some(Command::SetEnabled {
-            id: device.id.clone(),
-            enabled: true,
-        })
+        let state = &self.settings.controller_state;
+        let candidate = self.pads.candidate(
+            &state.mapped,
+            &state.hidden_devices,
+            &self.auto_attempted,
+            |device| self.profiles.contains_key(device.model.id),
+        );
+        candidate.is_none_or(|device| self.enable(device))
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
@@ -353,15 +290,15 @@ impl Runtime {
         Ok(())
     }
 
-    fn apply_command(&mut self, command: Option<Command>) -> bool {
+    fn apply_command(&mut self, command: Command) -> bool {
         match command {
-            Some(Command::PluginsChanged { complete }) => {
+            Command::PluginsChanged { complete } => {
                 let _ = complete.send(());
             }
-            Some(Command::StopPlugin {
+            Command::StopPlugin {
                 directory,
                 complete,
-            }) => {
+            } => {
                 let workers = self
                     .active
                     .as_mut()
@@ -375,75 +312,66 @@ impl Runtime {
                     let _ = complete.send(result);
                 });
             }
-            Some(Command::SetEnabled { id, enabled: true }) => return self.enable(id),
-            Some(Command::SetEnabled { id, enabled: false }) => return self.disable(id),
-            None => {}
+            Command::SetEnabled { id, enabled: true } => {
+                return self
+                    .status
+                    .devices
+                    .iter()
+                    .find(|device| device.info.id == id)
+                    .map(|device| device.info.clone())
+                    .is_some_and(|device| self.enable(device));
+            }
+            Command::SetEnabled { id, enabled: false } => return self.disable(id),
         }
         true
     }
 
-    fn enable(&mut self, id: String) -> bool {
-        if self.active.as_ref().is_some_and(|current| current.id == id) {
+    fn enable(&mut self, expected: DeviceInfo) -> bool {
+        let id = &expected.id;
+        if let Some(current) = &self.active {
+            if &current.id != id {
+                self.status.set_session(
+                    id,
+                    Phase::Failed(message::err_device_release_first()),
+                    None,
+                );
+            }
             return false;
         }
-        let Some(device) = self
-            .status
-            .devices
-            .iter()
-            .find(|device| device.info.id == id)
-            .map(|device| device.info.clone())
-        else {
-            // 设备可能已拔出；下一个发现快照会移除对应卡片。
-            return false;
-        };
-        let Some(model) = device.model.filter(|_| device.can_takeover) else {
+        if !expected.can_takeover {
             self.status.set_session(
-                &id,
-                Phase::Failed(message::err_device_takeover_unsupported()),
+                id,
+                Phase::Failed(message::err_isolation_invalid_device()),
                 None,
             );
             return false;
-        };
-        let error = if self.active.is_some() {
-            Some(message::err_device_release_first())
-        } else if !self.profiles.contains_key(model.id) {
-            Some(message::err_device_no_profile())
-        } else {
-            None
-        };
-        if let Some(error) = error {
-            self.status.set_session(&id, Phase::Failed(error), None);
-            return false;
         }
-        if device.connection == Connection::Wireless && bluetooth_disconnected(&id) {
-            // 点击到达时清单可能尚未刷新，接管前核实蓝牙链路。
+        let Some(profile) = self.profiles.get(expected.model.id) else {
+            self.status
+                .set_session(id, Phase::Failed(message::err_device_no_profile()), None);
             return false;
-        }
-        self.status.set_session(&id, Phase::Starting, None);
-        let capabilities = device.capabilities;
-        let profile = self.profiles[model.id].clone();
-        let output = profile.output_kind(model);
-        let opened = Session::open(&device, model, output, &mut self.sdl, &self.status.output);
-        let opened = opened.and_then(|(device, sample)| {
+        };
+        self.status.set_session(id, Phase::Starting, None);
+        let kind = profile.output_kind(expected.model);
+        let opened = Session::open(&expected, &mut self.pads, &self.status.output, kind);
+        let opened = opened.and_then(|(session, device, sample)| {
             let mut active = Active::new(
-                id.clone(),
-                model,
-                device,
-                profile,
-                capabilities,
+                &device,
+                session,
+                profile.clone(),
                 self.plugin_registry.clone(),
                 self.wake.clone(),
             );
             // 首次映射成功后才记住接管。
             let started = active
                 .forward(Some(sample))
-                .and_then(|_| hiding::remember_mapping(&self.settings_path, &id, Some(model.name)));
+                .and_then(|_| hiding::remember_mapping(&self.settings_path, id, Some(&device)));
             let state = match started {
                 Ok(state) => state,
                 Err(error) => {
                     return crate::with_cleanup(
                         Err(error),
-                        active.close(&self.sdl),
+                        active.close(&mut self.pads),
                         crate::Cleanup::Device,
                     );
                 }
@@ -453,23 +381,23 @@ impl Runtime {
             self.settings.controller_state = state;
             Ok(active)
         });
+        // 接管期间可能重新枚举，发布最新设备信息后再设置会话状态。
+        self.auto_attempted.insert(id.clone(), arrival_timestamp());
+        let changes = self.pads.changes();
+        self.refresh_inventory(changes);
         match opened {
             Ok(active) => {
                 self.status.retain_plugin_diagnostics(|_| false);
-                self.status.set_session(&id, Phase::Active, None);
+                self.status.set_session(id, Phase::Active, None);
                 self.active = Some(active);
-                let _ = self.sdl.take_report_count(&id);
                 self.metrics_started = Instant::now();
                 self.mapping_count = 0;
                 self.mapping_time = Duration::ZERO;
             }
-            Err(error) => {
-                self.status
-                    .set_session(&id, Phase::Failed(to_text(&error)), None);
-            }
+            Err(error) => self
+                .status
+                .set_session(id, Phase::Failed(to_text(&error)), None),
         }
-        // 以接管及其错误清理完成后的时间为边界，涵盖本次操作造成的全部重枚举。
-        self.auto_attempted.insert(id, arrival_timestamp());
         true
     }
 
@@ -500,13 +428,12 @@ impl Runtime {
     fn pump_inputs(&mut self) -> bool {
         let mut failure = None;
         let mut received = false;
-        let result = self.sdl.poll(|device, sample| {
+        let changes = self.pads.dispatch(|capabilities, sample| {
             if let Some(current) = self.active.as_mut()
-                && device.id == current.id
                 && failure.is_none()
             {
-                current.mapping.set_input_capabilities(device.capabilities);
-                match current.forward(Some(*sample)) {
+                current.mapping.set_input_capabilities(capabilities);
+                match current.forward(Some(sample)) {
                     Ok(mapping_time) => {
                         received = true;
                         self.mapping_count += 1;
@@ -516,56 +443,33 @@ impl Runtime {
                 }
             }
         });
-        if let Err(error) = &result
+        if let Some(Err(error)) = &changes.devices
             && self.active.is_some()
         {
             failure.get_or_insert_with(|| io::Error::other(to_text(error)));
         }
-        let revision = self.sdl.revision();
-        let inventory = result.and_then(|()| {
-            if let Some(error) = self.sdl.discovery_error()
-                && self.sdl.devices().next().is_none()
-            {
-                return Err(io::Error::other(error.to_owned()));
-            }
-            Ok(())
-        });
-        let active_id = self.active.as_ref().map(|current| current.id.as_str());
-        if self.inventory.needs_refresh(
-            revision,
-            inventory.is_err(),
-            active_id,
-            self.status.discovery_error.is_some(),
-        ) {
-            self.inventory.refreshed_active = active_id.map(str::to_owned);
-            let devices = match inventory {
-                Err(error) => Err(error),
-                Ok(()) => {
-                    if revision != self.inventory.revision {
-                        self.inventory
-                            .rebuild(revision, self.sdl.devices().cloned().collect());
-                    }
-                    Ok(self.inventory.devices.as_slice())
-                }
-            };
-            self.status
-                .refresh(devices, active_id, &mut self.auto_attempted, |id| {
-                    self.sdl.battery(id)
-                });
-        }
-        for (id, battery) in self.sdl.take_battery_changes() {
-            self.status.set_battery(id, battery);
-        }
+        let disconnected = changes.disconnected;
+        self.refresh_inventory(changes);
         if let Some(error) = failure {
             let _ = self.close_active(Some(error));
-        } else if let Some(current) = self.active.as_ref()
-            && self.sdl.sample(&current.id).is_none()
-        {
-            // 蓝牙重连可能复用同一个设备标识。
+        } else if disconnected && let Some(current) = &self.active {
             self.auto_attempted.remove(&current.id);
             let _ = self.close_active(None);
         }
         received
+    }
+
+    fn refresh_inventory(&mut self, changes: Changes) {
+        if let Some(devices) = changes.devices {
+            self.status.refresh(
+                devices,
+                self.active.as_ref().map(|current| current.id.as_str()),
+                &mut self.auto_attempted,
+            );
+        }
+        for (id, battery) in changes.batteries {
+            self.status.set_battery(&id, battery);
+        }
     }
 
     fn forward(&mut self, received: bool) {
@@ -576,11 +480,14 @@ impl Runtime {
             let result = if received {
                 Ok(())
             } else {
-                current.forward(None).map(|_| ())
+                current.forward(None).map(|mapping_time| {
+                    self.mapping_count += 1;
+                    self.mapping_time += mapping_time;
+                })
             };
             match result {
                 Ok(()) => {
-                    current.device.feedback(&self.sdl, &current.id);
+                    current.device.feedback(&mut self.pads);
                     self.status.set_plugin_phases(current.plugins.phases());
                     let started = current.plugins.take_started();
                     if !started.is_empty() {
@@ -597,9 +504,7 @@ impl Runtime {
                     let now = Instant::now();
                     let elapsed = now.duration_since(self.metrics_started);
                     if elapsed >= Duration::from_secs(1) {
-                        let frequency_hz = self.sdl.take_report_count(&current.id).map(|count| {
-                            (f64::from(count.get()) / elapsed.as_secs_f64()).round() as u32
-                        });
+                        let frequency_hz = self.pads.frequency(elapsed);
                         self.status.set_session(
                             &current.id,
                             Phase::Active,
@@ -628,7 +533,7 @@ impl Runtime {
         self.status.set_session(&id, Phase::Stopping, None);
         let result = crate::with_cleanup(
             failure.map_or(Ok(()), Err),
-            current.close(&self.sdl),
+            current.close(&mut self.pads),
             crate::Cleanup::Device,
         );
         let phase = match &result {
@@ -639,7 +544,3 @@ impl Runtime {
         result
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../tests/src/mapping/gamepad/device/runtime/worker_test.rs"]
-mod tests;

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 #[cfg(padnorm_desktop)]
 use std::sync::LazyLock;
 
+use padnorm_gamepad::discovery::RememberedDevice;
 use padnorm_message::Language;
 use padnorm_message::message;
 use serde::Deserialize;
@@ -32,8 +33,7 @@ fn enabled_by_default() -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ControllerState {
-    pub mapped: BTreeMap<String, Vec<String>>,
-    pub device_names: BTreeMap<String, String>,
+    pub mapped: BTreeMap<String, RememberedDevice>,
     pub hidden_devices: Vec<String>,
     pub allowed_clients: Vec<String>,
     pub owns_activation: bool,
@@ -49,11 +49,8 @@ impl ControllerState {
 
     pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
         self.mapped
-            .keys()
-            .map(|id| {
-                let name = self.device_names.get(id).cloned().unwrap_or_default();
-                (id.clone(), name)
-            })
+            .iter()
+            .map(|(id, device)| (id.clone(), device.name.clone()))
             .collect()
     }
 }
@@ -161,7 +158,7 @@ impl Settings {
     /// 补齐设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
         let mut rewritten = false;
-        for device in crate::mapping::gamepad::device::models::DEVICES {
+        for device in padnorm_gamepad::models::DEVICES {
             if let std::collections::btree_map::Entry::Vacant(entry) =
                 self.devices.entry(device.id.into())
             {
@@ -202,7 +199,6 @@ impl Settings {
         field!(value, settings, restore_mapping);
         if let Some(state) = value.get("controller_state").and_then(Value::as_object) {
             field!(state, settings.controller_state, mapped);
-            field!(state, settings.controller_state, device_names);
             field!(state, settings.controller_state, hidden_devices);
             field!(state, settings.controller_state, allowed_clients);
             field!(state, settings.controller_state, owns_activation);

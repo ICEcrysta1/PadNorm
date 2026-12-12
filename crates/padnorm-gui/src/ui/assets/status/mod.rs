@@ -4,6 +4,12 @@
 )]
 
 pub(crate) const BATTERY: &str = include_str!("Vector/battery.svg");
+pub(crate) const BATTERY_UNKNOWN: &[u8] = concat!(
+    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">"#,
+    include_str!("Vector/battery.svg"),
+    r##"<path d="M8 15l5 -6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>"##,
+)
+.as_bytes();
 pub(crate) const CIRCLE_CHECK: &[u8] = include_bytes!("Vector/circle-check.svg");
 pub(crate) const CIRCLE_DOT: &[u8] = include_bytes!("Vector/circle-dot.svg");
 pub(crate) const CIRCLE_X: &[u8] = include_bytes!("Vector/circle-x.svg");

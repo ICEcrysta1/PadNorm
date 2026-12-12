@@ -1,18 +1,17 @@
+use padnorm_gamepad::GamepadButton;
+use padnorm_gamepad::decode_i16;
+use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
+use padnorm_plugin_api::Axis;
+use padnorm_plugin_api::AxisInput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 use sdl3_sys::gamepad::*;
 
-use crate::mapping::gamepad::Axis;
-use crate::mapping::gamepad::AxisInput;
-use crate::mapping::gamepad::GamepadButton;
-use crate::mapping::gamepad::Input;
-use crate::mapping::gamepad::device::models::DeviceKind;
-use crate::mapping::gamepad::device::models::XBOX_TRIGGER_THRESHOLD;
-use crate::mapping::gamepad::quantization::decode_i16;
-
 pub(crate) fn button(
     control: SDL_GamepadButton,
-    kind: Option<DeviceKind>,
+    model: &DeviceDefinition,
 ) -> Option<GamepadButton> {
     use GamepadButton::*;
     Some(match control {
@@ -34,17 +33,12 @@ pub(crate) fn button(
         SDL_GAMEPAD_BUTTON_TOUCHPAD => TouchpadClick,
         SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 => LeftPaddle,
         SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1 => RightPaddle,
-        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if kind == Some(DeviceKind::DualSenseEdge) => LeftFunction,
-        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if kind == Some(DeviceKind::DualSenseEdge) => {
-            RightFunction
+        SDL_GAMEPAD_BUTTON_MISC1 if model.input_buttons.contains(&Microphone) => Microphone,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 if model.input_buttons.contains(&LeftFunction) => {
+            LeftFunction
         }
-        SDL_GAMEPAD_BUTTON_MISC1
-            if matches!(
-                kind,
-                Some(DeviceKind::DualSense5 | DeviceKind::DualSenseEdge)
-            ) =>
-        {
-            Microphone
+        SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 if model.input_buttons.contains(&RightFunction) => {
+            RightFunction
         }
         _ => return None,
     })

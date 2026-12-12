@@ -6,3 +6,5 @@ pub(super) mod main;
 pub(super) mod mapping;
 pub(super) mod plugin;
 pub(super) mod setting;
+
+use left::input_name;

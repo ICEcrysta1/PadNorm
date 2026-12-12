@@ -1,30 +1,19 @@
 use super::*;
 
 #[test]
-fn preparation_keeps_wireless_input_and_attaches_xbox_output_first() {
-    use PreparationMode::*;
-
-    for (input_is_xbox, output_is_xbox, wireless, expected) in [
-        (true, true, false, OutputFirst),
-        (true, true, true, OutputFirst),
-        (true, false, false, Reconnect),
-        (true, false, true, Reconnect),
-        (false, true, false, Reconnect),
-        (false, true, true, KeepConnection),
-        (false, false, false, Reconnect),
-        (false, false, true, KeepConnection),
+fn only_xusb_takes_the_slot_before_reopening_input() {
+    let xusb = r"\\?\USB#fixture#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}";
+    let hid = r"\\?\HID#fixture#{guid}";
+    for (id, wireless, expected) in [
+        (xusb, false, Transport::Xusb),
+        (xusb, true, Transport::Xusb),
+        (hid, false, Transport::Usb),
+        (hid, true, Transport::Wireless),
     ] {
-        let preparation = Preparation::for_device(
-            r"\\?\HID#fixture#{guid}",
-            input_is_xbox,
-            output_is_xbox,
-            wireless,
-        )
-        .unwrap();
-        assert_eq!(preparation.mode, expected);
-        assert_eq!(preparation.reopens_input(), expected != KeepConnection);
-        let output = OutputPreparation::for_devices(input_is_xbox, output_is_xbox);
-        assert_eq!(output.reopens_input(), expected == OutputFirst);
+        let transport = Transport::from_interface(id, wireless);
+        assert_eq!(transport, expected);
+        assert_eq!(transport.output_first(OutputKind::Xbox360), id == xusb);
+        assert!(!transport.output_first(OutputKind::DualSense));
     }
 }
 
@@ -36,7 +25,7 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         active: false,
         inverse: false,
     };
-    let plan = GuardianPlan {
+    let mut plan = GuardianPlan {
         parent_pid: std::process::id(),
         stop_event: String::new(),
         armed_event: String::new(),
@@ -53,6 +42,28 @@ fn lease_restoration_keeps_retained_and_external_entries() {
         active: true,
         inverse: false,
     };
+    assert!(current.confirms(&plan.executable, &plan.instance_ids));
+    for invalid in [
+        Snapshot {
+            active: false,
+            ..current.clone()
+        },
+        Snapshot {
+            inverse: true,
+            ..current.clone()
+        },
+        Snapshot {
+            whitelist: vec![],
+            ..current.clone()
+        },
+        Snapshot {
+            blacklist: vec![],
+            ..current.clone()
+        },
+    ] {
+        assert!(!invalid.confirms(&plan.executable, &plan.instance_ids));
+    }
+    assert!(!current.confirms(&plan.executable, &[]));
     let mut owned = OwnedEntries::default();
     assert!(
         plan.reconcile(Persistence::Read, plan.instance_ids.clone(), &mut owned)
@@ -83,6 +94,21 @@ fn lease_restoration_keeps_retained_and_external_entries() {
     assert_eq!(restored.blacklist, ["other-device"]);
     assert_eq!(restored.whitelist, ["other-application"]);
     assert!(restored.active);
+
+    let hidden = r"HID\ALREADY-HIDDEN".to_owned();
+    let new_hid = r"HID\NEW-INSTANCE".to_owned();
+    let mut instances = plan.instance_ids.clone();
+    instances.push(hidden.clone());
+    plan.before.blacklist = vec![hidden.clone()];
+    plan.before.active = true;
+    assert!(plan.track_isolation(&instances));
+    instances.push(new_hid);
+    // 仅刷新名单无法收回已打开的新句柄。登记新实例供重新启动和最终释放使用。
+    assert!(!plan.track_isolation(&instances));
+    assert_eq!(plan.instance_ids, instances);
+    let mut active = plan.before.clone();
+    active.blacklist = instances;
+    assert_eq!(restored_snapshot(&plan, active, &[]).blacklist, [hidden]);
 }
 
 #[test]

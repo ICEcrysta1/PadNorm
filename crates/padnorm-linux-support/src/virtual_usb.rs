@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
     clippy::disallowed_methods,
     reason = "检查内核 USB/IP 挂接入口的写权限"
 )]
-pub fn prepare() -> io::Result<()> {
+pub(crate) fn prepare() -> io::Result<()> {
     let usbip = env::var_os("PATH").as_deref().is_some_and(|path| {
         env::split_paths(path).any(|directory| {
             directory.join("usbip").metadata().is_ok_and(|metadata| {

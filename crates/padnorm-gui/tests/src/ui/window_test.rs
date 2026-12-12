@@ -112,6 +112,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert!(plugin_headers[1].y >= viewport.y);
             assert!(plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height);
         }
+        let default_output =
+            padnorm_i18n::display::detail(message::other_configuration_default_output(), "DualSense");
         let labels = [
             message::ui_reload(),
             message::ui_save_apply(),
@@ -137,7 +139,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::settings_color_theme(),
             message::settings_default_theme(),
             message::other_configuration_output_mode(),
-            message::other_configuration_follow_device(),
+            default_output.as_str(),
             message::other_configuration_touchpad_split(),
             "DualSense Edge",
             "Xbox 360",
@@ -240,7 +242,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let (_, value) = text
                 .0
                 .iter()
-                .find(|(label, _)| label == message::other_configuration_follow_device())
+                .find(|(label, _)| label == &default_output)
                 .expect("输出模式应显示当前选项");
             let select = text
                 .1
@@ -371,7 +373,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings =
         padnorm_core::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
-    let device = padnorm_core::mapping::gamepad::models::find("dualsense_5").unwrap();
+    let device = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     let snapshot = default_snapshot(&directory, device);
     let output = Output::new(|_| {});
     let mapping = pages::mapping::Page::new(&snapshot, output.clone());

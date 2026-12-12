@@ -434,9 +434,9 @@ fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> 
 
 impl Window {
     fn title(&self) -> String {
-        self.left_sidebar.selected_model().map_or_else(
+        self.left_sidebar.selected_name().map_or_else(
             || APP_NAME.to_owned(),
-            |model| format!("{} - {APP_NAME}", model.name),
+            |name| format!("{name} - {APP_NAME}"),
         )
     }
 

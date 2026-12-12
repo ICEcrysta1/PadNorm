@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "输出" };
     (other_configuration_output_mode) => { "输出模式" };
     (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号" };
-    (other_configuration_follow_device) => { "跟随实体手柄" };
+    (other_configuration_default_output) => { "默认" };
     (other_configuration_touchpad_split) => { "开启触摸板双槽" };
     (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
     (device_gamepad) => { "手柄" };
+    (device_standard_gamepad) => { "通用手柄" };
     (device_disconnected) => { "未连接" };
     (device_sdl_wired) => { "有线" };
     (device_sdl_wireless) => { "无线" };
-    (device_sdl_unknown_model) => { "未命名手柄" };
-    (device_sdl_unconfigured) => { "已读取手柄输入，此型号暂无内置映射布局" };
     (err_device_sdl_load) => { "无法加载 SDL 运行库 {}：{error}" };
     (device_starting) => { "正在重启并接管手柄…" };
     (device_stopping) => { "正在释放手柄…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "恢复旧插件" };
     (err_plugin_cleanup_directory) => { "清理插件目录" };
     (err_cleanup_write) => { "清理未完成的写入" };
-    (err_device_takeover_unsupported) => { "当前型号尚未实现实体接管" };
     (err_device_release_first) => { "请先释放正在映射的手柄，再接管此设备" };
     (err_device_no_profile) => { "当前型号尚无有效映射配置" };
     (err_device_thread_stopped) => { "设备线程已退出" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "启动 USB/IP 服务失败（{}）" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重连超时" };
     (err_device_usbip_cleanup) => { "无法执行 USBip 设备清理：{error}" };
-    (err_device_dualsense_attach) => { "无法挂接虚拟 DualSense" };
-    (err_device_dualsense_feedback) => { "无法注册 DualSense 反馈" };
-    (err_device_dualsense_submit) => { "无法提交 DualSense 状态" };
+    (err_device_output_attach) => { "无法挂接虚拟 {}" };
+    (err_device_output_feedback) => { "无法注册 {} 反馈" };
+    (err_device_output_submit) => { "无法提交 {} 状态" };
     (err_device_library) => { "无法读取虚拟手柄运行库 {}：{error}" };
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_identity) => { "实体手柄标识无效" };
     (err_device_xbox_capacity) => { "没有可用容量启动虚拟 Xbox 手柄" };
-    (err_device_xbox_attach) => { "创建或挂接虚拟 Xbox 360 失败" };
-    (err_device_xbox_feedback) => { "注册 Xbox 360 双电机反馈失败" };
     (err_device_xbox_ready_timeout) => { "等待虚拟 Xbox 手柄就绪超时" };
     (err_device_feedback_lock) => { "手柄反馈锁已损坏" };
-    (err_device_xbox_submit) => { "提交虚拟 Xbox 360 状态失败" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失败：{error}" };

@@ -42,8 +42,8 @@ use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::plugins::ButtonTarget;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::StickTarget;
@@ -133,7 +133,7 @@ const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutpu
 
 pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
-    output: DeviceKind,
+    output: OutputKind,
     capabilities: InputCapabilities,
     selection: Selection,
     profile: &'a Layer,
@@ -199,7 +199,7 @@ pub(super) fn view<'a>(
     };
     let selected = control_layout::selection_summary(
         palette,
-        graphics::Graphic::square(selection.icon(palette, output), 42).into(),
+        graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
         selection.label(device),
         None::<&str>,
     );
@@ -239,7 +239,11 @@ pub(super) fn view<'a>(
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
-                    device.is_xbox(),
+                    matches!(
+                        device.default_output,
+                        OutputKind::Xbox360 | OutputKind::Switch2Pro
+                    ),
+                    output,
                     registry,
                 ))
                 .push(control_layout::divider(palette))
@@ -370,7 +374,7 @@ pub(super) fn view<'a>(
 
 fn touchpad_fields<'a>(
     palette: Palette,
-    output: DeviceKind,
+    output: OutputKind,
     side: TouchpadSide,
     profile: &Layer,
     layer: usize,
@@ -475,7 +479,7 @@ fn output_type(
 
 fn binding_fields<'a>(
     palette: Palette,
-    output: DeviceKind,
+    output: OutputKind,
     binding: ButtonBinding,
     source: PressSource,
     layer: usize,
@@ -742,11 +746,24 @@ fn trigger_fields<'a>(
     palette: Palette,
     config: &TriggerConfig,
     other: &[&TriggerTarget],
-    xbox: bool,
+    has_native_threshold: bool,
+    output: OutputKind,
     registry: &'a Registry,
 ) -> Column<'a, Message> {
-    let native_threshold =
-        xbox.then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
+    // 仅在预览中使用设备能表示的扳机模式，切换回模拟设备时保留原配置。
+    let digital_only = output == OutputKind::Switch2Pro;
+    let digital_config;
+    let config = if digital_only && config.output_mode != TriggerOutput::Digital {
+        digital_config = TriggerConfig {
+            output_mode: TriggerOutput::Digital,
+            ..config.clone()
+        };
+        &digital_config
+    } else {
+        config
+    };
+    let native_threshold = has_native_threshold
+        .then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
     let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
         let (points, markers) =
@@ -786,7 +803,7 @@ fn trigger_fields<'a>(
                 palette,
                 &TRIGGER_OUTPUTS,
                 Some(config.output_mode),
-                Some(Message::TriggerOutput),
+                (!digital_only).then_some(Message::TriggerOutput),
                 localized_label,
                 [10, 12],
                 (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
@@ -845,12 +862,12 @@ fn trigger_fields<'a>(
             body(palette, message::mapping_trigger_advanced()).color(palette.text),
             toggle_row(
                 palette,
-                if xbox {
+                if has_native_threshold {
                     message::mapping_default_actuation()
                 } else {
                     message::mapping_preserve_press()
                 },
-                if xbox {
+                if has_native_threshold {
                     message::mapping_native_actuation_hint()
                 } else {
                     message::mapping_custom_actuation_hint()

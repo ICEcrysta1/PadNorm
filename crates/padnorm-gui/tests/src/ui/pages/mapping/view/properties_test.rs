@@ -153,7 +153,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         let mut editor = view(
             Editor {
                 device,
-                output: device.kind,
+                output: device.default_output,
                 capabilities: device.input_capabilities(),
                 selection: Selection::LeftStick,
                 profile: &layer,
@@ -553,7 +553,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         let mut view = view(
             Editor {
                 device,
-                output: device.kind,
+                output: device.default_output,
                 capabilities: device.input_capabilities(),
                 selection,
                 profile: &profile,

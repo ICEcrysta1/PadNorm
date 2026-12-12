@@ -52,18 +52,24 @@ impl FeedbackTarget {
     }
 
     pub(super) fn latest(&self) -> Feedback {
+        Self::read(&self.state)
+    }
+
+    fn read(state: &AtomicU64) -> Feedback {
         let [left, right, red, green, blue, has_color, _, _] =
-            self.state.load(Ordering::Relaxed).to_le_bytes();
+            state.load(Ordering::Relaxed).to_le_bytes();
         Feedback {
             motors: [left, right],
             color: (has_color != 0).then_some([red, green, blue]),
         }
     }
 
-    pub(super) fn update(device: usize, value: Feedback) {
+    pub(super) fn update(device: usize, update: impl FnOnce(&mut Feedback)) {
         if let Ok(targets) = FEEDBACK.lock()
             && let Some(state) = targets.get(&device)
         {
+            let mut value = Self::read(state);
+            update(&mut value);
             let [left, right] = value.motors;
             let [red, green, blue] = value.color.unwrap_or_default();
             state.store(
@@ -92,7 +98,7 @@ impl Drop for FeedbackTarget {
 }
 
 pub(super) struct UsbIpServer {
-    pub(super) library: Arc<Library>,
+    library: Arc<Library>,
     pub(super) handle: usize,
     pub(super) bus: u32,
     port: u16,
@@ -132,6 +138,17 @@ impl UsbIpServer {
         })
     }
 
+    /// # Safety
+    /// T 必须与运行库中该名称对应的函数签名完全一致。
+    pub(super) unsafe fn symbol<T: Copy>(&self, name: &[u8]) -> io::Result<T> {
+        unsafe {
+            self.library
+                .get(name)
+                .map(|symbol| *symbol)
+                .map_err(io::Error::other)
+        }
+    }
+
     pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
         self.bind(port)?;
         let mut bus = NEXT_BUS.fetch_add(1, Ordering::Relaxed);
@@ -162,18 +179,9 @@ impl UsbIpServer {
             *mut usize,
             Option<unsafe extern "C" fn(i32, *const c_char)>,
         ) -> u8;
-        let new_server: NewServer = unsafe {
-            *self
-                .library
-                .get(b"NewUSBServer\0")
-                .map_err(io::Error::other)?
-        };
-        let get_port: unsafe extern "C" fn(usize) -> u16 = unsafe {
-            *self
-                .library
-                .get(b"GetUSBServerPort\0")
-                .map_err(io::Error::other)?
-        };
+        let new_server: NewServer = unsafe { self.symbol(b"NewUSBServer\0")? };
+        let get_port: unsafe extern "C" fn(usize) -> u16 =
+            unsafe { self.symbol(b"GetUSBServerPort\0")? };
         let address = CString::new(format!("127.0.0.1:{port}")).map_err(io::Error::other)?;
         let mut config = ServerConfig {
             address: address.as_ptr().cast_mut(),

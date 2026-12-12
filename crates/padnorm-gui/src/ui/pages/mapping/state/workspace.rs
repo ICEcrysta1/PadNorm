@@ -19,7 +19,6 @@ pub(in crate::ui) struct Workspace {
     output: Output,
     pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
-    pub(in crate::ui::pages::mapping) unconfigured: bool,
     capabilities: Option<InputCapabilities>,
 }
 
@@ -34,13 +33,8 @@ impl Workspace {
             output,
             selected: None,
             pages: BTreeMap::new(),
-            unconfigured: false,
             capabilities: None,
         }
-    }
-
-    pub(in crate::ui) fn show_unconfigured(&mut self, show: bool) {
-        self.unconfigured = show;
     }
 
     /// 选中型号时用 Catalog 已有基线立即建草稿页；基线尚未加载则等 Loaded 补建。

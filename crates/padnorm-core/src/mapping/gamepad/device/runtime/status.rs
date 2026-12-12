@@ -3,22 +3,15 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use padnorm_gamepad::discovery::Battery;
+use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::Text;
 
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
-use crate::mapping::gamepad::discovery::DeviceInfo;
 use crate::plugins::Diagnostic;
 use crate::plugins::runtime::PluginPhase;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Battery {
-    Percent(u8),
-    /// SDL 将设备的离散电量档位换算成百分比，仅用于填充图标。
-    Estimated(u8),
-    UnknownLevel,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -32,7 +25,7 @@ pub enum Phase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStatus {
     pub info: DeviceInfo,
-    pub battery: Option<Battery>,
+    pub battery: Battery,
     pub phase: Phase,
     pub metrics: Option<Metrics>,
 }
@@ -42,7 +35,7 @@ pub enum DeviceUpdate {
     Inventory(Vec<DeviceStatus>),
     Battery {
         id: String,
-        battery: Option<Battery>,
+        battery: Battery,
     },
     Session {
         id: String,
@@ -55,7 +48,7 @@ pub(super) struct Status {
     pub(super) output: Output,
     pub(super) devices: Vec<DeviceStatus>,
     /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
-    pub(super) discovery_error: Option<Text>,
+    discovery_error: Option<Text>,
     remembered_devices: BTreeMap<String, String>,
     plugin_diagnostics: Vec<Diagnostic>,
     plugin_phases: BTreeMap<String, PluginPhase>,
@@ -63,9 +56,9 @@ pub(super) struct Status {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Metrics {
-    /// SDL 后端提供可逐份计数的实体报告时才显示频率。
+    /// 设备提供连续传感器报告时的观测频率；按键和轴变化不能代表实体回报率。
     pub frequency_hz: Option<u32>,
-    // 映射事件在原生提交前的平均处理耗时。
+    /// 输入事件和静止期间定时映射在原生提交前的平均处理耗时。
     pub mapping_time: Option<Duration>,
 }
 
@@ -156,13 +149,18 @@ impl Status {
                 phase,
                 metrics,
             }));
+        } else if let Phase::Failed(error) = phase {
+            // 自动恢复可能在设备进入清单之前失败。
+            self.output.error(Category::Device, error);
         }
     }
 
-    pub(super) fn set_battery(&mut self, id: &str, battery: Option<Battery>) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
-            && device.battery != battery
-        {
+    pub(super) fn set_battery(&mut self, id: &str, battery: Battery) {
+        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id) {
+            let battery = battery.with_previous(device.battery);
+            if device.battery == battery {
+                return;
+            }
             device.battery = battery;
             self.output.emit(Event::Device(DeviceUpdate::Battery {
                 id: id.to_owned(),
@@ -173,10 +171,9 @@ impl Status {
 
     pub(super) fn refresh(
         &mut self,
-        devices: std::io::Result<&[DeviceInfo]>,
+        devices: std::io::Result<Vec<(DeviceInfo, Battery)>>,
         active_id: Option<&str>,
         auto_attempted: &mut BTreeMap<String, u64>,
-        battery: impl Fn(&str) -> Option<Battery>,
     ) {
         let devices = match devices {
             Ok(devices) => devices,
@@ -195,14 +192,13 @@ impl Status {
         auto_attempted.retain(|id, completed| {
             devices
                 .iter()
-                .find(|device| &device.id == id)
-                .is_none_or(|device| device.arrival <= *completed)
+                .find(|(device, _)| &device.id == id)
+                .is_none_or(|(device, _)| device.arrival <= *completed)
         });
         let mut devices: Vec<_> = devices
-            .iter()
-            .cloned()
-            .map(|info| DeviceStatus {
-                battery: battery(&info.id),
+            .into_iter()
+            .map(|(info, battery)| DeviceStatus {
+                battery,
                 info,
                 phase: Phase::Released,
                 metrics: None,
@@ -213,10 +209,12 @@ impl Status {
                 .iter_mut()
                 .find(|device| device.info.id == previous.info.id)
             {
-                if device.info.arrival == previous.info.arrival
-                    || active_id == Some(previous.info.id.as_str())
-                    || auto_attempted.contains_key(&device.info.id)
-                {
+                let same_connection = device.info.arrival == previous.info.arrival
+                    || auto_attempted.contains_key(&device.info.id);
+                if same_connection {
+                    device.battery = device.battery.with_previous(previous.battery);
+                }
+                if same_connection || active_id == Some(previous.info.id.as_str()) {
                     device.phase = previous.phase.clone();
                     device.metrics = previous.metrics;
                 }

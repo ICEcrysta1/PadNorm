@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "輸出" };
     (other_configuration_output_mode) => { "輸出模式" };
     (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號" };
-    (other_configuration_follow_device) => { "跟隨實體控制器" };
+    (other_configuration_default_output) => { "預設" };
     (other_configuration_touchpad_split) => { "啟用觸控板雙槽" };
     (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
     (device_gamepad) => { "控制器" };
+    (device_standard_gamepad) => { "通用控制器" };
     (device_disconnected) => { "未連接" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unknown_model) => { "未命名控制器" };
-    (device_sdl_unconfigured) => { "已讀取控制器輸入，此型號暫無內建映射配置" };
     (err_device_sdl_load) => { "無法載入 SDL 執行庫 {}：{error}" };
     (device_starting) => { "正在重啟並接管控制器…" };
     (device_stopping) => { "正在釋放控制器…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "還原舊外掛" };
     (err_plugin_cleanup_directory) => { "清理外掛目錄" };
     (err_cleanup_write) => { "清理未完成的寫入" };
-    (err_device_takeover_unsupported) => { "目前型號尚未實現實體接管" };
     (err_device_release_first) => { "請先釋放正在映射的控制器，再接管此裝置" };
     (err_device_no_profile) => { "目前型號尚無有效映射設定" };
     (err_device_thread_stopped) => { "裝置執行緒已退出" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "啟動 USB/IP 服務失敗（{}）" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重新連線超時" };
     (err_device_usbip_cleanup) => { "無法執行 USBip 裝置清理：{error}" };
-    (err_device_dualsense_attach) => { "無法掛接虛擬 DualSense" };
-    (err_device_dualsense_feedback) => { "無法註冊 DualSense 回饋" };
-    (err_device_dualsense_submit) => { "無法提交 DualSense 狀態" };
+    (err_device_output_attach) => { "無法掛接虛擬 {}" };
+    (err_device_output_feedback) => { "無法註冊 {} 回饋" };
+    (err_device_output_submit) => { "無法提交 {} 狀態" };
     (err_device_library) => { "無法讀取虛擬控制器執行庫 {}：{error}" };
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_identity) => { "實體控制器識別碼無效" };
     (err_device_xbox_capacity) => { "沒有足夠容量啟動虛擬 Xbox 控制器" };
-    (err_device_xbox_attach) => { "創建或掛接虛擬 Xbox 360 失敗" };
-    (err_device_xbox_feedback) => { "註冊 Xbox 360 雙電機反饋失敗" };
     (err_device_xbox_ready_timeout) => { "等待虛擬 Xbox 控制器就緒逾時" };
     (err_device_feedback_lock) => { "控制器回饋鎖已損壞" };
-    (err_device_xbox_submit) => { "提交虛擬 Xbox 360 狀態失敗" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}失敗：{error}" };

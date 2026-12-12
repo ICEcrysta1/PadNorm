@@ -14,7 +14,7 @@ use crate::ui::test_helpers::default_snapshot;
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     use padnorm_core::integrations::output::Event;
     use padnorm_core::integrations::output::Level;
-    use padnorm_core::mapping::gamepad::models::DeviceKind;
+    use padnorm_core::mapping::gamepad::models::OutputKind;
 
     let (output, events) = capture_output();
     let unique = std::time::SystemTime::now()
@@ -30,7 +30,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 
     // 未脏：外部修改直接同步草稿，不报冲突。
     let mut external = baseline.profile.clone();
-    external.output = Some(DeviceKind::DualSense5);
+    external.output = Some(OutputKind::DualSense);
     external.layers[0]
         .binding_mut(padnorm_core::mapping::GamepadButton::South)
         .unwrap()
@@ -45,7 +45,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 
     // 草稿脏：外部修改不得覆盖草稿，且必须报冲突。
     drop(page.update(
-        Message::OutputModel(Some(DeviceKind::Xbox360)),
+        Message::OutputModel(Some(OutputKind::Xbox360)),
         &changed,
         &Registry::default(),
     ));
@@ -90,7 +90,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let merged = page.saved.save(&directory, &page.draft).unwrap();
     assert_eq!(
         Snapshot::read(&directory, device).unwrap().profile.output,
-        Some(DeviceKind::Xbox360)
+        Some(OutputKind::Xbox360)
     );
     let layer = &merged.profile.layers[0];
     assert!(
@@ -156,7 +156,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 #[test]
 fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
     use padnorm_core::mapping::GamepadButton;
-    use padnorm_core::mapping::gamepad::models::DeviceKind;
+    use padnorm_core::mapping::gamepad::models::OutputKind;
 
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -179,7 +179,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     drop(page.update(bind(south, paddle), &baseline, &registry));
     assert_eq!(page.draft, baseline.profile);
     drop(page.update(
-        Message::OutputModel(Some(DeviceKind::DualSenseEdge)),
+        Message::OutputModel(Some(OutputKind::DualSenseEdge)),
         &baseline,
         &registry,
     ));
@@ -201,6 +201,19 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         Snapshot::read(&directory, device).unwrap().profile,
         page.draft
     );
+    // 同样默认输出 Xbox 360 的通用输入可单独绑定背键，切回 Xbox 时配置不变。
+    let standard = &padnorm_core::mapping::gamepad::models::STANDARD;
+    let generic = default_snapshot(&directory, standard);
+    let mut generic_page = Page::new(&generic, Output::new(|_| {}));
+    generic_page.set_capabilities(Some(device.input_capabilities()));
+    drop(generic_page.update(bind(paddle, south), &generic, &registry));
+    assert!(!generic_page.dirty());
+    generic_page.set_capabilities(Some(standard.input_capabilities()));
+    drop(generic_page.update(bind(paddle, south), &generic, &registry));
+    let saved = generic.save(&directory, &generic_page.draft).unwrap();
+    assert_eq!(saved.profile.layers[0].binding(paddle).unwrap().target, south.into());
+    assert_eq!(saved.profile.output_kind(standard), OutputKind::Xbox360);
+    assert_eq!(Snapshot::read(&directory, device).unwrap().profile, page.draft);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

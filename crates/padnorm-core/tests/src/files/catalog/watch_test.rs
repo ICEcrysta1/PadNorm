@@ -29,7 +29,7 @@ fn watch(
         .into_iter()
         .map(|entry| (entry.device.id, entry))
         .collect();
-    let profiles = crate::mapping::gamepad::device::models::DEVICES
+    let profiles = padnorm_gamepad::models::DEVICES
         .iter()
         .map(|&device| match initial.remove(device.id) {
             Some(loaded) => ProfileWatch::seed(device, &settings, Ok(loaded), &output),
@@ -51,11 +51,12 @@ fn watch(
 fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
     encode(
         input,
-        device().kind.output_buttons(),
+        device().default_output.output_buttons(),
         &mapper.apply(
             dualsense_input(
                 input,
                 &device().input_capabilities().buttons().collect::<Vec<_>>(),
+                &mut Default::default(),
             ),
             &[],
         ),
@@ -63,7 +64,7 @@ fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputRep
 }
 
 fn device() -> &'static DeviceDefinition {
-    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
+    padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
 #[test]
@@ -77,7 +78,7 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
             .as_nanos()
     ));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
-    let xbox = crate::mapping::gamepad::device::models::find("xbox_360").unwrap();
+    let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let initial = load_active(&directory, &settings, xbox).unwrap();
     let path = initial.path.clone();
     let mut source = Profile::for_device(device());
@@ -130,7 +131,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     let settings_path = directory.join("settings.yaml");
     let mut settings = Settings::load_at(&settings_path).unwrap();
     // 与正式应用一致：启动为所有型号建立配置，避免监视对未建立文件报路径不存在。
-    for model in crate::mapping::gamepad::device::models::DEVICES {
+    for model in padnorm_gamepad::models::DEVICES {
         load_active(&directory, &settings, model).unwrap();
     }
     let initial = load_active(&directory, &settings, device()).unwrap();
@@ -140,7 +141,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     let original = fs::read_to_string(&path).unwrap();
     load_active(&directory, &settings, device()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
-    let other = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let other = padnorm_gamepad::models::find("dualsense").unwrap();
     let other_path = load_active(&directory, &settings, other).unwrap().path;
     // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
     fs::write(&other_path, "buttons: [").unwrap();
@@ -199,9 +200,14 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         for remembered in [true, false] {
             Settings::save_controller_state_at(&settings_path, |state| {
                 if remembered {
-                    state
-                        .mapped
-                        .insert("offline-controller".into(), vec!["HID\\offline".into()]);
+                    state.mapped.insert(
+                        "offline-controller".into(),
+                        padnorm_gamepad::discovery::RememberedDevice {
+                            name: device().name.into(),
+                            model: device().id.into(),
+                            targets: vec!["HID\\offline".into()],
+                        },
+                    );
                 } else {
                     state.mapped.remove("offline-controller");
                 }
@@ -519,7 +525,7 @@ fn mapping_watch_reports_read_errors_to_output() {
     ));
     let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     // 与正式应用一致：启动为所有型号建立配置，避免路径不存在的误报。
-    for model in crate::mapping::gamepad::device::models::DEVICES {
+    for model in padnorm_gamepad::models::DEVICES {
         load_active(&directory, &settings, model).unwrap();
     }
     let initial = load_active(&directory, &settings, device()).unwrap();

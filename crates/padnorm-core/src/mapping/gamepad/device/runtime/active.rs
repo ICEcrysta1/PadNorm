@@ -4,14 +4,15 @@ use std::io;
 use std::time::Duration;
 use std::time::Instant;
 
-use super::super::models::DeviceDefinition;
-use super::super::models::InputCapabilities;
-use super::super::sdl::Sdl;
+use padnorm_gamepad::discovery::DeviceInfo;
+use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_platform::gamepad::Gamepads;
+
 use super::super::session::Session;
 use super::worker::INPUT_POLL_INTERVAL;
 use crate::mapping::GamepadOutput;
 use crate::mapping::Mapper;
-use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::keyboard::outputs::KeyboardOutput;
 use crate::mapping::mouse::outputs::MouseOutput;
 use crate::plugins::runtime::Runtime as PluginRuntime;
@@ -32,21 +33,19 @@ pub(super) struct Active {
 
 impl Active {
     pub(super) fn new(
-        id: String,
-        model: &'static DeviceDefinition,
+        input: &DeviceInfo,
         device: Session,
         profile: Profile,
-        capabilities: InputCapabilities,
         registry: std::sync::Arc<crate::plugins::Registry>,
         wake: padnorm_platform::wait::Wake,
     ) -> Self {
         Self {
-            id,
-            model,
+            id: input.id.clone(),
+            model: input.model,
             keyboard: KeyboardOutput::new(device.events.clone()),
             mouse: MouseOutput::new(device.events.clone()),
             device,
-            mapping: Mapper::new(profile, capabilities, registry.clone()),
+            mapping: Mapper::new(profile, input.capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),
             previous: None,
             sample: Sample::default(),
@@ -66,7 +65,7 @@ impl Active {
             self.mapping.apply(sample.input, self.plugins.outputs())
         } else {
             let Some(mapped) = self.mapping.reapply(self.plugins.outputs()) else {
-                return Ok(Duration::ZERO);
+                return Ok(started.elapsed());
             };
             mapped
         };
@@ -98,20 +97,19 @@ impl Active {
         crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse)
     }
 
-    pub(super) fn close(mut self, sdl: &Sdl) -> io::Result<()> {
+    pub(super) fn close(mut self, pads: &mut Gamepads) -> io::Result<()> {
         let released = self.release_injected_inputs();
         let Self {
             keyboard,
             mouse,
             device,
             mut plugins,
-            id,
             ..
         } = self;
         drop(keyboard);
         drop(mouse);
         let stopped = plugins.stop();
-        let device_result = device.close(sdl, &id);
+        let device_result = device.close(pads);
         for worker in stopped {
             let _ = worker.join();
         }

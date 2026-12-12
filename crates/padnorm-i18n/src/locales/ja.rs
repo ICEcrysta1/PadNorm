@@ -30,7 +30,7 @@ macro_rules! message {
     (other_configuration_output_model) => { "出力" };
     (other_configuration_output_mode) => { "出力モード" };
     (other_configuration_output_mode_hint) => { "マッピングに使う仮想コントローラーの機種を選択します" };
-    (other_configuration_follow_device) => { "実機に合わせる" };
+    (other_configuration_default_output) => { "既定" };
     (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
     (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
@@ -44,11 +44,10 @@ macro_rules! message {
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
     (device_gamepad) => { "コントローラー" };
+    (device_standard_gamepad) => { "汎用ゲームパッド" };
     (device_disconnected) => { "未接続" };
     (device_sdl_wired) => { "有線" };
     (device_sdl_wireless) => { "無線" };
-    (device_sdl_unknown_model) => { "名称未設定のコントローラー" };
-    (device_sdl_unconfigured) => { "入力を取得しました。この機種には組み込みのマッピングレイアウトがありません" };
     (err_device_sdl_load) => { "SDL ライブラリ {} を読み込めません：{error}" };
     (device_starting) => { "再起動・制御取得中…" };
     (device_stopping) => { "制御を解放中…" };
@@ -468,7 +467,6 @@ macro_rules! message {
     (err_plugin_restore) => { "以前のプラグインの復元" };
     (err_plugin_cleanup_directory) => { "プラグインディレクトリの後片付け" };
     (err_cleanup_write) => { "未完了の書き込みの後片付け" };
-    (err_device_takeover_unsupported) => { "このモデルの実機制御は未対応です" };
     (err_device_release_first) => { "現在マッピング中のコントローラーを解放してから、このデバイスを制御してください" };
     (err_device_no_profile) => { "このモデルに有効なマッピングプロファイルがありません" };
     (err_device_thread_stopped) => { "デバイススレッドが終了しました" };
@@ -497,18 +495,15 @@ macro_rules! message {
     (err_device_usbip_start) => { "USB/IP サービスを開始できません（{}）" };
     (err_device_usbip_cancel_timeout) => { "USBip 再接続のキャンセルがタイムアウトしました" };
     (err_device_usbip_cleanup) => { "USBip デバイスをクリーンアップできません：{error}" };
-    (err_device_dualsense_attach) => { "仮想 DualSense を接続できません" };
-    (err_device_dualsense_feedback) => { "DualSense のフィードバックを登録できません" };
-    (err_device_dualsense_submit) => { "DualSense の状態を送信できません" };
+    (err_device_output_attach) => { "仮想 {} を接続できません" };
+    (err_device_output_feedback) => { "{} のフィードバックを登録できません" };
+    (err_device_output_submit) => { "{} の状態を送信できません" };
     (err_device_library) => { "仮想コントローラーのライブラリ {} を読み取れません：{error}" };
     (err_device_disconnected) => { "選択した実機 {} は切断されています" };
     (err_device_identity) => { "実機コントローラーの識別子が無効です" };
     (err_device_xbox_capacity) => { "仮想 Xbox コントローラーを追加できる空きがありません" };
-    (err_device_xbox_attach) => { "仮想 Xbox 360 を作成または接続できません" };
-    (err_device_xbox_feedback) => { "Xbox 360 のデュアルモーターフィードバックを登録できません" };
     (err_device_xbox_ready_timeout) => { "仮想 Xbox コントローラーの準備待ちがタイムアウトしました" };
     (err_device_feedback_lock) => { "コントローラーのフィードバックロックが破損しています" };
-    (err_device_xbox_submit) => { "仮想 Xbox 360 の状態を送信できません" };
 
     // 诊断：键盘与鼠标输出。
     (err_input_send_failed) => { "{context}に失敗しました：{error}" };

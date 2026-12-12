@@ -4,19 +4,47 @@ use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
 use padnorm_core::mapping::GamepadButton;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::playstation;
 use super::xbox;
 
-fn is_xbox_button(button: GamepadButton, model: DeviceKind) -> bool {
-    model == DeviceKind::Xbox360 && model.output_buttons().contains(&button)
+/// 按钮身份按物理位置保存，任天堂的 ABXY 字母和 Xbox 相反。
+fn button_art(button: GamepadButton, model: OutputKind) -> (bool, GamepadButton) {
+    use GamepadButton::*;
+    let lettered = matches!(model, OutputKind::Xbox360 | OutputKind::Switch2Pro)
+        && OutputKind::Xbox360.output_buttons().contains(&button);
+    let button = match (model, button) {
+        (OutputKind::Switch2Pro, South) => East,
+        (OutputKind::Switch2Pro, East) => South,
+        (OutputKind::Switch2Pro, West) => North,
+        (OutputKind::Switch2Pro, North) => West,
+        _ => button,
+    };
+    (lettered, button)
 }
 
 /// 按设备型号选择显示名称，保留不受当前输出型号支持的按键名称。
-pub(crate) fn button_label(button: GamepadButton, model: DeviceKind) -> &'static str {
-    match (is_xbox_button(button, model), button) {
+pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static str {
+    if model == OutputKind::Switch2Pro {
+        match button {
+            GamepadButton::LeftShoulder => return "L",
+            GamepadButton::RightShoulder => return "R",
+            GamepadButton::LeftTrigger => return "ZL",
+            GamepadButton::RightTrigger => return "ZR",
+            GamepadButton::LeftPaddle => return "GL",
+            GamepadButton::RightPaddle => return "GR",
+            GamepadButton::Select => return "−",
+            GamepadButton::Start => return "+",
+            GamepadButton::Home => return "HOME",
+            _ => {}
+        }
+    }
+    if model == OutputKind::DualShock4 && button == GamepadButton::Select {
+        return "SHARE";
+    }
+    match button_art(button, model) {
         (_, GamepadButton::DpadUp) => message::mapping_dpad_up(),
         (_, GamepadButton::DpadRight) => message::mapping_dpad_right(),
         (_, GamepadButton::DpadDown) => message::mapping_dpad_down(),
@@ -63,11 +91,11 @@ pub(crate) fn recolor_icon(source: &'static str, foreground: Color) -> svg::Hand
 
 pub(crate) fn button_icon(
     button: GamepadButton,
-    output: DeviceKind,
+    output: OutputKind,
     foreground: Color,
 ) -> svg::Handle {
-    // 配置中暂时无法由 Xbox 360 输出的绑定仍显示其原有目标图标。
-    let source = if is_xbox_button(button, output) {
+    let (lettered, button) = button_art(button, output);
+    let source = if lettered {
         match button {
             GamepadButton::South => xbox::XBOX_BUTTON_A,
             GamepadButton::East => xbox::XBOX_BUTTON_B,

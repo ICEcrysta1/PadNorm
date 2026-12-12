@@ -51,7 +51,7 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::DeviceKind;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::settings::profile::Layer;
 use padnorm_message::Text;
@@ -124,32 +124,33 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
-fn controller_art(id: &str) -> Option<(&'static [u8], &'static str)> {
-    match id {
-        "dualsense_5" => Some(gamepad::DUALSENSE_5),
-        "dualsense_edge" => Some(gamepad::DUALSENSE_EDGE),
-        "xbox_360" => Some(gamepad::XBOX_360),
-        _ => None,
+fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
+    if device.input_buttons.contains(&GamepadButton::LeftFunction) {
+        gamepad::DUALSENSE_EDGE
+    } else if device.has_touchpad() {
+        gamepad::DUALSENSE
+    } else {
+        gamepad::XBOX_360
     }
 }
 
 impl Builtin {
     fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
-        let (svg, layout) = controller_art(device.id)
-            .ok_or_else(|| io::Error::other(message::err_ui_layout_incomplete()))?;
+        let (svg, layout) = controller_art(device);
         let Definition { layout, controls } =
             serde_saphyr::from_str(layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;
-        let expected: Vec<_> = Selection::for_device(device).collect();
+        let expected: Vec<_> = Selection::for_device(device)
+            .filter(|item| item.is_active(touchpad_split))
+            .collect();
+        // 共用轮廓的输入类型只排列本型号可配置的控件。
+        let active = |item: &Selection| expected.contains(item);
         let mut selections = Vec::new();
         let mut active_controls = Vec::new();
         for control in controls {
             let selection = Selection::parse(&control.control)?;
             if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
-            }
-            if !expected.contains(&selection) {
-                return Err(io::Error::other(message::err_ui_layout_unsupported()));
             }
             if (control.interactive || control.half.is_some()) && control.shape_ids.is_empty() {
                 return Err(io::Error::other(message::err_ui_layout_outline()));
@@ -161,20 +162,15 @@ impl Builtin {
             if !explicit_bounds && !shape_bounds {
                 return Err(io::Error::other(message::err_ui_layout_anchor()));
             }
-            if selection.is_active(touchpad_split) {
+            if active(&selection) {
                 selections.push(selection);
                 active_controls.push(control);
             }
         }
-        if selections.len()
-            != expected
-                .iter()
-                .filter(|item| item.is_active(touchpad_split))
-                .count()
-        {
+        if selections.len() != expected.len() {
             return Err(io::Error::other(message::err_ui_layout_incomplete()));
         }
-        let positions = layout.positions(&selections, touchpad_split)?;
+        let positions = layout.positions(&selections, active)?;
         let controls = active_controls
             .into_iter()
             .zip(selections)
@@ -612,7 +608,7 @@ impl Diagram {
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
-        output: DeviceKind,
+        output: OutputKind,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
         let theme = palette;

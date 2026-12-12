@@ -5,12 +5,14 @@ members = [
     "crates/padnorm-app",
     "crates/padnorm-build",
     "crates/padnorm-core",
+    "crates/padnorm-gamepad",
     "crates/padnorm-gui",
     "crates/padnorm-i18n",
     "crates/padnorm-linux-support",
     "crates/padnorm-message",
     "crates/padnorm-platform",
     "crates/padnorm-plugin-api",
+    "crates/padnorm-sdl",
     "crates/padnorm-theme",
     "crates/padnorm-viiper",
     "crates/padnorm-wait",
@@ -32,6 +34,8 @@ files = { path = "crates/files", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
 padnorm-core = { path = "crates/padnorm-core", version = "0.1.0" }
+padnorm-gamepad = { path = "crates/padnorm-gamepad", version = "0.1.0" }
+padnorm-sdl = { path = "crates/padnorm-sdl", version = "0.1.0" }
 padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
 padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
 padnorm-platform = { path = "crates/padnorm-platform", version = "0.1.0" }

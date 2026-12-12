@@ -2,9 +2,11 @@
 
 use std::time::Duration;
 
-use super::Contact;
-use super::DeviceState;
-use super::from_mapped;
+use padnorm_gamepad::inputs::Sample;
+use padnorm_viiper::test_support::Contact;
+use padnorm_viiper::test_support::DeviceState;
+use padnorm_viiper::test_support::from_mapped;
+
 use crate::mapping::ButtonBinding;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
@@ -12,7 +14,6 @@ use crate::mapping::Target;
 use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
-use crate::mapping::gamepad::inputs::Sample;
 use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
 use crate::mapping::gamepad::outputs::tests::dualsense_input;
 use crate::mapping::gamepad::outputs::tests::encode_dualsense as encode;
@@ -23,19 +24,22 @@ use crate::mapping::mouse::State as MouseState;
 use crate::settings::profile::Layer;
 use crate::settings::profile::Profile;
 
-fn edge_model() -> &'static crate::mapping::gamepad::device::models::DeviceDefinition {
-    crate::mapping::gamepad::device::models::find("dualsense_edge").unwrap()
+fn edge_model() -> &'static padnorm_gamepad::models::DeviceDefinition {
+    padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
-struct ButtonFixture(Mapper);
+struct ButtonFixture(Mapper, padnorm_gamepad::inputs::Touchpad);
 
 impl ButtonFixture {
     fn new(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Self {
-        Self(Mapper::new(
-            Self::profile(bindings, touchpad),
-            edge_model().input_capabilities(),
+        Self(
+            Mapper::new(
+                Self::profile(bindings, touchpad),
+                edge_model().input_capabilities(),
+                Default::default(),
+            ),
             Default::default(),
-        ))
+        )
     }
 
     fn profile(bindings: PressTable<ButtonBinding>, touchpad: &TouchpadConfig) -> Profile {
@@ -62,7 +66,7 @@ impl ButtonFixture {
         now: Duration,
     ) -> (DualSenseInputReport, KeyboardState, MouseState) {
         let controls = edge_model().input_buttons;
-        let mut frame = dualsense_input(input, controls);
+        let mut frame = dualsense_input(input, controls, &mut self.1);
         for (index, button) in [GamepadButton::LeftTrigger, GamepadButton::RightTrigger]
             .into_iter()
             .enumerate()
@@ -103,14 +107,17 @@ fn apply(
     encode(
         input,
         controls,
-        &mapper.apply(dualsense_input(input, controls), &[]),
+        &mapper.apply(
+            dualsense_input(input, controls, &mut Default::default()),
+            &[],
+        ),
     )
 }
 
 impl Layer {
     fn parse_for_device(
         content: &str,
-        device: &crate::mapping::gamepad::device::models::DeviceDefinition,
+        device: &padnorm_gamepad::models::DeviceDefinition,
     ) -> std::io::Result<Self> {
         let layer: Self = serde_saphyr::from_str(content).map_err(std::io::Error::other)?;
         layered(layer.clone()).validate_for_device(device)?;
@@ -359,8 +366,9 @@ fn unmapped_touchpad_press_keeps_native_output_and_merges_with_a_mapped_side() {
 
 #[test]
 fn whole_touchpad_maps_both_sides_and_switches_without_changing_bindings() {
+    use padnorm_gamepad::models::InputCapabilities;
+
     use crate::mapping::gamepad::Axis;
-    use crate::mapping::gamepad::device::models::InputCapabilities;
 
     let device = edge_model();
     let mut profile = Profile::for_device(device);
@@ -619,7 +627,7 @@ fn turbo_period_requires_both_press_and_release_intervals() {
 
 #[test]
 fn keyboard_targets_merge_sources_and_preserve_unmapped_dualsense_controls() {
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     for button in [
         GamepadButton::South,
@@ -670,7 +678,7 @@ fn keyboard_targets_merge_sources_and_preserve_unmapped_dualsense_controls() {
 
 #[test]
 fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -716,7 +724,7 @@ fn keyboard_reload_releases_expected_state_without_toggling_a_held_source() {
 
 #[test]
 fn mouse_targets_roundtrip_merge_sources_and_consume_only_mapped_ds_fields() {
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let original = Layer::for_device(device).to_yaml().unwrap();
     for &action in MouseAction::ALL {
         let mut profile = Layer::for_device(device);
@@ -811,7 +819,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
         assert_eq!(keyboard, KeyboardState::default());
     }
 
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -858,7 +866,7 @@ fn mouse_targets_reuse_turbo_toggle_touch_and_release_on_reload() {
 
 #[test]
 fn standard_dualsense_does_not_encode_edge_buttons() {
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let mut profile = Layer::for_device(device);
     profile
         .buttons
@@ -922,7 +930,7 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
 
 #[test]
 fn targets_roundtrip_with_one_explicit_device_field() {
-    let device = crate::mapping::gamepad::device::models::find("dualsense_5").unwrap();
+    let device = padnorm_gamepad::models::find("dualsense").unwrap();
     let profile = Layer::for_device(device);
     let yaml = profile.to_yaml().unwrap();
     assert!(yaml.contains("target:\n      gamepad: south"));
@@ -1045,7 +1053,7 @@ fn viiper_state_keeps_touch_positions_and_calibrated_motion() {
     };
     let mut output = mapper.apply(sample.input, &[]);
     output.suppress_touch = [true, false];
-    let state = from_mapped(device.kind.output_buttons(), &output, &sample);
+    let state = from_mapped(device.default_output.output_buttons(), &output, &sample);
     assert_eq!(
         state.contacts,
         [
