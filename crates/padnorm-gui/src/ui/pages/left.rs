@@ -495,20 +495,17 @@ fn connected_device_name(name: &str) -> &str {
     .unwrap_or(name)
 }
 
-fn battery_indicator(palette: Palette, battery: Battery) -> Option<Element<'static, Message>> {
+fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
     let percent = match battery {
-        Battery::NoBattery => return None,
-        Battery::Unknown | Battery::UnknownLevel => {
-            return Some(
-                graphics::operation_icon(status::BATTERY_UNKNOWN, SIDEBAR_ICON_SIZE, palette.text)
-                    .into(),
-            );
+        Battery::NoBattery | Battery::Unknown | Battery::UnknownLevel => {
+            return graphics::operation_icon(status::BATTERY_UNKNOWN, SIDEBAR_ICON_SIZE, palette.text)
+                .into();
         }
         Battery::Percent(percent) | Battery::Estimated(percent) => percent,
     };
     let fill = battery_color(percent, [palette.danger, palette.warning, palette.success]);
     if matches!(battery, Battery::Estimated(_)) {
-        return Some(battery_icon(palette, percent, fill).into());
+        return battery_icon(palette, percent, fill).into();
     }
     let text_color = battery_color(
         percent,
@@ -526,12 +523,10 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Option<Element<'stat
     .size(theme::CAPTION_SIZE)
     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
     .color(palette.text);
-    Some(
-        row![battery_icon(palette, percent, fill), label]
-            .spacing(4)
-            .align_y(alignment::Vertical::Center)
-            .into(),
-    )
+    row![battery_icon(palette, percent, fill), label]
+        .spacing(4)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn battery_color(percent: u8, [low, middle, high]: [Color; 3]) -> Color {
