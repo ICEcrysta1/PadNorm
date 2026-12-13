@@ -2,3 +2,5 @@
 CC_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-clang"
 WINDRES_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-windres"
 AR_x86_64_pc_windows_gnullvm = "llvm-ar"
+# 由 GNU Make 展开，仅在 Windows 构建 mlua-sys 时让 LuaJIT 的命令语法与解释器保持一致。
+GNUMAKEFLAGS = '$(if $(filter Windows_NT:mlua-sys,$(OS):$(CARGO_PKG_NAME)),SHELL=cmd.exe HOST_SYS=Windows HOST_MSYS=)'

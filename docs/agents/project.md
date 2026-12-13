@@ -10,7 +10,7 @@
 PadNorm/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
-├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
+├── .cargo/config.toml                  LLVM-MinGW 的 CC、WINDRES、AR 和 Windows 下 LuaJIT 的 Make 环境
 ├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 构建命令通过 cargo +工具链选择 GNULLVM
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
