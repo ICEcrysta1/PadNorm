@@ -66,155 +66,228 @@ fn common_button_names_and_family_keycaps() {
 }
 
 #[test]
-fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
+fn edge_to_ds4_keeps_only_unavailable_targets_in_the_input_model() {
+    use GamepadButton::*;
+    use OutputKind::*;
     use iced_controls::graphics::Icon;
 
-    use crate::assets::keys::playstation;
-    use crate::assets::keys::recolor_icon;
-    use crate::assets::keys::switch;
-    use crate::assets::keys::xbox;
+    use crate::assets::keys::button_icon;
 
+    let device = &models::DUALSENSE_EDGE;
     let palette = Palette::default();
     let icons = Default::default();
-    for (button, output, expected) in [
-        (
-            GamepadButton::South,
-            OutputKind::DualSenseEdge,
-            playstation::PLAYSTATION_BUTTON_CROSS,
-        ),
-        (
-            GamepadButton::South,
-            models::STANDARD.default_output,
-            xbox::XBOX_BUTTON_A,
-        ),
-        (
-            GamepadButton::South,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_B,
-        ),
-        (
-            GamepadButton::East,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_A,
-        ),
-        (
-            GamepadButton::West,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_Y,
-        ),
-        (
-            GamepadButton::North,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_X,
-        ),
-        (
-            GamepadButton::LeftTrigger,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_ZL,
-        ),
-        (
-            GamepadButton::LeftStick,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_STICK_SIDE_L,
-        ),
-        (
-            GamepadButton::RightStick,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_STICK_SIDE_R,
-        ),
-        (
-            GamepadButton::Guide,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_HOME,
-        ),
-        (
-            GamepadButton::Misc1,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_CAPTURE,
-        ),
-        (
-            GamepadButton::Misc2,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_C,
-        ),
-        (
-            GamepadButton::LeftPaddle1,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_GL,
-        ),
-        (
-            GamepadButton::RightPaddle1,
-            OutputKind::Switch2Pro,
-            switch::SWITCH_BUTTON_GR,
-        ),
-        (
-            GamepadButton::Misc1,
-            OutputKind::DualSense,
-            playstation::PLAYSTATION5_BUTTON_MUTE,
-        ),
-        (
-            GamepadButton::Misc2,
-            OutputKind::DualSense,
-            crate::assets::navigation::GAMEPAD,
-        ),
-        (
-            GamepadButton::Misc2,
-            OutputKind::Xbox360,
-            crate::assets::navigation::GAMEPAD,
-        ),
-        (
-            GamepadButton::South,
-            OutputKind::DualShock4,
-            playstation::PLAYSTATION_BUTTON_CROSS,
-        ),
-        (
-            GamepadButton::Touchpad,
-            OutputKind::Xbox360,
-            playstation::PLAYSTATION5_TOUCHPAD_PRESS,
-        ),
-        (
-            GamepadButton::LeftPaddle1,
-            OutputKind::Xbox360,
-            xbox::XBOX_ELITE_PADDLE_TOP_LEFT,
-        ),
-        (
-            GamepadButton::RightPaddle1,
-            OutputKind::Xbox360,
-            xbox::XBOX_ELITE_PADDLE_TOP_RIGHT,
-        ),
-        (
-            GamepadButton::LeftPaddle2,
-            OutputKind::Xbox360,
-            xbox::XBOX_ELITE_PADDLE_BOTTOM_LEFT,
-        ),
-        (
-            GamepadButton::RightPaddle2,
-            OutputKind::Xbox360,
-            xbox::XBOX_ELITE_PADDLE_BOTTOM_RIGHT,
-        ),
-        (
-            GamepadButton::LeftPaddle1,
-            OutputKind::DualSenseEdge,
-            playstation::PLAYSTATION5_ELITE_LB,
-        ),
-        (
-            GamepadButton::RightPaddle2,
-            OutputKind::DualSenseEdge,
-            playstation::PLAYSTATION5_ELITE_FN_R,
-        ),
-    ] {
-        let Icon::Svg(icon) = target_icon(palette, &button.into(), output, &icons) else {
+    for &button in device.input_buttons {
+        let expected = match button {
+            Misc1 | LeftPaddle1 | RightPaddle1 | LeftPaddle2 | RightPaddle2 => DualSenseEdge,
+            _ => DualShock4,
+        };
+        assert_eq!(button_model(button, DualShock4, device), expected);
+        let Icon::Svg(icon) = target_icon(palette, &button.into(), DualShock4, device, &icons)
+        else {
             panic!("手柄目标使用内置 SVG 图标");
         };
         assert_eq!(
             icon.id(),
-            recolor_icon(expected, palette.mapping_icon_foreground).id(),
+            button_icon(button, expected, palette.mapping_icon_foreground).id(),
+            "{button:?}"
         );
     }
-    assert_eq!(
-        crate::assets::keys::stick_icons(OutputKind::Switch2Pro),
-        (switch::SWITCH_STICK_TOP_L, switch::SWITCH_STICK_TOP_R),
-    );
+}
+
+#[test]
+fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
+    use GamepadButton::*;
+    use OutputKind::*;
+    use iced_controls::graphics::Icon;
+    use padnorm_core::mapping::TouchpadSide;
+
+    use crate::assets::keys::recolor_icon;
+    use crate::assets::navigation;
+
+    macro_rules! asset {
+        ($path:literal) => {
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/src/ui/assets/keys/",
+                $path,
+                ".svg"
+            ))
+        };
+    }
+
+    let palette = Palette::default();
+    let icons = Default::default();
+    let expected_id = |svg| recolor_icon(svg, palette.mapping_icon_foreground).id();
+    for (button, output, expected) in [
+        (
+            South,
+            DualSenseEdge,
+            asset!("PlayStation Series/Vector/playstation_button_cross"),
+        ),
+        (
+            South,
+            models::STANDARD.default_output,
+            asset!("Xbox Series/Vector/xbox_button_a"),
+        ),
+        (
+            South,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_b"),
+        ),
+        (
+            East,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_a"),
+        ),
+        (
+            West,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_y"),
+        ),
+        (
+            North,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_x"),
+        ),
+        (
+            LeftTrigger,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_zl"),
+        ),
+        (
+            LeftStick,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_stick_side_l"),
+        ),
+        (
+            RightStick,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_stick_side_r"),
+        ),
+        (
+            Guide,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_home"),
+        ),
+        (
+            Misc1,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_sync"),
+        ),
+        (
+            Misc2,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_c"),
+        ),
+        (
+            LeftPaddle1,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_gl"),
+        ),
+        (
+            RightPaddle1,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_button_gr"),
+        ),
+        (
+            Misc1,
+            DualSense,
+            asset!("PlayStation Series/Vector/playstation5_button_mute"),
+        ),
+        (Misc2, DualSense, navigation::GAMEPAD),
+        (Misc2, Xbox360, navigation::GAMEPAD),
+        (
+            South,
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation_button_cross"),
+        ),
+        (
+            Back,
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation4_button_share"),
+        ),
+        (
+            Start,
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation4_button_options"),
+        ),
+        (
+            Touchpad,
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation4_touchpad_press"),
+        ),
+        (Touchpad, Xbox360, navigation::GAMEPAD),
+        (
+            LeftPaddle1,
+            Xbox360,
+            asset!("Xbox Series/Vector/xbox_elite_paddle_top_left"),
+        ),
+        (
+            RightPaddle1,
+            Xbox360,
+            asset!("Xbox Series/Vector/xbox_elite_paddle_top_right"),
+        ),
+        (
+            LeftPaddle2,
+            Xbox360,
+            asset!("Xbox Series/Vector/xbox_elite_paddle_bottom_left"),
+        ),
+        (
+            RightPaddle2,
+            Xbox360,
+            asset!("Xbox Series/Vector/xbox_elite_paddle_bottom_right"),
+        ),
+        (
+            LeftPaddle1,
+            DualSenseEdge,
+            asset!("PlayStation Series/Vector/playstation5_elite_lb"),
+        ),
+        (
+            RightPaddle2,
+            DualSenseEdge,
+            asset!("PlayStation Series/Vector/playstation5_elite_fn_r"),
+        ),
+    ] {
+        let Icon::Svg(icon) =
+            target_icon(palette, &button.into(), output, &models::STANDARD, &icons)
+        else {
+            panic!("手柄目标使用内置 SVG 图标");
+        };
+        assert_eq!(icon.id(), expected_id(expected), "{output:?} {button:?}");
+    }
+    for (selection, output, expected) in [
+        (
+            Selection::LeftStick,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_stick_top_l"),
+        ),
+        (
+            Selection::RightStick,
+            Switch2Pro,
+            asset!("Nintendo Switch 2/Vector/switch_stick_top_r"),
+        ),
+        (
+            Selection::Touchpad(TouchpadSide::Left),
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation4_touchpad_press_left"),
+        ),
+        (
+            Selection::Touchpad(TouchpadSide::Right),
+            DualShock4,
+            asset!("PlayStation Series/Vector/playstation4_touchpad_press_right"),
+        ),
+        (
+            Selection::Touchpad(TouchpadSide::Whole),
+            DualSense,
+            asset!("PlayStation Series/Vector/playstation5_touchpad_press"),
+        ),
+    ] {
+        assert_eq!(
+            selection.icon(palette, output).id(),
+            expected_id(expected),
+            "{output:?} {selection:?}"
+        );
+    }
 }
 
 #[test]

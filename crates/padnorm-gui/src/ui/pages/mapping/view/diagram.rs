@@ -60,6 +60,7 @@ use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
+use super::icons::button_model;
 use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
 use super::positions::CANVAS;
@@ -681,7 +682,11 @@ impl Diagram {
                             #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
                             let binding =
                                 draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                            target_icon(palette, &binding.target, output, icons)
+                            target_icon(palette, &binding.target, output, self.device, icons)
+                        }
+                        Selection::Touchpad(_) => {
+                            let model = button_model(GamepadButton::Touchpad, output, self.device);
+                            target.selection.icon(palette, model).into()
                         }
                         _ => target.selection.icon(palette, output).into(),
                     };

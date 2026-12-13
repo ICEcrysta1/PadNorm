@@ -4,16 +4,16 @@ mod icons;
 
 #[path = "Keyboard & Mouse/mod.rs"]
 pub(crate) mod keyboard_mouse;
-#[path = "Nintendo Switch 2/mod.rs"]
-pub(crate) mod switch;
 #[path = "PlayStation Series/mod.rs"]
-pub(crate) mod playstation;
+mod playstation;
+#[path = "Nintendo Switch 2/mod.rs"]
+mod switch;
 #[path = "System/mod.rs"]
 pub(crate) mod system;
 #[path = "Xbox Series/mod.rs"]
-pub(crate) mod xbox;
+mod xbox;
 
 pub(crate) use icons::button_icon;
 pub(crate) use icons::button_label;
 pub(crate) use icons::recolor_icon;
-pub(crate) use icons::stick_icons;
+pub(crate) use icons::visuals;

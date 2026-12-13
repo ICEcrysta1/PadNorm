@@ -347,7 +347,7 @@ crates/padnorm-gui/
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性及布局外按键与触摸板区域选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
-│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
+│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标，输出不支持的已有目标沿用实体手柄的图标和名称
 │   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
 │   │   │   ├── logo/                   品牌标志素材
@@ -384,12 +384,12 @@ crates/padnorm-gui/
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按控件语义复用译文，按设备系列区分键帽名称，独立选择按键和摇杆图标并为 SVG 换色，未识别型号使用 Xbox 素材
+│   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── Nintendo Switch 2/  Switch 按键和摇杆图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Switch 2 Pro 按键和摇杆图标
+│   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标
 │   │   │   └── status/                 状态与提示图标
 │   │   │       ├── mod.rs                嵌入状态图标
 │   │   │       └── Vector/              状态 SVG 素材

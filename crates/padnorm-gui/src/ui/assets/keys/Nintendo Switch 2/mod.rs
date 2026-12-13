@@ -1,29 +1,43 @@
 #![expect(
     clippy::definition_in_module_root,
-    reason = "资源分类入口集中声明嵌入资源"
+    reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
-pub(crate) const SWITCH_BUTTON_B: &str = include_str!("Vector/switch_button_b.svg");
-pub(crate) const SWITCH_BUTTON_A: &str = include_str!("Vector/switch_button_a.svg");
-pub(crate) const SWITCH_BUTTON_Y: &str = include_str!("Vector/switch_button_y.svg");
-pub(crate) const SWITCH_BUTTON_X: &str = include_str!("Vector/switch_button_x.svg");
-pub(crate) const SWITCH_DPAD_UP: &str = include_str!("Vector/switch_dpad_up.svg");
-pub(crate) const SWITCH_DPAD_RIGHT: &str = include_str!("Vector/switch_dpad_right.svg");
-pub(crate) const SWITCH_DPAD_DOWN: &str = include_str!("Vector/switch_dpad_down.svg");
-pub(crate) const SWITCH_DPAD_LEFT: &str = include_str!("Vector/switch_dpad_left.svg");
-pub(crate) const SWITCH_BUTTON_L: &str = include_str!("Vector/switch_button_l.svg");
-pub(crate) const SWITCH_BUTTON_R: &str = include_str!("Vector/switch_button_r.svg");
-pub(crate) const SWITCH_BUTTON_ZL: &str = include_str!("Vector/switch_button_zl.svg");
-pub(crate) const SWITCH_BUTTON_ZR: &str = include_str!("Vector/switch_button_zr.svg");
-pub(crate) const SWITCH_STICK_SIDE_L: &str = include_str!("Vector/switch_stick_side_l.svg");
-pub(crate) const SWITCH_STICK_SIDE_R: &str = include_str!("Vector/switch_stick_side_r.svg");
-pub(crate) const SWITCH_STICK_TOP_L: &str = include_str!("Vector/switch_stick_top_l.svg");
-pub(crate) const SWITCH_STICK_TOP_R: &str = include_str!("Vector/switch_stick_top_r.svg");
-pub(crate) const SWITCH_BUTTON_MINUS: &str = include_str!("Vector/switch_button_minus.svg");
-pub(crate) const SWITCH_BUTTON_PLUS: &str = include_str!("Vector/switch_button_plus.svg");
-pub(crate) const SWITCH_BUTTON_HOME: &str = include_str!("Vector/switch_button_home.svg");
-// 素材包用 sync 命名了截图键的方框圆环图标。
-pub(crate) const SWITCH_BUTTON_CAPTURE: &str = include_str!("Vector/switch_button_sync.svg");
-pub(crate) const SWITCH_BUTTON_C: &str = include_str!("Vector/switch_button_c.svg");
-pub(crate) const SWITCH_BUTTON_GL: &str = include_str!("Vector/switch_button_gl.svg");
-pub(crate) const SWITCH_BUTTON_GR: &str = include_str!("Vector/switch_button_gr.svg");
+use super::icons::GamepadVisuals;
+use crate::assets::navigation;
+
+pub(super) const SWITCH_2_PRO: GamepadVisuals = GamepadVisuals {
+    south: include_str!("Vector/switch_button_b.svg"),
+    east: include_str!("Vector/switch_button_a.svg"),
+    west: include_str!("Vector/switch_button_y.svg"),
+    north: include_str!("Vector/switch_button_x.svg"),
+    dpad_up: include_str!("Vector/switch_dpad_up.svg"),
+    dpad_right: include_str!("Vector/switch_dpad_right.svg"),
+    dpad_down: include_str!("Vector/switch_dpad_down.svg"),
+    dpad_left: include_str!("Vector/switch_dpad_left.svg"),
+    left_shoulder: include_str!("Vector/switch_button_l.svg"),
+    right_shoulder: include_str!("Vector/switch_button_r.svg"),
+    left_trigger: include_str!("Vector/switch_button_zl.svg"),
+    right_trigger: include_str!("Vector/switch_button_zr.svg"),
+    left_stick_press: include_str!("Vector/switch_stick_side_l.svg"),
+    right_stick_press: include_str!("Vector/switch_stick_side_r.svg"),
+    left_stick: include_str!("Vector/switch_stick_top_l.svg"),
+    right_stick: include_str!("Vector/switch_stick_top_r.svg"),
+    back: include_str!("Vector/switch_button_minus.svg"),
+    start: include_str!("Vector/switch_button_plus.svg"),
+    guide: include_str!("Vector/switch_button_home.svg"),
+    // 素材包用 sync 命名了截图键的方框圆环图标。
+    misc1: include_str!("Vector/switch_button_sync.svg"),
+    misc2: include_str!("Vector/switch_button_c.svg"),
+    misc3: navigation::GAMEPAD,
+    misc4: navigation::GAMEPAD,
+    misc5: navigation::GAMEPAD,
+    misc6: navigation::GAMEPAD,
+    touchpad: navigation::GAMEPAD,
+    touchpad_left: navigation::GAMEPAD,
+    touchpad_right: navigation::GAMEPAD,
+    left_paddle1: include_str!("Vector/switch_button_gl.svg"),
+    right_paddle1: include_str!("Vector/switch_button_gr.svg"),
+    left_paddle2: navigation::GAMEPAD,
+    right_paddle2: navigation::GAMEPAD,
+};

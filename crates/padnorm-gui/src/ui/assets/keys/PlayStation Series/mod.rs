@@ -1,46 +1,58 @@
 #![expect(
     clippy::definition_in_module_root,
-    reason = "资源分类入口集中声明嵌入资源"
+    reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
-pub(crate) const PLAYSTATION5_BUTTON_CREATE: &str =
-    include_str!("Vector/playstation5_button_create.svg");
-pub(crate) const PLAYSTATION5_BUTTON_MUTE: &str =
-    include_str!("Vector/playstation5_button_mute.svg");
-pub(crate) const PLAYSTATION5_BUTTON_OPTIONS: &str =
-    include_str!("Vector/playstation5_button_options.svg");
-pub(crate) const PLAYSTATION5_ELITE_FN_L: &str = include_str!("Vector/playstation5_elite_fn_l.svg");
-pub(crate) const PLAYSTATION5_ELITE_FN_R: &str = include_str!("Vector/playstation5_elite_fn_r.svg");
-pub(crate) const PLAYSTATION5_ELITE_LB: &str = include_str!("Vector/playstation5_elite_lb.svg");
-pub(crate) const PLAYSTATION5_ELITE_RB: &str = include_str!("Vector/playstation5_elite_rb.svg");
-pub(crate) const PLAYSTATION5_TOUCHPAD_PRESS: &str =
-    include_str!("Vector/playstation5_touchpad_press.svg");
-pub(crate) const PLAYSTATION5_TOUCHPAD_PRESS_LEFT: &str =
-    include_str!("Vector/playstation5_touchpad_press_left.svg");
-pub(crate) const PLAYSTATION5_TOUCHPAD_PRESS_RIGHT: &str =
-    include_str!("Vector/playstation5_touchpad_press_right.svg");
-pub(crate) const PLAYSTATION_BUTTON_ANALOG: &str =
-    include_str!("Vector/playstation_button_analog.svg");
-pub(crate) const PLAYSTATION_BUTTON_CIRCLE: &str = include_str!("Vector/playstation_button_circle.svg");
-pub(crate) const PLAYSTATION_BUTTON_CROSS: &str = include_str!("Vector/playstation_button_cross.svg");
-pub(crate) const PLAYSTATION_BUTTON_SQUARE: &str = include_str!("Vector/playstation_button_square.svg");
-pub(crate) const PLAYSTATION_BUTTON_TRIANGLE: &str =
-    include_str!("Vector/playstation_button_triangle.svg");
-pub(crate) const PLAYSTATION_DPAD_DOWN: &str = include_str!("Vector/playstation_dpad_down.svg");
-pub(crate) const PLAYSTATION_DPAD_LEFT: &str = include_str!("Vector/playstation_dpad_left.svg");
-pub(crate) const PLAYSTATION_DPAD_RIGHT: &str = include_str!("Vector/playstation_dpad_right.svg");
-pub(crate) const PLAYSTATION_DPAD_UP: &str = include_str!("Vector/playstation_dpad_up.svg");
-pub(crate) const PLAYSTATION_STICK_SIDE_L: &str =
-    include_str!("Vector/playstation_stick_side_l.svg");
-pub(crate) const PLAYSTATION_STICK_SIDE_R: &str =
-    include_str!("Vector/playstation_stick_side_r.svg");
-pub(crate) const PLAYSTATION_STICK_TOP_L: &str = include_str!("Vector/playstation_stick_top_l.svg");
-pub(crate) const PLAYSTATION_STICK_TOP_R: &str = include_str!("Vector/playstation_stick_top_r.svg");
-pub(crate) const PLAYSTATION_TRIGGER_L1_ALTERNATIVE: &str =
-    include_str!("Vector/playstation_trigger_l1_alternative.svg");
-pub(crate) const PLAYSTATION_TRIGGER_L2_ALTERNATIVE: &str =
-    include_str!("Vector/playstation_trigger_l2_alternative.svg");
-pub(crate) const PLAYSTATION_TRIGGER_R1_ALTERNATIVE: &str =
-    include_str!("Vector/playstation_trigger_r1_alternative.svg");
-pub(crate) const PLAYSTATION_TRIGGER_R2_ALTERNATIVE: &str =
-    include_str!("Vector/playstation_trigger_r2_alternative.svg");
+use super::icons::GamepadVisuals;
+use crate::assets::navigation;
+
+pub(super) const DUALSENSE: GamepadVisuals = GamepadVisuals {
+    south: include_str!("Vector/playstation_button_cross.svg"),
+    east: include_str!("Vector/playstation_button_circle.svg"),
+    west: include_str!("Vector/playstation_button_square.svg"),
+    north: include_str!("Vector/playstation_button_triangle.svg"),
+    dpad_up: include_str!("Vector/playstation_dpad_up.svg"),
+    dpad_right: include_str!("Vector/playstation_dpad_right.svg"),
+    dpad_down: include_str!("Vector/playstation_dpad_down.svg"),
+    dpad_left: include_str!("Vector/playstation_dpad_left.svg"),
+    left_shoulder: include_str!("Vector/playstation_trigger_l1_alternative.svg"),
+    right_shoulder: include_str!("Vector/playstation_trigger_r1_alternative.svg"),
+    left_trigger: include_str!("Vector/playstation_trigger_l2_alternative.svg"),
+    right_trigger: include_str!("Vector/playstation_trigger_r2_alternative.svg"),
+    left_stick_press: include_str!("Vector/playstation_stick_side_l.svg"),
+    right_stick_press: include_str!("Vector/playstation_stick_side_r.svg"),
+    left_stick: include_str!("Vector/playstation_stick_top_l.svg"),
+    right_stick: include_str!("Vector/playstation_stick_top_r.svg"),
+    back: include_str!("Vector/playstation5_button_create.svg"),
+    start: include_str!("Vector/playstation5_button_options.svg"),
+    guide: include_str!("Vector/playstation_button_analog.svg"),
+    misc1: include_str!("Vector/playstation5_button_mute.svg"),
+    misc2: navigation::GAMEPAD,
+    misc3: navigation::GAMEPAD,
+    misc4: navigation::GAMEPAD,
+    misc5: navigation::GAMEPAD,
+    misc6: navigation::GAMEPAD,
+    touchpad: include_str!("Vector/playstation5_touchpad_press.svg"),
+    touchpad_left: include_str!("Vector/playstation5_touchpad_press_left.svg"),
+    touchpad_right: include_str!("Vector/playstation5_touchpad_press_right.svg"),
+    left_paddle1: include_str!("Vector/playstation5_elite_lb.svg"),
+    right_paddle1: include_str!("Vector/playstation5_elite_rb.svg"),
+    left_paddle2: navigation::GAMEPAD,
+    right_paddle2: navigation::GAMEPAD,
+};
+
+pub(super) const DUALSENSE_EDGE: GamepadVisuals = GamepadVisuals {
+    left_paddle2: include_str!("Vector/playstation5_elite_fn_l.svg"),
+    right_paddle2: include_str!("Vector/playstation5_elite_fn_r.svg"),
+    ..DUALSENSE
+};
+
+pub(super) const DUALSHOCK_4: GamepadVisuals = GamepadVisuals {
+    back: include_str!("Vector/playstation4_button_share.svg"),
+    start: include_str!("Vector/playstation4_button_options.svg"),
+    misc1: navigation::GAMEPAD,
+    touchpad: include_str!("Vector/playstation4_touchpad_press.svg"),
+    touchpad_left: include_str!("Vector/playstation4_touchpad_press_left.svg"),
+    touchpad_right: include_str!("Vector/playstation4_touchpad_press_right.svg"),
+    ..DUALSENSE
+};
