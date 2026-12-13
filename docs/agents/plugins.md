@@ -4,9 +4,7 @@
 
 ## 目录与职责
 
-`plugins/` 只存放第三方 Git 子模块，示例位于 `docs/plugins/example/`。`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm-core`、引用 `crates/padnorm-core/src/` 文件或自行复制接口类型。核心负责映射目标、Shift 层和输出归并，SDL 负责采样，VIIPER 负责虚拟设备和报告编码。
-
-根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde，并定义插件主题回调采用的 `ThemeAppearance` 与 `ThemeRadii`。主程序启动时读取 EXE 同级插件目录的声明，工作进程加载外置 `main.lua`。管理器新装默认停用，手动放入插件目录且没有 GUID 偏好记录时默认启用。纯主题插件仅在主题求值时独立运行，其余已启用插件按设备建立输入会话。接口与使用说明见 `docs/plugins/README.md`。
+只允许修改目录树
 
 ```text
 PadNorm/
