@@ -156,8 +156,8 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
-                device("1", "Edge One Wireless Controller", edge),
-                device("2", "Edge Two control", edge),
+                device("1", "edge One Wireless Controller", edge),
+                device("2", "Edge One SE control", edge),
                 device("3", "8BitDo Pro 2", xbox),
             ]),
             DeviceUpdate::Session {
@@ -168,8 +168,9 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         ]
         .into_iter(),
     );
+    assert!(sidebar.devices.iter().map(|device| device.info.id.as_str()).eq(["3", "1", "2"]));
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
-    assert_eq!(sidebar.selected_name(), Some("Edge One"));
+    assert_eq!(sidebar.selected_name(), Some("edge One"));
     assert!(
         !sidebar.update_devices(
             [DeviceUpdate::Battery {
@@ -182,7 +183,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
-    assert_eq!(sidebar.selected_name(), Some("Edge Two"));
+    assert_eq!(sidebar.selected_name(), Some("Edge One SE"));
     assert_eq!(
         sidebar.selected_device().unwrap().battery,
         Battery::Percent(65)
@@ -205,6 +206,7 @@ fn debug_previews_follow_connections() {
     let (commands, _) = mpsc::channel();
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
+    assert!(sidebar.previews().map(input_name).is_sorted());
 
     let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     sidebar.update(Message::Select(Selection::Preview(dualsense.id)));

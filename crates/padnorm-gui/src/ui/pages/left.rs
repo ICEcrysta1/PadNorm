@@ -167,7 +167,10 @@ impl Sidebar {
                 }
             }
         }
-        if inventory_changed && self.selected_device().is_none() {
+        if !inventory_changed {
+            return false;
+        }
+        if self.selected_device().is_none() {
             let preview = selected_model.filter(|_| self.debug);
             self.selected = preview
                 .and_then(|model| {
@@ -183,7 +186,10 @@ impl Sidebar {
                         .map(|device| Selection::Device(device.info.id.clone()))
                 });
         }
-        inventory_changed
+        // 先按原有规则确定选区，再按卡片显示名称排列已连接设备。
+        self.devices
+            .sort_by_cached_key(|device| connected_device_name(&device.info.name).to_lowercase());
+        true
     }
 
     pub(in crate::ui) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
@@ -214,14 +220,16 @@ impl Sidebar {
             .or_else(|| self.selected_model().map(input_name))
     }
 
-    fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> + '_ {
-        DEVICES.iter().copied().filter(|model| {
-            self.debug
-                && !self
-                    .devices
-                    .iter()
-                    .any(|device| device.info.model == *model)
-        })
+    fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> {
+        let mut previews: Vec<_> = DEVICES
+            .iter()
+            .copied()
+            .filter(|model| {
+                self.debug && !self.devices.iter().any(|device| device.info.model == *model)
+            })
+            .collect();
+        previews.sort_by_cached_key(|model| input_name(model).to_lowercase());
+        previews.into_iter()
     }
 
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(
