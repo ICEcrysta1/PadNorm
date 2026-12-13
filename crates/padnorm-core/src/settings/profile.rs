@@ -33,7 +33,9 @@ use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::plugins::Registry;
-use crate::plugins::validate_id;
+use crate::plugins::deserialize_control_id;
+use crate::plugins::repair_config_values;
+use crate::plugins::validate_control_id;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PluginSlot {
@@ -52,7 +54,7 @@ impl PluginSlot {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginOverride {
-    #[serde(deserialize_with = "crate::plugins::deserialize_control_id")]
+    #[serde(deserialize_with = "deserialize_control_id")]
     pub target: ControlId,
     pub(crate) values: BTreeMap<String, ConfigValue>,
 }
@@ -247,11 +249,9 @@ impl Layer {
     }
 }
 
-/// 各型号共用完整的四层映射，型号标识只记录配置归属。
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// 所有型号共用的四层映射，未指定输出时按当前输入设备选择。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) device: Option<String>,
     /// 未指定时使用输入类型对应的默认输出。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputKind>,
@@ -261,43 +261,28 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn device_id(&self) -> Option<&str> {
-        self.device.as_deref()
-    }
-
-    pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        Self {
-            device: Some(device.id.to_owned()),
-            output: None,
-            touchpad_split: false,
-            layers: Default::default(),
-        }
-    }
-
-    pub(crate) fn identify_device(&mut self, device: &DeviceDefinition) {
-        self.device = Some(device.id.to_owned());
-    }
-
     pub fn output_kind(&self, device: &DeviceDefinition) -> OutputKind {
         self.output.unwrap_or(device.default_output)
     }
 
     /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
     /// 配置捡回到默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
-    pub(crate) fn repair(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+    pub(crate) fn repair(content: &str) -> io::Result<Self> {
         use serde_json::Value;
-        // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
+        // 与严格解析共用 SourceValue 预处理，按原文恢复未加引号标量
         // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤未知字段，
         // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
         let (root, _) = profile_source(content)?;
-        let mut profile = Self::for_device(device);
-        profile.output = root
-            .get("output")
-            .and_then(|value| OutputKind::deserialize(value).ok());
-        profile.touchpad_split = root
-            .get("touchpad_split")
-            .and_then(Value::as_bool)
-            .unwrap_or_default();
+        let mut profile = Self {
+            output: root
+                .get("output")
+                .and_then(|value| OutputKind::deserialize(value).ok()),
+            touchpad_split: root
+                .get("touchpad_split")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
+            ..Default::default()
+        };
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (layer, layer_value) in profile.layers.iter_mut().zip(layers) {
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
@@ -326,10 +311,18 @@ impl Profile {
                 {
                     layer.touchpad = touchpad;
                 }
-                if let Some(value) = layer_value.get("plugin_config")
-                    && let Ok(config) = serde_json::from_value::<PluginOverrides>(value.clone())
-                {
-                    *layer.plugin_config_mut() = config;
+                if let Some(config) = layer_value.get("plugin_config").and_then(Value::as_object) {
+                    for (slot, entry) in config {
+                        let values = repair_config_values(entry.get("values"));
+                        if !values.is_empty()
+                            && let Some(target) = entry.get("target")
+                            && let Ok(target) = deserialize_control_id(target)
+                        {
+                            layer
+                                .plugin_config
+                                .insert(slot.clone(), PluginOverride { target, values });
+                        }
+                    }
                 }
             }
         }
@@ -337,7 +330,7 @@ impl Profile {
         Ok(profile)
     }
 
-    pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+    pub(crate) fn parse(content: &str) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
         let (root, target_error) = profile_source(content)?;
         if let Some(error) = target_error {
@@ -347,7 +340,6 @@ impl Profile {
         for layer in &mut profile.layers {
             layer.fill_defaults();
         }
-        profile.identify_device(device);
         profile.validate()?;
         Ok(profile)
     }
@@ -398,7 +390,6 @@ impl Profile {
     /// 按配置类型选择最小的独立修改单位，包括整个目标、单个配置值及整组控制点。
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
         Self {
-            device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
             output: apply_draft_diff(&base.output, &ours.output, &theirs.output),
             touchpad_split: apply_draft_diff(
                 &base.touchpad_split,
@@ -888,7 +879,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, target_error: &mut Optio
                 || PressSource::all().any(|source| source.key() == *slot);
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
-                    filter_control_id(target, content);
+                    filter_control_target(target, content, target_error);
                 }
                 true
             } else {
@@ -935,31 +926,23 @@ fn filter_binding(value: &mut SourceValue, content: &str, target_error: &mut Opt
 
 /// 目标引用还会校验 ID；直接给 serde 会把此错误的消息字段展平。
 fn filter_control_target(value: &mut SourceValue, content: &str, target_error: &mut Option<Text>) {
-    filter_control_id(value, content);
+    let Some(id) = value.mapping_mut() else {
+        return;
+    };
+    id.retain(|key, _| key == "plugin" || key == "id");
+    restore_string(id.get_mut("id"), content, false);
     if target_error.is_some() {
         return;
     }
-    let SourceKind::Mapping(id) = &value.value else {
-        return;
-    };
     let fields = ["plugin", "id"].map(|key| {
         id.get(key)
             .and_then(SourceValue::scalar)
             .and_then(serde_json::Value::as_str)
     });
     if let [Some(plugin), Some(control)] = fields
-        && let Err(error) = validate_id(plugin).and_then(|()| validate_id(control))
+        && let Err(error) = validate_control_id(plugin, control)
     {
         *target_error = Some(crate::integrations::errors::to_text(&error));
-    }
-}
-
-fn filter_control_id(value: &mut SourceValue, content: &str) {
-    if let Some(id) = value.mapping_mut() {
-        id.retain(|key, _| key == "plugin" || key == "id");
-        for key in ["plugin", "id"] {
-            restore_string(id.get_mut(key), content, false);
-        }
     }
 }
 

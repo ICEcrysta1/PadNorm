@@ -91,11 +91,11 @@ use crate::discovery::wide;
 use crate::discovery::xusb_started;
 use crate::process::background;
 
-const GUARDIAN_ARGUMENT: &str = "--edge-hidhide-guardian";
+const GUARDIAN_ARGUMENT: &str = "--hidhide-guardian";
 const CYCLE_ARGUMENT: &str = "--cycle-gamepad-usb-port";
 const SUSPEND_ARGUMENT: &str = "--suspend-gamepad-usb-device";
-// 所有型号及旧版程序共用全局租约，不能按型号拆开 HidHide 的配置锁。
-const LEASE_EVENT: &str = r"Global\VisionOutput.EdgeHidHide.Lease";
+// 所有型号共用 HidHide 的全局配置锁。
+const LEASE_EVENT: &str = r"Global\PadNorm.HidHide.Lease";
 const GET_WHITELIST: u32 = 0x8001_6000;
 const SET_WHITELIST: u32 = 0x8001_6004;
 const GET_BLACKLIST: u32 = 0x8001_6008;
@@ -749,7 +749,7 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
             return Err(HidHideError::StartupChanged.into());
         }
     }
-    let prefix = format!(r"Local\VisionOutput.EdgeHidHide.{}", std::process::id());
+    let prefix = format!(r"Local\PadNorm.HidHide.{}", std::process::id());
     let plan = GuardianPlan {
         parent_pid: std::process::id(),
         stop_event: format!("{prefix}.stop"),
@@ -1306,7 +1306,7 @@ fn suspend_device<'a>(
     instance_id: &str,
     report: &'a dyn Fn(Event, io::Error),
 ) -> io::Result<SuspendedDevice<'a>> {
-    let prefix = format!(r"Local\VisionOutput.SuspendUsb.{}", std::process::id());
+    let prefix = format!(r"Local\PadNorm.SuspendUsb.{}", std::process::id());
     let ready_name = format!("{prefix}.ready");
     let resume_name = format!("{prefix}.resume");
     let ready = Handle::event(&ready_name)?;

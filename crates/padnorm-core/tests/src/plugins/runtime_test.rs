@@ -127,9 +127,9 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
             ..Default::default()
         }
     );
-    let legacy = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
-    assert_eq!(legacy.active_thumb, None);
-    assert_eq!(legacy.radii, padnorm_plugin_api::ThemeRadii::default());
+    let defaults = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
+    assert_eq!(defaults.active_thumb, None);
+    assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
     let dropdown = load_theme(&registry, &selection, crate::settings::Language::Fr).unwrap();
     assert_eq!(dropdown.radii.segment_option, None);
     assert_eq!(dropdown.radii.select_option, Some(3.0));
@@ -459,6 +459,22 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     }));
     runtime.configure(&registry);
     assert!(runtime.workers[0].is_none());
+    // 同目录重装仅修正脚本，清单内容和 GUID 完全一致，也必须撤销原实例的失败状态。
+    std::fs::write(first.join("main.lua"), script).unwrap();
+    let previous = registry.clone();
+    registry.manifests[0] = Arc::new((*registry.manifests[0]).clone());
+    assert!(!registry.retains_session(&previous, &registry.manifests[0].guid));
+    assert!(registry.retains_session(&previous, &registry.manifests[1].guid));
+    runtime.configure(&registry);
+    assert!(runtime.diagnostics.is_empty());
+    runtime.input(vec![InputFrame::default(); 2]);
+    wait(&mut runtime, |runtime| {
+        runtime.outputs()[0].buttons.contains_key("action")
+    });
+    assert_eq!(
+        runtime.workers[1].as_ref().unwrap().thread.thread().id(),
+        survivor
+    );
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
@@ -821,7 +837,7 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
 }
 
 #[test]
-fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
+fn process_receives_binding_source_config_and_curve() {
     let script = r#"
         local curve
         return {
@@ -839,7 +855,7 @@ fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
             shutdown = function() end,
         }
     "#;
-    let (registry, directory) = fixture("legacy-fields", script);
+    let (registry, directory) = fixture("binding-fields", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     let mut input = PluginInput::default();
     input
@@ -966,6 +982,7 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
         .unwrap();
     next.register_at((*registry.manifests[0]).clone(), &directory)
         .unwrap();
+    next.manifests[1] = registry.manifests[0].clone();
     runtime.configure(&next);
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert!(runtime.outputs()[1].buttons["action"].pressed);

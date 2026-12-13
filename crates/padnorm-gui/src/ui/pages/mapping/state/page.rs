@@ -118,8 +118,7 @@ impl Page {
     }
 
     fn refresh_profile_diff(&mut self, baseline: &Snapshot) {
-        self.profile_fields_changed = self.draft.device_id() != baseline.profile.device_id()
-            || self.draft.output != baseline.profile.output
+        self.profile_fields_changed = self.draft.output != baseline.profile.output
             || self.draft.touchpad_split != baseline.profile.touchpad_split;
     }
 
@@ -137,8 +136,7 @@ impl Page {
             self.replace_draft(new.clone());
             return;
         }
-        let mut profile_changed = old.profile.device_id() != new.profile.device_id()
-            || old.profile.output != new.profile.output
+        let mut profile_changed = old.profile.output != new.profile.output
             || old.profile.touchpad_split != new.profile.touchpad_split;
         self.refresh_profile_diff(new);
         for (index, (old_layer, new_layer)) in old

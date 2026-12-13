@@ -213,8 +213,16 @@ impl Page {
             description = description.push(control_text::caption(palette, text));
         }
         if !entry.is_registered() {
+            let failed = message::plugin_load_failed();
+            let error = if entry.source == PluginSource::Online && manifest.is_some()
+                && let Some(directory) = entry.directory.file_name()
+            {
+                padnorm_i18n::display::detail(failed, directory.to_string_lossy())
+            } else {
+                failed.to_owned()
+            };
             description = description.push(
-                control_text::caption(palette, message::plugin_load_failed())
+                control_text::caption(palette, error)
                     .color(palette.danger_text),
             );
         } else if self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed) {

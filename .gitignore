@@ -260,6 +260,5 @@ Thumbs.db
 # 根目录本地测试数据；模块内的 assets/ 随源码入库。
 /assets/
 
-# 本地插件；仅保留官方示例与插件目录说明。
+# 本地插件，SDK 和示例位于 docs/plugins/。
 /plugins/*
-!/plugins/README.md

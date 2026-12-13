@@ -588,13 +588,13 @@ pub enum AxisOutput {
     Trigger(ButtonState),
 }
 
-/// 处理器产生的摇杆期望输出，由核心按目标协议精度编码。
+/// 映射后的摇杆输出，由虚拟设备按目标协议精度编码。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StickOutput {
     /// 有限的归一化 X、Y 坐标；X 正向为右，Y 正向为上。
     pub position: [f64; 2],
     /// 输出坐标及协议量化结果必须满足的边界。
     pub boundary: StickBoundary,
-    /// 首次协议编码使用的量化方式；核心仍须保证编码结果满足 `boundary`。
+    /// 协议编码使用的量化方式，量化结果仍需满足 `boundary`。
     pub quantization: Quantization,
 }

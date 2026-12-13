@@ -13,7 +13,6 @@ pub use iced::Theme;
 use iced::advanced::graphics::text::cosmic_text::fontdb::Source;
 use iced::advanced::graphics::text::font_system;
 pub use iced::border::Radius;
-pub use iced::color;
 pub use iced::font;
 pub use iced::theme;
 

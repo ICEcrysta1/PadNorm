@@ -18,7 +18,6 @@ use padnorm_platform::directory_watch::ChangeWatch;
 use super::LoadedProfile;
 use super::Snapshot;
 use super::load_active;
-use super::parse_at;
 use super::repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
@@ -27,7 +26,7 @@ use crate::integrations::output::Output;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
 
-/// 配置始终携带所属型号，避免切换界面或热加载时应用到另一种设备。
+/// 热加载按目录定位接收更新的设备，映射内容与型号无关。
 #[derive(Clone, Debug)]
 pub(crate) struct DeviceProfile {
     pub(crate) device: &'static DeviceDefinition,
@@ -96,19 +95,21 @@ impl ProfileWatch {
         {
             (text, current.profile.clone())
         } else {
-            match parse_at(&path, &text, device) {
+            match Profile::parse(&text) {
                 Ok(profile) => (text, profile),
                 Err(_) => {
-                    let last_good = repair_content(
-                        device,
-                        &path,
-                        &text,
-                        self.current
-                            .as_ref()
-                            .map(|current| (current.path.as_path(), current.profile_text.as_str())),
-                        self.current.as_ref().map(|current| &current.profile),
-                    )?;
-                    repair_profile(&path, &text, &last_good, device)?
+                    let replacement = match &self.current {
+                        Some(current) if current.path == path => current.profile_text.clone(),
+                        Some(current) => current
+                            .profile
+                            .to_yaml()
+                            .map_err(|error| error_at(&path, error))?,
+                        None => Profile::repair(&text)
+                            .unwrap_or_default()
+                            .to_yaml()
+                            .map_err(|error| error_at(&path, error))?,
+                    };
+                    repair_profile(&path, &text, &replacement)?
                 }
             }
         };
@@ -295,26 +296,6 @@ fn report_reload_error(
             output.error(category, error);
         }
     }
-}
-
-/// 热加载修复内容依次采用同路径上次原文、已应用配置、抢救结果或设备默认。
-fn repair_content(
-    device: &DeviceDefinition,
-    path: &Path,
-    text: &str,
-    previous: Option<(&Path, &str)>,
-    current: Option<&Profile>,
-) -> io::Result<String> {
-    if let Some((_, previous)) = previous.filter(|(previous_path, _)| *previous_path == path) {
-        return Ok(previous.to_owned());
-    }
-    let content = match current {
-        Some(profile) => profile.to_yaml(),
-        None => Profile::repair(text, device)
-            .unwrap_or_else(|_| Profile::for_device(device))
-            .to_yaml(),
-    };
-    content.map_err(|error| error_at(path, error))
 }
 
 #[cfg(test)]

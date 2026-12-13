@@ -43,7 +43,7 @@ PadNorm/
 │   │   │   ├── fields/               mod.rs、单行输入、数值草稿、滑块与曲线预览
 │   │   │   ├── overlays/             mod.rs、三点菜单与下拉选择，弹层外框使用触发控件圆角
 │   │   │   │   ├── anchored.rs      锚定弹层生命周期、定位和事件隔离，展开时重置内容状态，委托内容和滚动条绘制
-│   │   │   │   ├── select.rs        文本及图标下拉，按原文或统一 Unicode 转写首字母循环定位、滚动及回车确认
+│   │   │   │   ├── select.rs        文本与图标下拉、按原文或 Unicode 转写首字母定位、按选项值保持键盘焦点、滚动与确认
 │   │   │   │   └── scrollbar.rs     滑块轨道、Iced 滚动状态同步、绘制和拖拽坐标转换
 │   │   │   ├── interaction/          mod.rs、输入锁定与事件转发、稳定键排序与换位动画
 │   │   │   ├── graphics/
@@ -110,21 +110,25 @@ PadNorm/
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
-│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码、震动与灯色分通道更新
-│   │   ├── tests/src/server_test.rs    虚拟设备离线挂接和 USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
+│   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
+│   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
 │       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含可选单触点的输入帧及输出帧
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
-│   └── README.md                       外置声明和Lua入口、输入输出及绑定、异步生命周期、模块ABI与恢复、官方直通示例链接
 ├── scripts/                            本地工具脚本
 │   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径
 ├── docs/
+│   ├── plugins/                        LuaJIT 插件 SDK
+│   │   ├── README.md                   清单、绑定、会话回调、主题和发布说明
+│   │   ├── .luarc.json                 编辑器类型检查配置
+│   │   ├── example/                    示例清单、配置和 Lua 入口
+│   │   └── types/padnorm.lua           开发期类型声明
 │   └── agents/                         面向智能体的分类文档
 │       ├── index.md                    分类索引
 │       ├── project.md                  根目录、依赖与本地资源边界
-│       ├── devices.md                  DS与Xbox设备、报告推进与公共输出、独立素材及共用隔离生命周期
+│       ├── devices.md                  SDL 采样、设备隔离与重连、虚拟输出及反馈
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── branding/                           与前端无关的应用品牌素材
@@ -151,7 +155,7 @@ PadNorm/
 │   ├── sdl3/、sdl3_linux/             SDL3 Windows DLL 或 Linux 共享库、许可、归档与构建缓存
 │   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
 │   └── dist/                           按发布命令示例组装的发行目录
-│       └── plugins/                    仅由安装操作创建，不读取或迁移旧平铺插件目录
+│       └── plugins/                    运行时插件目录，按来源扫描直属插件目录
 │           ├── offline/                本地安装插件，专属本地管理列表
 │           └── online/                 在线下载插件，专属在线管理列表
 └── .tmp/                               本地临时文件，不入库
@@ -167,14 +171,14 @@ crates/padnorm-core/
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 插件分类扫描、GUID 冲突、条目诊断、不可变注册快照、按类型注册和索引控件及定位已注册按钮图标
-│   │   ├── preferences.rs              插件偏好模型、磁盘读取与损坏条目修复
+│   │   ├── registry.rs                 按来源扫描插件、校验 GUID 和控件 ID、识别冲突、复用未替换的清单实例并生成分类索引
+│   │   ├── preferences.rs              按 GUID 读取插件偏好，逐项恢复配置值，无法确认启停状态时停用受影响插件
 │   │   ├── manifest.rs                 插件清单读取、控件声明枚举、声明校验的字段诊断及相对路径校验
 │   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调及主题值反序列化、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断并回收进程
+│   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，管理会话阶段、超时、重算、诊断和回收
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
 │   ├── mapping/                        抽象映射、实体输入与原生输出
@@ -182,7 +186,7 @@ crates/padnorm-core/
 │   │   ├── validation.rs               映射配置校验的结构化错误，曲线错误提示使用实际校验范围
 │   │   ├── injection.rs                键鼠共用的边沿同步、失败处理与 Win32 SendInput 调用
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
-│   │   │   ├── mod.rs                  抽象手柄映射与原生协议模块入口
+│   │   │   ├── mod.rs                  抽象手柄映射、设备运行时和输出端点衔接入口
 │   │   │   ├── target.rs               绑定目标与虚拟输出协议支持判断
 │   │   │   ├── mapper/
 │   │   │   │   ├── mod.rs              手柄映射模块声明与导出
@@ -232,7 +236,7 @@ crates/padnorm-core/
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、按平台规则合并和更新设备记录、校验与字段修复、系统语言和插件语言切换通知
-│       └── profile.rs                 所有型号共用的四层按键、轴与触摸板分区配置，记录所属型号和可选虚拟输出，负责 YAML 编解码、结构校验、修复与三方合并
+│       └── profile.rs                 各型号共用的四层按键与轴、触摸板和局部插件参数，按当前输入型号解析默认输出，负责 YAML 编解码、逐项修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
     ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
     └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
@@ -242,18 +246,13 @@ crates/padnorm-core/
         │   └── output_test.rs                    验证通知仅交给传入的接收方
         ├── mapping/
         │   ├── gamepad/
-        │   │   ├── mapper/mapping_test.rs          输入能力切换、触摸板按压与分区、插件绑定失效、贡献合并、多源目标与 Shift 混流
+        │   │   ├── mapper/mapping_test.rs          直接用实体输入和映射输出验证重映射、连发与切换、触摸板、插件贡献、热重载与 Shift 切层
         │   │   ├── controls/
         │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
-        │   │   ├── device/
-        │   │   │   ├── hiding_test.rs             隔离租约恢复与离线设备保留
-        │   │   │   └── runtime/status_test.rs     实体重枚举与自动接管重试边界
-        │   │   └── outputs/
-        │   │       ├── mod_test.rs                原生输出与映射断言共用的合成帧和双协议中立报告
-        │   │       ├── dualsense/encoding_test.rs    VIIPER 状态 ABI、量化、触点、传感器和映射
-        │   │       ├── xbox/encoding_test.rs        Xbox 按键映射、输出精度、独立扳机及热加载基线
-        │   │       └── viiper_test.rs             将本次构建部署的 VIIPER 运行库交给 VIIPER 包的测试入口
+        │   │   └── device/
+        │   │       ├── hiding_test.rs             隔离租约恢复与离线设备保留
+        │   │       └── runtime/status_test.rs     实体重枚举与自动接管重试边界
         │   ├── keyboard/
         │   │   ├── state_test.rs                  跨位集字的独立按键状态
         │   │   └── outputs/native_test.rs          Win32 扫描码与按键释放标志
@@ -273,7 +272,7 @@ crates/padnorm-core/
         │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
         └── settings/
             ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
-            └── profile_test.rs                    完整四层配置跨型号往返、绑定与自身切层校验
+            └── profile_test.rs                    完整四层配置往返、各型号的默认输出与指定输出、绑定与自身切层校验
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
@@ -285,7 +284,7 @@ crates/padnorm-gui/
 ├── src/
 │   ├── ui/                            Iced 窗口、左侧设备入口与公共控件
 │   │   ├── mod.rs                      界面模块声明与应用窗口入口
-│   │   ├── configuration.rs            GUI 独立解析和原子写入 EXE 同级 config/gui.yaml，管理主题、可选系统字体族、窗口尺寸和调试预览
+│   │   ├── configuration.rs            GUI 独立解析和原子写入 EXE 同级 config/gui.yaml，校验主题引用，管理字体族、窗口尺寸和调试预览
 │   │   ├── dialog.rs                   配置与插件清单的文件选择，按当前语言提供选项
 │   │   ├── display.rs                 创建桌面显示出口、初始化界面语言，选择插件声明译文与通知文案，按事件分发到窗口、终端和弹窗队列，在桌面会话启动前根据适配器能力选择软件渲染
 │   │   ├── messages/
@@ -312,12 +311,12 @@ crates/padnorm-gui/
 │   │   │   │   ├── state/
 │   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
 │   │   │   │   │   ├── message.rs      页面操作与后台结果消息
-│   │   │   │   │   └── page.rs         插件快照、配置草稿、选区、快照图标、任务门控、安装启停卸载与在线更新
+│   │   │   │   │   └── page.rs         插件快照、配置草稿、按目录区分同 GUID 副本、选区、图标、安装启停卸载和在线更新
 │   │   │   │   └── view/
 │   │   │   │       ├── mod.rs          插件视图模块声明
 │   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
 │   │   │   │       ├── local.rs        本地安装项、分组与排序
-│   │   │   │       ├── online.rs       在线目录、断网管理、安装及更新操作、版本与详情
+│   │   │   │       ├── online.rs       合并仓库条目和已安装目录，展示冲突副本，提供离线管理、安装、更新和详情
 │   │   │   │       ├── properties.rs   本地插件详情和配置，展示核心提供的能力与状态
 │   │   │   │       └── components.rs   共用搜索、排序、分组标题、图标和能力控件
 │   │   │   ├── setting/

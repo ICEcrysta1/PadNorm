@@ -1,6 +1,3 @@
-use padnorm_gamepad::decode_i16;
-use padnorm_viiper::test_support::decode_stick;
-
 use super::*;
 
 impl AxisConfig {
@@ -30,13 +27,6 @@ impl AxisConfig {
             panic!("预期扳机配置")
         };
         config
-    }
-}
-
-impl StickConfig {
-    /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
-    pub(crate) fn apply_u8(&self, position: [u8; 2]) -> [u8; 2] {
-        apply_u8(self, position, StickContribution::default())
     }
 }
 
@@ -304,7 +294,14 @@ fn default_preserves_every_stick_and_trigger_value_and_original_button_bit() {
     let mut state = TriggerState::default();
     for x in 0..=255 {
         for y in 0..=255 {
-            assert_eq!(stick.apply_u8([x, y]), [x, y]);
+            let position = [x, y].map(|v| f64::from(v) / 127.5 - 1.0);
+            let output = stick.process(position).position;
+            assert!(
+                output
+                    .into_iter()
+                    .zip(position)
+                    .all(|(a, b)| (a - b).abs() < 1e-12)
+            );
         }
         for pressed in [false, true] {
             assert_eq!(state.process(&trigger, f64::from(x), pressed), (x, pressed));
@@ -319,8 +316,8 @@ fn deadzones_saturate_and_curve_presets_have_distinct_midpoints() {
         outer_deadzone: 80.0,
         ..StickConfig::default()
     };
-    assert_eq!(stick.apply_u8([140, 110]), [128, 128]);
-    assert_eq!(stick.apply_u8([255, 0]), [255, 0]);
+    assert_eq!(stick.process([0.1, -0.1]).position, [0.0; 2]);
+    assert_eq!(stick.process([1.0, -1.0]).position, [1.0, -1.0]);
     let trigger = TriggerConfig {
         inner_deadzone: 20.0,
         outer_deadzone: 80.0,
@@ -363,15 +360,10 @@ fn radial_curves_preserve_direction_and_equal_distance_response() {
                 inner_deadzone,
                 ..StickConfig::default()
             };
-            // 60² + 80² = 100²：轴向和斜向有完全相同的输入半径。
-            let [axis, _] = config.apply_u8([228, 128]).map(decode_stick);
-            let [x, y] = config.apply_u8([188, 208]).map(decode_stick);
-            assert!(
-                (axis - x.hypot(y)).abs() < 0.01,
-                "{config:?}: {axis} != [{x}, {y}]"
-            );
-            // 只允许最终8位舍入的误差，方向不能随曲线或死区偏向某条轴。
-            assert!((0.8 * x - 0.6 * y).abs() < 0.006, "{config:?}: [{x}, {y}]");
+            let [axis, _] = config.process([0.8, 0.0]).position;
+            let [x, y] = config.process([0.48, 0.64]).position;
+            assert!((axis - x.hypot(y)).abs() < 1e-12, "{config:?}");
+            assert!((0.8 * x - 0.6 * y).abs() < 1e-12, "{config:?}");
         }
     }
 }
@@ -382,13 +374,13 @@ fn radial_deadzone_keeps_small_axis_components_outside_the_center() {
         inner_deadzone: 50.0,
         ..StickConfig::default()
     };
-    assert_eq!(config.apply_u8([168, 168]), [128, 128]);
-    // 两个分量各自不足50%，但合成半径已超出死区，应一起开始输出。
-    assert_ne!(config.apply_u8([178, 178]), [128, 128]);
-    let [x, y] = config.apply_u8([148, 228]).map(decode_stick);
+    assert_eq!(config.process([0.31, 0.31]).position, [0.0; 2]);
+    // 两个分量各自不足 50%，合成半径已超出死区。
+    assert_ne!(config.process([0.4, 0.4]).position, [0.0; 2]);
+    let [x, y] = config.process([0.16, 0.8]).position;
     assert!(x > 0.0 && y > 0.0);
-    assert!((x - 0.2 * y).abs() < 0.005);
-    assert!(config.apply_u8([129, 228])[0] > 128);
+    assert!((x - 0.2 * y).abs() < 1e-12);
+    assert!(config.process([0.01, 0.8]).position[0] > 0.0);
 }
 
 #[test]
@@ -398,99 +390,39 @@ fn stick_sensitivity_inversion_and_circle_are_opt_in() {
         invert_y: true,
         ..StickConfig::default()
     };
-    assert_eq!(tuned.apply_u8([160, 128]), [192, 128]);
-    assert_eq!(tuned.apply_u8([160, 255]), [160, 0]);
-    assert_eq!(StickConfig::default().apply_u8([255, 255]), [255, 255]);
+    assert_eq!(tuned.process([0.25, 0.0]).position, [0.5, 0.0]);
+    assert_eq!(tuned.process([0.25, 1.0]).position, [0.25, -1.0]);
+    assert_eq!(StickConfig::default().process([1.0; 2]).position, [1.0; 2]);
     let circular = StickConfig {
         circular: true,
         ..StickConfig::default()
     };
-    for corner in [[0, 0], [0, 255], [255, 0], [255, 255]] {
-        let [x, y] = circular.apply_u8(corner).map(decode_stick);
+    for corner in [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]] {
+        let [x, y] = circular.process(corner).position;
         assert!(x.hypot(y) <= 1.0);
     }
-    assert_eq!(circular.apply_u8([128, 0]), [128, 0]);
-    assert_eq!(circular.apply_u8([128, 128]), [128, 128]);
-    assert_eq!(circular.apply_u8([159, 128]), [159, 128]);
+    for position in [[0.0, -1.0], [0.0, 0.0], [0.25, 0.0]] {
+        assert_eq!(circular.process(position).position, position);
+    }
 }
 
 #[test]
-fn replacement_quantization_is_independent_of_physical_stick_position() {
+fn replacement_ignores_physical_stick_position() {
     for circular in [false, true] {
         let config = StickConfig {
             circular,
             ..Default::default()
         };
-        let fixed = StickContribution {
-            position: [0.25, -0.125],
-            mix: StickMix::Replace,
-        };
-        assert_eq!(apply_u8(&config, [128, 128], fixed), [160, 144]);
-        assert_eq!(apply_i16(&config, [0, 0], fixed), [8192, -4096]);
         for position in [[0.25, -0.125], [1.0, 0.0], [0.707, 0.707], [2.0, 1.0]] {
             let contribution = StickContribution {
                 position,
                 mix: StickMix::Replace,
             };
-            let ds = apply_u8(&config, [128, 128], contribution);
-            let xbox = apply_i16(&config, [0, 0], contribution);
-            for input in [[0, 0], [0, 255], [255, 0], [255, 255], [160, 144]] {
+            for raw in [[-1.0, 1.0], [1.0, -1.0], [0.0, 0.0], [0.25, -0.125]] {
                 assert_eq!(
-                    apply_u8(&config, input, contribution),
-                    ds,
-                    "DS替换输出不得继承实体输入的量化方式：{input:?}, {position:?}"
+                    config.with_plugin(StickInput { position: raw }, contribution),
+                    config.process(position)
                 );
-            }
-            for input in [
-                [i16::MIN, i16::MIN],
-                [i16::MIN, i16::MAX],
-                [i16::MAX, i16::MIN],
-                [i16::MAX, i16::MAX],
-            ] {
-                assert_eq!(
-                    apply_i16(&config, input, contribution),
-                    xbox,
-                    "Xbox替换输出不得继承实体输入的量化方式：{input:?}, {position:?}"
-                );
-            }
-            if circular {
-                let [x, y] = ds.map(decode_stick);
-                assert!(x.hypot(y) <= 1.0);
-                let [x, y] = xbox.map(decode_i16);
-                assert!(x.hypot(y) <= 1.0);
-            }
-        }
-    }
-}
-
-#[test]
-fn circular_bound_survives_quantization_for_every_input() {
-    for curve in [Curve::Linear, Curve::EaseIn, Curve::EaseOut] {
-        for sensitivity in [0.8, 1.0, 1.25] {
-            for (inner_deadzone, outer_deadzone) in [(0.0, 100.0), (12.5, 80.0)] {
-                let config = StickConfig {
-                    curve,
-                    sensitivity,
-                    inner_deadzone,
-                    outer_deadzone,
-                    invert_y: true,
-                    circular: true,
-                    plugin: None,
-                    curve_parameters: CurveParameters::default(),
-                };
-                for x in 0..=255 {
-                    for y in 0..=255 {
-                        let output = config.apply_u8([x, y]);
-                        let [dx, dy] = output.map(|value| i64::from(value) - 128);
-                        let sx = if dx < 0 { 128 } else { 127 };
-                        let sy = if dy < 0 { 128 } else { 127 };
-                        // 用整数验证最终报告的圆形边界，避免浮点容差掩盖越界。
-                        assert!(
-                            dx * dx * sy * sy + dy * dy * sx * sx <= sx * sx * sy * sy,
-                            "{config:?}: [{x}, {y}] -> {output:?}"
-                        );
-                    }
-                }
             }
         }
     }
@@ -589,25 +521,5 @@ fn invalid_deadzone_and_non_finite_parameters_are_rejected() {
         ..StickConfig::default()
     };
     assert!(narrow.validate().is_ok());
-    assert_eq!(narrow.apply_u8([128, 128]), [128, 128]);
-}
-
-fn apply_u8(config: &StickConfig, position: [u8; 2], contribution: StickContribution) -> [u8; 2] {
-    let [x, y] = position.map(decode_stick);
-    padnorm_viiper::test_support::encode_dualsense_position(
-        config.with_plugin(StickInput { position: [x, -y] }, contribution),
-    )
-}
-
-fn apply_i16(
-    config: &StickConfig,
-    position: [i16; 2],
-    contribution: StickContribution,
-) -> [i16; 2] {
-    padnorm_viiper::test_support::encode_xbox_position(config.with_plugin(
-        StickInput {
-            position: position.map(decode_i16),
-        },
-        contribution,
-    ))
+    assert_eq!(narrow.process([0.0; 2]).position, [0.0; 2]);
 }

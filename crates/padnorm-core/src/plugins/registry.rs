@@ -24,10 +24,10 @@ use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 
+use super::manifest::PluginCapabilities;
 use super::manifest::invalid;
 use super::manifest::read_configuration;
-use super::manifest::validate_guid;
-use super::manifest::validate_id;
+use super::manifest::validate_control_id;
 use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
@@ -182,15 +182,17 @@ pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
     Ok(())
 }
 
-/// 绑定与局部配置使用同一 GUID 格式，保留旧插件标识和控件 ID 的大小写。
+/// 绑定、局部配置与主题共用规范化的 GUID，控件 ID 区分大小写。
+pub fn normalize_control_id(mut key: ControlId) -> io::Result<ControlId> {
+    validate_control_id(&key.plugin, &key.id)?;
+    key.plugin.make_ascii_lowercase();
+    Ok(key)
+}
+
 pub(crate) fn deserialize_control_id<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<ControlId, D::Error> {
-    let mut key = ControlId::deserialize(deserializer)?;
-    if validate_guid(&key.plugin).is_ok() {
-        key.plugin.make_ascii_lowercase();
-    }
-    Ok(key)
+    normalize_control_id(ControlId::deserialize(deserializer)?).map_err(serde::de::Error::custom)
 }
 
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
@@ -240,8 +242,6 @@ macro_rules! control_target {
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let key = deserialize_control_id(deserializer)?;
-                validate_id(&key.plugin).map_err(serde::de::Error::custom)?;
-                validate_id(&key.id).map_err(serde::de::Error::custom)?;
                 Ok(Self(Arc::new(key)))
             }
         }
@@ -268,7 +268,7 @@ impl ButtonTarget {
 }
 
 impl Registry {
-    /// 仅扫描 offline 和 online 下的直属插件目录，不兼容旧的平铺目录。
+    /// 仅扫描 offline 和 online 下的直属插件目录。
     pub fn load(directory: &Path) -> io::Result<Self> {
         Self::default().reload(directory, None)
     }
@@ -476,6 +476,10 @@ impl Registry {
 
     pub(crate) fn enabled(&self, guid: &str) -> bool {
         self.preferences.get(guid).is_none_or(|item| item.enabled)
+    }
+
+    pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {
+        self.enabled(&manifest.guid) && PluginCapabilities::of(manifest).needs_session()
     }
 
     /// 注册失败的目录不能沿用同 GUID 插件的启用状态。

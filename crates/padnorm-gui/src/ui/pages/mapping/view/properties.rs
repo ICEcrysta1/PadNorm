@@ -94,7 +94,7 @@ fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclara
     )
 }
 
-fn axis_plugin_picker<'a, T: Clone + PartialEq + 'a>(
+fn axis_plugin_picker<'a, T: Clone + PartialEq + 'static>(
     palette: Palette,
     options: &[T],
     selected: Option<&T>,

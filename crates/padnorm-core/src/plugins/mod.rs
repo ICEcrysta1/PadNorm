@@ -26,7 +26,8 @@ pub use manager::uninstall;
 pub use manifest::PluginCapabilities;
 pub use manifest::PluginControlKind;
 pub use manifest::declared_controls;
-pub(crate) use manifest::validate_id;
+pub(crate) use manifest::validate_control_id;
+pub(crate) use preferences::repair_config_values;
 pub(crate) use protocol::PluginInput;
 pub use registry::ButtonTarget;
 pub use registry::Diagnostic;
@@ -38,6 +39,7 @@ pub use registry::TriggerTarget;
 pub(crate) use registry::deserialize_control_id;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::directory;
+pub use registry::normalize_control_id;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::publish;
 #[cfg(padnorm_desktop)]

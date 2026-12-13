@@ -49,7 +49,7 @@ pub enum DeviceUpdate {
 pub(super) struct Status {
     pub(super) output: Output,
     pub(super) devices: Vec<DeviceStatus>,
-    /// 发现错误驱动恢复轮刷新；显示出口按当前语言翻译错误。
+    /// 连续发现失败只报告一次，恢复后允许再次报告相同错误。
     discovery_error: Option<Text>,
     remembered_devices: BTreeMap<String, String>,
     plugin_diagnostics: Vec<Diagnostic>,

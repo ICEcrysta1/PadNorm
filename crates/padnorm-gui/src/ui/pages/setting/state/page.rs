@@ -266,7 +266,10 @@ impl Page {
                 if request == self.theme_request && !self.preferences.running() {
                     let theme = result.and_then(|appearance| {
                         self.apply_saved_font(appearance.font);
-                        appearance.theme
+                        // 后台只上报读取失败，主题求值失败仍随字体一起返回。
+                        appearance.theme.inspect_err(|error| {
+                            self.output.error(Category::Settings, error.clone());
+                        })
                     });
                     match theme {
                         Ok((selection, palette)) => {

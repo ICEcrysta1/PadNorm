@@ -4,9 +4,7 @@
 
 ## 目录与职责
 
-`plugins/` 存放独立的第三方 Git 子模块及主仓库维护的普通目录示例；`crates/padnorm-plugin-api/` 提供统一对接契约。插件不得依赖 `padnorm-core`、引用 `crates/padnorm-core/src/` 文件或自行复制接口类型。设备报告、映射目标、Shift 层、输出归并和设备资源仍归核心管理。
-
-根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde，并定义插件主题回调采用的 `ThemeAppearance` 与 `ThemeRadii`。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
+只允许修改目录树
 
 ```text
 PadNorm/
@@ -85,7 +83,7 @@ PadNorm/
 │           ├── settings/
 │           │   ├── mod.rs                     设置与映射配置模型的声明和导出
 │           │   ├── configuration.rs           核心设置的 YAML 模型和校验、系统语言和插件语言切换通知
-│           │   └── profile.rs                 四层映射 YAML、校验插件轴唯一性与局部插件配置
+│           │   └── profile.rs                 各型号共用的四层映射 YAML、插件轴唯一性校验与局部插件配置逐项恢复
 │           ├── files/
 │           │   ├── mod.rs                     核心配置持久化入口，文件读写直接调用 files 包
 │           │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口
@@ -96,14 +94,14 @@ PadNorm/
 │           ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │           ├── plugins/
 │           │   ├── mod.rs                      插件模块声明与统一入口
-│           │   ├── registry.rs                 插件分类扫描、按来源与 GUID 定位已安装条目、刷新时保留未替换目录的有效归属并按启动顺序校验替换目录、判定条目启用状态、绑定与局部配置的 GUID 规范化、按目录保存注册诊断、不可变注册快照及按类型建立的控件索引
-│           │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
+│           │   ├── registry.rs                 分类扫描、按来源与 GUID 定位安装项、保留未替换目录的 GUID 归属、复用未变清单实例、按目录保存诊断、构建注册快照和控件索引、判定启用与输入会话需求、统一校验绑定及局部配置和主题引用并将 GUID 转为小写
+│           │   ├── preferences.rs              按 GUID 读取启用状态和使用时间，逐项修复全局与局部配置值
 │           │   ├── manifest.rs                 本地与在线清单的控件枚举、映射和主题能力、设备会话需求、声明校验的字段诊断及相对路径校验
 │           │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览图标的原始字节、比较点分数字版本、按清单下载资源，经 files 包写入安装前暂存目录
-│           │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调及主题值反序列化、返回值转换与异步任务取消
-│           │   ├── runtime.rs                 合并注册、启用和设备会话状态，维护超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
+│           │   ├── lua.rs                     可信 LuaJIT、host.warn/error、插件模块搜索路径和按 DLL_EXTENSION 选择本地库后缀、host.config 全局值与控件局部值、稳定的 host.curves 函数和当前曲线、语言变化回调、独立主题求值、返回值转换与异步任务取消
+│           │   ├── runtime.rs                 按清单实例保留输入会话与输出并跟随索引变动，替换目录后重建会话，仅对全局配置变化的插件原地重新 Init，维护超时、输入调度、复位、诊断、工作进程连接与回收
 │           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │           └── mapping/
 │               └── gamepad/
@@ -125,7 +123,7 @@ PadNorm/
         └── main.lua                   外置入口；按需随附Lua模块、原生库与资源
 
 EXE同级/
-└── plugins/                           运行时插件库，仅扫描两个分类，不读取或迁移旧平铺路径
+└── plugins/                           运行时插件库，仅扫描以下两个来源的直属插件目录
     ├── offline/                       本地文件安装及手动放入的插件，由本地插件库管理
     │   └── <插件目录>/                 manifest.yaml、main.lua及随附配置和图片
     └── online/                        在线下载安装及更新的插件，由在线插件库管理

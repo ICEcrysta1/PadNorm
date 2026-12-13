@@ -22,8 +22,6 @@ pub use server::Feedback;
 use server::FeedbackTarget;
 use server::UsbIpServer;
 pub use server::bundled_library;
-#[cfg(feature = "test-support")]
-pub use server::test_support;
 
 type CreateHid = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, *mut c_void) -> u8;
 type CreateXbox = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
@@ -61,7 +59,7 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// 挂接虚拟设备，注册反馈并提交中立帧。
+    /// 注册反馈并提交中立帧后再挂接虚拟设备。
     ///
     /// # Safety
     /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
@@ -78,8 +76,7 @@ impl Endpoint {
         use OutputKind::*;
         server.start()?;
         let mut device = 0;
-        let local = u8::from(local);
-        // 只有 Xbox 360 最后一个参数是 XInput 子类型，其余设备传可选元数据指针。
+        // 禁用创建时的自动挂接，避免主机在反馈回调就绪前发出首个输出报告。
         let (protocol, remove, created) = unsafe {
             let create_hid = |name: &[u8], device: &mut usize| -> io::Result<u8> {
                 let create: CreateHid = server.symbol(name)?;
@@ -87,7 +84,7 @@ impl Endpoint {
                     server.handle,
                     device,
                     server.bus,
-                    local,
+                    0,
                     0,
                     0,
                     null_mut(),
@@ -121,15 +118,7 @@ impl Endpoint {
                     (
                         Protocol::Xbox360(server.symbol(b"SetXbox360DeviceState\0")?),
                         server.symbol(b"RemoveXbox360\0")?,
-                        create(
-                            server.handle,
-                            &mut device,
-                            server.bus,
-                            local,
-                            0x045e,
-                            0x028e,
-                            1,
-                        ),
+                        create(server.handle, &mut device, server.bus, 0, 0x045e, 0x028e, 1),
                     )
                 }
             }
@@ -176,6 +165,12 @@ impl Endpoint {
             return Err(io::Error::other(Error::Feedback(kind)));
         }
         endpoint.submit(&GamepadOutput::default(), &Sample::default())?;
+        // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
+        let publish: unsafe extern "C" fn(usize, u8) -> u8 =
+            unsafe { server.symbol(b"PublishUSBDevice\0")? };
+        if unsafe { publish(device, u8::from(local)) } == 0 {
+            return Err(io::Error::other(Error::Attach(kind)));
+        }
         Ok(endpoint)
     }
 

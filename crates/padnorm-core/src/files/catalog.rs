@@ -39,17 +39,17 @@ pub(crate) fn load_active(
 ) -> io::Result<LoadedProfile> {
     let path = settings.active_profile_path(directory, device.id)?;
     let text = if is_default_profile(&settings.devices[device.id].active) {
-        read_or_create_text(&path, || Profile::for_device(device).to_yaml())?
+        read_or_create_text(&path, || Profile::default().to_yaml())?
     } else {
         read_text(&path)?
     };
-    let (text, profile) = match parse_at(&path, &text, device) {
+    let (text, profile) = match Profile::parse(&text) {
         Ok(profile) => (text, profile),
         Err(_) => {
             // 与 settings 启动一视同仁：抢救可识别字段并修复落盘；抢救不出则报错，
             // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
-            let profile = Profile::repair(&text, device)?;
-            repair_profile(&path, &text, &profile.to_yaml()?, device)?
+            let profile = Profile::repair(&text).map_err(|error| error_at(&path, error))?;
+            repair_profile(&path, &text, &profile.to_yaml()?)?
         }
     };
     Ok(LoadedProfile {
@@ -60,26 +60,21 @@ pub(crate) fn load_active(
     })
 }
 
-fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profile)> {
+fn read_at(path: &Path) -> io::Result<(String, Profile)> {
     let text = read_text(path)?;
-    let profile = parse_at(path, &text, device)?;
+    let profile = parse_at(path, &text)?;
     Ok((text, profile))
 }
 
-fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
-    Profile::parse_for_device(text, device).map_err(|error| error_at(path, error))
+fn parse_at(path: &Path, text: &str) -> io::Result<Profile> {
+    Profile::parse(text).map_err(|error| error_at(path, error))
 }
 
 /// 启动与热加载都以修复后的实际磁盘内容为准，并保留真实的写入错误。
-fn repair_profile(
-    path: &Path,
-    corrupt: &str,
-    replacement: &str,
-    device: &DeviceDefinition,
-) -> io::Result<(String, Profile)> {
+fn repair_profile(path: &Path, corrupt: &str, replacement: &str) -> io::Result<(String, Profile)> {
     let actual =
         repair_file(path, Some(corrupt), replacement).map_err(|error| error_at(path, error))?;
-    let profile = parse_at(path, &actual, device)?;
+    let profile = parse_at(path, &actual)?;
     Ok((actual, profile))
 }
 
@@ -98,7 +93,7 @@ impl Snapshot {
     pub fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
         let settings = Settings::current_at(&directory.join("settings.yaml"))?;
         let path = settings.active_profile_path(directory, device.id)?;
-        let (profile_text, profile) = read_at(&path, device)?;
+        let (profile_text, profile) = read_at(&path)?;
         Ok(Self {
             device,
             settings,
@@ -126,14 +121,13 @@ impl Snapshot {
         let (profile, profile_text) = save_config(
             &path,
             |text| match text {
-                Some(text) => parse_at(&path, text, device)
-                    .or_else(|_| Profile::repair(text, device))
+                Some(text) => Profile::parse(text)
+                    .or_else(|_| Profile::repair(text))
                     .or_else(|_| Ok(base.clone())),
                 None => Ok(base.clone()),
             },
             |profile| {
                 *profile = Profile::merge_three_way(&base, edited, profile);
-                profile.identify_device(device);
                 Ok(())
             },
             |profile| profile.validate(),
@@ -207,7 +201,7 @@ impl Snapshot {
     }
 
     pub fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        let profile = Profile::for_device(self.device);
+        let profile = Profile::default();
         self.check_current(directory)?.create_profile(
             directory,
             name,
@@ -249,7 +243,7 @@ impl Snapshot {
                 message::err_mapping_profile_name(),
             ));
         }
-        let (_, profile) = read_at(source, self.device)?;
+        let (_, profile) = read_at(source)?;
         let name = current.available_profile_name(directory, name);
         current.create_profile(directory, &name, &profile.to_yaml()?, Some(profile))
     }
@@ -343,7 +337,7 @@ impl Snapshot {
         let content = current.profile_text(&path)?;
         save_file(
             &path,
-            &Profile::for_device(self.device).to_yaml()?,
+            &Profile::default().to_yaml()?,
             WriteMode::IfUnchanged(&content),
         )?;
         Self::read(directory, self.device)
@@ -436,7 +430,7 @@ impl<'a> Baseline<'a> {
         if path == self.snapshot.path {
             return Ok(Cow::Borrowed(&self.snapshot.profile_text));
         }
-        read_at(path, self.snapshot.device).map(|(text, _)| Cow::Owned(text))
+        read_at(path).map(|(text, _)| Cow::Owned(text))
     }
 
     fn available_profile_name(&self, directory: &Path, base: &str) -> String {
@@ -478,7 +472,7 @@ impl<'a> Baseline<'a> {
                 let profile = if text == content {
                     profile
                 } else {
-                    parse_at(&path, &text, device)?
+                    parse_at(&path, &text)?
                 };
                 let loaded = LoadedProfile {
                     device,
@@ -538,7 +532,7 @@ impl<'a> Baseline<'a> {
         let profile = if text == self.snapshot.profile_text {
             self.snapshot.profile.clone()
         } else {
-            parse_at(&path, &text, device)?
+            parse_at(&path, &text)?
         };
         let loaded = LoadedProfile {
             device,

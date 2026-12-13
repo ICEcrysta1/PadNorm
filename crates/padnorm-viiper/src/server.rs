@@ -170,12 +170,12 @@ impl UsbIpServer {
             device_handler_connect_timeout_ms: u64,
             write_batch_flush_interval_ms: u32,
         }
-        type NewServer = unsafe extern "C" fn(
+        type PrepareServer = unsafe extern "C" fn(
             *mut ServerConfig,
             *mut usize,
             Option<unsafe extern "C" fn(i32, *const c_char)>,
         ) -> u8;
-        let new_server: NewServer = unsafe { self.symbol(b"NewUSBServer\0")? };
+        let prepare: PrepareServer = unsafe { self.symbol(b"PrepareUSBServer\0")? };
         let get_port: unsafe extern "C" fn(usize) -> u16 =
             unsafe { self.symbol(b"GetUSBServerPort\0")? };
         let address = CString::new(format!("127.0.0.1:{port}")).map_err(io::Error::other)?;
@@ -185,7 +185,7 @@ impl UsbIpServer {
             device_handler_connect_timeout_ms: 5000,
             write_batch_flush_interval_ms: 0,
         };
-        if unsafe { new_server(&mut config, &mut self.handle, None) } == 0 {
+        if unsafe { prepare(&mut config, &mut self.handle, None) } == 0 {
             return Err(io::Error::other(Error::UsbIpStart(
                 address.to_string_lossy().into_owned(),
             )));
@@ -216,6 +216,6 @@ impl Drop for UsbIpServer {
     }
 }
 
-#[cfg(feature = "test-support")]
+#[cfg(all(test, target_arch = "x86_64", any(windows, target_os = "linux")))]
 #[path = "../tests/src/server_test.rs"]
-pub mod test_support;
+mod tests;

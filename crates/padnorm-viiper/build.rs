@@ -55,11 +55,9 @@ fn main() -> io::Result<()> {
     }
     padnorm_build::stage_file(source, profile, library)?;
     println!("cargo:rustc-env=PADNORM_VIIPER_LIBRARY_NAME={library}");
-    if env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
-        println!(
-            "cargo:rustc-env=PADNORM_BUILT_VIIPER_LIBRARY={}",
-            profile.join(library).display()
-        );
-    }
+    println!(
+        "cargo:rustc-env=PADNORM_BUILT_VIIPER_LIBRARY={}",
+        profile.join(library).display()
+    );
     Ok(())
 }

@@ -9,6 +9,8 @@ third_party/usbip-win2/LICENSE.txt -text
 third_party/viiper/*.txt -text whitespace=cr-at-eol
 # 保留官方 cgo 头文件在空注释行生成的尾随空格。
 third_party/viiper/libVIIPER.h whitespace=-blank-at-eol
+# 统一补丁的上下文标记空格位于 Go 源码的制表符之前。
+crates/padnorm-viiper/patch/raw.patch whitespace=-space-before-tab
 
 ###############################################################################
 # Set default behavior for command prompt diff.

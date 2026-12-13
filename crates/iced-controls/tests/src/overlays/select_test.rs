@@ -38,6 +38,26 @@ fn name_navigation_matches_all_ui_scripts_and_prefers_exact_keys() {
     assert_eq!(next_match(&keys, None, "\u{e000}"), None);
 }
 
+#[test]
+fn menu_focus_follows_the_option_and_expires_when_removed() {
+    let menu = |options: [u8; 2]| Menu {
+        content: space().into(),
+        labels: vec!["同名".into(); 2],
+        selected: None,
+        options: options.into(),
+        focus: Rc::default(),
+        on_select: Rc::new(std::convert::identity),
+    };
+    let mut tree = widget::Tree::new(Element::new(menu([1, 2])));
+    *tree.state.downcast_mut::<Option<u8>>() = Some(2);
+    for (options, expected) in [([2, 1], Some(0)), ([3, 1], None), ([1, 2], None)] {
+        let next = menu(options);
+        let focus = next.focus.clone();
+        tree.diff(Element::new(next));
+        assert_eq!(focus.get(), expected);
+    }
+}
+
 fn key_pressed(key: keyboard::Key) -> Event {
     Event::Keyboard(keyboard::Event::KeyPressed {
         modified_key: key.clone(),

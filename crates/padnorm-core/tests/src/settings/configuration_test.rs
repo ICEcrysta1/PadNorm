@@ -80,6 +80,9 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     older.devices.remove("dualsense");
     older
         .devices
+        .insert("retired_model".into(), DeviceProfiles::default());
+    older
+        .devices
         .get_mut("dualsense_edge")
         .unwrap()
         .profiles
@@ -87,6 +90,8 @@ fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     older.devices.get_mut("dualsense_edge").unwrap().active = "custom.yaml".into();
     fs::write(&path, serde_saphyr::to_string(&older).unwrap()).unwrap();
     let expanded = Settings::load_at(&path).unwrap();
+    assert!(!expanded.devices.contains_key("retired_model"));
+    assert!(!fs::read_to_string(&path).unwrap().contains("retired_model"));
     assert_eq!(expanded.language, Language::ZhHant);
     assert!(!expanded.restore_mapping);
     assert_eq!(expanded.devices["dualsense_edge"].active, "custom.yaml");
@@ -133,6 +138,7 @@ devices:
     unknown: discard
   dualsense: broken
   DUALSENSE: {profiles: [alias.yaml], active: alias.yaml}
+  retired_model: {}
 "#;
     fs::write(&path, repairable).unwrap();
     let repaired = Settings::load_at(&path).unwrap();
@@ -147,6 +153,7 @@ devices:
     assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
     assert_eq!(repaired.devices["dualsense"], DeviceProfiles::default());
     assert!(!repaired.devices.contains_key("DUALSENSE"));
+    assert!(!repaired.devices.contains_key("retired_model"));
     assert_eq!(repaired.repositories.list().len(), 2);
     assert!(!repaired.repositories.list()[1].enabled);
     let content = fs::read_to_string(&path).unwrap();

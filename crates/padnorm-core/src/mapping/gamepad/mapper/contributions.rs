@@ -32,8 +32,8 @@ use crate::settings::profile::PluginSlot;
 /// 跨设备目标的期望输出只由共享映射层归并和持有。
 pub(super) struct Output {
     registry: Arc<Registry>,
-    /// 各插件是否声明局部配置，随注册表快照缓存，不在逐帧路径重扫。
-    local: Vec<bool>,
+    /// 会话是否收帧、配置是否按绑定区分，随注册快照一起更新。
+    modes: Vec<BindingMode>,
     pub(super) keyboard: KeyboardState,
     pub(super) mouse: MouseState,
     pub(super) plugins: BTreeMap<crate::plugins::ButtonTarget, ButtonState>,
@@ -43,18 +43,33 @@ pub(super) struct Output {
     pub(super) buttons: PressTable<ButtonState>,
 }
 
-fn local_flags(registry: &Registry) -> Vec<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BindingMode {
+    Inactive,
+    Shared,
+    Local,
+}
+
+fn binding_modes(registry: &Registry) -> Vec<BindingMode> {
     registry
         .manifests()
         .iter()
-        .map(|manifest| registry.local_fields(&manifest.guid).next().is_some())
+        .map(|manifest| {
+            if !registry.needs_session(manifest) {
+                BindingMode::Inactive
+            } else if registry.local_fields(&manifest.guid).next().is_some() {
+                BindingMode::Local
+            } else {
+                BindingMode::Shared
+            }
+        })
         .collect()
 }
 
 impl Output {
     pub(super) fn new(registry: Arc<Registry>) -> Self {
         Self {
-            local: local_flags(&registry),
+            modes: binding_modes(&registry),
             registry,
             keyboard: KeyboardState::default(),
             mouse: MouseState::default(),
@@ -72,10 +87,6 @@ impl Output {
         self.plugin_sources = PressTable::default();
         self.triggers = AxisTable::default();
         self.buttons = PressTable::default();
-    }
-
-    fn local_config(&self, plugin: usize) -> bool {
-        self.local[plugin]
     }
 
     pub(super) fn record_plugin_button(
@@ -98,7 +109,9 @@ impl Output {
         let Some(plugin) = target.plugin(&self.registry) else {
             return ButtonState::default();
         };
-        if self.local_config(plugin) && self.button_owners.get(target) != Some(&source) {
+        if self.modes[plugin] == BindingMode::Local
+            && self.button_owners.get(target) != Some(&source)
+        {
             return ButtonState::default();
         }
         contributions
@@ -135,7 +148,7 @@ impl Output {
     ) -> Option<TriggerContribution> {
         config.plugin.as_ref().and_then(|target| {
             let plugin = target.plugin(&self.registry)?;
-            if self.local_config(plugin) {
+            if self.modes[plugin] == BindingMode::Local {
                 let ButtonState { value, pressed } = self.triggers[axis];
                 if !pressed && value == 0 {
                     return None;
@@ -203,7 +216,7 @@ pub(super) struct LayerPlugins {
 
 impl Mapper {
     pub(crate) fn set_plugin_registry(&mut self, registry: Arc<Registry>) {
-        self.output.local = local_flags(&registry);
+        self.output.modes = binding_modes(&registry);
         self.output.registry = registry;
         self.prepare_plugin_bindings();
     }
@@ -211,13 +224,20 @@ impl Mapper {
     pub(super) fn prepare_plugin_bindings(&mut self) {
         let registry = self.output.registry.clone();
         for (layer, profile) in self.profiles.iter().enumerate() {
-            let local = &self.output.local;
-            let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| PluginBinding {
-                plugin,
-                source: slot.key(),
-                config: local[plugin]
-                    .then(|| Arc::new(profile.binding_config(slot, key, &registry))),
-                control_id: key.id.clone(),
+            let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| {
+                let config = match self.output.modes[plugin] {
+                    BindingMode::Inactive => return None,
+                    BindingMode::Shared => None,
+                    BindingMode::Local => {
+                        Some(Arc::new(profile.binding_config(slot, key, &registry)))
+                    }
+                };
+                Some(PluginBinding {
+                    plugin,
+                    source: slot.key(),
+                    config,
+                    control_id: key.id.clone(),
+                })
             };
             self.plugin_bindings[layer] = LayerPlugins {
                 buttons: PressTable::from_fn(|source| {
@@ -225,12 +245,11 @@ impl Mapper {
                     else {
                         return None;
                     };
-                    let index_plugin = plugin.plugin(&registry)?;
-                    Some(entry(
+                    entry(
                         PluginSlot::Button(source),
-                        index_plugin,
+                        plugin.plugin(&registry)?,
                         plugin.key(),
-                    ))
+                    )
                 }),
                 axes: AxisTable::from_fn(|axis| {
                     if !self.capabilities.has_axis(axis) {
@@ -260,7 +279,7 @@ impl Mapper {
                             )
                         }
                     };
-                    Some((entry(PluginSlot::Axis(axis), plugin, key), Arc::new(curve)))
+                    Some((entry(PluginSlot::Axis(axis), plugin, key)?, Arc::new(curve)))
                 }),
             };
         }
@@ -297,17 +316,15 @@ impl Mapper {
         let raw = physical.raw;
         let [left_touch, right_touch] = physical.touchpad.contacts();
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
-        // 停用插件不构建输入包，后续写入也一律跳过，占位帧恒为默认值，
-        // 不以其动态数据击穿逐帧比较门控；原始快照只在确有启用插件时转换一次。
+        // 停用和纯主题插件只占索引，不构建动态数据或触发其他会话重复收帧。
         let mut raw_state = None;
-        let mut frame_status = Vec::with_capacity(registry.manifests().len());
+        let mut touch_owners = vec![None; self.output.modes.len()];
         let mut frames: Vec<_> = registry
             .manifests()
             .iter()
-            .map(|manifest| {
-                let enabled = registry.enabled(&manifest.guid);
-                frame_status.push((enabled, None));
-                if !enabled {
+            .zip(&self.output.modes)
+            .map(|(manifest, mode)| {
+                if *mode == BindingMode::Inactive {
                     return PluginInput::default();
                 }
                 let raw_state = raw_state
@@ -333,8 +350,7 @@ impl Mapper {
             .collect();
         for (target, state) in &self.output.plugins {
             if let Some(plugin) = target.plugin(&registry)
-                && frame_status[plugin].0
-                && !self.output.local[plugin]
+                && self.output.modes[plugin] == BindingMode::Shared
             {
                 frames[plugin]
                     .frame
@@ -369,9 +385,12 @@ impl Mapper {
                 && let Some(binding) = &bindings.buttons[source]
             {
                 // 无局部配置时，逻辑按钮合并所有有效来源，触点也按这些来源选取。
-                let (enabled, touch_owner) = &mut frame_status[binding.plugin];
-                if *enabled && binding.config.is_none() {
-                    select_touch(&mut frames[binding.plugin], touch_owner, (since, source));
+                if binding.config.is_none() {
+                    select_touch(
+                        &mut frames[binding.plugin],
+                        &mut touch_owners[binding.plugin],
+                        (since, source),
+                    );
                 }
                 let candidate = (since, source, *state, binding);
                 let owner = button_owners.entry(target).or_insert(candidate);
@@ -382,16 +401,12 @@ impl Mapper {
         }
         self.output.button_owners.clear();
         for (target, (since, source, state, binding)) in button_owners {
-            let (enabled, touch_owner) = &mut frame_status[binding.plugin];
-            if !*enabled {
-                continue;
-            }
             let input = &mut frames[binding.plugin];
             input
                 .sources
                 .insert(binding.control_id.clone(), binding.source.clone());
             if let Some(config) = &binding.config {
-                select_touch(input, touch_owner, (since, source));
+                select_touch(input, &mut touch_owners[binding.plugin], (since, source));
                 input
                     .frame
                     .binding_config
@@ -409,9 +424,6 @@ impl Mapper {
             let Some((binding, curve)) = &bindings.axes[axis] else {
                 continue;
             };
-            if !frame_status[binding.plugin].0 {
-                continue;
-            }
             let input = &mut frames[binding.plugin];
             let id = &binding.control_id;
             input.sources.insert(id.clone(), binding.source.clone());

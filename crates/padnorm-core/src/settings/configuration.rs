@@ -184,9 +184,12 @@ impl Settings {
         self.controller_state.remembered_devices()
     }
 
-    /// 合并重复的手柄路径，补齐设备目录并调整默认配置顺序，返回是否需要写回。
+    /// 合并重复的手柄路径，按当前型号同步设备目录并调整默认配置顺序，返回是否需要写回。
     pub(crate) fn normalize(&mut self) -> bool {
-        let mut rewritten = false;
+        let count = self.devices.len();
+        self.devices
+            .retain(|id, _| padnorm_gamepad::models::find(id).is_some());
+        let mut rewritten = count != self.devices.len();
         #[cfg(padnorm_desktop)]
         if self.controller_state.merge_duplicate_paths() {
             rewritten = true;
@@ -255,12 +258,7 @@ impl Settings {
         }
         if let Some(devices) = value.get("devices").and_then(Value::as_object) {
             for (name, value) in devices {
-                if validate_component(name).is_err()
-                    || settings
-                        .devices
-                        .keys()
-                        .any(|key| key != name && key.eq_ignore_ascii_case(name))
-                {
+                if !settings.devices.contains_key(name) {
                     continue;
                 }
                 let Some(value) = value.as_object() else {

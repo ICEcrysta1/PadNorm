@@ -43,7 +43,3 @@ fn cancel_reconnect(output: &Output, port: u16, bus: u32) {
         )),
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../tests/src/mapping/gamepad/outputs/viiper_test.rs"]
-mod tests;

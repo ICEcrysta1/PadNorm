@@ -351,6 +351,21 @@ impl Registry {
             PluginPhase::Disabled
         })
     }
+
+    /// 清单只在目录未被替换且内容未变时复用，重装同一 GUID 也要开启新会话。
+    pub(crate) fn retains_session(&self, previous: &Self, guid: &str) -> bool {
+        self.manifests
+            .iter()
+            .find(|m| m.guid == guid)
+            .is_some_and(|manifest| {
+                self.needs_session(manifest)
+                    && previous.enabled(guid)
+                    && previous
+                        .manifests
+                        .iter()
+                        .any(|old| Arc::ptr_eq(old, manifest))
+            })
+    }
 }
 
 pub(crate) struct Runtime {
@@ -361,7 +376,7 @@ pub(crate) struct Runtime {
     outputs: Vec<OutputFrame>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     previous: Vec<Arc<PluginInput>>,
-    configuration: Vec<(Arc<Manifest>, std::path::PathBuf, bool)>,
+    sessions: Vec<Option<Arc<Manifest>>>,
     failures: std::collections::BTreeSet<String>,
     dirty: bool,
     started: Vec<String>,
@@ -380,7 +395,7 @@ impl Runtime {
             outputs: Vec::new(),
             diagnostics: Vec::new(),
             previous: Vec::new(),
-            configuration: Vec::new(),
+            sessions: Vec::new(),
             failures: Default::default(),
             dirty: false,
             started: Vec::new(),
@@ -393,63 +408,83 @@ impl Runtime {
         runtime
     }
 
-    /// 以 GUID 和目录重用工作进程；全局配置变化只对实际变化的插件重新 Init。
+    /// 全局配置变化仅重新初始化受影响的插件，原注册实例的输入与输出随索引一起迁移。
     pub(crate) fn configure(&mut self, registry: &Registry) {
         self.phases_dirty = true;
         let next: Vec<_> = registry
             .manifests
             .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                (
-                    item.clone(),
-                    registry.directories[index].clone(),
-                    registry.enabled(&item.guid) && PluginCapabilities::of(item).needs_session(),
-                )
-            })
+            .map(|manifest| registry.needs_session(manifest).then(|| manifest.clone()))
             .collect();
-        if self.configuration == next
-            && self.workers.iter().enumerate().all(|(index, worker)| {
-                worker.is_some() || !next[index].2 || self.failures.contains(&next[index].0.guid)
-            })
+        if self.sessions.len() == next.len()
+            && self
+                .sessions
+                .iter()
+                .zip(&next)
+                .enumerate()
+                .all(|(index, (old, new))| match (old, new) {
+                    (Some(old), Some(new)) => {
+                        Arc::ptr_eq(old, new)
+                            && (self.workers[index].is_some() || self.failures.contains(&new.guid))
+                    }
+                    (None, None) => true,
+                    _ => false,
+                })
         {
             self.reconcile_configs(registry);
             return;
         }
         let previous_inputs = std::mem::take(&mut self.previous);
-        self.previous = if previous_inputs.is_empty() {
-            Vec::new()
-        } else {
-            next.iter()
-                .map(|config| {
-                    self.configuration
-                        .iter()
-                        .position(|item| item.0.guid == config.0.guid)
-                        .and_then(|index| previous_inputs.get(index).cloned())
-                        .unwrap_or_default()
-                })
-                .collect()
-        };
         let mut previous = std::mem::take(&mut self.workers);
         let mut previous_outputs = std::mem::take(&mut self.outputs);
-        (self.workers, self.outputs) = next
+        let previous_sessions = std::mem::replace(&mut self.sessions, next);
+        let retained: std::collections::BTreeMap<_, _> = self
+            .sessions
+            .iter()
+            .flatten()
+            .filter_map(|manifest| {
+                previous_sessions
+                    .iter()
+                    .position(|old| old.as_ref().is_some_and(|old| Arc::ptr_eq(old, manifest)))
+                    .map(|index| (manifest.guid.as_str(), index))
+            })
+            .collect();
+        self.failures
+            .retain(|guid| retained.contains_key(guid.as_str()));
+        self.started
+            .retain(|guid| retained.contains_key(guid.as_str()));
+        self.diagnostics.retain(|item| {
+            item.plugin
+                .as_deref()
+                .is_some_and(|id| retained.contains_key(id))
+        });
+        (self.workers, self.outputs) = self
+            .sessions
             .iter()
             .enumerate()
-            .map(|(index, config)| {
-                if let Some(old) = self.configuration.iter().position(|item| item == config) {
-                    if let Some(worker) = previous[old].take() {
-                        return (Some(worker), std::mem::take(&mut previous_outputs[old]));
-                    }
-                    if self.failures.contains(&config.0.guid) {
-                        return (None, OutputFrame::default());
-                    }
+            .map(|(index, session)| {
+                let old = session
+                    .as_ref()
+                    .and_then(|m| retained.get(m.guid.as_str()).copied());
+                if !previous_inputs.is_empty() {
+                    self.previous.push(
+                        old.and_then(|i| previous_inputs.get(i).cloned())
+                            .unwrap_or_default(),
+                    );
                 }
-                self.failures.remove(&config.0.guid);
-                let worker = config.2.then(|| {
+                let Some(manifest) = session else {
+                    return (None, OutputFrame::default());
+                };
+                if let Some(old) = old
+                    && let Some(worker) = previous[old].take()
+                {
+                    return (Some(worker), std::mem::take(&mut previous_outputs[old]));
+                }
+                let worker = (!self.failures.contains(&manifest.guid)).then(|| {
                     Worker::start(
                         registry,
                         index,
-                        registry.configuration(&config.0.guid),
+                        registry.configuration(&manifest.guid),
                         self.wake.clone(),
                         None,
                     )
@@ -461,12 +496,6 @@ impl Runtime {
             self.retiring
                 .push((worker.directory.clone(), worker.stop()));
         }
-        self.configuration = next;
-        self.failures.retain(|id| {
-            self.configuration
-                .iter()
-                .any(|item| &item.0.guid == id && item.2)
-        });
         self.reconcile_configs(registry);
         self.dirty = true;
         self.needs_input = true;
@@ -521,14 +550,11 @@ impl Runtime {
     pub(crate) fn phases(&mut self) -> &std::collections::BTreeMap<String, PluginPhase> {
         if self.phases_dirty {
             self.phases = self
-                .configuration
+                .sessions
                 .iter()
                 .enumerate()
-                .filter_map(|(index, (manifest, _, enabled))| {
-                    let id = &manifest.guid;
-                    if !enabled {
-                        return None;
-                    }
+                .filter_map(|(index, session)| {
+                    let id = &session.as_ref()?.guid;
                     let phase = if self.failures.contains(id) {
                         PluginPhase::Failed
                     } else if self.workers[index].as_ref().is_some_and(Worker::ready) {

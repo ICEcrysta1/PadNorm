@@ -12,7 +12,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 和 Linux x86_64 | 两平台均随附 SDL3 的 [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt) 许可，以及 [HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/hidapi/LICENSE-bsd.txt) 与 [yuv2rgb](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/yuv2rgb/LICENSE) 的声明，位于 `licenses/SDL3/` |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
-仓库保留上述组件的独立许可原文。Windows 构建会将项目 LICENSE、本文和运行库配套声明一起复制到主程序输出目录，并登记在 padnorm.runtime-files 中。
+Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚本将项目 LICENSE、本文和对应平台的组件声明一并打包。
 
 ## 界面素材
 
@@ -23,7 +23,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 
 ## Rust 依赖
 
-以下清单按当前 Cargo.lock 的 Windows x64 GNULLVM 依赖解析结果整理，包含直接、传递及构建依赖，共 260 个第三方包；不表示所有包的全部代码都会进入二进制。更改依赖后，应同步更新本清单。
+以下清单根据 Cargo.lock 汇总 padnorm-app 的直接、传递及构建依赖。Windows x64 GNULLVM 包含 260 个第三方包，Linux x86_64 GNU 包含 259 个，按包名和版本去重后共 279 个。部分依赖仅在构建时使用。更改依赖后，应同步更新本清单。
 
 上游链接用于查询来源；随二进制分发所需的版权和许可文本集中保存在本文附录。OR 表示可以选择一种许可，AND 表示同时适用；在存在独立 MIT 原文的 OR 依赖中优先采用 MIT，并保留附加声明。相同文本合并展示，无须逐包保留独立文件。
 
@@ -36,6 +36,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [arrayref](https://github.com/droundy/arrayref) | 0.3.9 | BSD-2-Clause | [声明 004](#notice-004) |
 | [arrayvec](https://github.com/bluss/arrayvec) | 0.7.8 | MIT OR Apache-2.0 | [声明 005](#notice-005) |
 | [ash](https://github.com/ash-rs/ash) | 0.38.0+1.3.281 | MIT OR Apache-2.0 | [声明 006](#notice-006) |
+| [as-raw-xcb-connection](https://github.com/psychon/as-raw-xcb-connection) | 1.0.1 | MIT OR Apache-2.0 | [声明 180](#notice-180) |
 | [autocfg](https://github.com/cuviper/autocfg) | 1.5.1 | Apache-2.0 OR MIT | [声明 007](#notice-007) |
 | [base64](https://github.com/marshallpierce/rust-base64) | 0.22.1 | MIT OR Apache-2.0 | [声明 008](#notice-008) |
 | [base64](https://github.com/marshallpierce/rust-base64) | 0.23.1 | MIT OR Apache-2.0 | [声明 009](#notice-009) |
@@ -48,10 +49,12 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [bytemuck_derive](https://github.com/Lokathor/bytemuck) | 1.12.1 | Zlib OR Apache-2.0 OR MIT | [声明 014](#notice-014) |
 | [byteorder-lite](https://github.com/image-rs/byteorder-lite) | 0.1.0 | Unlicense OR MIT | [声明 015](#notice-015) |
 | [bytes](https://github.com/tokio-rs/bytes) | 1.12.1 | MIT | [声明 016](#notice-016) |
+| [calloop](https://github.com/Smithay/calloop) | 0.13.0 | MIT | [声明 181](#notice-181) |
 | [cc](https://github.com/rust-lang/cc-rs) | 1.9.0 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [cfg_aliases](https://github.com/katharostech/cfg_aliases) | 0.2.2 | MIT | [声明 018](#notice-018) |
 | [cfg-if](https://github.com/rust-lang/cfg-if) | 1.0.5 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [clipboard-win](https://github.com/DoumanAsh/clipboard-win) | 5.4.3 | BSL-1.0 | [声明 019](#notice-019) |
+| [clipboard_x11](https://github.com/hecrj/window_clipboard) | 0.4.3 | MIT | [声明 182](#notice-182) |
 | [codespan-reporting](https://github.com/brendanzab/codespan) | 0.12.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [color_quant](https://github.com/image-rs/color_quant.git) | 1.1.0 | MIT | [声明 021](#notice-021) |
 | [core_detect](https://github.com/thomcc/core_detect) | 1.0.0 | MIT/Apache-2.0 | [声明 022](#notice-022) |
@@ -59,41 +62,45 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [cosmic-text](https://github.com/pop-os/cosmic-text) | 0.15.0 | MIT OR Apache-2.0 | [声明 024](#notice-024) · [声明 025](#notice-025) · [声明 026](#notice-026) · [声明 027](#notice-027) |
 | [crc32fast](https://github.com/srijs/rust-crc32fast) | 1.5.3 | MIT OR Apache-2.0 | [声明 028](#notice-028) |
 | [cryoglyph](https://github.com/iced-rs/cryoglyph) | 0.1.0 | MIT OR Apache-2.0 OR Zlib | [声明 001](#notice-001) |
+| [ctor](https://github.com/mmastrac/rust-ctor) | 0.2.9 | Apache-2.0 OR MIT | [声明 146](#notice-146) |
 | [cursor-icon](https://github.com/rust-windowing/cursor-icon) | 1.2.0 | MIT OR Apache-2.0 OR Zlib | [声明 029](#notice-029) |
 | [data-url](https://github.com/servo/rust-url) | 0.3.2 | MIT OR Apache-2.0 | [声明 030](#notice-030) |
 | [deunicode](https://github.com/kornelski/deunicode) | 1.6.2 | BSD-3-Clause | [声明 179](#notice-179) |
+| [dlib](https://github.com/elinorbgr/dlib) | 0.5.3 | MIT | [声明 183](#notice-183) |
 | [document-features](https://github.com/slint-ui/document-features) | 0.2.12 | MIT OR Apache-2.0 | [声明 031](#notice-031) |
 | [dpi](https://github.com/rust-windowing/winit) | 0.1.2 | Apache-2.0 AND MIT | [声明 032](#notice-032) · [声明 033](#notice-033) |
 | [either](https://github.com/rayon-rs/either) | 1.19.0 | MIT OR Apache-2.0 | [声明 034](#notice-034) |
-| [encoding_rs](https://github.com/hsivonen/encoding_rs) | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause | [声明 035](#notice-035) · [声明 036](#notice-036) · [声明 037](#notice-037) · [声明 038](#notice-038) |
+| [encoding_rs](https://github.com/hsivonen/encoding_rs) | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause | [声明 035](#notice-035) · [声明 020](#notice-020) · [声明 037](#notice-037) · [声明 038](#notice-038) |
 | [encoding_rs_io](https://github.com/BurntSushi/encoding_rs_io) | 0.1.8 | MIT OR Apache-2.0 | [声明 039](#notice-039) · [声明 015](#notice-015) |
 | [equivalent](https://github.com/indexmap-rs/equivalent) | 1.0.3 | Apache-2.0 OR MIT | [声明 040](#notice-040) |
 | [erased-serde](https://github.com/dtolnay/erased-serde) | 0.4.11 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [error-code](https://github.com/DoumanAsh/error-code) | 3.4.0 | BSL-1.0 | [声明 019](#notice-019) |
 | [etagere](https://github.com/nical/etagere) | 0.2.15 | MIT/Apache-2.0 | [声明 041](#notice-041) |
 | [euclid](https://github.com/servo/euclid) | 0.22.14 | MIT OR Apache-2.0 | [声明 042](#notice-042) · [声明 043](#notice-043) |
+| [fastrand](https://github.com/smol-rs/fastrand) | 2.5.0 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
 | [fdeflate](https://github.com/image-rs/fdeflate) | 0.3.7 | MIT OR Apache-2.0 | [声明 044](#notice-044) |
 | [find-msvc-tools](https://github.com/rust-lang/cc-rs) | 0.1.15 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [flate2](https://github.com/rust-lang/flate2-rs) | 1.1.10 | MIT OR Apache-2.0 | [声明 045](#notice-045) |
 | [float-cmp](https://github.com/mikedilger/float-cmp) | 0.9.0 | MIT | [声明 046](#notice-046) |
+| [float_next_after](https://gitlab.com/bronsonbdevost/next_afterf) | 1.0.0 | MIT | [声明 184](#notice-184) |
 | [foldhash](https://github.com/orlp/foldhash) | 0.1.5 | Zlib | [声明 047](#notice-047) |
 | [foldhash](https://github.com/orlp/foldhash) | 0.2.0 | Zlib | [声明 047](#notice-047) |
+| [fontconfig-parser](https://github.com/Riey/fontconfig-parser) | 0.5.8 | MIT | [声明 185](#notice-185) |
 | [fontdb](https://github.com/RazrFalcon/fontdb) | 0.23.0 | MIT | [声明 048](#notice-048) · [声明 049](#notice-049) |
 | [font-types](https://github.com/googlefonts/fontations) | 0.10.1 | MIT OR Apache-2.0 | [声明 050](#notice-050) |
 | [font-types](https://github.com/googlefonts/fontations) | 0.12.7 | MIT OR Apache-2.0 | [声明 051](#notice-051) |
 | [futures](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-channel](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-core](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
-| [futures-executor](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-io](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-macro](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-sink](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-task](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [futures-util](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
+| [gethostname](https://codeberg.org/swsnr/gethostname.rs.git) | 1.1.0 | Apache-2.0 | [声明 119](#notice-119) |
 | [getrandom](https://github.com/rust-random/getrandom) | 0.2.17 | MIT OR Apache-2.0 | [声明 053](#notice-053) |
-| [getrandom](https://github.com/rust-random/getrandom) | 0.4.3 | MIT OR Apache-2.0 | [声明 054](#notice-054) |
 | [gif](https://github.com/image-rs/image-gif) | 0.13.3 | MIT OR Apache-2.0 | [声明 055](#notice-055) |
-| [gl_generator](https://github.com/brendanzab/gl-rs/) | 0.14.0 | Apache-2.0 | [声明 036](#notice-036) |
+| [gl_generator](https://github.com/brendanzab/gl-rs/) | 0.14.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [glam](https://github.com/bitshifter/glam-rs) | 0.25.0 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [glow](https://github.com/grovesNL/glow) | 0.16.0 | MIT OR Apache-2.0 OR Zlib | [声明 001](#notice-001) |
 | [glutin_wgl_sys](https://github.com/rust-windowing/glutin) | 0.6.1 | Apache-2.0 | [声明 056](#notice-056) |
@@ -113,7 +120,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [http](https://github.com/hyperium/http) | 1.5.0 | MIT OR Apache-2.0 | [声明 074](#notice-074) |
 | [httparse](https://github.com/seanmonstar/httparse) | 1.10.1 | MIT OR Apache-2.0 | [声明 075](#notice-075) |
 | [iced](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) |
-| [iced_core](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) · [声明 036](#notice-036) |
+| [iced_core](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) · [声明 020](#notice-020) |
 | [iced_debug](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) |
 | [iced_futures](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) |
 | [iced_graphics](https://github.com/iced-rs/iced) | 0.14.0 | MIT | [声明 076](#notice-076) |
@@ -129,9 +136,8 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [image-webp](https://github.com/image-rs/image-webp) | 0.2.4 | MIT OR Apache-2.0 | [声明 044](#notice-044) |
 | [indexmap](https://github.com/indexmap-rs/indexmap) | 2.14.2 | Apache-2.0 OR MIT | [声明 078](#notice-078) |
 | [itoa](https://github.com/dtolnay/itoa) | 1.0.18 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
-| [jobserver](https://github.com/rust-lang/jobserver-rs) | 0.1.35 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | 0.6.1 | BSD-2-Clause | [声明 079](#notice-079) |
-| [khronos_api](https://github.com/brendanzab/gl-rs/) | 3.1.0 | Apache-2.0 | [声明 036](#notice-036) |
+| [khronos_api](https://github.com/brendanzab/gl-rs/) | 3.1.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [khronos-egl](https://github.com/timothee-haudebourg/khronos-egl) | 6.0.0 | MIT/Apache-2.0 | [声明 001](#notice-001) |
 | [kurbo](https://github.com/linebender/kurbo) | 0.10.4 | MIT OR Apache-2.0 | [声明 080](#notice-080) |
 | [kurbo](https://github.com/linebender/kurbo) | 0.11.3 | Apache-2.0 OR MIT | [声明 080](#notice-080) |
@@ -140,12 +146,19 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [libm](https://github.com/rust-lang/compiler-builtins) | 0.2.16 | MIT | [声明 083](#notice-083) |
 | [lilt](https://github.com/cyypherus/lilt) | 0.8.2 | MIT | [声明 084](#notice-084) |
 | [linebender_resource_handle](https://github.com/linebender/raw_resource_handle) | 0.1.1 | Apache-2.0 OR MIT | [声明 064](#notice-064) |
+| [linux-raw-sys](https://github.com/sunfishcode/linux-raw-sys) | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 186](#notice-186) · [声明 001](#notice-001) |
+| [linux-raw-sys](https://github.com/sunfishcode/linux-raw-sys) | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 186](#notice-186) · [声明 001](#notice-001) |
 | [litrs](https://github.com/LukasKalbertodt/litrs) | 1.0.1 | MIT OR Apache-2.0 | [声明 085](#notice-085) |
 | [lock_api](https://github.com/Amanieu/parking_lot) | 0.4.14 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [log](https://github.com/rust-lang/log) | 0.4.34 | MIT OR Apache-2.0 | [声明 010](#notice-010) |
 | [lru](https://github.com/jeromefroe/lru-rs.git) | 0.16.4 | MIT | [声明 087](#notice-087) |
 | [luajit-src](https://github.com/mlua-rs/luajit-src-rs) | 210.7.5+63c8f1a | MIT | [声明 088](#notice-088) · [声明 089](#notice-089) |
 | [lua-src](https://github.com/mlua-rs/lua-src-rs) | 551.0.2 | MIT | [声明 090](#notice-090) |
+| [lyon](https://github.com/nical/lyon) | 1.0.19 | MIT OR Apache-2.0 | [声明 187](#notice-187) |
+| [lyon_algorithms](https://github.com/nical/lyon) | 1.0.22 | MIT OR Apache-2.0 | [声明 187](#notice-187) |
+| [lyon_geom](https://github.com/nical/lyon) | 1.0.20 | MIT OR Apache-2.0 | [声明 187](#notice-187) |
+| [lyon_path](https://github.com/nical/lyon) | 1.0.19 | MIT OR Apache-2.0 | [声明 187](#notice-187) |
+| [lyon_tessellation](https://github.com/nical/lyon) | 1.0.23 | MIT OR Apache-2.0 | [声明 187](#notice-187) |
 | [memchr](https://github.com/BurntSushi/memchr) | 2.8.3 | Unlicense OR MIT | [声明 091](#notice-091) · [声明 015](#notice-015) |
 | [memmap2](https://github.com/RazrFalcon/memmap2-rs) | 0.9.12 | MIT OR Apache-2.0 | [声明 092](#notice-092) |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide) | 0.8.9 | MIT OR Zlib OR Apache-2.0 | [声明 093](#notice-093) · [声明 094](#notice-094) |
@@ -169,6 +182,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [pin-project-lite](https://github.com/taiki-e/pin-project-lite) | 0.2.19 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
 | [pkg-config](https://github.com/rust-lang/pkg-config-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [png](https://github.com/image-rs/image-png) | 0.17.16 | MIT OR Apache-2.0 | [声明 106](#notice-106) |
+| [polling](https://github.com/smol-rs/polling) | 3.11.0 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
 | [presser](https://github.com/EmbarkStudios/presser) | 0.3.1 | MIT OR Apache-2.0 | [声明 107](#notice-107) |
 | [proc-macro2](https://github.com/dtolnay/proc-macro2) | 1.0.107 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [profiling](https://github.com/aclysma/profiling) | 1.0.18 | MIT OR Apache-2.0 | [声明 108](#notice-108) |
@@ -187,6 +201,8 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | 0.20.0 | MIT OR Apache-2.0 | [声明 122](#notice-122) |
 | [rustc-hash](https://github.com/rust-lang-nursery/rustc-hash) | 1.1.0 | Apache-2.0/MIT | [声明 001](#notice-001) |
 | [rustc-hash](https://github.com/rust-lang/rustc-hash) | 2.1.3 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
+| [rustix](https://github.com/bytecodealliance/rustix) | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 188](#notice-188) · [声明 001](#notice-001) |
+| [rustix](https://github.com/bytecodealliance/rustix) | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 188](#notice-188) · [声明 001](#notice-001) |
 | [rustls](https://github.com/rustls/rustls) | 0.23.46 | Apache-2.0 OR ISC OR MIT | [声明 123](#notice-123) · [声明 124](#notice-124) |
 | [rustls-pki-types](https://github.com/rustls/pki-types) | 1.15.1 | MIT OR Apache-2.0 | [声明 125](#notice-125) |
 | [rustls-webpki](https://github.com/rustls/webpki) | 0.103.16 | ISC | [声明 126](#notice-126) |
@@ -214,7 +230,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [smol_str](https://github.com/rust-analyzer/smol_str) | 0.2.2 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [socket2](https://github.com/rust-lang/socket2) | 0.6.5 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [softbuffer](https://github.com/rust-windowing/softbuffer) | 0.4.8 | MIT OR Apache-2.0 | [声明 138](#notice-138) |
-| [spirv](https://github.com/gfx-rs/rspirv) | 0.3.0+sdk-1.3.268.0 | Apache-2.0 | [声明 036](#notice-036) |
+| [spirv](https://github.com/gfx-rs/rspirv) | 0.3.0+sdk-1.3.268.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [static_assertions](https://github.com/nvzqz/static-assertions-rs) | 1.1.0 | MIT OR Apache-2.0 | [声明 139](#notice-139) |
 | [strict-num](https://github.com/RazrFalcon/strict-num) | 0.1.1 | MIT | [声明 140](#notice-140) |
 | [subtle](https://github.com/dalek-cryptography/subtle) | 2.6.1 | BSD-3-Clause | [声明 141](#notice-141) |
@@ -224,7 +240,6 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [syn](https://github.com/dtolnay/syn) | 2.0.119 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [syn](https://github.com/dtolnay/syn) | 3.0.9 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [sys-locale](https://github.com/1Password/sys-locale) | 0.3.2 | MIT OR Apache-2.0 | [声明 144](#notice-144) |
-| [termcolor](https://github.com/BurntSushi/termcolor) | 1.4.1 | Unlicense OR MIT | [声明 091](#notice-091) · [声明 015](#notice-015) |
 | [thiserror](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [thiserror](https://github.com/dtolnay/thiserror) | 2.0.21 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [thiserror-impl](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
@@ -232,12 +247,13 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [tiny-skia](https://github.com/RazrFalcon/tiny-skia) | 0.11.4 | BSD-3-Clause | [声明 145](#notice-145) |
 | [tiny-skia-path](https://github.com/RazrFalcon/tiny-skia/tree/master/path) | 0.11.4 | BSD-3-Clause | [声明 145](#notice-145) |
 | [tinyvec](https://github.com/Lokathor/tinyvec) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [声明 146](#notice-146) |
+| [tiny-xlib](https://github.com/notgull/tiny-xlib) | 0.2.2 | MIT OR Apache-2.0 OR Zlib | [声明 189](#notice-189) |
 | [tokio](https://github.com/tokio-rs/tokio) | 1.54.2 | MIT | [声明 147](#notice-147) |
 | [tokio-macros](https://github.com/tokio-rs/tokio) | 2.7.2 | MIT | [声明 148](#notice-148) |
 | [tracing](https://github.com/tokio-rs/tracing) | 0.1.44 | MIT | [声明 149](#notice-149) |
 | [tracing-attributes](https://github.com/tokio-rs/tracing) | 0.1.31 | MIT | [声明 149](#notice-149) |
 | [tracing-core](https://github.com/tokio-rs/tracing) | 0.1.36 | MIT | [声明 149](#notice-149) · [声明 150](#notice-150) |
-| [ttf-parser](https://github.com/harfbuzz/ttf-parser) | 0.25.1 | MIT OR Apache-2.0 | [声明 142](#notice-142) · [声明 036](#notice-036) |
+| [ttf-parser](https://github.com/harfbuzz/ttf-parser) | 0.25.1 | MIT OR Apache-2.0 | [声明 142](#notice-142) · [声明 020](#notice-020) |
 | [typeid](https://github.com/dtolnay/typeid) | 1.0.3 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [unicode-bidi](https://github.com/servo/unicode-bidi) | 0.3.18 | MIT OR Apache-2.0 | [声明 151](#notice-151) · [声明 152](#notice-152) |
 | [unicode-bidi-mirroring](https://github.com/RazrFalcon/unicode-bidi-mirroring) | 0.4.0 | MIT/Apache-2.0 | [声明 048](#notice-048) |
@@ -264,7 +280,6 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [wgpu-hal](https://github.com/gfx-rs/wgpu) | 27.0.4 | MIT OR Apache-2.0 | [声明 101](#notice-101) · [声明 102](#notice-102) |
 | [wgpu-types](https://github.com/gfx-rs/wgpu) | 27.0.1 | MIT OR Apache-2.0 | [声明 101](#notice-101) · [声明 102](#notice-102) |
 | [which](https://github.com/harryfei/which-rs.git) | 8.0.6 | MIT | [声明 164](#notice-164) |
-| [winapi-util](https://github.com/BurntSushi/winapi-util) | 0.1.11 | Unlicense OR MIT | [声明 091](#notice-091) · [声明 165](#notice-165) |
 | [window_clipboard](https://github.com/hecrj/window_clipboard) | 0.5.1 | MIT | [声明 166](#notice-166) |
 | [windows](https://github.com/microsoft/windows-rs) | 0.58.0 | MIT OR Apache-2.0 | [声明 066](#notice-066) |
 | [windows_x86_64_gnullvm](https://github.com/microsoft/windows-rs) | 0.52.6 | MIT OR Apache-2.0 | [声明 066](#notice-066) |
@@ -278,6 +293,11 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [windows-sys](https://github.com/microsoft/windows-rs) | 0.61.2 | MIT OR Apache-2.0 | [声明 066](#notice-066) |
 | [windows-targets](https://github.com/microsoft/windows-rs) | 0.52.6 | MIT OR Apache-2.0 | [声明 066](#notice-066) |
 | [winit](https://github.com/rust-windowing/winit) | 0.30.13 | Apache-2.0 | [声明 032](#notice-032) |
+| [x11-dl](https://github.com/AltF02/x11-rs.git) | 2.21.0 | MIT | [声明 001](#notice-001) |
+| [x11rb](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 | [声明 190](#notice-190) |
+| [x11rb-protocol](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 | [声明 190](#notice-190) |
+| [xkbcommon-dl](https://github.com/rust-windowing/xkbcommon-dl) | 0.4.2 | MIT | [声明 191](#notice-191) |
+| [xkeysym](https://github.com/notgull/xkeysym) | 0.2.1 | MIT OR Apache-2.0 OR Zlib | [声明 192](#notice-192) |
 | [xml-rs](https://github.com/kornelski/xml-rs) | 0.8.29 | MIT | [声明 167](#notice-167) |
 | [xmlwriter](https://github.com/RazrFalcon/xmlwriter) | 0.1.0 | MIT | [声明 168](#notice-168) |
 | [yazi](https://github.com/dfrg/yazi) | 0.2.1 | Apache-2.0 OR MIT | [声明 169](#notice-169) |
@@ -285,21 +305,20 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [zerocopy](https://github.com/google/zerocopy) | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | [声明 170](#notice-170) |
 | [zerocopy-derive](https://github.com/google/zerocopy) | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | [声明 170](#notice-170) |
 | [zeroize](https://github.com/RustCrypto/utils) | 1.9.1 | Apache-2.0 OR MIT | [声明 171](#notice-171) |
-| [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | 0.6.8 | Zlib | [声明 172](#notice-172) |
 | [zmij](https://github.com/dtolnay/zmij) | 1.0.23 | MIT | [声明 001](#notice-001) |
 | [zune-core](https://crates.io/crates/zune-core/0.4.12) | 0.4.12 | MIT OR Apache-2.0 OR Zlib | [声明 173](#notice-173) · [声明 174](#notice-174) |
 | [zune-jpeg](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg) | 0.4.21 | MIT OR Apache-2.0 OR Zlib | [声明 173](#notice-173) · [声明 174](#notice-174) |
 
 ## 分发说明
 
-分发时保留项目 LICENSE、本文和随附的组件声明，并按 GPL 提供对应版本源码、原生扩展修改补丁及构建说明。VIIPER 的原始组件及 Go 模块声明保存在 licenses/VIIPER/LICENSE.txt，补丁位于同目录 raw.patch，GPL 全文位于 COPYING.txt；其他运行库声明保存在 licenses/HidHide 与 licenses/USBip。
+分发时保留项目 LICENSE、本文和随附的组件声明，并按 GPL 提供对应版本源码、原生扩展修改补丁及构建说明。VIIPER 的原始组件及 Go 模块声明保存在 licenses/VIIPER/LICENSE.txt，补丁位于同目录 raw.patch，GPL 全文位于 COPYING.txt。Windows 包另在 licenses/HidHide 与 licenses/USBip 中保留对应声明。
 
 ## 许可与版权声明附录
 
 <a id="notice-001"></a>
 
 <details>
-<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.230 / LICENSE-MIT；serde_core-1.0.230 / LICENSE-MIT；serde_derive-1.0.230 / LICENSE-MIT；serde_json-1.0.157 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
+<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；fastrand-2.5.0 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；linux-raw-sys-0.4.15 / LICENSE-MIT；linux-raw-sys-0.12.1 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；polling-3.11.0 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustix-0.38.44 / LICENSE-MIT；rustix-1.1.5 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.230 / LICENSE-MIT；serde_core-1.0.230 / LICENSE-MIT；serde_derive-1.0.230 / LICENSE-MIT；serde_json-1.0.157 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；x11-dl-2.21.0 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/adler2/adler2-2.0.1.crate#adler2-2.0.1/LICENSE-MIT)
 
@@ -761,7 +780,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 <a id="notice-015"></a>
 
 <details>
-<summary>声明 015：byteorder-lite-0.1.0 / LICENSE-MIT；encoding_rs_io-0.1.8 / LICENSE-MIT；memchr-2.8.3 / LICENSE-MIT；termcolor-1.4.1 / LICENSE-MIT</summary>
+<summary>声明 015：byteorder-lite-0.1.0 / LICENSE-MIT；encoding_rs_io-0.1.8 / LICENSE-MIT；memchr-2.8.3 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/byteorder-lite/byteorder-lite-0.1.0.crate#byteorder-lite-0.1.0/LICENSE-MIT)
 
@@ -831,7 +850,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-017"></a>
 
 <details>
-<summary>声明 017：cc-1.9.0 / LICENSE-MIT；cfg-if-1.0.5 / LICENSE-MIT；find-msvc-tools-0.1.15 / LICENSE-MIT；jobserver-0.1.35 / LICENSE-MIT；pkg-config-0.3.34 / LICENSE-MIT；socket2-0.6.5 / LICENSE-MIT</summary>
+<summary>声明 017：cc-1.9.0 / LICENSE-MIT；cfg-if-1.0.5 / LICENSE-MIT；find-msvc-tools-0.1.15 / LICENSE-MIT；pkg-config-0.3.34 / LICENSE-MIT；socket2-0.6.5 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/cc/cc-1.9.0.crate#cc-1.9.0/LICENSE-MIT)
 
@@ -924,7 +943,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-020"></a>
 
 <details>
-<summary>声明 020：codespan-reporting-0.12.0 / LICENSE；self_cell-1.3.0 / LICENSE-APACHE；unicode-linebreak-0.1.5 / LICENSE</summary>
+<summary>声明 020：codespan-reporting-0.12.0 / LICENSE；encoding_rs-0.8.42 / LICENSE-APACHE；gl_generator-0.14.0 / LICENSE；iced_core-0.14.0 / src/layout/DRUID_LICENSE；khronos_api-3.1.0 / LICENSE；self_cell-1.3.0 / LICENSE-APACHE；spirv-0.3.0+sdk-1.3.268.0 / LICENSE；ttf-parser-0.25.1 / tests/fonts/colr_1_LICENSE；unicode-linebreak-0.1.5 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/codespan-reporting/codespan-reporting-0.12.0.crate#codespan-reporting-0.12.0/LICENSE)
 
@@ -2059,220 +2078,6 @@ designated (see the individual files for PD/CC0-dedicated sections).
 
 </details>
 
-<a id="notice-036"></a>
-
-<details>
-<summary>声明 036：encoding_rs-0.8.42 / LICENSE-APACHE；gl_generator-0.14.0 / LICENSE；iced_core-0.14.0 / src/layout/DRUID_LICENSE；khronos_api-3.1.0 / LICENSE；spirv-0.3.0+sdk-1.3.268.0 / LICENSE；ttf-parser-0.25.1 / tests/fonts/colr_1_LICENSE</summary>
-
-[上游原文来源](https://static.crates.io/crates/encoding_rs/encoding_rs-0.8.42.crate#encoding_rs-0.8.42/LICENSE-APACHE)
-
-````text
-
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-````
-
-</details>
-
 <a id="notice-037"></a>
 
 <details>
@@ -2760,7 +2565,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-052"></a>
 
 <details>
-<summary>声明 052：futures-0.3.34 / LICENSE-MIT；futures-channel-0.3.34 / LICENSE-MIT；futures-core-0.3.34 / LICENSE-MIT；futures-executor-0.3.34 / LICENSE-MIT；futures-io-0.3.34 / LICENSE-MIT；futures-macro-0.3.34 / LICENSE-MIT；futures-sink-0.3.34 / LICENSE-MIT；futures-task-0.3.34 / LICENSE-MIT；futures-util-0.3.34 / LICENSE-MIT</summary>
+<summary>声明 052：futures-0.3.34 / LICENSE-MIT；futures-channel-0.3.34 / LICENSE-MIT；futures-core-0.3.34 / LICENSE-MIT；futures-io-0.3.34 / LICENSE-MIT；futures-macro-0.3.34 / LICENSE-MIT；futures-sink-0.3.34 / LICENSE-MIT；futures-task-0.3.34 / LICENSE-MIT；futures-util-0.3.34 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/futures/futures-0.3.34.crate#futures-0.3.34/LICENSE-MIT)
 
@@ -2804,44 +2609,6 @@ DEALINGS IN THE SOFTWARE.
 
 ````text
 Copyright (c) 2018-2024 The rust-random Project Developers
-Copyright (c) 2014 The Rust Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-````
-
-</details>
-
-<a id="notice-054"></a>
-
-<details>
-<summary>声明 054：getrandom-0.4.3 / LICENSE-MIT</summary>
-
-[上游原文来源](https://static.crates.io/crates/getrandom/getrandom-0.4.3.crate#getrandom-0.4.3/LICENSE-MIT)
-
-````text
-Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -4444,7 +4211,7 @@ SOFTWARE.
 <a id="notice-091"></a>
 
 <details>
-<summary>声明 091：memchr-2.8.3 / COPYING；termcolor-1.4.1 / COPYING；winapi-util-0.1.11 / COPYING</summary>
+<summary>声明 091：memchr-2.8.3 / COPYING</summary>
 
 [上游原文来源](https://static.crates.io/crates/memchr/memchr-2.8.3.crate#memchr-2.8.3/COPYING)
 
@@ -5930,7 +5697,7 @@ CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <a id="notice-119"></a>
 
 <details>
-<summary>声明 119：ring-0.17.14 / src/polyfill/once_cell/LICENSE-APACHE</summary>
+<summary>声明 119：gethostname-1.1.0 / LICENSE；ring-0.17.14 / src/polyfill/once_cell/LICENSE-APACHE</summary>
 
 [上游原文来源](https://static.crates.io/crates/ring/ring-0.17.14.crate#ring-0.17.14/src/polyfill/once_cell/LICENSE-APACHE)
 
@@ -7320,7 +7087,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <a id="notice-146"></a>
 
 <details>
-<summary>声明 146：tinyvec-1.13.3 / LICENSE-MIT.md</summary>
+<summary>声明 146：ctor-0.2.9 / LICENSE-MIT；tinyvec-1.13.3 / LICENSE-MIT.md</summary>
 
 [上游原文来源](https://static.crates.io/crates/tinyvec/tinyvec-1.13.3.crate#tinyvec-1.13.3/LICENSE-MIT.md)
 
@@ -8103,39 +7870,6 @@ THE SOFTWARE.
 
 </details>
 
-<a id="notice-165"></a>
-
-<details>
-<summary>声明 165：winapi-util-0.1.11 / LICENSE-MIT</summary>
-
-[上游原文来源](https://static.crates.io/crates/winapi-util/winapi-util-0.1.11.crate#winapi-util-0.1.11/LICENSE-MIT)
-
-````text
-The MIT License (MIT)
-
-Copyright (c) 2017 Andrew Gallant
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-````
-
-</details>
-
 <a id="notice-166"></a>
 
 <details>
@@ -8333,37 +8067,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-````
-
-</details>
-
-<a id="notice-172"></a>
-
-<details>
-<summary>声明 172：zlib-rs-0.6.8 / LICENSE</summary>
-
-[上游原文来源](https://static.crates.io/crates/zlib-rs/zlib-rs-0.6.8.crate#zlib-rs-0.6.8/LICENSE)
-
-````text
-(C) 2024 Trifecta Tech Foundation
-
-This software is provided 'as-is', without any express or implied
-warranty. In no event will the authors be held liable for any damages
-arising from the use of this software.
-
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it
-freely, subject to the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not
-   claim that you wrote the original software. If you use this software
-   in a product, an acknowledgment in the product documentation would be
-   appreciated but is not required.
-
-2. Altered source versions must be plainly marked as such, and must not be
-   misrepresented as being the original software.
-
-3. This notice may not be removed or altered from any source distribution.
 ````
 
 </details>
@@ -9102,5 +8805,439 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+</details>
+
+<a id="notice-180"></a>
+
+<details>
+<summary>声明 180：as-raw-xcb-connection-1.0.1 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/as-raw-xcb-connection/as-raw-xcb-connection-1.0.1.crate#as-raw-xcb-connection-1.0.1/LICENSE-MIT)
+
+````text
+Copyright 2019 as-raw-xcb-connection Contributers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-181"></a>
+
+<details>
+<summary>声明 181：calloop-0.13.0 / LICENSE.txt</summary>
+
+[上游原文来源](https://static.crates.io/crates/calloop/calloop-0.13.0.crate#calloop-0.13.0/LICENSE.txt)
+
+````text
+Copyright (c) 2018 Victor Berger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-182"></a>
+
+<details>
+<summary>声明 182：clipboard_x11-0.4.3 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/clipboard_x11/clipboard_x11-0.4.3.crate#clipboard_x11-0.4.3/LICENSE)
+
+````text
+Copyright (c) 2019 quininer@live.com, Héctor Ramón, window_clipboard_x11 contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-183"></a>
+
+<details>
+<summary>声明 183：dlib-0.5.3 / LICENSE.txt</summary>
+
+[上游原文来源](https://static.crates.io/crates/dlib/dlib-0.5.3.crate#dlib-0.5.3/LICENSE.txt)
+
+````text
+Copyright (c) 2015 Victor Berger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-184"></a>
+
+<details>
+<summary>声明 184：float_next_after-1.0.0 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/float_next_after/float_next_after-1.0.0.crate#float_next_after-1.0.0/LICENSE)
+
+````text
+MIT License
+
+Copyright (c) 2020 Scripta Qumranica Electronica
+
+Created by Bronson Brown-deVost
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-185"></a>
+
+<details>
+<summary>声明 185：fontconfig-parser-0.5.8 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/fontconfig-parser/fontconfig-parser-0.5.8.crate#fontconfig-parser-0.5.8/LICENSE)
+
+````text
+MIT License
+
+Copyright (c) 2021 Riey
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-186"></a>
+
+<details>
+<summary>声明 186：linux-raw-sys-0.4.15 / COPYRIGHT；linux-raw-sys-0.12.1 / COPYRIGHT</summary>
+
+[上游原文来源](https://static.crates.io/crates/linux-raw-sys/linux-raw-sys-0.4.15.crate#linux-raw-sys-0.4.15/COPYRIGHT)
+
+````text
+Short version for non-lawyers:
+
+`linux-raw-sys` is triple-licensed under Apache 2.0 with the LLVM Exception,
+Apache 2.0, and MIT terms.
+
+
+Longer version:
+
+Copyrights in the `linux-raw-sys` project are retained by their contributors.
+No copyright assignment is required to contribute to the `linux-raw-sys`
+project.
+
+Some files include code derived from Rust's `libstd`; see the comments in
+the code for details.
+
+Except as otherwise noted (below and/or in individual files), `linux-raw-sys`
+is licensed under:
+
+ - the Apache License, Version 2.0, with the LLVM Exception
+   <LICENSE-Apache-2.0_WITH_LLVM-exception> or
+   <http://llvm.org/foundation/relicensing/LICENSE.txt>
+ - the Apache License, Version 2.0
+   <LICENSE-APACHE> or
+   <http://www.apache.org/licenses/LICENSE-2.0>,
+ - or the MIT license
+   <LICENSE-MIT> or
+   <http://opensource.org/licenses/MIT>,
+
+at your option.
+````
+
+</details>
+
+<a id="notice-187"></a>
+
+<details>
+<summary>声明 187：lyon-1.0.19 / LICENSE-MIT；lyon_algorithms-1.0.22 / LICENSE-MIT；lyon_geom-1.0.20 / LICENSE-MIT；lyon_path-1.0.19 / LICENSE-MIT；lyon_tessellation-1.0.23 / LICENSE-MIT</summary>
+
+[上游原文来源](https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT)
+
+````text
+The MIT License (MIT)
+
+Copyright (c) 2013 Nicolas Silva
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-188"></a>
+
+<details>
+<summary>声明 188：rustix-0.38.44 / COPYRIGHT；rustix-1.1.5 / COPYRIGHT</summary>
+
+[上游原文来源](https://static.crates.io/crates/rustix/rustix-0.38.44.crate#rustix-0.38.44/COPYRIGHT)
+
+````text
+Short version for non-lawyers:
+
+`rustix` is triple-licensed under Apache 2.0 with the LLVM Exception,
+Apache 2.0, and MIT terms.
+
+
+Longer version:
+
+Copyrights in the `rustix` project are retained by their contributors.
+No copyright assignment is required to contribute to the `rustix`
+project.
+
+Some files include code derived from Rust's `libstd`; see the comments in
+the code for details.
+
+Except as otherwise noted (below and/or in individual files), `rustix`
+is licensed under:
+
+ - the Apache License, Version 2.0, with the LLVM Exception
+   <LICENSE-Apache-2.0_WITH_LLVM-exception> or
+   <http://llvm.org/foundation/relicensing/LICENSE.txt>
+ - the Apache License, Version 2.0
+   <LICENSE-APACHE> or
+   <http://www.apache.org/licenses/LICENSE-2.0>,
+ - or the MIT license
+   <LICENSE-MIT> or
+   <http://opensource.org/licenses/MIT>,
+
+at your option.
+````
+
+</details>
+
+<a id="notice-189"></a>
+
+<details>
+<summary>声明 189：tiny-xlib-0.2.2 / LICENSE-MIT.md</summary>
+
+[上游原文来源](https://static.crates.io/crates/tiny-xlib/tiny-xlib-0.2.2.crate#tiny-xlib-0.2.2/LICENSE-MIT.md)
+
+````text
+MIT License
+
+Copyright (c) 2023 John Nunley
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-190"></a>
+
+<details>
+<summary>声明 190：x11rb-0.13.2 / LICENSE-MIT；x11rb-protocol-0.13.2 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/x11rb/x11rb-0.13.2.crate#x11rb-0.13.2/LICENSE-MIT)
+
+````text
+Copyright 2019 x11rb Contributers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-191"></a>
+
+<details>
+<summary>声明 191：xkbcommon-dl-0.4.2 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/xkbcommon-dl/xkbcommon-dl-0.4.2.crate#xkbcommon-dl-0.4.2/LICENSE)
+
+````text
+The MIT License (MIT)
+
+Copyright (c) 2023 Kirill Chibisov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-192"></a>
+
+<details>
+<summary>声明 192：xkeysym-0.2.1 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/xkeysym/xkeysym-0.2.1.crate#xkeysym-0.2.1/LICENSE-MIT)
+
+````text
+Copyright (c) 2022-2023 John Nunley
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
 
 </details>

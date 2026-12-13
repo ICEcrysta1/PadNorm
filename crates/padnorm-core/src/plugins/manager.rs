@@ -57,7 +57,7 @@ fn save(
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
     save_config(
         &path,
-        |text| Ok(text.map_or_else(Preferences::new, parse_preferences)),
+        |text| text.map_or_else(|| Ok(Preferences::new()), parse_preferences),
         |preferences| {
             registry.preferences = std::mem::take(preferences);
             edit(&mut registry)?;
