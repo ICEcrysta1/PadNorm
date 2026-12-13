@@ -384,7 +384,7 @@ crates/padnorm-gui/
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按型号统一选择按键名称、按键和摇杆图标并为 SVG 换色，未识别型号使用 Xbox 素材
+│   │   │   │   ├── icons.rs             按控件语义复用译文，按设备系列区分键帽名称，独立选择按键和摇杆图标并为 SVG 换色，未识别型号使用 Xbox 素材
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── Nintendo Switch 2/  Switch 按键和摇杆图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材

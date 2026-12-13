@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "トリガー設定をリセット" };
     (ui_button) => { "ボタン" };
     (mapping_reset_button) => { "このボタンをリセット" };
-    (ui_touchpad) => { "タッチパッド" };
     (mapping_reset_region) => { "この領域をリセット" };
     (ui_keyboard) => { "キーボード" };
     (ui_mouse) => { "マウス" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "キー" };
     (mapping_type_plugin) => { "拡張" };
     (mapping_mapped_to) => { "割り当て先" };
-    (mapping_left_stick) => { "左スティック" };
-    (mapping_right_stick) => { "右スティック" };
     (mapping_additional_plugins) => { "追加プラグイン" };
 
     // 摇杆、扳机与响应曲线。
@@ -159,48 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "終了範囲" };
     (mapping_actuation) => { "作動点" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "タッチパッド" };
-    (mapping_left_stick_label) => { "左スティック" };
-    (mapping_right_stick_label) => { "右スティック" };
-    (dualsense_cross) => { "×ボタン" };
-    (dualsense_circle) => { "○ボタン" };
-    (dualsense_square) => { "□ボタン" };
-    (dualsense_triangle) => { "△ボタン" };
-    (mapping_dpad_up) => { "方向キー ↑" };
-    (mapping_dpad_right) => { "方向キー →" };
-    (mapping_dpad_down) => { "方向キー ↓" };
-    (mapping_dpad_left) => { "方向キー ←" };
-    (dualsense_l1) => { "左ショルダーボタン" };
-    (dualsense_r1) => { "右ショルダーボタン" };
-    (dualsense_l2) => { "左トリガー" };
-    (dualsense_r2) => { "右トリガー" };
-    (dualsense_l3) => { "左スティック押し込み" };
-    (dualsense_r3) => { "右スティック押し込み" };
-    (dualsense_create) => { "クリエイトボタン" };
-    (dualsense_options) => { "オプションボタン" };
-    (dualsense_ps) => { "PSボタン" };
-    (dualsense_mute) => { "MUTEボタン" };
-    (dualsense_touchpad_press) => { "タッチパッドボタン" };
-    (dualsense_fn_left) => { "左Fnボタン" };
-    (dualsense_fn_right) => { "右Fnボタン" };
-    (dualsense_rear_left) => { "左背面ボタン" };
-    (dualsense_rear_right) => { "右背面ボタン" };
-    (mapping_button_a) => { "Aボタン" };
-    (mapping_button_b) => { "Bボタン" };
-    (mapping_button_c) => { "Cボタン" };
-    (mapping_button_x) => { "Xボタン" };
-    (mapping_button_y) => { "Yボタン" };
-    (mapping_capture) => { "キャプチャーボタン" };
-    (xbox_lb) => { "左ショルダーボタン" };
-    (xbox_rb) => { "右ショルダーボタン" };
-    (xbox_lt) => { "左トリガー" };
-    (xbox_rt) => { "右トリガー" };
-    (mapping_left_stick_press) => { "左スティック押し込み" };
-    (mapping_right_stick_press) => { "右スティック押し込み" };
-    (xbox_back) => { "戻る" };
-    (xbox_start) => { "スタート" };
-    (xbox_guide) => { "Xboxボタン" };
+    // 手柄面键。
+    (gamepad_button_a) => { "Aボタン" };
+    (gamepad_button_b) => { "Bボタン" };
+    (gamepad_button_x) => { "Xボタン" };
+    (gamepad_button_y) => { "Yボタン" };
+    (gamepad_button_cross) => { "×ボタン" };
+    (gamepad_button_circle) => { "○ボタン" };
+    (gamepad_button_square) => { "□ボタン" };
+    (gamepad_button_triangle) => { "△ボタン" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "方向キー ↑" };
+    (gamepad_dpad_right) => { "方向キー →" };
+    (gamepad_dpad_down) => { "方向キー ↓" };
+    (gamepad_dpad_left) => { "方向キー ←" };
+    (gamepad_left_shoulder) => { "左ショルダーボタン" };
+    (gamepad_right_shoulder) => { "右ショルダーボタン" };
+    (gamepad_left_trigger) => { "左トリガー" };
+    (gamepad_right_trigger) => { "右トリガー" };
+    (gamepad_left_stick) => { "左スティック" };
+    (gamepad_right_stick) => { "右スティック" };
+    (gamepad_left_stick_press) => { "左スティック押し込み" };
+    (gamepad_right_stick_press) => { "右スティック押し込み" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "戻る" };
+    (gamepad_start) => { "スタート" };
+    (gamepad_button_xbox) => { "Xboxボタン" };
+    (gamepad_button_share) => { "SHAREボタン" };
+    (gamepad_create) => { "クリエイトボタン" };
+    (gamepad_options) => { "オプションボタン" };
+    (gamepad_button_ps) => { "PSボタン" };
+    (gamepad_button_minus) => { "−ボタン" };
+    (gamepad_button_plus) => { "+ボタン" };
+    (gamepad_button_home) => { "HOMEボタン" };
+    (gamepad_mute) => { "MUTEボタン" };
+    (gamepad_capture) => { "キャプチャーボタン" };
+    (gamepad_button_c) => { "Cボタン" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "タッチパッド" };
+    (gamepad_touchpad_left) => { "タッチパッド左側" };
+    (gamepad_touchpad_right) => { "タッチパッド右側" };
+    (gamepad_touchpad_press) => { "タッチパッドボタン" };
+    (gamepad_left_paddle1) => { "左背面ボタン 1" };
+    (gamepad_right_paddle1) => { "右背面ボタン 1" };
+    (gamepad_left_paddle2) => { "左背面ボタン 2" };
+    (gamepad_right_paddle2) => { "右背面ボタン 2" };
+    (gamepad_button_gl) => { "GLボタン" };
+    (gamepad_button_gr) => { "GRボタン" };
+    (gamepad_left_fn) => { "左Fnボタン" };
+    (gamepad_right_fn) => { "右Fnボタン" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "すべて" };

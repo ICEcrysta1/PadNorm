@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "重設扳機設定" };
     (ui_button) => { "按鈕" };
     (mapping_reset_button) => { "重設此按鍵" };
-    (ui_touchpad) => { "觸控板" };
     (mapping_reset_region) => { "重設此分區" };
     (ui_keyboard) => { "鍵盤" };
     (ui_mouse) => { "滑鼠" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "鍵盤" };
     (mapping_type_plugin) => { "外掛" };
     (mapping_mapped_to) => { "映射為" };
-    (mapping_left_stick) => { "左搖桿" };
-    (mapping_right_stick) => { "右搖桿" };
     (mapping_additional_plugins) => { "附加外掛" };
 
     // 摇杆、扳机与响应曲线。
@@ -159,48 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "結束範圍" };
     (mapping_actuation) => { "觸發行程" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "觸控板" };
-    (mapping_left_stick_label) => { "左搖桿" };
-    (mapping_right_stick_label) => { "右搖桿" };
-    (dualsense_cross) => { "叉鍵" };
-    (dualsense_circle) => { "圓圈" };
-    (dualsense_square) => { "方塊" };
-    (dualsense_triangle) => { "三角形" };
-    (mapping_dpad_up) => { "十字鍵 ↑" };
-    (mapping_dpad_right) => { "十字鍵 →" };
-    (mapping_dpad_down) => { "十字鍵 ↓" };
-    (mapping_dpad_left) => { "十字鍵 ←" };
-    (dualsense_l1) => { "左肩鍵" };
-    (dualsense_r1) => { "右肩鍵" };
-    (dualsense_l2) => { "左扳機" };
-    (dualsense_r2) => { "右扳機" };
-    (dualsense_l3) => { "左搖桿按下" };
-    (dualsense_r3) => { "右搖桿按下" };
-    (dualsense_create) => { "創建" };
-    (dualsense_options) => { "選項" };
-    (dualsense_ps) => { "PS 鍵" };
-    (dualsense_mute) => { "靜音按鈕" };
-    (dualsense_touchpad_press) => { "觸控板按鈕" };
-    (dualsense_fn_left) => { "左 Fn 鍵" };
-    (dualsense_fn_right) => { "右 Fn 鍵" };
-    (dualsense_rear_left) => { "左背鍵" };
-    (dualsense_rear_right) => { "右背鍵" };
-    (mapping_button_a) => { "A 鍵" };
-    (mapping_button_b) => { "B 鍵" };
-    (mapping_button_c) => { "C 鍵" };
-    (mapping_button_x) => { "X 鍵" };
-    (mapping_button_y) => { "Y 鍵" };
-    (mapping_capture) => { "擷取鍵" };
-    (xbox_lb) => { "左肩鍵" };
-    (xbox_rb) => { "右肩鍵" };
-    (xbox_lt) => { "左扳機" };
-    (xbox_rt) => { "右扳機" };
-    (mapping_left_stick_press) => { "左搖桿按下" };
-    (mapping_right_stick_press) => { "右搖桿按下" };
-    (xbox_back) => { "返回" };
-    (xbox_start) => { "開始" };
-    (xbox_guide) => { "Xbox 鍵" };
+    // 手柄面键。
+    (gamepad_button_a) => { "A 鍵" };
+    (gamepad_button_b) => { "B 鍵" };
+    (gamepad_button_x) => { "X 鍵" };
+    (gamepad_button_y) => { "Y 鍵" };
+    (gamepad_button_cross) => { "叉鍵" };
+    (gamepad_button_circle) => { "圓圈" };
+    (gamepad_button_square) => { "方塊" };
+    (gamepad_button_triangle) => { "三角形" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "十字鍵 ↑" };
+    (gamepad_dpad_right) => { "十字鍵 →" };
+    (gamepad_dpad_down) => { "十字鍵 ↓" };
+    (gamepad_dpad_left) => { "十字鍵 ←" };
+    (gamepad_left_shoulder) => { "左肩鍵" };
+    (gamepad_right_shoulder) => { "右肩鍵" };
+    (gamepad_left_trigger) => { "左扳機" };
+    (gamepad_right_trigger) => { "右扳機" };
+    (gamepad_left_stick) => { "左搖桿" };
+    (gamepad_right_stick) => { "右搖桿" };
+    (gamepad_left_stick_press) => { "左搖桿按下" };
+    (gamepad_right_stick_press) => { "右搖桿按下" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "返回" };
+    (gamepad_start) => { "開始" };
+    (gamepad_button_xbox) => { "Xbox 鍵" };
+    (gamepad_button_share) => { "SHARE 鍵" };
+    (gamepad_create) => { "創建" };
+    (gamepad_options) => { "選項" };
+    (gamepad_button_ps) => { "PS 鍵" };
+    (gamepad_button_minus) => { "− 鍵" };
+    (gamepad_button_plus) => { "+ 鍵" };
+    (gamepad_button_home) => { "HOME 鍵" };
+    (gamepad_mute) => { "靜音按鈕" };
+    (gamepad_capture) => { "擷取鍵" };
+    (gamepad_button_c) => { "C 鍵" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "觸控板" };
+    (gamepad_touchpad_left) => { "觸控板左區" };
+    (gamepad_touchpad_right) => { "觸控板右區" };
+    (gamepad_touchpad_press) => { "觸控板按鈕" };
+    (gamepad_left_paddle1) => { "左背鍵 1" };
+    (gamepad_right_paddle1) => { "右背鍵 1" };
+    (gamepad_left_paddle2) => { "左背鍵 2" };
+    (gamepad_right_paddle2) => { "右背鍵 2" };
+    (gamepad_button_gl) => { "GL 鍵" };
+    (gamepad_button_gr) => { "GR 鍵" };
+    (gamepad_left_fn) => { "左 Fn 鍵" };
+    (gamepad_right_fn) => { "右 Fn 鍵" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "全部" };

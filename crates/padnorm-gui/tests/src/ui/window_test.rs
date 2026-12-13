@@ -280,7 +280,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .find(|(label, _)| label == name)
                     .map(|(_, bounds)| bounds)
             };
-            let touchpad = find(message::ui_touchpad()).expect("其他配置应显示触摸板分类");
+            let touchpad = find(message::gamepad_touchpad()).expect("其他配置应显示触摸板分类");
             let toggle = find(message::other_configuration_touchpad_split())
                 .expect("触摸板分类应显示双槽开关");
             let trigger = find(message::other_configuration_adaptive_triggers())

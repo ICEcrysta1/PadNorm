@@ -202,6 +202,34 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
 }
 
 #[test]
+fn reenumeration_matches_the_selected_device_by_platform_path() {
+    let (commands, received) = mpsc::channel();
+    let mut sidebar = Sidebar::new(
+        commands,
+        false,
+        padnorm_platform::wait::Wake::new().unwrap(),
+    );
+    let inventory = |id| {
+        DeviceUpdate::Inventory(vec![
+            device("a", "First", DEVICES[0]),
+            device(id, "Second", DEVICES[0]),
+        ])
+    };
+    sidebar.update_devices([inventory("b")].into_iter());
+    sidebar.update(Message::Select(Selection::Device("b".into())));
+    sidebar.update_devices([inventory("B")].into_iter());
+    if cfg!(windows) {
+        assert_eq!(sidebar.selected, Some(Selection::Device("B".into())));
+        sidebar.update(Message::SetEnabled("b".into(), true));
+        assert!(
+            matches!(received.try_recv().unwrap(), Command::SetEnabled { id, .. } if id == "B")
+        );
+    } else {
+        assert_eq!(sidebar.selected_name(), Some("First"));
+    }
+}
+
+#[test]
 fn debug_previews_follow_connections() {
     let (commands, _) = mpsc::channel();
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());

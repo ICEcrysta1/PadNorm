@@ -13,6 +13,14 @@ pub(crate) const XBOX_DPAD_DOWN: &str = include_str!("Vector/xbox_dpad_down.svg"
 pub(crate) const XBOX_DPAD_LEFT: &str = include_str!("Vector/xbox_dpad_left.svg");
 pub(crate) const XBOX_DPAD_RIGHT: &str = include_str!("Vector/xbox_dpad_right.svg");
 pub(crate) const XBOX_DPAD_UP: &str = include_str!("Vector/xbox_dpad_up.svg");
+pub(crate) const XBOX_ELITE_PADDLE_TOP_LEFT: &str =
+    include_str!("Vector/xbox_elite_paddle_top_left.svg");
+pub(crate) const XBOX_ELITE_PADDLE_TOP_RIGHT: &str =
+    include_str!("Vector/xbox_elite_paddle_top_right.svg");
+pub(crate) const XBOX_ELITE_PADDLE_BOTTOM_LEFT: &str =
+    include_str!("Vector/xbox_elite_paddle_bottom_left.svg");
+pub(crate) const XBOX_ELITE_PADDLE_BOTTOM_RIGHT: &str =
+    include_str!("Vector/xbox_elite_paddle_bottom_right.svg");
 pub(crate) const XBOX_GUIDE: &str = include_str!("Vector/xbox_guide.svg");
 pub(crate) const XBOX_LB: &str = include_str!("Vector/xbox_lb.svg");
 pub(crate) const XBOX_LT: &str = include_str!("Vector/xbox_lt.svg");

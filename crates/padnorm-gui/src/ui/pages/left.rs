@@ -37,6 +37,7 @@ use padnorm_core::mapping::gamepad::Phase;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_i18n::message;
+use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
 
 use super::main::Page;
@@ -64,6 +65,12 @@ pub(in crate::ui) struct Sidebar {
 pub(in crate::ui) enum Selection {
     Device(String),
     Preview(&'static str),
+}
+
+impl Selection {
+    fn device(device: &DeviceStatus) -> Self {
+        Self::Device(device.info.id.clone())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -96,25 +103,29 @@ impl Sidebar {
     pub(in crate::ui) fn set_debug(&mut self, debug: bool) {
         self.debug = debug;
         if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
-            self.selected = self
-                .devices
-                .first()
-                .map(|device| Selection::Device(device.info.id.clone()));
+            self.selected = self.devices.first().map(Selection::device);
         }
+    }
+
+    fn device_index(&self, id: &str) -> Option<usize> {
+        self.devices
+            .iter()
+            .position(|device| same_path(&device.info.id, id))
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) {
         match message {
             Message::SetEnabled(id, enabled) => {
-                let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id)
-                else {
+                let Some(index) = self.device_index(&id) else {
                     return;
                 };
+                let device = &mut self.devices[index];
                 if enabled && !device.info.can_takeover {
                     return;
                 }
-                self.selected = Some(Selection::Device(id.clone()));
+                self.selected = Some(Selection::device(device));
                 device.metrics = None;
+                let id = device.info.id.clone();
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
                     Ok(()) if enabled => Phase::Starting,
                     Ok(()) => Phase::Stopping,
@@ -122,15 +133,14 @@ impl Sidebar {
                 };
                 self.wake.signal();
             }
-            Message::Select(selection) => {
-                let available = match &selection {
-                    Selection::Device(id) => {
-                        self.devices.iter().any(|device| &device.info.id == id)
-                    }
-                    Selection::Preview(id) => self.previews().any(|model| &model.id == id),
-                };
-                if available {
-                    self.selected = Some(selection);
+            Message::Select(Selection::Device(id)) => {
+                if let Some(index) = self.device_index(&id) {
+                    self.selected = Some(Selection::device(&self.devices[index]));
+                }
+            }
+            Message::Select(Selection::Preview(id)) => {
+                if self.previews().any(|model| model.id == id) {
+                    self.selected = Some(Selection::Preview(id));
                 }
             }
             // 页面选择交给主页面，导航不改变设备状态。
@@ -151,18 +161,15 @@ impl Sidebar {
                     inventory_changed = true;
                 }
                 DeviceUpdate::Session { id, phase, metrics } => {
-                    if let Some(device) =
-                        self.devices.iter_mut().find(|device| device.info.id == id)
-                    {
+                    if let Some(index) = self.device_index(&id) {
+                        let device = &mut self.devices[index];
                         device.phase = phase;
                         device.metrics = metrics;
                     }
                 }
                 DeviceUpdate::Battery { id, battery } => {
-                    if let Some(device) =
-                        self.devices.iter_mut().find(|device| device.info.id == id)
-                    {
-                        device.battery = battery;
+                    if let Some(index) = self.device_index(&id) {
+                        self.devices[index].battery = battery;
                     }
                 }
             }
@@ -170,22 +177,17 @@ impl Sidebar {
         if !inventory_changed {
             return false;
         }
-        if self.selected_device().is_none() {
-            let preview = selected_model.filter(|_| self.debug);
-            self.selected = preview
-                .and_then(|model| {
-                    self.devices
-                        .iter()
-                        .find(|device| device.info.model == model)
-                })
-                .map(|device| Selection::Device(device.info.id.clone()))
-                .or_else(|| preview.map(|model| Selection::Preview(model.id)))
-                .or_else(|| {
-                    self.devices
-                        .first()
-                        .map(|device| Selection::Device(device.info.id.clone()))
-                });
-        }
+        // 重枚举后保留同一实体，选区和卡片都使用最新清单的路径拼写。
+        let preview = selected_model.filter(|_| self.debug);
+        self.selected = self
+            .selected_device()
+            .or_else(|| {
+                let model = preview?;
+                self.devices.iter().find(|device| device.info.model == model)
+            })
+            .map(Selection::device)
+            .or_else(|| preview.map(|model| Selection::Preview(model.id)))
+            .or_else(|| self.devices.first().map(Selection::device));
         // 先按原有规则确定选区，再按卡片显示名称排列已连接设备。
         self.devices
             .sort_by_cached_key(|device| connected_device_name(&device.info.name).to_lowercase());
@@ -204,7 +206,7 @@ impl Sidebar {
         let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;
         };
-        self.devices.iter().find(|device| &device.info.id == id)
+        Some(&self.devices[self.device_index(id)?])
     }
 
     pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
@@ -425,7 +427,7 @@ impl Sidebar {
             name,
             Some(info.into()),
             Some(switch),
-            Some(Selection::Device(device.info.id.clone())),
+            Some(Selection::device(device)),
         )
     }
 

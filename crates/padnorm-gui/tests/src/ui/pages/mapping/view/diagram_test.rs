@@ -41,6 +41,31 @@ fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
 }
 
 #[test]
+fn common_button_names_and_family_keycaps() {
+    use GamepadButton::*;
+    use OutputKind::*;
+    use padnorm_i18n::message::*;
+
+    use crate::assets::keys::button_label;
+
+    for (model, south, guide) in [
+        (DualSenseEdge, gamepad_button_cross(), gamepad_button_ps()),
+        (Xbox360, gamepad_button_a(), gamepad_button_xbox()),
+        (Switch2Pro, gamepad_button_b(), gamepad_button_home()),
+    ] {
+        assert_eq!(button_label(LeftShoulder, model), gamepad_left_shoulder());
+        assert_eq!(button_label(LeftTrigger, model), gamepad_left_trigger());
+        assert_eq!(button_label(South, model), south);
+        assert_eq!(button_label(Guide, model), guide);
+    }
+    assert_eq!(
+        button_label(RightPaddle2, DualSenseEdge),
+        gamepad_right_fn()
+    );
+    assert_eq!(button_label(RightPaddle2, Xbox360), gamepad_right_paddle2());
+}
+
+#[test]
 fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     use iced_controls::graphics::Icon;
 
@@ -150,7 +175,32 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         (
             GamepadButton::LeftPaddle1,
             OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_TOP_LEFT,
+        ),
+        (
+            GamepadButton::RightPaddle1,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_TOP_RIGHT,
+        ),
+        (
+            GamepadButton::LeftPaddle2,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_BOTTOM_LEFT,
+        ),
+        (
+            GamepadButton::RightPaddle2,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_BOTTOM_RIGHT,
+        ),
+        (
+            GamepadButton::LeftPaddle1,
+            OutputKind::DualSenseEdge,
             playstation::PLAYSTATION5_ELITE_LB,
+        ),
+        (
+            GamepadButton::RightPaddle2,
+            OutputKind::DualSenseEdge,
+            playstation::PLAYSTATION5_ELITE_FN_R,
         ),
     ] {
         let Icon::Svg(icon) = target_icon(palette, &button.into(), output, &icons) else {

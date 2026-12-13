@@ -273,16 +273,11 @@ impl ButtonTarget {
 impl Registry {
     /// 仅扫描 offline 和 online 下的直属插件目录，不兼容旧的平铺目录。
     pub fn load(directory: &Path) -> io::Result<Self> {
-        Self::read_directory(directory, None)
+        Self::default().reload(directory, None)
     }
 
-    /// 刷新时保留已注册目录的 GUID 归属，后出现的重复项不能取代它。
-    #[cfg(any(padnorm_desktop, test))]
-    pub(crate) fn reload(&self, directory: &Path) -> io::Result<Self> {
-        Self::read_directory(directory, Some(self))
-    }
-
-    fn read_directory(directory: &Path, previous: Option<&Self>) -> io::Result<Self> {
+    /// 已替换的目录按冷启动规则参与注册，其他目录保留原有 GUID 归属。
+    pub(super) fn reload(&self, directory: &Path, replaced: Option<&Path>) -> io::Result<Self> {
         let mut paths = Vec::new();
         for source in PluginSource::ALL {
             let root = directory.join(source.folder());
@@ -311,12 +306,11 @@ impl Registry {
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
         for (source, directory) in paths {
-            let prior = previous.and_then(|registry| {
-                registry
-                    .entries
-                    .iter()
-                    .find(|item| item.directory == directory)
-            });
+            let prior = self
+                .entries
+                .iter()
+                .find(|item| item.directory == directory)
+                .filter(|item| Some(item.directory.as_path()) != replaced);
             let manifest_path = checked_target(Some(&directory), Path::new("manifest.yaml"));
             let updated_at = manifest_path
                 .as_ref()
@@ -373,12 +367,7 @@ impl Registry {
                             .is_some_and(|old| old.guid == manifest.guid)
                 });
                 if conflicts.contains(&manifest.guid) && owner.is_none() {
-                    let occupied = previous.is_some_and(|registry| {
-                        registry
-                            .manifests
-                            .iter()
-                            .any(|item| item.guid == manifest.guid)
-                    });
+                    let occupied = self.manifests.iter().any(|item| item.guid == manifest.guid);
                     return Err(invalid(if occupied {
                         message::err_plugin_guid_occupied(&manifest.guid)
                     } else {
@@ -393,8 +382,7 @@ impl Registry {
                             && (manifest.config.is_none() || stamp.is_some())
                             && item.configuration_stamp == stamp
                     })
-                    .and(previous)
-                    .and_then(|registry| registry.configurations.get(&manifest.guid));
+                    .and_then(|_| self.configurations.get(&manifest.guid));
                 let configuration = match cached {
                     Some(configuration) => configuration.clone(),
                     None => read_configuration(&entry.directory, &manifest)?,

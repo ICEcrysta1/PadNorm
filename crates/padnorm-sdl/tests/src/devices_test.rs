@@ -13,6 +13,10 @@ impl Discovery for VirtualDevices {
     fn resolve(&self, _: &str) -> Interface {
         Interface::Unknown
     }
+
+    fn same_path(&self, left: &str, right: &str) -> bool {
+        left.eq_ignore_ascii_case(right)
+    }
 }
 
 #[test]
@@ -280,6 +284,15 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(sample.gyro, gyro);
     assert_eq!(sample.accel, accel);
     let path = format!("sdl:{}", id.0);
+    // 接管和查询遵循发现后端的路径规则，不能改写清单里的原始路径。
+    let alternate = path.to_ascii_uppercase();
+    assert_eq!(sdl.sample(&alternate).unwrap().gyro, gyro);
+    assert_eq!(
+        sdl.wait_for_input(&alternate, Duration::ZERO, false)
+            .unwrap(),
+        Some(())
+    );
+    assert_eq!(sdl.device(&alternate).unwrap().id, path);
 
     let revision = sdl.revision();
     for (state, percent, expected) in [
@@ -392,7 +405,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             }
         }
         assert_eq!(
-            sdl.take_update_count(&path).map(NonZeroU32::get),
+            sdl.take_update_count(&alternate).map(NonZeroU32::get),
             Some(1000)
         );
         // 统计窗口清空后，重复或延迟的旧事件不能再次计数；更新完成通知也不是另一份报告。

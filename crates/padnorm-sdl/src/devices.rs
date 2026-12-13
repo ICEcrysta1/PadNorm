@@ -171,9 +171,14 @@ impl Gamepads {
         self.pads.values().map(|pad| &pad.info)
     }
 
+    fn pad(&self, id: &str) -> Option<&Pad> {
+        self.pads
+            .values()
+            .find(|pad| self.discovery.same_path(&pad.info.id, id))
+    }
+
     pub fn device(&self, id: &str) -> Option<&DeviceInfo> {
-        self.devices()
-            .find(|device| self.discovery.same_path(&device.id, id))
+        self.pad(id).map(|pad| &pad.info)
     }
 
     pub fn inventory(&self) -> impl Iterator<Item = (&DeviceInfo, Battery)> {
@@ -188,14 +193,14 @@ impl Gamepads {
     }
 
     pub fn sample(&self, id: &str) -> Option<&Sample> {
-        self.pads
-            .values()
-            .find(|pad| pad.info.id == id)
-            .map(|pad| &pad.sample)
+        self.pad(id).map(|pad| &pad.sample)
     }
 
     pub fn take_update_count(&mut self, id: &str) -> Option<NonZeroU32> {
-        let pad = self.pads.values_mut().find(|pad| pad.info.id == id)?;
+        let pad = self
+            .pads
+            .values_mut()
+            .find(|pad| self.discovery.same_path(&pad.info.id, id))?;
         NonZeroU32::new(std::mem::take(&mut pad.update_count))
     }
 
@@ -207,7 +212,7 @@ impl Gamepads {
     ) -> io::Result<Option<()>> {
         padnorm_wait::wait_for(timeout, Duration::from_millis(50), || {
             self.poll(|_, _| {})?;
-            if self.bind_path(id).is_some() {
+            if self.pad(id).is_some() {
                 return Ok(Some(()));
             }
             if restarted {
@@ -217,25 +222,12 @@ impl Gamepads {
             } else {
                 self.scan()?;
             }
-            Ok(self.bind_path(id))
+            Ok(self.pad(id).map(|_| ()))
         })
     }
 
-    fn bind_path(&mut self, id: &str) -> Option<()> {
-        // 沿用接管时的键供会话和设置定位。
-        let pad = self
-            .pads
-            .values_mut()
-            .find(|pad| self.discovery.same_path(&pad.info.id, id))?;
-        if pad.info.id != id {
-            pad.info.id = id.to_owned();
-            self.revision += 1;
-        }
-        Some(())
-    }
-
     pub fn rumble(&self, id: &str, left: u8, right: u8) -> bool {
-        let Some(pad) = self.pads.values().find(|pad| pad.info.id == id) else {
+        let Some(pad) = self.pad(id) else {
             return false;
         };
         let duration = if left == 0 && right == 0 { 0 } else { 5000 };
@@ -250,7 +242,7 @@ impl Gamepads {
     }
 
     pub fn set_led(&self, id: &str, [red, green, blue]: [u8; 3]) {
-        if let Some(pad) = self.pads.values().find(|pad| pad.info.id == id) {
+        if let Some(pad) = self.pad(id) {
             unsafe { (self.api.led)(pad.handle.as_ptr(), red, green, blue) };
         }
     }

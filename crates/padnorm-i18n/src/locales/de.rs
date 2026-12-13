@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "Trigger zurücksetzen" };
     (ui_button) => { "Taste" };
     (mapping_reset_button) => { "Diese Taste zurücksetzen" };
-    (ui_touchpad) => { "Touchpad" };
     (mapping_reset_region) => { "Diesen Bereich zurücksetzen" };
     (ui_keyboard) => { "Tastatur" };
     (ui_mouse) => { "Maus" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "Tastatur" };
     (mapping_type_plugin) => { "Plugin" };
     (mapping_mapped_to) => { "Belegen mit" };
-    (mapping_left_stick) => { "Linker Stick" };
-    (mapping_right_stick) => { "Rechter Stick" };
     (mapping_additional_plugins) => { "Zusätzliches Plugin" };
 
     // 摇杆、扳机与响应曲线。
@@ -159,48 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "Bereichsende" };
     (mapping_actuation) => { "Auslösepunkt" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "Touchpad" };
-    (mapping_left_stick_label) => { "Linker Stick" };
-    (mapping_right_stick_label) => { "Rechter Stick" };
-    (dualsense_cross) => { "Kreuz" };
-    (dualsense_circle) => { "Kreis" };
-    (dualsense_square) => { "Quadrat" };
-    (dualsense_triangle) => { "Dreieck" };
-    (mapping_dpad_up) => { "Steuerkreuz ↑" };
-    (mapping_dpad_right) => { "Steuerkreuz →" };
-    (mapping_dpad_down) => { "Steuerkreuz ↓" };
-    (mapping_dpad_left) => { "Steuerkreuz ←" };
-    (dualsense_l1) => { "Linke Schultertaste" };
-    (dualsense_r1) => { "Rechte Schultertaste" };
-    (dualsense_l2) => { "Linker Trigger" };
-    (dualsense_r2) => { "Rechter Trigger" };
-    (dualsense_l3) => { "Linker Stick-Klick" };
-    (dualsense_r3) => { "Rechter Stick-Klick" };
-    (dualsense_create) => { "Create-Taste" };
-    (dualsense_options) => { "Options-Taste" };
-    (dualsense_ps) => { "PS-Taste" };
-    (dualsense_mute) => { "Mute-Taste" };
-    (dualsense_touchpad_press) => { "Touchpad-Taste" };
-    (dualsense_fn_left) => { "Linke Fn-Taste" };
-    (dualsense_fn_right) => { "Rechte Fn-Taste" };
-    (dualsense_rear_left) => { "Linke Rückseitentaste" };
-    (dualsense_rear_right) => { "Rechte Rückseitentaste" };
-    (mapping_button_a) => { "A-Taste" };
-    (mapping_button_b) => { "B-Taste" };
-    (mapping_button_c) => { "C-Taste" };
-    (mapping_button_x) => { "X-Taste" };
-    (mapping_button_y) => { "Y-Taste" };
-    (mapping_capture) => { "Aufnahmetaste" };
-    (xbox_lb) => { "Linke Schultertaste" };
-    (xbox_rb) => { "Rechte Schultertaste" };
-    (xbox_lt) => { "Linker Trigger" };
-    (xbox_rt) => { "Rechter Trigger" };
-    (mapping_left_stick_press) => { "Linker Stick-Klick" };
-    (mapping_right_stick_press) => { "Rechter Stick-Klick" };
-    (xbox_back) => { "Zurück" };
-    (xbox_start) => { "Start" };
-    (xbox_guide) => { "Xbox-Taste" };
+    // 手柄面键。
+    (gamepad_button_a) => { "A-Taste" };
+    (gamepad_button_b) => { "B-Taste" };
+    (gamepad_button_x) => { "X-Taste" };
+    (gamepad_button_y) => { "Y-Taste" };
+    (gamepad_button_cross) => { "Kreuz" };
+    (gamepad_button_circle) => { "Kreis" };
+    (gamepad_button_square) => { "Quadrat" };
+    (gamepad_button_triangle) => { "Dreieck" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "Steuerkreuz ↑" };
+    (gamepad_dpad_right) => { "Steuerkreuz →" };
+    (gamepad_dpad_down) => { "Steuerkreuz ↓" };
+    (gamepad_dpad_left) => { "Steuerkreuz ←" };
+    (gamepad_left_shoulder) => { "Linke Schultertaste" };
+    (gamepad_right_shoulder) => { "Rechte Schultertaste" };
+    (gamepad_left_trigger) => { "Linker Trigger" };
+    (gamepad_right_trigger) => { "Rechter Trigger" };
+    (gamepad_left_stick) => { "Linker Stick" };
+    (gamepad_right_stick) => { "Rechter Stick" };
+    (gamepad_left_stick_press) => { "Linker Stick-Klick" };
+    (gamepad_right_stick_press) => { "Rechter Stick-Klick" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "Zurück" };
+    (gamepad_start) => { "Start" };
+    (gamepad_button_xbox) => { "Xbox-Taste" };
+    (gamepad_button_share) => { "SHARE-Taste" };
+    (gamepad_create) => { "Create-Taste" };
+    (gamepad_options) => { "Options-Taste" };
+    (gamepad_button_ps) => { "PS-Taste" };
+    (gamepad_button_minus) => { "Minus-Taste" };
+    (gamepad_button_plus) => { "Plus-Taste" };
+    (gamepad_button_home) => { "HOME-Taste" };
+    (gamepad_mute) => { "Mute-Taste" };
+    (gamepad_capture) => { "Aufnahmetaste" };
+    (gamepad_button_c) => { "C-Taste" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "Touchpad" };
+    (gamepad_touchpad_left) => { "Touchpad links" };
+    (gamepad_touchpad_right) => { "Touchpad rechts" };
+    (gamepad_touchpad_press) => { "Touchpad-Taste" };
+    (gamepad_left_paddle1) => { "Linke Rückseitentaste 1" };
+    (gamepad_right_paddle1) => { "Rechte Rückseitentaste 1" };
+    (gamepad_left_paddle2) => { "Linke Rückseitentaste 2" };
+    (gamepad_right_paddle2) => { "Rechte Rückseitentaste 2" };
+    (gamepad_button_gl) => { "GL-Taste" };
+    (gamepad_button_gr) => { "GR-Taste" };
+    (gamepad_left_fn) => { "Linke Fn-Taste" };
+    (gamepad_right_fn) => { "Rechte Fn-Taste" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "Alle" };

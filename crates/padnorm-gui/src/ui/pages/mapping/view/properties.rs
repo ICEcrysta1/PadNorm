@@ -189,7 +189,7 @@ pub(super) fn view<'a>(
             (message::ui_trigger(), message::mapping_reset_trigger())
         }
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
-        Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
+        Selection::Touchpad(_) => (message::gamepad_touchpad(), message::mapping_reset_region()),
     };
     let kind = match selected_binding.map(|(_, binding)| &binding.target) {
         Some(Target::Keyboard { .. }) => message::ui_keyboard(),
@@ -206,7 +206,7 @@ pub(super) fn view<'a>(
             &available().collect::<Vec<_>>(),
             Some(selection),
             Some(Message::Select),
-            move |item| item.label(device).into_owned(),
+            move |item| item.label(device).to_owned(),
             move |item| item.icon(palette, device.default_output).into(),
         )
     } else {
@@ -665,9 +665,9 @@ fn stick_fields<'a>(
         (config.response_curve(), Vec::new())
     };
     let output = if left {
-        message::mapping_left_stick()
+        message::gamepad_left_stick()
     } else {
-        message::mapping_right_stick()
+        message::gamepad_right_stick()
     };
     let fixed_output = container(body(palette, output))
         .width(Fill)

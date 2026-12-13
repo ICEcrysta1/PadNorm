@@ -49,7 +49,7 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
     let original = "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]";
     std::fs::write(directory.join("config.yaml"), original).unwrap();
     let registry = Registry::load(&root).unwrap();
-    let refreshed = registry.reload(&root).unwrap();
+    let refreshed = registry.reload(&root, None).unwrap();
     assert!(Arc::ptr_eq(
         &registry.manifests()[0],
         &refreshed.manifests()[0]
@@ -63,7 +63,7 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
         original.replace("value: 5", "value: 10"),
     )
     .unwrap();
-    let changed = refreshed.reload(&root).unwrap();
+    let changed = refreshed.reload(&root, None).unwrap();
     assert!(Arc::ptr_eq(
         &refreshed.manifests()[0],
         &changed.manifests()[0]
@@ -96,7 +96,7 @@ fn reload_rejects_configuration_junction_even_when_it_points_inside_the_plugin()
 
     fs::rename(&assets, &real_assets).unwrap();
     test_support::create_directory_link(&real_assets, &assets).unwrap();
-    let reloaded = registry.reload(&root).unwrap();
+    let reloaded = registry.reload(&root, None).unwrap();
     let entry = &reloaded.entries()[0];
     assert!(!entry.is_registered());
     assert_eq!(entry.diagnostics.len(), 1);
@@ -405,7 +405,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     let earlier = root.join("offline/0");
     fs::create_dir(&earlier).unwrap();
     fs::copy(&path, earlier.join("manifest.yaml")).unwrap();
-    let refreshed = duplicate.reload(&root).unwrap();
+    let refreshed = duplicate.reload(&root, None).unwrap();
     assert_eq!(refreshed.entries()[0].directory, earlier);
     assert!(!refreshed.entries()[0].is_registered());
     assert!(refreshed.entries()[1].is_registered());
@@ -429,7 +429,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
                 .iter()
                 .any(|diagnostic| diagnostic_text(&diagnostic.message).contains("两边均拒绝加载"))
     }));
-    let refreshed = refreshed.reload(&root).unwrap();
+    let refreshed = refreshed.reload(&root, None).unwrap();
     assert_eq!(refreshed.manifests().len(), 1);
     assert_eq!(refreshed.manifests()[0].id, "a");
     fs::remove_dir_all(root.join("online/conflict")).unwrap();
@@ -438,7 +438,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
         "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\nconfig: missing.yaml\n",
     )
     .unwrap();
-    let recovered = refreshed.reload(&root).unwrap();
+    let recovered = refreshed.reload(&root, None).unwrap();
     assert_eq!(recovered.manifests()[0].id, "b");
     assert!(
         root.canonicalize()

@@ -380,13 +380,15 @@ fn install_directory(
             fs::create_dir_all(parent)?;
             fs::copy(path, target)?;
         }
-        let next = current.reload(&library)?;
-        if !next
-            .entries()
-            .iter()
-            .any(|entry| entry.directory == destination && entry.is_registered())
-        {
-            return Err(io::Error::other(message::err_plugin_install_registration()));
+        let next = current.reload(&library, replacement)?;
+        let installed = next
+            .installed(origin, &manifest.guid)
+            .filter(|entry| entry.is_registered())
+            .ok_or_else(|| io::Error::other(message::err_plugin_install_registration()))?;
+        if installed.directory != destination {
+            return Err(io::Error::other(message::err_plugin_duplicate_guid(
+                &manifest.guid,
+            )));
         }
         save(next, wake, output, |registry| {
             if replacement.is_none() {
@@ -425,7 +427,7 @@ pub fn uninstall(
     let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
     let refresh = (|| {
-        let next = with_preferences(current.reload(&library)?)?;
+        let next = with_preferences(current.reload(&library, None)?)?;
         super::publish(next, output)?;
         wake.signal();
         Ok(())

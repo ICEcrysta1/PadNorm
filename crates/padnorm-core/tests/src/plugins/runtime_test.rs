@@ -881,7 +881,7 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         std::fs::create_dir_all(&duplicate).unwrap();
         std::fs::write(duplicate.join("manifest.yaml"), &manifest).unwrap();
         std::fs::copy(root.join("main.lua"), duplicate.join("main.lua")).unwrap();
-        let refreshed = registry.reload(&library).unwrap();
+        let refreshed = registry.reload(&library, None).unwrap();
         assert_eq!(refreshed.manifests().len(), 1);
         assert_eq!(refreshed.directories[0], original);
         assert!(

@@ -87,7 +87,7 @@ pub(in crate::ui::pages) fn view<'a>(
         let split = page.draft.touchpad_split;
         categories = categories.push(category(
             palette,
-            message::ui_touchpad(),
+            message::gamepad_touchpad(),
             message::other_configuration_touchpad_split(),
             message::other_configuration_touchpad_split_hint(),
             toggle::view(
