@@ -21,8 +21,8 @@ from urllib.request import urlopen
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[3]
 PATCH = SCRIPT.parents[1] / "patch" / "raw.patch"
-COMMIT = "ef817d51ca1175c86c6c485c0bf52822c5d6ae49"
-GO_VERSION = "go1.27.4"
+COMMIT = "84adecba3a7e109a02a76a8c4ba63192adb9080a"
+GO_VERSION = "go1.27.5"
 
 check_path = partial(
     run_path(str(ROOT / "crates/padnorm-build/scripts/path_safety.py"))["check_path"],
@@ -94,14 +94,14 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
     output = profile.with_name(component)
     ext = "zip" if windows else "tar.gz"
     go_checksum = (
-        "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e"
+        "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
         if windows
-        else "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
+        else "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
     )
     source_checksum = (
-        "f028404f10698fabcd63195ea13b36dda077ca5ec5a728b14433bdfef991e43b"
+        "0eb76b177621e38134557b30bade5d1f36c1f57c6c38b7663c1e37e8c0e8cd4f"
         if windows
-        else "9a37873653f68de6f02e14ae03bc9ad129dbf922eff2f30ed5dcc656d54317e7"
+        else "98d3641c36fd999dddef9fd5fecee333fa5a1bd681c27c9c0d2e87f27d14c7f9"
     )
     source_archive = cache / f"source.{ext}"
     go_archive = cache / f"{GO_VERSION}.{target}-amd64.{ext}"

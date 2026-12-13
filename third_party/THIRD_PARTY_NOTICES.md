@@ -8,7 +8,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | --- | --- | --- |
 | [HidHide](https://github.com/nefarius/HidHide) | 1.5.230；许可声明采用官方 master 原文 | [MIT](https://github.com/nefarius/HidHide/blob/master/LICENSE) |
 | [USBip](https://github.com/vadimgrn/usbip-win2) | 0.9.8.1 | [BSD-2-Clause](https://github.com/vadimgrn/usbip-win2/blob/55e1fa7f0c2157017b02dc1f3236e98169a535e4/LICENSE.txt) |
-| [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.9.0；原生扩展基于 ef817d51ca1175c86c6c485c0bf52822c5d6ae49 | [GPL v3](https://github.com/Alia5/VIIPER/blob/ef817d51ca1175c86c6c485c0bf52822c5d6ae49/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
+| [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.10.0，原生扩展基于 84adecba3a7e109a02a76a8c4ba63192adb9080a | [GPL v3](https://github.com/Alia5/VIIPER/blob/84adecba3a7e109a02a76a8c4ba63192adb9080a/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
 | [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 和 Linux x86_64 | 两平台均随附 SDL3 的 [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt) 许可，以及 [HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/hidapi/LICENSE-bsd.txt) 与 [yuv2rgb](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/yuv2rgb/LICENSE) 的声明，位于 `licenses/SDL3/` |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
@@ -144,7 +144,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [lock_api](https://github.com/Amanieu/parking_lot) | 0.4.14 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [log](https://github.com/rust-lang/log) | 0.4.34 | MIT OR Apache-2.0 | [声明 010](#notice-010) |
 | [lru](https://github.com/jeromefroe/lru-rs.git) | 0.16.4 | MIT | [声明 087](#notice-087) |
-| [luajit-src](https://github.com/mlua-rs/luajit-src-rs) | 210.7.4+c6ffc14 | MIT | [声明 088](#notice-088) · [声明 089](#notice-089) |
+| [luajit-src](https://github.com/mlua-rs/luajit-src-rs) | 210.7.5+63c8f1a | MIT | [声明 088](#notice-088) · [声明 089](#notice-089) |
 | [lua-src](https://github.com/mlua-rs/lua-src-rs) | 551.0.2 | MIT | [声明 090](#notice-090) |
 | [memchr](https://github.com/BurntSushi/memchr) | 2.8.3 | Unlicense OR MIT | [声明 091](#notice-091) · [声明 015](#notice-015) |
 | [memmap2](https://github.com/RazrFalcon/memmap2-rs) | 0.9.12 | MIT OR Apache-2.0 | [声明 092](#notice-092) |
@@ -195,10 +195,10 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 | [声明 127](#notice-127) |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only | [声明 020](#notice-020) · [声明 128](#notice-128) |
 | [sdl3-sys](https://crates.io/crates/sdl3-sys) | 0.7.4+SDL-3.4.22 | Zlib | [声明 178](#notice-178) |
-| [serde](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
-| [serde_core](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
-| [serde_derive](https://github.com/serde-rs/serde) | 1.0.229 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
-| [serde_json](https://github.com/serde-rs/json) | 1.0.154 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [serde](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [serde_core](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [serde_derive](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [serde_json](https://github.com/serde-rs/json) | 1.0.157 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde-saphyr](https://github.com/bourumir-wyngs/serde-saphyr) | 2.2.0 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [serde-value](https://github.com/arcnmx/serde-value) | 0.7.0 | MIT | [声明 129](#notice-129) |
 | [shlex](https://github.com/comex/rust-shlex) | 2.0.1 | MIT OR Apache-2.0 | [声明 130](#notice-130) |
@@ -232,7 +232,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [tiny-skia](https://github.com/RazrFalcon/tiny-skia) | 0.11.4 | BSD-3-Clause | [声明 145](#notice-145) |
 | [tiny-skia-path](https://github.com/RazrFalcon/tiny-skia/tree/master/path) | 0.11.4 | BSD-3-Clause | [声明 145](#notice-145) |
 | [tinyvec](https://github.com/Lokathor/tinyvec) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [声明 146](#notice-146) |
-| [tokio](https://github.com/tokio-rs/tokio) | 1.54.1 | MIT | [声明 147](#notice-147) |
+| [tokio](https://github.com/tokio-rs/tokio) | 1.54.2 | MIT | [声明 147](#notice-147) |
 | [tokio-macros](https://github.com/tokio-rs/tokio) | 2.7.2 | MIT | [声明 148](#notice-148) |
 | [tracing](https://github.com/tokio-rs/tracing) | 0.1.44 | MIT | [声明 149](#notice-149) |
 | [tracing-attributes](https://github.com/tokio-rs/tracing) | 0.1.31 | MIT | [声明 149](#notice-149) |
@@ -299,7 +299,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 <a id="notice-001"></a>
 
 <details>
-<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.229 / LICENSE-MIT；serde_core-1.0.229 / LICENSE-MIT；serde_derive-1.0.229 / LICENSE-MIT；serde_json-1.0.154 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
+<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.230 / LICENSE-MIT；serde_core-1.0.230 / LICENSE-MIT；serde_derive-1.0.230 / LICENSE-MIT；serde_json-1.0.157 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/adler2/adler2-2.0.1.crate#adler2-2.0.1/LICENSE-MIT)
 
@@ -4288,9 +4288,9 @@ SOFTWARE.
 <a id="notice-088"></a>
 
 <details>
-<summary>声明 088：luajit-src-210.7.4+c6ffc14 / LICENSE</summary>
+<summary>声明 088：luajit-src-210.7.5+63c8f1a / LICENSE</summary>
 
-[上游原文来源](https://static.crates.io/crates/luajit-src/luajit-src-210.7.4+c6ffc14.crate#luajit-src-210.7.4+c6ffc14/LICENSE)
+[上游原文来源](https://static.crates.io/crates/luajit-src/luajit-src-210.7.5+63c8f1a.crate#luajit-src-210.7.5+63c8f1a/LICENSE)
 
 ````text
 MIT License
@@ -4321,9 +4321,9 @@ SOFTWARE.
 <a id="notice-089"></a>
 
 <details>
-<summary>声明 089：luajit-src-210.7.4+c6ffc14 / luajit2/COPYRIGHT</summary>
+<summary>声明 089：luajit-src-210.7.5+63c8f1a / luajit2/COPYRIGHT</summary>
 
-[上游原文来源](https://static.crates.io/crates/luajit-src/luajit-src-210.7.4+c6ffc14.crate#luajit-src-210.7.4+c6ffc14/luajit2/COPYRIGHT)
+[上游原文来源](https://static.crates.io/crates/luajit-src/luajit-src-210.7.5+63c8f1a.crate#luajit-src-210.7.5+63c8f1a/luajit2/COPYRIGHT)
 
 ````text
 ===============================================================================
@@ -7337,9 +7337,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 <a id="notice-147"></a>
 
 <details>
-<summary>声明 147：tokio-1.54.1 / LICENSE</summary>
+<summary>声明 147：tokio-1.54.2 / LICENSE</summary>
 
-[上游原文来源](https://static.crates.io/crates/tokio/tokio-1.54.1.crate#tokio-1.54.1/LICENSE)
+[上游原文来源](https://static.crates.io/crates/tokio/tokio-1.54.2.crate#tokio-1.54.2/LICENSE)
 
 ````text
 MIT License

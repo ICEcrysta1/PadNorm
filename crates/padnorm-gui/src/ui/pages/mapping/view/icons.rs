@@ -2,6 +2,7 @@
 
 use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
+use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::KeyboardKey;
 use padnorm_core::mapping::MouseAction;
 use padnorm_core::mapping::SystemButton;
@@ -15,10 +16,9 @@ use super::super::Selection;
 use crate::assets::keys::button_icon;
 use crate::assets::keys::button_label;
 use crate::assets::keys::keyboard_mouse;
-use crate::assets::keys::playstation;
 use crate::assets::keys::recolor_icon;
-use crate::assets::keys::stick_icons;
 use crate::assets::keys::system;
+use crate::assets::keys::visuals;
 use crate::assets::navigation;
 use crate::ui::theme::Palette;
 
@@ -35,22 +35,27 @@ impl Selection {
     }
 
     pub(super) fn icon(self, palette: Palette, output: OutputKind) -> svg::Handle {
-        let (left_stick, right_stick) = stick_icons(output);
-        let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
-        match self {
-            Self::Button(button) => button_icon(button, output, palette.mapping_icon_foreground),
-            Self::Touchpad(TouchpadSide::Whole) => {
-                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS)
-            }
-            Self::Touchpad(TouchpadSide::Left) => {
-                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_LEFT)
-            }
-            Self::Touchpad(TouchpadSide::Right) => {
-                mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
-            }
-            Self::LeftStick => mapping_svg(left_stick),
-            Self::RightStick => mapping_svg(right_stick),
-        }
+        let icons = visuals(output);
+        let source = match self {
+            Self::Button(button) => icons.button(button),
+            Self::Touchpad(side) => icons.touchpad(side),
+            Self::LeftStick => icons.left_stick,
+            Self::RightStick => icons.right_stick,
+        };
+        recolor_icon(source, palette.mapping_icon_foreground)
+    }
+}
+
+/// 切换输出后保留旧绑定。输出没有对应按键时，沿用实体手柄的图标和名称。
+pub(super) fn button_model(
+    button: GamepadButton,
+    output: OutputKind,
+    device: &DeviceDefinition,
+) -> OutputKind {
+    if output.supports_button(button) {
+        output
+    } else {
+        device.default_output
     }
 }
 
@@ -58,22 +63,16 @@ pub(super) fn target_icon(
     palette: Palette,
     target: &Target,
     output: OutputKind,
+    device: &DeviceDefinition,
     icons: &crate::ui::pages::plugin::ButtonIcons,
 ) -> Icon {
-    if let Target::Plugin { plugin } = target
-        && let Some(icon) = icons.get(plugin)
-    {
-        return Icon::Png(icon.clone());
-    }
-    builtin_icon(palette, target, output).into()
-}
-
-fn builtin_icon(palette: Palette, target: &Target, output: OutputKind) -> svg::Handle {
     let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
-    match target {
-        Target::Gamepad { gamepad } => {
-            button_icon(*gamepad, output, palette.mapping_icon_foreground)
-        }
+    let icon = match target {
+        Target::Gamepad { gamepad } => button_icon(
+            *gamepad,
+            button_model(*gamepad, output, device),
+            palette.mapping_icon_foreground,
+        ),
         Target::Keyboard { keyboard } => match keyboard {
             KeyboardKey::A => mapping_svg(keyboard_mouse::KEYBOARD_A),
             KeyboardKey::B => mapping_svg(keyboard_mouse::KEYBOARD_B),
@@ -188,12 +187,18 @@ fn builtin_icon(palette: Palette, target: &Target, output: OutputKind) -> svg::H
                 mapping_svg(keyboard_mouse::MOUSE_HORIZONTAL)
             }
         },
-        Target::Plugin { .. } => mapping_svg(navigation::PLUGIN),
+        Target::Plugin { plugin } => {
+            if let Some(icon) = icons.get(plugin) {
+                return Icon::Png(icon.clone());
+            }
+            mapping_svg(navigation::PLUGIN)
+        }
         Target::System { system } => match system {
             SystemButton::Shift0 => mapping_svg(system::SHIFT0),
             SystemButton::Shift1 => mapping_svg(system::SHIFT1),
             SystemButton::Shift2 => mapping_svg(system::SHIFT2),
             SystemButton::Shift3 => mapping_svg(system::SHIFT3),
         },
-    }
+    };
+    icon.into()
 }

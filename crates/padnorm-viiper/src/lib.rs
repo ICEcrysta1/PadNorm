@@ -96,31 +96,31 @@ impl Endpoint {
             match kind {
                 DualSense | DualSenseEdge => (
                     Protocol::DualSense(server.symbol(b"SetDualSenseDeviceState\0")?),
-                    server.symbol(b"RemoveDualSenseDevice\0")?,
+                    server.symbol(b"RemoveDualSense\0")?,
                     create_hid(
                         if kind == DualSense {
-                            b"CreateDualSenseDevice\0"
+                            b"CreateDualSense\0"
                         } else {
-                            b"CreateDualSenseEdgeDevice\0"
+                            b"CreateDualSenseEdge\0"
                         },
                         &mut device,
                     )?,
                 ),
                 DualShock4 => (
                     Protocol::DualShock4(server.symbol(b"SetDS4DeviceState\0")?),
-                    server.symbol(b"RemoveDS4Device\0")?,
-                    create_hid(b"CreateDS4Device\0", &mut device)?,
+                    server.symbol(b"RemoveDS4\0")?,
+                    create_hid(b"CreateDS4\0", &mut device)?,
                 ),
                 Switch2Pro => (
                     Protocol::Switch2Pro(server.symbol(b"SetNS2ProDeviceState\0")?),
-                    server.symbol(b"RemoveNS2ProDevice\0")?,
-                    create_hid(b"CreateNS2ProDevice\0", &mut device)?,
+                    server.symbol(b"RemoveNS2Pro\0")?,
+                    create_hid(b"CreateNS2Pro\0", &mut device)?,
                 ),
                 Xbox360 => {
-                    let create: CreateXbox = server.symbol(b"CreateXbox360Device\0")?;
+                    let create: CreateXbox = server.symbol(b"CreateXbox360\0")?;
                     (
                         Protocol::Xbox360(server.symbol(b"SetXbox360DeviceState\0")?),
-                        server.symbol(b"RemoveXbox360Device\0")?,
+                        server.symbol(b"RemoveXbox360\0")?,
                         create(
                             server.handle,
                             &mut device,

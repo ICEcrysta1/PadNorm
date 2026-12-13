@@ -10,7 +10,7 @@
 PadNorm/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
-├── .cargo/config.toml                  Cargo 成品与编译缓存目录、按目标配置 LLVM-MinGW 的 CC、WINDRES、AR
+├── .cargo/config.toml                  LLVM-MinGW 的 CC、WINDRES、AR 和 Windows 下 LuaJIT 的 Make 环境
 ├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 构建命令通过 cargo +工具链选择 GNULLVM
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
@@ -110,7 +110,7 @@ PadNorm/
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
-│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码
+│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码、震动与灯色分通道更新
 │   │   ├── tests/src/server_test.rs    虚拟设备离线挂接和 USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
@@ -131,11 +131,11 @@ PadNorm/
 │   └── padnorm-logo.svg                Windows 应用图标、标题栏及映射空状态共用的标志轮廓
 ├── third_party/                        第三方分发依赖及其原始许可证
 │   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
-│   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
+│   ├── viiper/                         libVIIPER 0.10.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
 │   │   ├── libVIIPER.def               DLL 导出符号定义
-│   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
+│   │   ├── LICENSE.txt                 与官方分发包 licenses.txt 逐字节一致的组件及依赖声明
 │   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
 │   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
 │   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
@@ -347,7 +347,7 @@ crates/padnorm-gui/
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性及布局外按键与触摸板区域选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
-│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
+│   │   │           └── icons.rs        控件标签、映射目标图标及插件图标，输出不支持的已有目标沿用实体手柄的图标和名称
 │   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
 │   │   │   ├── logo/                   品牌标志素材
@@ -378,18 +378,18 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 七种输入类型共用的三套轮廓和映射布局
+│   │   │   ├── gamepad/                 七种输入类型共用的四套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
-│   │   │   │   ├── icons.rs             按控件语义复用译文，按设备系列区分键帽名称，独立选择按键和摇杆图标并为 SVG 换色，未识别型号使用 Xbox 素材
+│   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── Nintendo Switch 2/  Switch 按键和摇杆图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── PlayStation Series/  PlayStation 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Switch 2 Pro 按键和摇杆图标
+│   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   └── Xbox Series/         Xbox 按键图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标
 │   │   │   └── status/                 状态与提示图标
 │   │   │       ├── mod.rs                嵌入状态图标
 │   │   │       └── Vector/              状态 SVG 素材

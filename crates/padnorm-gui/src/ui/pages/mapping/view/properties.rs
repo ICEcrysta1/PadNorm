@@ -67,9 +67,9 @@ use super::super::CurveEdit;
 use super::super::Message;
 use super::super::Page;
 use super::super::Selection;
+use super::icons::button_model;
 use super::icons::target_icon;
 use crate::assets::action;
-use crate::assets::keys::button_icon;
 use crate::assets::keys::button_label;
 use crate::assets::navigation;
 use crate::ui::display::localized_text;
@@ -264,10 +264,9 @@ pub(super) fn view<'a>(
         content = content.push(
             binding_fields(
                 palette,
-                output,
+                &editor,
                 binding.clone(),
                 button.into(),
-                layer,
                 registry,
                 icons,
             )
@@ -415,16 +414,8 @@ fn touchpad_fields<'a>(
         .width(Fill);
         if let Some(binding) = binding {
             behavior = behavior.push(
-                binding_fields(
-                    palette,
-                    editor.output,
-                    binding,
-                    source,
-                    editor.layer,
-                    registry,
-                    icons,
-                )
-                .map(move |edit| Message::Binding(source, edit)),
+                binding_fields(palette, editor, binding, source, registry, icons)
+                    .map(move |edit| Message::Binding(source, edit)),
             );
         }
         content = content.push(behavior);
@@ -496,13 +487,15 @@ fn output_type(
 
 fn binding_fields<'a>(
     palette: Palette,
-    output: OutputKind,
+    editor: &Editor<'_>,
     binding: ButtonBinding,
     source: PressSource,
-    layer: usize,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
+    let device = editor.device;
+    let output = editor.output;
+    let layer = editor.layer;
     let output_buttons = output.output_buttons();
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
@@ -569,16 +562,15 @@ fn binding_fields<'a>(
         layer,
         registry.button_targets().first().cloned(),
     );
+    let icon = move |target| target_icon(palette, &target, output, device, icons);
     let target = match binding.target {
         Target::Gamepad { gamepad } => select::with_icon(
             palette,
             output_buttons,
             Some(gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
-            move |button| button_label(*button, output).to_owned(),
-            move |button| {
-                graphics::Icon::from(button_icon(button, output, palette.mapping_icon_foreground))
-            },
+            move |button| button_label(*button, button_model(*button, output, device)).to_owned(),
+            move |button| icon(button.into()),
         ),
         Target::Keyboard { keyboard } => select::with_icon(
             palette,
@@ -586,7 +578,7 @@ fn binding_fields<'a>(
             Some(keyboard),
             Some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             localized_label,
-            move |keyboard| target_icon(palette, &Target::Keyboard { keyboard }, output, icons),
+            move |keyboard| icon(Target::Keyboard { keyboard }),
         ),
         Target::Mouse { mouse } => select::with_icon(
             palette,
@@ -594,7 +586,7 @@ fn binding_fields<'a>(
             Some(mouse),
             Some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             localized_label,
-            move |mouse| target_icon(palette, &Target::Mouse { mouse }, output, icons),
+            move |mouse| icon(Target::Mouse { mouse }),
         ),
         Target::System { system } => select::with_icon(
             palette,
@@ -602,7 +594,7 @@ fn binding_fields<'a>(
             Some(system),
             Some(|system| BindingEdit::Target(Target::System { system })),
             localized_label,
-            move |system| target_icon(palette, &Target::System { system }, output, icons),
+            move |system| icon(Target::System { system }),
         ),
         Target::Plugin { plugin } => select::with_icon(
             palette,
@@ -610,7 +602,7 @@ fn binding_fields<'a>(
             Some(plugin),
             Some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
             move |target| plugin_label(target.key(), target.declaration(registry)),
-            move |plugin| target_icon(palette, &Target::Plugin { plugin }, output, icons),
+            move |plugin| icon(Target::Plugin { plugin }),
         ),
     };
     let (output_type, target) = if show_labels {

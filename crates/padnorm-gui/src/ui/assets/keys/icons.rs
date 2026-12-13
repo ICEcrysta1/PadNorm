@@ -1,16 +1,106 @@
-//! 内置按键名称、图标选择与主题换色。
+//! 由输入型号或映射输出选择一套按键、摇杆和触摸板素材。
 
 use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
 use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
-use padnorm_i18n::message;
 
 use super::playstation;
 use super::switch;
 use super::xbox;
-use crate::assets::navigation;
+
+/// 所有模式按同一组抽象控件取图，按压使用摇杆侧视图，轴使用俯视图。
+pub(crate) struct GamepadVisuals {
+    pub(super) south: &'static str,
+    pub(super) east: &'static str,
+    pub(super) west: &'static str,
+    pub(super) north: &'static str,
+    pub(super) dpad_up: &'static str,
+    pub(super) dpad_right: &'static str,
+    pub(super) dpad_down: &'static str,
+    pub(super) dpad_left: &'static str,
+    pub(super) left_shoulder: &'static str,
+    pub(super) right_shoulder: &'static str,
+    pub(super) left_trigger: &'static str,
+    pub(super) right_trigger: &'static str,
+    pub(super) left_stick_press: &'static str,
+    pub(super) right_stick_press: &'static str,
+    pub(crate) left_stick: &'static str,
+    pub(crate) right_stick: &'static str,
+    pub(super) back: &'static str,
+    pub(super) start: &'static str,
+    pub(super) guide: &'static str,
+    pub(super) misc1: &'static str,
+    pub(super) misc2: &'static str,
+    pub(super) misc3: &'static str,
+    pub(super) misc4: &'static str,
+    pub(super) misc5: &'static str,
+    pub(super) misc6: &'static str,
+    pub(super) touchpad: &'static str,
+    pub(super) touchpad_left: &'static str,
+    pub(super) touchpad_right: &'static str,
+    pub(super) left_paddle1: &'static str,
+    pub(super) right_paddle1: &'static str,
+    pub(super) left_paddle2: &'static str,
+    pub(super) right_paddle2: &'static str,
+}
+
+pub(crate) fn visuals(model: OutputKind) -> &'static GamepadVisuals {
+    match model {
+        OutputKind::DualSense => &playstation::DUALSENSE,
+        OutputKind::DualSenseEdge => &playstation::DUALSENSE_EDGE,
+        OutputKind::DualShock4 => &playstation::DUALSHOCK_4,
+        OutputKind::Switch2Pro => &switch::SWITCH_2_PRO,
+        OutputKind::Xbox360 => &xbox::XBOX_360,
+    }
+}
+
+impl GamepadVisuals {
+    pub(crate) fn touchpad(&self, side: TouchpadSide) -> &'static str {
+        match side {
+            TouchpadSide::Whole => self.touchpad,
+            TouchpadSide::Left => self.touchpad_left,
+            TouchpadSide::Right => self.touchpad_right,
+        }
+    }
+
+    pub(crate) fn button(&self, button: GamepadButton) -> &'static str {
+        use GamepadButton::*;
+
+        match button {
+            South => self.south,
+            East => self.east,
+            West => self.west,
+            North => self.north,
+            DpadUp => self.dpad_up,
+            DpadRight => self.dpad_right,
+            DpadDown => self.dpad_down,
+            DpadLeft => self.dpad_left,
+            LeftShoulder => self.left_shoulder,
+            RightShoulder => self.right_shoulder,
+            LeftTrigger => self.left_trigger,
+            RightTrigger => self.right_trigger,
+            LeftStick => self.left_stick_press,
+            RightStick => self.right_stick_press,
+            Back => self.back,
+            Start => self.start,
+            Guide => self.guide,
+            Misc1 => self.misc1,
+            Misc2 => self.misc2,
+            Misc3 => self.misc3,
+            Misc4 => self.misc4,
+            Misc5 => self.misc5,
+            Misc6 => self.misc6,
+            Touchpad => self.touchpad,
+            LeftPaddle1 => self.left_paddle1,
+            RightPaddle1 => self.right_paddle1,
+            LeftPaddle2 => self.left_paddle2,
+            RightPaddle2 => self.right_paddle2,
+        }
+    }
+}
 
 enum Family {
     Xbox,
@@ -29,21 +119,10 @@ fn family(model: OutputKind) -> Family {
     }
 }
 
-/// 左右摇杆的俯视图与按键沿用同一套素材。
-pub(crate) fn stick_icons(model: OutputKind) -> (&'static str, &'static str) {
-    match family(model) {
-        Family::Xbox => (xbox::XBOX_STICK_TOP_L, xbox::XBOX_STICK_TOP_R),
-        Family::Switch => (switch::SWITCH_STICK_TOP_L, switch::SWITCH_STICK_TOP_R),
-        Family::PlayStation => (
-            playstation::PLAYSTATION_STICK_TOP_L,
-            playstation::PLAYSTATION_STICK_TOP_R,
-        ),
-    }
-}
-
 pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static str {
     use Family::*;
     use GamepadButton::*;
+    use padnorm_i18n::message;
 
     match (button, family(model)) {
         (South, Xbox) | (East, Switch) => message::gamepad_button_a(),
@@ -100,85 +179,5 @@ pub(crate) fn button_icon(
     output: OutputKind,
     foreground: Color,
 ) -> svg::Handle {
-    use Family::*;
-    use GamepadButton::*;
-
-    let source = match (family(output), button) {
-        (Xbox, South) => xbox::XBOX_BUTTON_A,
-        (Xbox, East) => xbox::XBOX_BUTTON_B,
-        (Xbox, West) => xbox::XBOX_BUTTON_X,
-        (Xbox, North) => xbox::XBOX_BUTTON_Y,
-        (Xbox, DpadUp) => xbox::XBOX_DPAD_UP,
-        (Xbox, DpadRight) => xbox::XBOX_DPAD_RIGHT,
-        (Xbox, DpadDown) => xbox::XBOX_DPAD_DOWN,
-        (Xbox, DpadLeft) => xbox::XBOX_DPAD_LEFT,
-        (Xbox, LeftShoulder) => xbox::XBOX_LB,
-        (Xbox, RightShoulder) => xbox::XBOX_RB,
-        (Xbox, LeftTrigger) => xbox::XBOX_LT,
-        (Xbox, RightTrigger) => xbox::XBOX_RT,
-        (Xbox, LeftStick) => xbox::XBOX_STICK_SIDE_L,
-        (Xbox, RightStick) => xbox::XBOX_STICK_SIDE_R,
-        (Xbox, Back) => xbox::XBOX_BUTTON_VIEW,
-        (Xbox, Start) => xbox::XBOX_BUTTON_MENU,
-        (Xbox, Guide) => xbox::XBOX_GUIDE,
-        (Xbox, LeftPaddle1) => xbox::XBOX_ELITE_PADDLE_TOP_LEFT,
-        (Xbox, RightPaddle1) => xbox::XBOX_ELITE_PADDLE_TOP_RIGHT,
-
-        (Switch, South) => switch::SWITCH_BUTTON_B,
-        (Switch, East) => switch::SWITCH_BUTTON_A,
-        (Switch, West) => switch::SWITCH_BUTTON_Y,
-        (Switch, North) => switch::SWITCH_BUTTON_X,
-        (Switch, DpadUp) => switch::SWITCH_DPAD_UP,
-        (Switch, DpadRight) => switch::SWITCH_DPAD_RIGHT,
-        (Switch, DpadDown) => switch::SWITCH_DPAD_DOWN,
-        (Switch, DpadLeft) => switch::SWITCH_DPAD_LEFT,
-        (Switch, LeftShoulder) => switch::SWITCH_BUTTON_L,
-        (Switch, RightShoulder) => switch::SWITCH_BUTTON_R,
-        (Switch, LeftTrigger) => switch::SWITCH_BUTTON_ZL,
-        (Switch, RightTrigger) => switch::SWITCH_BUTTON_ZR,
-        (Switch, LeftStick) => switch::SWITCH_STICK_SIDE_L,
-        (Switch, RightStick) => switch::SWITCH_STICK_SIDE_R,
-        (Switch, Back) => switch::SWITCH_BUTTON_MINUS,
-        (Switch, Start) => switch::SWITCH_BUTTON_PLUS,
-        (Switch, Guide) => switch::SWITCH_BUTTON_HOME,
-        (Switch, Misc1) => switch::SWITCH_BUTTON_CAPTURE,
-        (Switch, Misc2) => switch::SWITCH_BUTTON_C,
-        (Switch, LeftPaddle1) => switch::SWITCH_BUTTON_GL,
-        (Switch, RightPaddle1) => switch::SWITCH_BUTTON_GR,
-
-        (PlayStation, South) => playstation::PLAYSTATION_BUTTON_CROSS,
-        (PlayStation, East) => playstation::PLAYSTATION_BUTTON_CIRCLE,
-        (PlayStation, West) => playstation::PLAYSTATION_BUTTON_SQUARE,
-        (PlayStation, North) => playstation::PLAYSTATION_BUTTON_TRIANGLE,
-        (PlayStation, DpadUp) => playstation::PLAYSTATION_DPAD_UP,
-        (PlayStation, DpadRight) => playstation::PLAYSTATION_DPAD_RIGHT,
-        (PlayStation, DpadDown) => playstation::PLAYSTATION_DPAD_DOWN,
-        (PlayStation, DpadLeft) => playstation::PLAYSTATION_DPAD_LEFT,
-        (PlayStation, LeftShoulder) => playstation::PLAYSTATION_TRIGGER_L1_ALTERNATIVE,
-        (PlayStation, RightShoulder) => playstation::PLAYSTATION_TRIGGER_R1_ALTERNATIVE,
-        (PlayStation, LeftTrigger) => playstation::PLAYSTATION_TRIGGER_L2_ALTERNATIVE,
-        (PlayStation, RightTrigger) => playstation::PLAYSTATION_TRIGGER_R2_ALTERNATIVE,
-        (PlayStation, LeftStick) => playstation::PLAYSTATION_STICK_SIDE_L,
-        (PlayStation, RightStick) => playstation::PLAYSTATION_STICK_SIDE_R,
-        (PlayStation, Back) => playstation::PLAYSTATION5_BUTTON_CREATE,
-        (PlayStation, Start) => playstation::PLAYSTATION5_BUTTON_OPTIONS,
-        (PlayStation, Guide) => playstation::PLAYSTATION_BUTTON_ANALOG,
-        (PlayStation, Misc1) if output.supports_button(Misc1) => {
-            playstation::PLAYSTATION5_BUTTON_MUTE
-        }
-        (PlayStation, LeftPaddle1) => playstation::PLAYSTATION5_ELITE_LB,
-        (PlayStation, RightPaddle1) => playstation::PLAYSTATION5_ELITE_RB,
-        (PlayStation, LeftPaddle2) if output == OutputKind::DualSenseEdge => {
-            playstation::PLAYSTATION5_ELITE_FN_L
-        }
-        (PlayStation, RightPaddle2) if output == OutputKind::DualSenseEdge => {
-            playstation::PLAYSTATION5_ELITE_FN_R
-        }
-
-        (_, Misc1 | Misc2 | Misc3 | Misc4 | Misc5 | Misc6) => navigation::GAMEPAD,
-        (_, Touchpad) => playstation::PLAYSTATION5_TOUCHPAD_PRESS,
-        (_, LeftPaddle2) => xbox::XBOX_ELITE_PADDLE_BOTTOM_LEFT,
-        (_, RightPaddle2) => xbox::XBOX_ELITE_PADDLE_BOTTOM_RIGHT,
-    };
-    recolor_icon(source, foreground)
+    recolor_icon(visuals(output).button(button), foreground)
 }

@@ -6,8 +6,9 @@
 # 第三方许可保留上游原始字节，禁止 Git 转换换行。
 third_party/hidhide/LICENSE.txt -text
 third_party/usbip-win2/LICENSE.txt -text
-third_party/viiper/*LICENSE*.txt -text
-third_party/viiper/COPYING.txt -text whitespace=cr-at-eol
+third_party/viiper/*.txt -text whitespace=cr-at-eol
+# 保留官方 cgo 头文件在空注释行生成的尾随空格。
+third_party/viiper/libVIIPER.h whitespace=-blank-at-eol
 
 ###############################################################################
 # Set default behavior for command prompt diff.

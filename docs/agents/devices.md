@@ -50,7 +50,7 @@ crates/
     │   ├── switch.rs                Switch 2 Pro 编码与反馈
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误
-    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码
+    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码，震动与灯色分通道更新
     ├── tests/src/server_test.rs      通过 test-support 验证虚拟设备离线创建、DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
@@ -82,7 +82,7 @@ crates/padnorm-core/src/mapping/
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
-└── pages/mapping/view/diagram.rs     从型号 ID 选择手柄轮廓与布局
+└── pages/mapping/view/diagram.rs     按输入型号的默认输出类型选择手柄轮廓与布局
 ```
 
 只允许修改目录树
