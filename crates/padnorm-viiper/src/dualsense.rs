@@ -140,12 +140,6 @@ fn mask(button: GamepadButton) -> u32 {
     }
 }
 
-#[cfg(feature = "test-support")]
-pub fn decode_stick(value: u8) -> f64 {
-    let signed = f64::from(value) - 128.0;
-    signed / if value < 128 { 128.0 } else { 127.0 }
-}
-
 pub fn encode_position(mut output: StickOutput) -> [u8; 2] {
     output.position[1] = -output.position[1];
     quantize::<8>(output).map(|offset| (128 + offset) as u8)

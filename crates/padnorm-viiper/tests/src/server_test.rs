@@ -11,12 +11,16 @@ use super::UsbIpServer;
 use crate::Error;
 pub use crate::dualsense::Contact;
 pub use crate::dualsense::DeviceState;
-pub use crate::dualsense::decode_stick;
 pub use crate::dualsense::encode_position as encode_dualsense_position;
 pub use crate::dualsense::from_mapped;
 pub use crate::xbox::OutputReport;
 pub use crate::xbox::encode_position as encode_xbox_position;
 pub use crate::xbox::mask;
+
+pub fn decode_stick(value: u8) -> f64 {
+    let signed = f64::from(value) - 128.0;
+    signed / if value < 128 { 128.0 } else { 127.0 }
+}
 
 #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
 pub fn built_library() -> &'static Path {
@@ -37,13 +41,13 @@ pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
         assert_eq!(endpoint.feedback().motors, [0; 2]);
     }
     let mut server = unsafe { UsbIpServer::load(library_path, None)? };
-    server.start(0)?;
+    server.start()?;
     let port = server.port;
     assert_ne!(port, 0);
     drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))?);
     let mut replacement = unsafe { UsbIpServer::load(library_path, None)? };
     assert!(Arc::ptr_eq(&server.library, &replacement.library));
-    replacement.start(0)?;
+    replacement.start()?;
     assert_ne!(server.bus, replacement.bus);
     assert_ne!(port, replacement.port);
     drop(server);

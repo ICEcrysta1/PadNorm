@@ -76,13 +76,6 @@ impl ControllerState {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn update_hiding(&mut self, next: &Self) {
-        self.hidden_devices.clone_from(&next.hidden_devices);
-        self.allowed_clients.clone_from(&next.allowed_clients);
-        self.owns_activation = next.owns_activation;
-    }
-
     pub(crate) fn remembered_devices(&self) -> BTreeMap<String, String> {
         self.mapped
             .iter()
@@ -107,7 +100,7 @@ static LANGUAGE_UPDATES: LazyLock<watch::Sender<Language>> =
 
 /// 当前应用语言也用于插件的语言环境。
 #[cfg(padnorm_desktop)]
-pub fn language() -> Language {
+pub(crate) fn language() -> Language {
     *LANGUAGE_UPDATES.borrow()
 }
 

@@ -107,7 +107,7 @@ impl Page {
                             .into(),
                         online: Some((&index.source, plugin)),
                         installed,
-                        enabled: installed.is_some_and(|entry| self.enabled(entry)),
+                        enabled: installed.is_some_and(|entry| self.registry().entry_enabled(entry)),
                         has_update: Self::has_update(plugin, installed),
                     }
                 })
@@ -128,7 +128,7 @@ impl Page {
                         name: plugin_name(entry, language),
                         online: None,
                         installed: Some(entry),
-                        enabled: self.enabled(entry),
+                        enabled: self.registry().entry_enabled(entry),
                         has_update: false,
                     })
                 }),

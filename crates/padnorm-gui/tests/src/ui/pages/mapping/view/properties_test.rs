@@ -67,15 +67,19 @@ fn custom_curve_preview_keeps_markers_on_curve_and_samples_short_segments() {
 
 #[test]
 fn plugin_labels_follow_the_supplied_registry_snapshot() {
-    let mut declaration: Manifest = serde_saphyr::from_str(
-        "id: test\nguid: 829fec6c-e0d6-4ddd-a608-7319b5c163f3\nname: {en: Original}\n\
-         buttons: [{id: action, name: {en: Action}}]\n\
-         sticks: [{id: axis, name: {en: Stick}}]\n\
-         triggers: [{id: pedal, name: {en: Trigger}}]\n",
-    )
-    .unwrap();
-    let mut original = Registry::default();
-    original.register(declaration.clone()).unwrap();
+    let root = std::env::temp_dir().join(format!("padnorm-plugin-labels-{}", std::process::id()));
+    let path = root.join("offline/test/manifest.yaml");
+    let load = |name: &str| {
+        let manifest = format!(
+            "id: test\nguid: 829fec6c-e0d6-4ddd-a608-7319b5c163f3\nname: {{en: {name}}}\n\
+             buttons: [{{id: action, name: {{en: Action}}}}]\n\
+             sticks: [{{id: axis, name: {{en: Stick}}}}]\n\
+             triggers: [{{id: pedal, name: {{en: Trigger}}}}]\n"
+        );
+        files::save_file(&path, &manifest, files::WriteMode::Overwrite).unwrap();
+        Registry::load(&root).unwrap()
+    };
+    let original = load("Original");
     let button = &original.button_targets()[0];
     let stick = &original.sticks()[0];
     let trigger = &original.triggers()[0];
@@ -92,9 +96,8 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
         "Original / Trigger"
     );
 
-    declaration.name.0.insert("en".into(), "Updated".into());
-    let mut updated = Registry::default();
-    updated.register(declaration).unwrap();
+    let updated = load("Updated");
+    std::fs::remove_dir_all(root).unwrap();
     assert_eq!(
         plugin_label(button.key(), button.declaration(&updated)),
         "Updated / Action"
@@ -128,7 +131,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -235,7 +238,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -313,7 +316,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -522,7 +525,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))

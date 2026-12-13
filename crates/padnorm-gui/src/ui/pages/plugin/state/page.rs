@@ -331,10 +331,6 @@ impl Page {
             )
         })
     }
-
-    pub(in crate::ui::pages::plugin) fn enabled(&self, entry: &PluginEntry) -> bool {
-        self.registry.entry_enabled(entry)
-    }
 }
 
 #[cfg(test)]

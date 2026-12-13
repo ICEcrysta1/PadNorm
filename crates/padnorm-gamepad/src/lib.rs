@@ -55,19 +55,15 @@ impl Default for GamepadOutput {
 impl GamepadOutput {
     pub fn button(&self, button: GamepadButton) -> ButtonState {
         if let Some(axis) = button.trigger_axis()
-            && let AxisOutput::Trigger(state) = self.axis(axis)
+            && let AxisOutput::Trigger(state) = self.axes[axis]
         {
             return state;
         }
         self.buttons[button.into()]
     }
 
-    pub fn axis(&self, axis: Axis) -> AxisOutput {
-        self.axes[axis]
-    }
-
     pub fn stick(&self, axis: Axis) -> StickOutput {
-        if let AxisOutput::Stick(state) = self.axis(axis) {
+        if let AxisOutput::Stick(state) = self.axes[axis] {
             return state;
         }
         NEUTRAL_STICK

@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
     (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
     (err_mapping_axis_kind) => { "Achsentyp für {axis} stimmt nicht überein" };
-    (mapping_yaml_value) => { "ein YAML-Wert" };
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
     (err_mapping_unknown_target) => { "Unbekanntes Feld „{field}“ für das Belegungsziel. Erwartet: {expected}" };
     (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld gamepad, keyboard, mouse, system oder plugin enthalten" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "Ungültige Gerätekennung" };
     (err_device_suspended_restore) => { "Pausierter physischer Controller konnte nicht wiederhergestellt werden: {error}" };
     (err_device_restore_retry) => { "Physischer Controller noch nicht wiederhergestellt. Erneuter Versuch: {error}" };
-    (err_device_usbip_port) => { "Der USB/IP-Port muss 0 für automatische Zuweisung oder mindestens 1024 sein" };
     (err_device_bus_create) => { "USB-Bus konnte nicht erstellt werden" };
     (err_device_usbip_start) => { "USB/IP-Dienst konnte nicht gestartet werden ({})" };
     (err_device_usbip_cancel_timeout) => { "Zeitüberschreitung beim Abbrechen der USBip-Wiederverbindung" };

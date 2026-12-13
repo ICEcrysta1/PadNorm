@@ -1,21 +1,49 @@
-#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "图像测试使用独立的背景色和纹理夹具"
+#![cfg_attr(
+    test,
+    expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")
+)]
+#![cfg_attr(
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "图像测试使用独立的背景色和纹理夹具"
+    )
 )]
 
+#[cfg(test)]
 use std::time::Instant;
 
 use super::super::flow::FlowAnimation;
-use super::super::glow::OUTER_BLUR_RADII;
-use super::super::glow::OUTER_GLOW_OPACITY;
-use super::super::glow::glow_contour;
-use super::super::glow::glow_falloff;
-use super::super::glow::smooth_flow_phases;
 use super::*;
-use crate::render::image;
+#[cfg(test)]
 use crate::render::shader;
 
+impl SvgImage {
+    pub fn handle(&self) -> image::Handle {
+        self.0.image.clone()
+    }
+
+    pub fn highlight(&self) -> Option<([u32; 2], &image::Handle)> {
+        self.0
+            .highlight
+            .as_ref()
+            .map(|patch| (patch.origin, &patch.image))
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn flow_elapsed(tree: &Tree) -> Option<f32> {
+        use crate::render::widget::tree::State;
+
+        if let State::Some(state) = &tree.state
+            && let Some(flow) = state.downcast_ref::<FlowAnimation>()
+        {
+            return Some(flow.elapsed);
+        }
+        tree.children.iter().find_map(Self::flow_elapsed)
+    }
+}
+
+#[cfg(test)]
 fn test_style() -> SvgStyle {
     SvgStyle {
         background: Color::from_rgb8(20, 21, 27),
@@ -28,6 +56,7 @@ fn test_style() -> SvgStyle {
     }
 }
 
+#[cfg(test)]
 const COLORED_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">
     <path fill="#2255cc" fill-opacity="0.75" fill-rule="evenodd" d="M10 10H110V110H10Z M45 45H75V75H45Z"/>
 </svg>"##;
@@ -288,6 +317,7 @@ fn multiple_svg_views_keep_their_own_textures_and_glow_in_one_frame() {
     }
 }
 
+#[cfg(test)]
 fn draw_highlight(
     shape: &SvgShape,
     scale: f32,
@@ -308,6 +338,7 @@ fn draw_highlight(
     );
 }
 
+#[cfg(test)]
 fn composed_pixels(image: &SvgImage) -> Vec<u8> {
     let image::Handle::Rgba { width, pixels, .. } = image.handle() else {
         panic!("预期 RGBA 底图");
@@ -332,6 +363,7 @@ fn composed_pixels(image: &SvgImage) -> Vec<u8> {
     pixels
 }
 
+#[cfg(test)]
 fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectangle) {
     let palette = test_style();
     let bounds = shape.display_bounds(scale);
@@ -360,6 +392,10 @@ fn highlight_pixmap(shape: &SvgShape, scale: f32) -> (tiny_skia::Pixmap, Rectang
 
 #[test]
 fn flow_falloff_remains_visible_when_base_glow_matches_background() {
+    use super::super::glow::OUTER_BLUR_RADII;
+    use super::super::glow::OUTER_GLOW_OPACITY;
+    use super::super::glow::glow_falloff;
+
     let background = crate::style::Color::from_rgb8(20, 21, 27);
     let hidden = glow_falloff(background, background, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
     let bright = glow_falloff(
@@ -488,6 +524,8 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
 
 #[test]
 fn opposite_flow_phases_blend_softly_without_moving_boundary_progress() {
+    use super::super::glow::smooth_flow_phases;
+
     let (columns, rows) = (33, 5);
     let mut phases = vec![[0.0; 2]; columns * rows];
     let mut fixed = vec![false; phases.len()];
@@ -518,6 +556,8 @@ fn opposite_flow_phases_blend_softly_without_moving_boundary_progress() {
 
 #[test]
 fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
+    use super::super::glow::glow_contour;
+
     let (width, height) = (220, 180);
     let mut field = vec![0.0; width * height];
     for y in 20..160 {
@@ -568,7 +608,7 @@ fn glow_extent_is_independent_of_the_outline_texture_size() {
     let bounds = Rectangle::with_size(Size::new(512.0, 512.0));
     let sample = |width, renderer: &mut Renderer| {
         let image = geometry.prepare(palette, width, None).unwrap();
-        let padding = SvgImage::padding(size.width);
+        let padding = image.display_padding(size.width);
         let mut view: Element<'_, ()> = image.view(size);
         let mut tree = Tree::new(&view);
         tree.state.downcast_mut::<FlowAnimation>().elapsed = 1.0;

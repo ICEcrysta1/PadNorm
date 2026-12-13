@@ -268,7 +268,7 @@ impl MainPage {
             } else {
                 Task::none()
             };
-            Task::batch([refresh, self.setting.enter().map(Message::Setting)])
+            Task::batch([refresh, self.setting.load_mappings().map(Message::Setting)])
         } else {
             // 映射基线由统一显示事件更新，切回映射页无需额外读盘。
             Task::none()
@@ -299,12 +299,6 @@ impl MainPage {
             &self.catalog,
         );
         self.catalog.select(device).map(Message::Catalog)
-    }
-
-    /// 当前选中型号（与左侧栏选区联动），供回归观察 Window 同步。
-    #[cfg(test)]
-    pub(in crate::ui) fn selected(&self) -> Option<&'static str> {
-        self.catalog.selected()
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {

@@ -6,7 +6,6 @@ use padnorm_gamepad::models::OutputKind;
 
 #[derive(Debug)]
 pub enum Error {
-    UsbIpPort,
     UsbIpStart(String),
     BusCreate,
     FeedbackLock,
@@ -18,7 +17,6 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::UsbIpPort => "USB/IP 端口必须为 0 或至少 1024",
             Self::UsbIpStart(address) => {
                 return write!(formatter, "启动 USB/IP 服务失败（{address}）");
             }

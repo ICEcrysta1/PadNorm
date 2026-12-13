@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "Profile changed externally. Reload before saving or switching" };
     (err_mapping_target_syntax) => { "{gamepad: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
     (err_mapping_axis_kind) => { "Axis type does not match {axis}" };
-    (mapping_yaml_value) => { "a YAML value" };
     (err_mapping_empty_target) => { "Mapping target must not be empty" };
     (err_mapping_unknown_target) => { "Unknown mapping target field “{field}”. Expected {expected}" };
     (err_mapping_single_target) => { "Mapping target must contain exactly one gamepad, keyboard, mouse, system, or plugin field" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "Invalid device identifier" };
     (err_device_suspended_restore) => { "Failed to restore suspended physical controller: {error}" };
     (err_device_restore_retry) => { "Physical controller is not restored. Retrying: {error}" };
-    (err_device_usbip_port) => { "USB/IP port must be 0 for automatic allocation or at least 1024" };
     (err_device_bus_create) => { "Failed to create USB bus" };
     (err_device_usbip_start) => { "Failed to start USB/IP service ({})" };
     (err_device_usbip_cancel_timeout) => { "Timed out cancelling USBip reconnection" };

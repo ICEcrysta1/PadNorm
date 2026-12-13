@@ -3,6 +3,36 @@ use padnorm_viiper::test_support::decode_stick;
 
 use super::*;
 
+impl AxisConfig {
+    pub(crate) fn stick(&self) -> &StickConfig {
+        let Self::Stick(config) = self else {
+            panic!("预期摇杆配置")
+        };
+        config
+    }
+
+    pub(crate) fn stick_mut(&mut self) -> &mut StickConfig {
+        let Self::Stick(config) = self else {
+            panic!("预期摇杆配置")
+        };
+        config
+    }
+
+    pub(crate) fn trigger(&self) -> &TriggerConfig {
+        let Self::Trigger(config) = self else {
+            panic!("预期扳机配置")
+        };
+        config
+    }
+
+    pub(crate) fn trigger_mut(&mut self) -> &mut TriggerConfig {
+        let Self::Trigger(config) = self else {
+            panic!("预期扳机配置")
+        };
+        config
+    }
+}
+
 impl StickConfig {
     /// 死区与曲线作用于整体半径，统一缩放两个分量，保持原方向。
     pub(crate) fn apply_u8(&self, position: [u8; 2]) -> [u8; 2] {
@@ -124,11 +154,9 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
         output_mode: TriggerOutput::Digital,
         ..TriggerConfig::default()
     };
-    assert!(native.response_curve(None).is_none());
-    assert!(TriggerConfig::default().response_curve(None).is_some());
-
-    let threshold = padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
-    let points = native.response_curve(Some(threshold)).unwrap();
+    assert_eq!(TriggerConfig::default().response_curve().len(), 256);
+    let threshold = DEFAULT_TRIGGER_THRESHOLD;
+    let points = native.response_curve();
     assert_eq!(points[usize::from(threshold)][1], 0.0);
     assert_eq!(points[usize::from(threshold) + 1][1], 1.0);
 
@@ -140,7 +168,7 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
         quick_trigger: true,
         ..native
     };
-    let points = custom.response_curve(None).unwrap();
+    let points = custom.response_curve();
     assert_eq!(points[127][1], 0.0);
     assert_eq!(points[128][1], 1.0);
     assert_eq!(points[255], [1.0, 1.0]);
@@ -185,7 +213,7 @@ fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
         ..Default::default()
     };
     trigger.validate().unwrap();
-    let points = trigger.response_curve(None).unwrap();
+    let points = trigger.response_curve();
     for ([_, stick], [_, trigger]) in samples.into_iter().zip(points) {
         assert!((stick - trigger).abs() <= 0.5 / 255.0);
     }
@@ -279,7 +307,7 @@ fn default_preserves_every_stick_and_trigger_value_and_original_button_bit() {
             assert_eq!(stick.apply_u8([x, y]), [x, y]);
         }
         for pressed in [false, true] {
-            assert_eq!(state.process(&trigger, x, pressed), (x, pressed));
+            assert_eq!(state.process(&trigger, f64::from(x), pressed), (x, pressed));
         }
     }
 }
@@ -299,16 +327,16 @@ fn deadzones_saturate_and_curve_presets_have_distinct_midpoints() {
         ..TriggerConfig::default()
     };
     let mut state = TriggerState::default();
-    assert_eq!(state.process(&trigger, 51, true), (0, false));
-    assert_eq!(state.process(&trigger, 204, true), (255, true));
-    let linear = state.process(&trigger, 128, true).0;
+    assert_eq!(state.process(&trigger, 51.0, true), (0, false));
+    assert_eq!(state.process(&trigger, 204.0, true), (255, true));
+    let linear = state.process(&trigger, 128.0, true).0;
     let slow = state
         .process(
             &TriggerConfig {
                 curve: Curve::EaseIn,
                 ..trigger.clone()
             },
-            128,
+            128.0,
             true,
         )
         .0;
@@ -318,7 +346,7 @@ fn deadzones_saturate_and_curve_presets_have_distinct_midpoints() {
                 curve: Curve::EaseOut,
                 ..trigger
             },
-            128,
+            128.0,
             true,
         )
         .0;
@@ -485,11 +513,14 @@ fn quick_trigger_releases_on_retreat_and_rearms_on_increase() {
         (0, false),
         (100, false),
     ] {
-        assert_eq!(state.process(&config, value, false), (value, expected));
+        assert_eq!(
+            state.process(&config, f64::from(value), false),
+            (value, expected)
+        );
     }
-    assert!(state.process(&config, 160, false).1);
+    assert!(state.process(&config, 160.0, false).1);
     state = TriggerState::default();
-    assert!(!state.process(&config, 100, false).1);
+    assert!(!state.process(&config, 100.0, false).1);
 }
 
 #[test]
@@ -502,10 +533,10 @@ fn digital_trigger_uses_actuation_and_deadzones() {
         ..TriggerConfig::default()
     };
     let mut state = TriggerState::default();
-    assert_eq!(state.process(&config, 51, true), (0, false));
-    assert_eq!(state.process(&config, 127, true), (0, false));
-    assert_eq!(state.process(&config, 128, false), (255, true));
-    assert_eq!(state.process(&config, 204, false), (255, true));
+    assert_eq!(state.process(&config, 51.0, true), (0, false));
+    assert_eq!(state.process(&config, 127.0, true), (0, false));
+    assert_eq!(state.process(&config, 128.0, false), (255, true));
+    assert_eq!(state.process(&config, 204.0, false), (255, true));
 }
 
 #[test]

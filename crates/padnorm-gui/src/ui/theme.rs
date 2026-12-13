@@ -2,8 +2,6 @@
 
 use std::io;
 use std::ops::Deref;
-#[cfg(test)]
-use std::ops::DerefMut;
 
 use iced_controls::graphics::SvgStyle;
 use iced_controls::style::Color;
@@ -14,8 +12,6 @@ use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeAppearance;
 use padnorm_theme::Theme;
-#[cfg(test)]
-use padnorm_theme::FONT_FAMILY;
 
 pub(in crate::ui) use padnorm_theme::CAPTION_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::CAPTION_SIZE;
@@ -23,10 +19,6 @@ pub(in crate::ui) use padnorm_theme::TEXT_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::TEXT_SIZE;
 pub(in crate::ui) use padnorm_theme::TITLE_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::TITLE_SIZE;
-
-#[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "将共享主题的字体名称转换为 Iced 字体")]
-pub(super) const FONT: Font = Font::with_name(FONT_FAMILY);
 
 pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
     let families = system_font_families();
@@ -51,13 +43,6 @@ impl Deref for Palette {
 
     fn deref(&self) -> &Self::Target {
         &self.theme
-    }
-}
-
-#[cfg(test)]
-impl DerefMut for Palette {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.theme
     }
 }
 

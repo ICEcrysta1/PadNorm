@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "Le profil a été modifié en externe. Rechargez-le avant d'enregistrer ou de changer de profil" };
     (err_mapping_target_syntax) => { "{gamepad: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
     (err_mapping_axis_kind) => { "Le type d’axe ne correspond pas à {axis}" };
-    (mapping_yaml_value) => { "une valeur YAML" };
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
     (err_mapping_unknown_target) => { "Champ de cible d’affectation « {field} » inconnu. Format attendu : {expected}" };
     (err_mapping_single_target) => { "La cible doit contenir un seul champ gamepad, keyboard, mouse, system ou plugin" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "Identifiant de périphérique invalide" };
     (err_device_suspended_restore) => { "Restauration de la manette physique suspendue impossible : {error}" };
     (err_device_restore_retry) => { "Manette physique non restaurée. Nouvelle tentative : {error}" };
-    (err_device_usbip_port) => { "Le port USB/IP doit être 0 pour l'attribution automatique ou au moins 1024" };
     (err_device_bus_create) => { "Impossible de créer le bus USB" };
     (err_device_usbip_start) => { "Impossible de démarrer le service USB/IP ({})" };
     (err_device_usbip_cancel_timeout) => { "Délai d'annulation de la reconnexion USBip dépassé" };

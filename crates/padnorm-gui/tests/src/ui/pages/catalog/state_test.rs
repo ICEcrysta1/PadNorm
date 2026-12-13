@@ -6,6 +6,10 @@
 )]
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use iced_controls::runtime::Task;
 
 use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Output;
@@ -33,9 +37,23 @@ fn setup() -> (PathBuf, &'static DeviceDefinition, Snapshot) {
     (directory, device, snapshot)
 }
 
-/// 读当前基线代际（revision 为与监视线程共享的原子计数器）。
-fn revision(catalog: &Catalog) -> u64 {
-    catalog.revision.load(std::sync::atomic::Ordering::Relaxed)
+impl Catalog {
+    pub(in crate::ui) fn new_test(directory: PathBuf) -> Self {
+        Self::new(directory, Arc::default(), Output::new(|_| {}))
+    }
+
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
+        self.apply(message, false, |_, _| {})
+    }
+
+    /// 当前基线代际，供跨模块测试构造与监视线程同代际的 Synced。
+    pub(in crate::ui) fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
+    }
+
+    pub(in crate::ui) fn profile_edit_active(&self) -> bool {
+        self.profile_edit.is_some()
+    }
 }
 
 /// 模拟共享监视器送达已经解析的启动基线。
@@ -43,9 +61,9 @@ fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Sn
     drop(catalog.select(Some(device)));
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(snapshot),
+        Arc::new(snapshot),
     )));
 }
 
@@ -54,27 +72,27 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     use padnorm_core::integrations::output::Event;
 
     let (directory, device, snapshot) = setup();
-    let snapshot = std::sync::Arc::new(snapshot);
+    let snapshot = Arc::new(snapshot);
     let mut external = snapshot.settings.clone();
     external.language = if external.language == padnorm_core::settings::Language::De {
         padnorm_core::settings::Language::En
     } else {
         padnorm_core::settings::Language::De
     };
-    let display = crate::ui::Display::new();
+    let display = crate::ui::display::Display::new();
     display
         .output
-        .emit(Event::Settings(std::sync::Arc::new(external.clone())));
+        .emit(Event::Settings(Arc::new(external.clone())));
     display.output.emit(Event::Profile {
         id: device.id,
         revision: 0,
         started: std::time::Instant::now(),
         snapshot: snapshot.clone(),
     });
-    let mut events = display.screen().drain().into_iter();
+    let mut events = display.screen.drain().into_iter();
     assert!(matches!(events.next(), Some(Event::Settings(settings)) if *settings == external));
     assert!(
-        matches!(events.next(), Some(Event::Profile { id, snapshot: loaded, .. }) if id == device.id && std::sync::Arc::ptr_eq(&loaded, &snapshot))
+        matches!(events.next(), Some(Event::Profile { id, snapshot: loaded, .. }) if id == device.id && Arc::ptr_eq(&loaded, &snapshot))
     );
     assert!(events.next().is_none());
 
@@ -129,9 +147,9 @@ fn synced_refreshes_baseline_without_mapping_page() {
     let refreshed = Snapshot::read(&directory, device).unwrap();
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(&catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(refreshed),
+        Arc::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     // 全程无映射页参与，列表元素可直接构建。
@@ -245,7 +263,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            crate::ui::theme::FONT,
+            crate::ui::theme::Palette::default().font(),
             crate::ui::theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -472,16 +490,16 @@ fn mapping_edits_blocked_while_catalog_busy() {
     catalog.operation.finish();
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
-    let initial_revision = revision(&catalog);
+    let initial_revision = catalog.revision();
     assert!(workspace.save(device.id, &mut catalog).units() > 0);
     assert!(catalog.busy());
-    assert!(revision(&catalog) > initial_revision);
+    assert!(catalog.revision() > initial_revision);
     drop(catalog.select(models::find("dualsense")));
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(&catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(snapshot.clone()),
+        Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
     let completion = workspace.update(
@@ -512,7 +530,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
     drop(catalog.update(Message::ProfileName("新建".into())));
     drop(catalog.update(Message::SubmitProfileName));
     assert!(catalog.busy());
-    let read_rev = revision(&catalog);
+    let read_rev = catalog.revision();
 
     // 操作完成：Written 写回新基线并再次递增代际。
     let created = snapshot.create(&directory, "新建").unwrap();
@@ -524,7 +542,7 @@ fn stale_synced_after_written_does_not_revert_baseline() {
         device.id,
         read_rev,
         std::time::Instant::now(),
-        std::sync::Arc::new(snapshot),
+        Arc::new(snapshot),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
     std::fs::remove_dir_all(directory).unwrap();
@@ -555,9 +573,9 @@ fn external_change_during_busy_applied_after_resync() {
     let refreshed = Snapshot::read(&directory, device).unwrap();
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(&catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(refreshed.clone()),
+        Arc::new(refreshed.clone()),
     )));
     assert_eq!(
         catalog.snapshot(device.id).unwrap().profile,
@@ -571,9 +589,9 @@ fn external_change_during_busy_applied_after_resync() {
     assert!(task.units() > 0);
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(&catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(refreshed),
+        Arc::new(refreshed),
     )));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, external);
     std::fs::remove_dir_all(directory).unwrap();
@@ -595,21 +613,21 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
     drop(catalog.update(Message::Activate("default.yaml".into())));
     drop(catalog.update(Message::Synced(
         device.id,
-        revision(&catalog),
+        catalog.revision(),
         std::time::Instant::now(),
-        std::sync::Arc::new(snapshot.clone()),
+        Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
     let activated = created.activate(&directory, "default.yaml").unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(activated.clone())))));
-    let resync_rev = revision(&catalog);
+    let resync_rev = catalog.revision();
     assert!(catalog.pending.is_empty());
 
     // 重读在途时 op2 发起并完成，代际推进到重读代际之后（模拟手速快于异步重读）。
     drop(catalog.update(Message::Activate("副本.yaml".into())));
     let reactivated = activated.activate(&directory, "副本.yaml").unwrap();
     drop(catalog.update(Message::Written(Ok(Box::new(reactivated)))));
-    assert!(revision(&catalog) > resync_rev);
+    assert!(catalog.revision() > resync_rev);
     assert!(!catalog.busy());
 
     // 迟到的重读结果（代际落后、非 busy）：须重新调度补同步而非静默丢弃。
@@ -617,7 +635,7 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
         device.id,
         resync_rev,
         std::time::Instant::now(),
-        std::sync::Arc::new(snapshot),
+        Arc::new(snapshot),
     ));
     assert!(task.units() > 0);
     std::fs::remove_dir_all(directory).unwrap();

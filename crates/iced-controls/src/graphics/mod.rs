@@ -35,7 +35,6 @@ pub use graphic::decode_png;
 pub use graphic::embedded_svg;
 pub use graphic::operation_icon;
 pub use graphic::recolored_svg;
-pub use graphic::rgba_handle;
 pub use svg::HorizontalHalf;
 pub use svg::SvgError;
 pub use svg::SvgGeometry;

@@ -129,7 +129,7 @@ fn report(output: &Output, event: Event, error: io::Error) {
     output.diagnostic(text);
 }
 
-pub fn run_internal_task_if_requested(output: &Output) -> io::Result<bool> {
+pub(crate) fn run_internal_task_if_requested(output: &Output) -> io::Result<bool> {
     native::run_internal_task_if_requested(hooks(output)).map_err(device_error)
 }
 

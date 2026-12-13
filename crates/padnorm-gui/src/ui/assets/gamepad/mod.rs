@@ -17,6 +17,10 @@ pub(crate) const DUALSHOCK_4: (&[u8], &str) = (
     include_bytes!("PlayStation Series/dualshock4.svg"),
     include_str!("PlayStation Series/dualshock4.yaml"),
 );
+pub(crate) const SWITCH_2_PRO: (&[u8], &str) = (
+    include_bytes!("Nintendo Switch/Nintendo Switch 2 Pro.svg"),
+    include_str!("Nintendo Switch/switch_2_pro.yaml"),
+);
 pub(crate) const XBOX_360: (&[u8], &str) = (
     include_bytes!("Xbox Series/xbox_series_s.svg"),
     include_str!("Xbox Series/xbox_360.yaml"),

@@ -63,10 +63,9 @@ use super::super::Selection;
 use super::icons::button_model;
 use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
+use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
-use super::positions::IMAGE_TOP;
-use super::positions::IMAGE_WIDTH;
 use crate::assets::gamepad;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
@@ -76,6 +75,8 @@ use crate::ui::theme::Palette;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Definition {
+    /// 非按键标志的 SVG 元素，引线需避开它的可见范围。
+    logo: Option<String>,
     layout: Groups,
     controls: Vec<Control>,
 }
@@ -121,6 +122,7 @@ struct PlacedControl {
 struct Builtin {
     controls: Vec<PlacedControl>,
     geometry: SvgGeometry,
+    logo: Option<Rectangle>,
     reference: OnceLock<Layout>,
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
@@ -130,16 +132,24 @@ fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
         OutputKind::DualSense => gamepad::DUALSENSE,
         OutputKind::DualSenseEdge => gamepad::DUALSENSE_EDGE,
         OutputKind::DualShock4 => gamepad::DUALSHOCK_4,
-        OutputKind::Xbox360 | OutputKind::Switch2Pro => gamepad::XBOX_360,
+        OutputKind::Xbox360 => gamepad::XBOX_360,
+        OutputKind::Switch2Pro => gamepad::SWITCH_2_PRO,
     }
 }
 
 impl Builtin {
     fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
         let (svg, layout) = controller_art(device);
-        let Definition { layout, controls } =
-            serde_saphyr::from_str(layout).map_err(io::Error::other)?;
+        let Definition {
+            logo,
+            layout,
+            controls,
+        } = serde_saphyr::from_str(layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;
+        let logo = geometry
+            .shape(logo.as_slice(), None)
+            .map_err(svg_error)?
+            .map(|shape| shape.bounds());
         let expected: Vec<_> =
             Selection::available(device.input_capabilities(), touchpad_split).collect();
         // 共用轮廓只排列默认控件，SDL 上报的布局外控件从属性栏选择。
@@ -190,6 +200,7 @@ impl Builtin {
         Ok(Self {
             controls,
             geometry,
+            logo,
             reference: OnceLock::new(),
             layouts: Mutex::default(),
         })
@@ -395,6 +406,7 @@ impl Prepared {
 struct Layout {
     size: Size,
     image: Rectangle,
+    logo: Option<Rectangle>,
     targets: Vec<Target>,
     routes: Vec<Vec<Point>>,
 }
@@ -491,6 +503,7 @@ impl Layout {
             );
             routes.push(route);
         }
+        let logo = self.logo.map(rect);
         // 已绕行的引线按投影后的按钮与其他引线检查能否缩短。
         if self.routes.iter().any(|route| route.len() > 4) {
             let faces = face_bounds(&targets);
@@ -498,7 +511,7 @@ impl Layout {
                 if self.routes[index].len() <= 4 || routes[index].len() <= 4 {
                     continue;
                 }
-                let obstacles = route_obstacles(target, &targets, faces);
+                let obstacles = route_obstacles(target, &targets, faces, logo);
                 let occupied: Vec<_> = targets
                     .iter()
                     .zip(&routes)
@@ -520,6 +533,7 @@ impl Layout {
         Self {
             size,
             image: rect(self.image),
+            logo,
             targets,
             routes,
         }
@@ -734,6 +748,7 @@ fn route_obstacles(
     target: &Target,
     targets: &[Target],
     face_bounds: Option<Rectangle>,
+    logo: Option<Rectangle>,
 ) -> Vec<Obstacle> {
     let face_button = target.selection.is_face_button();
     let mut obstacles: Vec<_> = targets
@@ -761,19 +776,22 @@ fn route_obstacles(
     if !face_button && let Some(bounds) = face_bounds {
         obstacles.push(Obstacle::Rectangle(bounds.expand(0.25)));
     }
+    if let Some(bounds) = logo {
+        obstacles.push(Obstacle::Rectangle(bounds));
+    }
     obstacles
 }
 
 fn route_layout(builtin: &Builtin) -> Layout {
     // 设计画布决定出线方向，紧凑布局只改变最终投影。
     let size = CANVAS;
-    let (image, targets) = reference_geometry(builtin);
+    let (image, logo, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
     let faces = face_bounds(&targets);
     let mut routes: Vec<Vec<Point>> = Vec::with_capacity(targets.len());
     for target in &targets {
         let end = target.link_end();
-        let mut obstacles = route_obstacles(target, &targets, faces);
+        let mut obstacles = route_obstacles(target, &targets, faces, logo);
         obstacles.extend(
             [
                 Rectangle::new(
@@ -816,6 +834,7 @@ fn route_layout(builtin: &Builtin) -> Layout {
     Layout {
         size,
         image,
+        logo,
         targets,
         routes,
     }
@@ -1074,7 +1093,7 @@ impl Widget<Message, Theme, Renderer> for Links {
     }
 }
 
-fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
+fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<Target>) {
     let shape = &builtin.geometry;
     let Rectangle {
         x: vx,
@@ -1082,13 +1101,19 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
         width: vw,
         height: vh,
     } = shape.bounds;
-    let scale = IMAGE_WIDTH / vw;
+    // 上下各留一行按钮的空间给外发光，各型号按可见高度等比居中。
+    let height = CANVAS.height - 2.0 * BUTTON_ROW_HEIGHT;
+    let scale = height / vh;
+    let width = vw * scale;
     let image = Rectangle::new(
-        Point::new((CANVAS.width - IMAGE_WIDTH) / 2.0, IMAGE_TOP),
-        Size::new(IMAGE_WIDTH, vh * scale),
+        Point::new((CANVAS.width - width) / 2.0, BUTTON_ROW_HEIGHT),
+        Size::new(width, height),
     );
     let transform =
         |[x, y]: [f32; 2]| Point::new(image.x + (x - vx) * scale, image.y + (y - vy) * scale);
+    let logo = builtin
+        .logo
+        .map(|bounds| Rectangle::new(transform([bounds.x, bounds.y]), bounds.size() * scale));
     let targets = builtin
         .controls
         .iter()
@@ -1136,7 +1161,7 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Vec<Target>) {
             }
         })
         .collect();
-    (image, targets)
+    (image, logo, targets)
 }
 
 #[expect(

@@ -103,12 +103,12 @@ controls:
     hit_size: [45, 45]
     shape_ids: [xbox_logo]
   - control: left_paddle1
-    anchor: [383, 472]
+    anchor: [559.46937, 493.449]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
   - control: right_paddle1
-    anchor: [817, 472]
+    anchor: [640.64195, 493.449]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false

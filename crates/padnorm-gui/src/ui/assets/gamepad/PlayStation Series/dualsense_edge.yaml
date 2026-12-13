@@ -116,7 +116,7 @@ controls:
     shape_ids: [touchpad_region]
     half: right
   - control: left_paddle1
-    anchor: [407, 485]
+    anchor: [404.55663, 490.652]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
@@ -137,7 +137,7 @@ controls:
     hit_size: [50, 28]
     shape_ids: [FN_按钮-2]
   - control: right_paddle1
-    anchor: [793, 485]
+    anchor: [794.9658, 489.869]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false

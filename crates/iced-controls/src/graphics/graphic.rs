@@ -101,7 +101,7 @@ fn cached_svg(
     clippy::disallowed_methods,
     reason = "生成解码图片及渲染纹理句柄的统一入口"
 )]
-pub fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
+pub(super) fn rgba_handle(width: u32, height: u32, pixels: Vec<u8>) -> image::Handle {
     image::Handle::from_rgba(width, height, pixels)
 }
 

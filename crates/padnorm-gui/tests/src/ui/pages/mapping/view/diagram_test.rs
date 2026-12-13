@@ -12,7 +12,7 @@ const SIZES: [Size; 6] = [
     Size::new(1280.0, 700.0),
 ];
 
-fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
+fn assert_button_arrival(target: &Target, route: &[Point]) {
     let &[from, end] = route.last_chunk().unwrap();
     let step = end - from;
     let offset = end - target.link_end();
@@ -37,7 +37,6 @@ fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
             },
         "{route:?}"
     );
-    diagonal
 }
 
 #[test]
@@ -311,7 +310,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -322,7 +321,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     for (device, touchpad_split) in DEVICES.iter().flat_map(|&device| {
         [(device, false), (device, true)]
             .into_iter()
-            .filter(|&(_, split)| !split || device.has_touchpad())
+            .filter(|&(_, split)| !split || device.input_capabilities().has_touchpad())
     }) {
         let mut diagram = Diagram::new(device);
         let profile = Layer::default();
@@ -378,7 +377,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     .iter()
                     .filter(|target| matches!(target.selection, Selection::Touchpad(_)))
                     .count(),
-                if device.has_touchpad() {
+                if device.input_capabilities().has_touchpad() {
                     1 + usize::from(touchpad_split)
                 } else {
                     0
@@ -694,7 +693,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -706,8 +705,6 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
         );
-        let padding = 2.0 * SvgImage::padding(size.width);
-        let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin
                 .controls
@@ -717,6 +714,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                 let image = geometry
                     .prepare(theme::controller_style(palette), size.width, Some(shape))
                     .unwrap();
+                let padding = 2.0 * image.display_padding(size.width);
+                let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
@@ -771,6 +770,18 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
+        if device.default_output == OutputKind::Switch2Pro {
+            use GamepadButton::*;
+
+            let mut top: Vec<_> = builtin
+                .controls
+                .iter()
+                .filter(|control| matches!(control.side, Side::Top))
+                .collect();
+            top.sort_by(|a, b| a.button.x.total_cmp(&b.button.x));
+            let expected = [Back, Misc1, Guide, Start].map(Selection::Button);
+            assert!(top.iter().map(|control| control.selection).eq(expected));
+        }
         for control in &builtin.controls {
             if let Some(shape) = &control.shape {
                 let (anchor, _) = source_geometry(&control.definition, Some(shape));
@@ -785,7 +796,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let Layout { image, targets, .. } = layout.as_ref();
-            assert!(image.y >= 0.0 && image.y + image.height <= size.height);
+            assert!(image.y > 0.0 && (image.center_y() - size.height / 2.0).abs() < 0.001);
             assert_eq!(targets.len(), device.input_buttons.len() + 2);
             for (index, target) in targets.iter().enumerate() {
                 assert!(
@@ -830,6 +841,13 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                     "{} at {size:?}",
                     target.selection.label(device)
                 );
+                if device.default_output == OutputKind::Switch2Pro {
+                    let logo = Obstacle::Rectangle(layout.logo.unwrap());
+                    assert!(
+                        route.windows(2).all(|pair| !logo.hits(pair[0], pair[1])),
+                        "{size:?}: 引线穿过 NS2 标记 {route:?}"
+                    );
+                }
                 if !target.selection.is_face_button() {
                     assert!(
                         route
@@ -839,7 +857,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                         target.selection.label(device)
                     );
                 }
-                if !device.has_touchpad()
+                if !device.input_capabilities().has_touchpad()
                     && target.selection == Selection::Button(GamepadButton::West)
                 {
                     assert_eq!(route[0].x, route[1].x, "{size:?}: 左侧面键应先竖直出线");
@@ -853,7 +871,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 fn playstation_back_and_start_routes_clear_the_touchpad() {
     for (device, split) in DEVICES
         .iter()
-        .filter(|device| device.has_touchpad())
+        .filter(|device| device.input_capabilities().has_touchpad())
         .flat_map(|device| [(device, false), (device, true)])
     {
         let builtin = Builtin::load(device, split).unwrap();
@@ -867,22 +885,8 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
                     target.selection,
                     Selection::Button(GamepadButton::Back | GamepadButton::Start)
                 ) {
+                    assert_button_arrival(target, route);
                     if !split {
-                        let diagonal = assert_button_arrival(target, route);
-                        if device.default_output == OutputKind::DualShock4 {
-                            // DS4 触摸板较窄，整板模式也有空间从斜段转为竖直接入。
-                            assert!(!diagonal && route.len() == 4, "{size:?} {route:?}");
-                        } else if device.default_output == OutputKind::DualSenseEdge
-                            || (size.width >= CANVAS.width && size.height >= CANVAS.height)
-                        {
-                            let room_for_straight =
-                                size.width > CANVAS.width && size.height > CANVAS.height;
-                            assert_eq!(diagonal, !room_for_straight, "{size:?} {route:?}");
-                            assert!(
-                                route.len() <= 3 + usize::from(room_for_straight),
-                                "{size:?} {route:?}"
-                            );
-                        }
                         let touchpad = layout
                             .targets
                             .iter()
@@ -898,7 +902,6 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
                             device.id,
                             target.selection
                         );
-                        continue;
                     }
                     let [source, departure, bend, end] = route.as_slice() else {
                         panic!(
@@ -922,7 +925,7 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
 
 #[test]
 fn triangle_leader_clears_circle() {
-    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+    for device in DEVICES.iter().filter(|device| device.input_capabilities().has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -1097,7 +1100,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 
 #[test]
 fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
-    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+    for device in DEVICES.iter().filter(|device| device.input_capabilities().has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -1172,7 +1175,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -1194,9 +1197,8 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let icons = Default::default();
     let mut tree = Tree::empty();
     let size = SIZES[3];
-    let top = 48;
-    let physical = Size::new(size.width as u32, size.height as u32 + top);
-    let viewport = Rectangle::with_size(Size::new(physical.width as f32, physical.height as f32));
+    let physical = Size::new(size.width as u32, size.height as u32);
+    let viewport = Rectangle::with_size(size);
     let stride = physical.width as usize * 4;
     let mut previous: Option<(f32, Vec<u8>)> = None;
     for (selected, split, ready) in [
@@ -1224,10 +1226,9 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &icons,
         );
         tree.diff(&view);
-        let node = view
-            .as_widget_mut()
-            .layout(&mut tree, &renderer, &layout::Limits::new(size, size))
-            .move_to(Point::new(0.0, top as f32));
+        let node =
+            view.as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
         if previous.is_none() {
             // 先让流光远离初始相位，之后在同一时刻对比切换前后的绘制。
             let now =
@@ -1258,26 +1259,41 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &viewport,
         );
         let pixels = Headless::screenshot(&mut renderer, physical, 1.0, palette.background);
-        let above_canvas = &pixels[(top as usize - 5) * stride..top as usize * stride];
+        // 只采样左扳机正上方，避开整板和分区模式下位置不同的顶部按钮。
+        let layout = &diagram.frame.as_ref().unwrap().layout;
+        let trigger = layout
+            .targets
+            .iter()
+            .find(|target| target.selection == Selection::Button(GamepadButton::LeftTrigger))
+            .unwrap();
+        let top_glow: Vec<_> = pixels
+            .chunks_exact(stride)
+            .take(layout.image.y as usize - 2)
+            .map(|row| row[trigger.anchor.x as usize * 4 + 2])
+            .collect();
         assert!(
-            above_canvas
+            top_glow[0] == 0 && top_glow.iter().any(|&blue| blue > 5),
+            "{selected:?} 的顶部外发光应在画布内渐隐"
+        );
+        assert!(
+            pixels[pixels.len() - stride..]
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .any(|pixel| pixel[2] > 5),
-            "{selected:?} 的顶部外发光被画布截断"
+                .all(|pixel| pixel[2] == 0),
+            "{selected:?} 的底部外发光应在画布内渐隐"
         );
         if let Some((phase, glow)) = &previous {
             assert_eq!(elapsed, *phase, "{selected:?} 的流光相位发生跳变");
             assert!(
-                above_canvas
+                top_glow
                     .iter()
                     .zip(glow)
                     .all(|(before, after)| before.abs_diff(*after) <= 1),
                 "{selected:?} 的顶部光晕发生跳变"
             );
         } else {
-            previous = Some((elapsed, above_canvas.to_vec()));
+            previous = Some((elapsed, top_glow));
         }
     }
 }
@@ -1313,7 +1329,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some(backend),
         ))
@@ -1421,10 +1437,10 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
 fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
+        let raster_width = builtin.routed_layout(CANVAS).image.width;
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
-            let raster_width = IMAGE_WIDTH;
             let outline = SvgImage::outline_half_width(layout.image.width, raster_width);
             for target in &layout.targets {
                 let Some(radius) = target.face_radius else {
@@ -1567,7 +1583,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -1606,12 +1622,33 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
 }
 
 #[test]
-fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
+fn button_symbols_keep_their_stroke_width_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
-    for (device, center_x) in [
-        (&models::DUALSENSE, 817.349),
-        (&models::DUALSENSE_EDGE, 817.349),
-        (&models::DUALSHOCK_4, 808.0),
+    let playstation = |center_x: f32| {
+        [
+            (center_x, 246.774, false, 2.0),
+            (center_x - 51.0, 279.684, false, 2.0),
+            (center_x + 51.0 + 13.473, 290.538, true, 2.0),
+        ]
+    };
+    // 垂直于笔画采样，避开交点和斜线。
+    let xbox = [
+        (784.619, 231.693, true, 2.0),
+        (784.619, 324.693, false, 2.0),
+        (825.119, 278.693, true, 2.0),
+    ];
+    let switch = [
+        (716.0, 293.177, true, 2.0),  // Y 的竖线
+        (822.0, 290.177, false, 2.0), // A 的横线
+        (761.5, 337.177, true, 2.0),  // B 的竖线
+        (595.75, 429.677, true, 1.5), // C 的左缘
+    ];
+    for (device, samples) in [
+        (&models::DUALSENSE, playstation(817.349).as_slice()),
+        (&models::DUALSENSE_EDGE, &playstation(817.349)),
+        (&models::DUALSHOCK_4, &playstation(808.0)),
+        (&models::XBOX_360, &xbox),
+        (&models::SWITCH_PRO, &switch),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1625,11 +1662,7 @@ fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
                 panic!("预期RGBA")
             };
             let scale = width / geometry.bounds.width;
-            for (x, y, horizontal) in [
-                (center_x, 246.774, false),
-                (center_x - 51.0, 279.684, false),
-                (center_x + 51.0 + 13.473, 290.538, true),
-            ] {
+            for &(x, y, horizontal, expected) in samples {
                 let x = ((RASTER_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
                 let y = ((RASTER_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
                 let coverage: f32 = (-4..=4)
@@ -1645,8 +1678,8 @@ fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
                     })
                     .sum();
                 assert!(
-                    (coverage - 2.0).abs() < 0.1,
-                    "{} 显示宽度{width}时符号描边应为2px，实际{coverage}px",
+                    (coverage - expected).abs() < 0.1,
+                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为{expected}px，实际{coverage}px",
                     device.id
                 );
             }
@@ -1726,6 +1759,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
+        (&models::SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
         (&models::DUALSHOCK_4, [396.265, 175.46], [396.265, 182.8]),
         (

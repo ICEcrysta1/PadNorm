@@ -152,8 +152,32 @@ fn newer_preferences_reject_stale_theme_loads() {
     .unwrap();
     let core_path = root.join("settings.yaml");
     std::fs::write(&core_path, "language: zh-hans\n").unwrap();
-    let unavailable = Registry::default();
     let mut gui = GuiSettings::read_at(&gui_path).unwrap();
+    drop(page.gui_settings_changed(&gui));
+    drop(page.update(Message::ThemeLoaded(
+        page.theme_request,
+        Ok(appearance(gui.theme.clone(), None)),
+    )));
+    drop(page.load_theme());
+    let before_disable = page.theme_request;
+    let unavailable = Arc::new(Registry::default());
+    assert!(page.set_registry(unavailable.clone()));
+    drop(page.load_theme());
+    let defaults = page.palette;
+    let mut stale = defaults;
+    stale.blue = defaults.danger;
+    // 旧请求和停用前算完的主题都不能覆盖默认配色。
+    for request in [before_disable, page.theme_request] {
+        drop(page.update(Message::ThemeLoaded(
+            request,
+            Ok(Appearance {
+                font: None,
+                theme: Ok((Some(selections[0].clone()), Box::new(stale))),
+            }),
+        )));
+        assert_eq!(page.palette.blue, defaults.blue);
+        assert_eq!(page.saved_theme, None);
+    }
     reconcile_theme(&gui_path, &mut gui, |selection| {
         Ok(selection.filter(|theme| unavailable.has_theme(theme)))
     })
@@ -194,7 +218,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     drop(page.update(Message::Font(Some(selection.into()))));
     assert!(page.draft_changed());
     let revision = page.palette.revision();
-    assert_eq!(page.palette.font(), theme::FONT);
+    assert_eq!(page.palette.font(), theme::Palette::default().font());
     let saved = page
         .draft_preferences()
         .save(&page.path, &gui_path, Language::En)
@@ -224,7 +248,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     }));
     assert_eq!(page.draft_font, None);
     assert_eq!(page.saved_font.as_deref(), Some(MISSING));
-    assert_eq!(page.palette.font(), theme::FONT);
+    assert_eq!(page.palette.font(), theme::Palette::default().font());
     let reset = page
         .draft_preferences()
         .save(&page.path, &gui_path, Language::En)
@@ -306,7 +330,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         &GuiSettings::default(),
         output,
     );
-    drop(page.enter());
+    drop(page.load_mappings());
     drop(page.update(Message::Saved(Ok(applied(
         preferences(Sources::default(), page.saved_language, true),
         None,

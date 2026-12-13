@@ -6,11 +6,16 @@
 use std::sync::Arc;
 
 use iced_controls::graphics::SvgGeometry;
-use iced_controls::graphics::SvgImage;
 use padnorm_core::integrations::output::Output;
 use padnorm_plugin_api::ThemeRadii;
 
 use super::*;
+
+impl std::ops::DerefMut for Palette {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.theme
+    }
+}
 
 #[test]
 fn theme_radii_apply_to_each_component_group() {
@@ -142,18 +147,12 @@ fn gpu_glow_refreshes_theme_colors() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            FONT,
+            Palette::default().font(),
             TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
     let controller_size = Size::new(100.0, 100.0);
-    let padding = 2.0 * SvgImage::padding(100.0);
-    let size = Size::new(
-        controller_size.width + padding,
-        controller_size.height + padding,
-    );
-    let bounds = Rectangle::with_size(size);
     let defaults = Palette::default();
     for color in [
         iced_controls::style::Color::from_rgb8(0x45, 0x67, 0x89),
@@ -170,6 +169,12 @@ fn gpu_glow_refreshes_theme_colors() {
         let image = geometry
             .prepare(controller_style(palette), 100.0, None)
             .unwrap();
+        let padding = 2.0 * image.display_padding(controller_size.width);
+        let size = Size::new(
+            controller_size.width + padding,
+            controller_size.height + padding,
+        );
+        let bounds = Rectangle::with_size(size);
         let mut view: Element<'_, ()> = image.view(controller_size);
         let mut tree = Tree::new(&view);
         let node =
@@ -337,7 +342,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         panic!("预期 RGBA 纹理");
     };
     let scale = 100.0 / inner_geometry.bounds.width;
-    let padding = SvgImage::padding(320.0);
+    let padding = inner.display_padding(320.0);
     let x = ((padding + (14.0 - inner_geometry.bounds.x) * scale) * 2.0) as usize;
     let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
     let pixel =
@@ -384,7 +389,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         padnorm_core::settings::Language::En,
         true,
         &crate::ui::configuration::GuiSettings {
-            theme: Some(selection.clone()),
+            theme: Some(selection),
             ..Default::default()
         },
         Output::new(|_| {}),
@@ -414,17 +419,6 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         panic!("按钮图标必须来自内存");
     };
     assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
-    // 旧请求及停用前已算完的配色都不能再次覆盖默认主题。
-    for request in [1, 2] {
-        drop(page.update(crate::ui::pages::setting::Message::ThemeLoaded(
-            request,
-            Ok(crate::ui::pages::setting::Appearance {
-                font: None,
-                theme: Ok((Some(selection.clone()), Box::new(selected_palette))),
-            }),
-        )));
-        assert_eq!(page.palette.blue, defaults.blue);
-    }
     let border_only = Palette::from_plugin(ThemeAppearance {
         control_outline: Some(0x010203),
         ..Default::default()

@@ -28,7 +28,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -418,7 +418,7 @@ mod selection {
         let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
         let renderer = runtime
             .block_on(<Renderer as renderer::Headless>::new(
-                theme::FONT,
+                theme::Palette::default().font(),
                 theme::TEXT_SIZE.into(),
                 Some("wgpu"),
             ))

@@ -368,7 +368,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .inner_deadzone = 20.0;
-        let input = if !device.has_touchpad() {
+        let input = if !device.input_capabilities().has_touchpad() {
             TestReport::Xbox(XboxReport {
                 buttons: 0x5000,
                 left_stick: [1000, -2000],
@@ -622,6 +622,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
     use padnorm_gamepad::models::DEVICES;
 
     use crate::plugins::Registry;
+    use crate::plugins::runtime::Runtime;
     let root = std::env::temp_dir().join(format!("padnorm-pipeline-{}", std::process::id()));
     let directory = root.join("offline/directory-is-not-id");
     std::fs::create_dir_all(&directory).unwrap();
@@ -679,7 +680,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 plugin: registry.button_targets()[0].clone(),
             };
         }
-        let input = if !device.has_touchpad() {
+        let input = if !device.input_capabilities().has_touchpad() {
             TestReport::Xbox(XboxReport {
                 left_stick: [1, -2],
                 left_trigger: 50,
@@ -706,14 +707,11 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         mapper.apply(&input);
         let raw = padnorm_plugin_api::InputState::from(input.input(device.input_buttons).raw);
         let cold = std::time::Instant::now();
-        let mut runtime = crate::plugins::runtime::Runtime::new(
-            registry,
-            padnorm_platform::wait::Wake::new().unwrap(),
-        );
+        let mut runtime = Runtime::new(registry, padnorm_platform::wait::Wake::new().unwrap());
         runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
+            runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
             assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
             if runtime.outputs()[0].buttons.contains_key("action") {
                 break;
@@ -770,7 +768,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             runtime.submit_input(mapper.plugin_inputs(), true);
             loop {
                 runtime.wake.clear();
-                runtime.poll(Some(crate::plugins::runtime::REPORT_IDLE_INTERVAL));
+                runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
                 assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
                 if runtime.outputs()[0].buttons["action"].value == value {
                     break;
@@ -974,7 +972,7 @@ fn plugin_local_values_follow_input_arbitration() {
         assert!(profile.layers[1].plugin_config().is_empty());
         let mut mapper = ReportMapper::new(profile, device, registry.clone());
         let report = |pressed: u8, left_trigger, right_trigger| {
-            if !device.has_touchpad() {
+            if !device.input_capabilities().has_touchpad() {
                 TestReport::Xbox(XboxReport {
                     buttons: u32::from(pressed) << 12,
                     left_trigger,
@@ -1098,7 +1096,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
         }
         let mut mapper = ReportMapper::new(profile, device, Arc::new(registry.clone()));
         for (pressed, expected) in [(3, true), (1, true), (0, false)] {
-            let input = if !device.has_touchpad() {
+            let input = if !device.input_capabilities().has_touchpad() {
                 TestReport::Xbox(XboxReport {
                     buttons: u32::from(pressed) << 12,
                     ..Default::default()
@@ -1329,7 +1327,7 @@ mod shift_tests {
     ];
 
     fn input(device: &DeviceDefinition, down: [bool; 3]) -> InputReport {
-        if !device.has_touchpad() {
+        if !device.input_capabilities().has_touchpad() {
             InputReport::Xbox(XboxInputReport {
                 buttons: down
                     .into_iter()
@@ -1706,7 +1704,10 @@ mod shift_tests {
             .register(serde_saphyr::from_str("id: touch_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Touch}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
             .unwrap();
         let registry = Arc::new(registry);
-        for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+        for device in DEVICES
+            .iter()
+            .filter(|device| device.input_capabilities().has_touchpad())
+        {
             for (side, pass_through_shift) in [
                 (TouchpadSide::Left, false),
                 (TouchpadSide::Whole, false),
@@ -1757,7 +1758,10 @@ mod shift_tests {
 
     #[test]
     fn reload_keeps_the_last_touch_region_while_click_remains_held() {
-        for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+        for device in DEVICES
+            .iter()
+            .filter(|device| device.input_capabilities().has_touchpad())
+        {
             let mut profile = profile(device, false);
             profile.touchpad_split = true;
             profile.layers[0].touchpad.left.press =

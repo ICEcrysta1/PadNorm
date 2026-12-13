@@ -16,8 +16,6 @@ padnorm_platform::desktop! {
         #[path = "../../tests/src/ui/mod_test.rs"]
         mod test_helpers;
 
-        #[cfg(test)]
-        pub(crate) use display::Display;
         pub use display::launch;
     } else {
         pub fn launch() -> std::process::ExitCode {

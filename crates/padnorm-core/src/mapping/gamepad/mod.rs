@@ -32,7 +32,7 @@ pub use device::Phase;
 #[cfg(padnorm_desktop)]
 pub(crate) use device::run;
 #[cfg(padnorm_desktop)]
-pub use device::run_internal_task_if_requested;
+pub(crate) use device::run_internal_task_if_requested;
 pub(crate) use mapper::Mapper;
 pub use padnorm_gamepad::GamepadButton;
 pub(crate) use padnorm_gamepad::GamepadOutput;
