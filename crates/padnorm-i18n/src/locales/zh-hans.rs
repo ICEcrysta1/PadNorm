@@ -370,6 +370,7 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation 必须是 0..=100 的有限百分比或 null" };
     (err_mapping_deadzone) => { "死区必须是有限百分比，并满足 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "请输入配置名称" };
+    (err_mapping_profile_device) => { "映射配置缺少 device 字段或指定的手柄型号不受支持" };
     (err_mapping_delete_registered) => { "只能删除已登记的配置" };
     (err_mapping_delete_default) => { "不能删除默认配置或最后一个配置" };
     (err_mapping_delete_rollback) => { "删除配置失败：{error}；恢复配置列表失败：{rollback}" };

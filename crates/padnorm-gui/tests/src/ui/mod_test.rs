@@ -10,7 +10,9 @@ use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 
 pub(super) fn default_snapshot(directory: &Path, device: &'static DeviceDefinition) -> Snapshot {
     let path = directory.join(device.id).join("default.yaml");
-    files::read_or_create_text(&path, || Ok("layers: [{}, {}, {}, {}]\n".into())).unwrap();
+    files::read_or_create_text(&path, || {
+        Ok(format!("device: {}\nlayers: [{{}}, {{}}, {{}}, {{}}]\n", device.id))
+    }).unwrap();
     Snapshot::read(directory, device).unwrap()
 }
 

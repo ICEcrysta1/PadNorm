@@ -15,7 +15,7 @@ pub(super) type Callback = unsafe extern "C" fn(usize, u8, u8);
 /// ABI 布局对应 third_party/viiper/libVIIPER.h 的 Xbox360DeviceState。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct OutputReport {
+pub(super) struct OutputReport {
     pub buttons: u32,
     pub left_trigger: u8,
     pub right_trigger: u8,
@@ -23,7 +23,8 @@ pub struct OutputReport {
     pub right_stick: [i16; 2],
     pub reserved: [u8; 6],
 }
-pub fn mask(button: GamepadButton) -> u32 {
+
+fn mask(button: GamepadButton) -> u32 {
     use GamepadButton::*;
     match button {
         South => 0x1000,
@@ -46,7 +47,7 @@ pub fn mask(button: GamepadButton) -> u32 {
 }
 
 impl OutputReport {
-    pub fn from_mapped(output: &GamepadOutput) -> Self {
+    pub(super) fn from_mapped(output: &GamepadOutput) -> Self {
         let [left_stick, right_stick] =
             [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
         Self {
@@ -60,7 +61,7 @@ impl OutputReport {
     }
 }
 
-pub fn encode_position(output: StickOutput) -> [i16; 2] {
+fn encode_position(output: StickOutput) -> [i16; 2] {
     quantize::<16>(output).map(|value| value as i16)
 }
 

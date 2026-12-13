@@ -135,6 +135,90 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
 }
 
 #[test]
+fn quantization_preserves_xbox_precision_and_never_rounds_outside_a_circle() {
+    use padnorm_plugin_api::Quantization;
+    use padnorm_plugin_api::StickBoundary;
+    use padnorm_plugin_api::StickOutput;
+    let mut stick = StickOutput {
+        position: [0.0; 2],
+        boundary: StickBoundary::Square,
+        quantization: Quantization::Nearest,
+    };
+    for value in i16::MIN..=i16::MAX {
+        stick.position = [padnorm_gamepad::decode_i16(value); 2];
+        assert_eq!(quantization::quantize::<16>(stick), [i32::from(value); 2]);
+    }
+    stick.boundary = StickBoundary::Circle;
+    for x in -128..=127 {
+        for y in -128..=127 {
+            let position = [x, y].map(f64::from);
+            let radius = position[0].hypot(position[1]).max(127.0);
+            stick.position = position.map(|value| value / radius);
+            for (offsets, half) in [
+                (quantization::quantize::<8>(stick), 128_i64),
+                (quantization::quantize::<12>(stick), 2048),
+                (quantization::quantize::<16>(stick), 32768),
+            ] {
+                let [dx, dy] = offsets.map(i64::from);
+                let [sx, sy] = offsets.map(|offset| if offset < 0 { half } else { half - 1 });
+                assert!(
+                    dx * dx * sy * sy + dy * dy * sx * sx <= sx * sx * sy * sy,
+                    "{stick:?} -> {offsets:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn dualsense_filters_edge_buttons_opposites_and_consumed_contacts() {
+    use std::mem::offset_of;
+    use std::mem::size_of;
+
+    use GamepadButton::*;
+    use dualsense::Contact;
+    use dualsense::DeviceState;
+    assert_eq!(size_of::<DeviceState>(), 36);
+    assert_eq!(offset_of!(DeviceState, contacts), 12);
+    assert_eq!(offset_of!(DeviceState, gyro), 24);
+    let mut output = GamepadOutput {
+        suppress_touch: [true, false],
+        ..Default::default()
+    };
+    for button in [LeftPaddle1, DpadUp, DpadDown, DpadRight] {
+        output.buttons[button.into()].pressed = true;
+    }
+    let sample = Sample {
+        contacts: [Some([0.25, 0.75]), Some([0.75, 0.5])],
+        gyro: [std::f32::consts::PI, 0.0, 0.0],
+        accel: [0.0, 9.80665, -9.80665],
+        ..Default::default()
+    };
+    let encode = |kind: OutputKind| dualsense::from_mapped(kind.output_buttons(), &output, &sample);
+    let state = encode(OutputKind::DualSense);
+    assert_eq!(state.buttons, 0);
+    assert_eq!(encode(OutputKind::DualSenseEdge).buttons, 0x400000);
+    assert_eq!(state.dpad, 8);
+    assert_eq!(
+        state.contacts,
+        [
+            Contact {
+                x: 480,
+                y: 803,
+                active: 0
+            },
+            Contact {
+                x: 1440,
+                y: 535,
+                active: 1
+            },
+        ]
+    );
+    assert_eq!(state.gyro, [2949, 0, 0]);
+    assert_eq!(state.accel, [0, 8192, -8192]);
+}
+
+#[test]
 fn partial_feedback_updates_preserve_other_channels() {
     let handle = usize::MAX;
     let target = FeedbackTarget::new(handle).unwrap();

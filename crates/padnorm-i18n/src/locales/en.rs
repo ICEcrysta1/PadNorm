@@ -370,6 +370,7 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation must be a finite percentage in 0..=100 or null" };
     (err_mapping_deadzone) => { "Deadzones must be finite percentages with 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "Enter a profile name" };
+    (err_mapping_profile_device) => { "The mapping profile is missing the device field or specifies an unsupported controller model" };
     (err_mapping_delete_registered) => { "Only registered profiles can be deleted" };
     (err_mapping_delete_default) => { "The default or last remaining profile cannot be deleted" };
     (err_mapping_delete_rollback) => { "Failed to delete profile: {error}; failed to restore profile list: {rollback}" };

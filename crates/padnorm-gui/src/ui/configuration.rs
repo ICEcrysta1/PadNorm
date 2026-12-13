@@ -5,6 +5,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use padnorm_core::integrations::errors::error_at;
+use padnorm_core::plugins::normalize_control_id;
 use padnorm_message::message;
 use padnorm_plugin_api::ControlId;
 use serde::Deserialize;
@@ -74,6 +75,8 @@ impl GuiSettings {
     }
 
     fn validate(&mut self) -> io::Result<()> {
+        // 无效的插件标识只重置主题，保留字体和窗口布局。
+        self.theme = self.theme.take().and_then(|theme| normalize_control_id(theme).ok());
         for (name, value) in [
             ("left_width", self.window.left_width),
             ("main_width", self.window.main_width),

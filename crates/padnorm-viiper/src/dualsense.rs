@@ -13,7 +13,7 @@ use crate::server::FeedbackTarget;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Contact {
+pub(super) struct Contact {
     pub x: u16,
     pub y: u16,
     pub active: u8,
@@ -22,7 +22,7 @@ pub struct Contact {
 /// 与 VIIPER DSDeviceState 的字段和对齐一致。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DeviceState {
+pub(super) struct DeviceState {
     pub sticks: [i8; 4],
     pub buttons: u32,
     pub dpad: u8,
@@ -66,7 +66,7 @@ impl Ds4State {
     }
 }
 
-pub fn from_mapped(
+pub(super) fn from_mapped(
     controls: &[GamepadButton],
     output: &GamepadOutput,
     sample: &Sample,
@@ -140,7 +140,7 @@ fn mask(button: GamepadButton) -> u32 {
     }
 }
 
-pub fn encode_position(mut output: StickOutput) -> [u8; 2] {
+fn encode_position(mut output: StickOutput) -> [u8; 2] {
     output.position[1] = -output.position[1];
     quantize::<8>(output).map(|offset| (128 + offset) as u8)
 }

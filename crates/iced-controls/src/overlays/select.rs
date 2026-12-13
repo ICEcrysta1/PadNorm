@@ -55,7 +55,7 @@ pub fn view<'a, T, Message>(
     (text_size, line_height): (f32, f32),
 ) -> Element<'a, Message>
 where
-    T: Clone + PartialEq + 'a,
+    T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
     let palette = palette.into();
@@ -134,7 +134,7 @@ pub fn with_icon<'a, T, Message>(
     icon: impl Fn(T) -> Icon + 'a,
 ) -> Element<'a, Message>
 where
-    T: Clone + PartialEq + 'a,
+    T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
     let palette = palette.into();
@@ -312,7 +312,7 @@ fn dropdown<'a, T, Message>(
     row: impl Fn(&T) -> (String, Button<'a, Message>) + 'a,
 ) -> Element<'a, Message>
 where
-    T: Clone + PartialEq + 'a,
+    T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
     let enabled = on_select.is_some() && !options.is_empty();
@@ -358,8 +358,9 @@ where
             selected: menu_options
                 .iter()
                 .position(|option| Some(option) == menu_selection.as_ref()),
+            options: menu_options,
             focus,
-            on_select: Box::new(move |index| menu_select(menu_options[index].clone())),
+            on_select: menu_select,
         });
         content
     };
@@ -420,23 +421,26 @@ fn next_match(labels: &[String], current: Option<usize>, input: &str) -> Option<
     first
 }
 
-struct Menu<'a, Message> {
+struct Menu<'a, T, Message> {
     content: Element<'a, Message>,
     labels: Vec<String>,
     selected: Option<usize>,
-    // 焦点保存在控件树中，此共享值让行样式在重绘时读取当前焦点。
+    options: Rc<[T]>,
+    // 控件树保存选项值，行样式只读取当前列表中的位置。
     focus: Rc<Cell<Option<usize>>>,
-    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    on_select: Rc<dyn Fn(T) -> Message + 'a>,
 }
 
-impl<Message> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
+impl<T: Clone + PartialEq + 'static, Message> Widget<Message, Theme, Renderer>
+    for Menu<'_, T, Message>
+{
     fn tag(&self) -> widget::tree::Tag {
-        widget::tree::Tag::of::<Option<usize>>()
+        widget::tree::Tag::of::<Option<T>>()
     }
 
     fn state(&self) -> widget::tree::State {
         self.focus.set(None);
-        widget::tree::State::new(None::<usize>)
+        widget::tree::State::new(None::<T>)
     }
 
     fn children(&self) -> Vec<widget::Tree> {
@@ -444,9 +448,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
-        let focused = tree.state.downcast_mut::<Option<usize>>();
-        *focused = focused.filter(|index| *index < self.labels.len());
-        self.focus.set(*focused);
+        let focused = tree.state.downcast_mut::<Option<T>>();
+        let index = focused
+            .as_ref()
+            .and_then(|value| self.options.iter().position(|item| item == value));
+        if index.is_none() {
+            *focused = None;
+        }
+        self.focus.set(index);
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 
@@ -514,13 +523,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
             && !modifiers.control()
             && !modifiers.alt()
         {
-            let focused = tree.state.downcast_mut::<Option<usize>>();
+            let current = self.focus.get().or(self.selected);
             match key.as_ref() {
                 keyboard::Key::Character(input) => {
-                    if let Some(index) = next_match(&self.labels, focused.or(self.selected), input)
-                    {
-                        *focused = Some(index);
-                        self.focus.set(*focused);
+                    if let Some(index) = next_match(&self.labels, current, input) {
+                        *tree.state.downcast_mut::<Option<T>>() = Some(self.options[index].clone());
+                        self.focus.set(Some(index));
                         // 面板布局由本模块创建：外框 -> 滚动区 -> 选项列。
                         if let Some(bounds) = layout
                             .children()
@@ -542,8 +550,8 @@ impl<Message> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
                     return;
                 }
                 keyboard::Key::Named(keyboard::key::Named::Enter) => {
-                    if let Some(index) = focused.or(self.selected) {
-                        shell.publish((self.on_select)(index));
+                    if let Some(index) = current {
+                        shell.publish((self.on_select)(self.options[index].clone()));
                     }
                     shell.capture_event();
                     return;

@@ -4,10 +4,10 @@ use crate::mapping::system::Button as SystemButton;
 
 #[test]
 fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
-    let legacy: ButtonBinding =
+    let base: ButtonBinding =
         serde_saphyr::from_str("target: {keyboard: n}\nturbo: true\nturbo_interval_ms: 100\n")
             .unwrap();
-    assert_eq!(legacy.turbo_jitter_ms, 0);
+    assert_eq!(base.turbo_jitter_ms, 0);
     for device in padnorm_gamepad::models::DEVICES {
         let mut profile = Profile::for_device(device);
         for layer in &mut profile.layers {
@@ -19,7 +19,7 @@ fn turbo_jitter_roundtrips_for_all_devices_layers_and_touch_regions() {
                 for action in TouchpadAction::ALL {
                     layer.touchpad.region_mut(side)[action] = Some(ButtonBinding {
                         turbo_jitter_ms: 10,
-                        ..legacy.clone()
+                        ..base.clone()
                     });
                 }
             }
@@ -100,8 +100,8 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
 
     for input in DEVICES {
         let fallback = Profile::for_device(input);
-        let legacy = fallback.to_yaml().unwrap();
-        assert!(!legacy.contains("output:"));
+        let yaml = fallback.to_yaml().unwrap();
+        assert!(!yaml.contains("output:"));
         assert_eq!(fallback.output_kind(input), input.default_output);
 
         for (output, id) in [
@@ -129,7 +129,7 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
                 profile
             );
         }
-        assert!(Profile::parse_for_device(&format!("output: unknown\n{legacy}"), input).is_err());
+        assert!(Profile::parse_for_device(&format!("output: unknown\n{yaml}"), input).is_err());
     }
 }
 
@@ -172,30 +172,25 @@ fn parse(content: &str) -> io::Result<Profile> {
 }
 
 #[test]
-fn device_identity_is_optional_and_replaced_on_import() {
+fn device_identity_is_required_and_replaced_on_import() {
     for source in padnorm_gamepad::models::DEVICES {
         let yaml = Profile::for_device(source).to_yaml().unwrap();
         assert!(yaml.contains(&format!("device: {}\n", source.id)));
         for destination in padnorm_gamepad::models::DEVICES {
             let loaded = Profile::parse_for_device(&yaml, destination).unwrap();
             assert_eq!(loaded, Profile::for_device(destination));
-            let legacy = yaml.replace(&format!("device: {}\n", source.id), "");
-            let loaded_legacy = Profile::parse_for_device(&legacy, destination).unwrap();
-            assert_eq!(loaded_legacy, loaded);
         }
-        let future = yaml.replace(
-            &format!("device: {}\n", source.id),
+        let key = format!("device: {}\n", source.id);
+        for invalid in [
+            "",
             "device: future_device\n",
-        );
-        let loaded = Profile::parse_for_device(&future, source).unwrap();
-        assert_eq!(loaded, Profile::for_device(source));
-        let invalid = yaml.replace(&format!("device: {}\n", source.id), "device: [invalid]\n");
-        assert!(Profile::parse_for_device(&invalid, source).is_err());
-        let duplicate = yaml.replace(
-            &format!("device: {}\n", source.id),
-            &format!("device: {}\ndevice: xbox_360\n", source.id),
-        );
-        assert!(Profile::parse_for_device(&duplicate, source).is_err());
+            "device: [invalid]\n",
+            "device: xbox_one\ndevice: xbox_360\n",
+        ] {
+            let content = yaml.replace(&key, invalid);
+            assert!(Profile::parse_for_device(&content, source).is_err());
+            assert!(Profile::repair(&content, source).is_err());
+        }
     }
 }
 
@@ -237,19 +232,19 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
         ),
         (
             "{plugin: {plugin: ' alpha', id: action}}",
-            message::err_plugin_invalid_id(&" alpha"),
+            message::err_plugin_invalid_guid(&" alpha"),
         ),
         (
-            "{plugin: {plugin: alpha, id: ''}}",
+            "{plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: ''}}",
             message::err_plugin_invalid_id(&""),
         ),
     ] {
         let yaml = format!(
-            "layers:\n  - buttons:\n      south:\n        target: {source}\n  - {{}}\n  - {{}}\n  - {{}}\n"
+            "device: dualsense_edge\nlayers:\n  - buttons:\n      south:\n        target: {source}\n  - {{}}\n  - {{}}\n  - {{}}\n"
         );
         let error = parse(&yaml).unwrap_err();
         assert_eq!(crate::integrations::errors::to_text(&error), expected);
-        let unrelated_error = parse(&format!("device: [invalid]\n{yaml}")).unwrap_err();
+        let unrelated_error = parse(&format!("output: [invalid]\n{yaml}")).unwrap_err();
         assert_eq!(
             crate::integrations::errors::to_text(&unrelated_error),
             expected
@@ -261,7 +256,8 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
         );
     }
 
-    let yaml = "device: [invalid]\nlayers:\n  - {}\n  - {}\n  - {}\n  - {}\n";
+    let yaml =
+        "device: dualsense_edge\noutput: [invalid]\nlayers:\n  - {}\n  - {}\n  - {}\n  - {}\n";
     assert!(matches!(
         crate::integrations::errors::to_text(&parse(yaml).unwrap_err()),
         Text::Raw(_)
@@ -269,24 +265,47 @@ fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings(
 }
 
 #[test]
-fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
-    let yaml = "layers:\n  - axes:\n      left_stick: {kind: stick, plugin: {plugin: alpha, id: ''}}\n  - {}\n  - {}\n  - {}\n";
-    assert_eq!(
-        crate::integrations::errors::to_text(&parse(yaml).unwrap_err()),
-        message::err_plugin_invalid_id(&"")
-    );
-    assert_eq!(
-        Profile::repair(yaml, device()).unwrap(),
-        Profile::for_device(device())
-    );
+fn strict_load_validates_axis_and_override_control_ids() {
+    for source in [
+        "axes:\n      left_stick: {kind: stick, plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: ''}}",
+        "plugin_config:\n      button_south: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: ''}, values: {}}",
+    ] {
+        let yaml = format!(
+            "device: dualsense_edge\nlayers:\n  - {source}\n  - {{}}\n  - {{}}\n  - {{}}\n"
+        );
+        assert_eq!(
+            crate::integrations::errors::to_text(&parse(&yaml).unwrap_err()),
+            message::err_plugin_invalid_id(&"")
+        );
+        assert_eq!(
+            Profile::repair(&yaml, device()).unwrap(),
+            Profile::for_device(device())
+        );
+    }
+}
 
-    let yaml = "layers:\n  - plugin_config:\n      button_south: {target: {plugin: alpha, id: ''}, values: {}}\n  - {}\n  - {}\n  - {}\n";
-    let profile = parse(yaml).unwrap();
-    assert!(
-        profile.layers[0].plugin_config()["button_south"]
-            .target
-            .id
-            .is_empty()
+#[test]
+fn repair_discards_only_invalid_plugin_values_and_targets() {
+    let yaml = "device: dualsense_edge
+layers:
+  - plugin_config:
+      button_south: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: a}, values: {speed: 4, bad: {button: select}}}
+      button_east: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: b}, values: {enabled: true}}
+      left_stick: {target: {plugin: invalid, id: c}, values: {speed: 1}}
+  - {}
+  - {}
+  - {}";
+    assert!(parse(yaml).is_err());
+    let profile = Profile::repair(yaml, device()).unwrap();
+    let config = profile.layers[0].plugin_config();
+    assert_eq!(config.len(), 2);
+    assert_eq!(
+        config["button_south"].values,
+        [("speed".into(), ConfigValue::Slider(4.0))].into()
+    );
+    assert_eq!(
+        config["button_east"].values["enabled"],
+        ConfigValue::Toggle(true)
     );
 }
 
@@ -294,7 +313,8 @@ fn strict_load_validates_axis_reference_ids_and_keeps_override_ids() {
 fn cross_device_loading_preserves_all_bindings_and_plugin_overrides() {
     let devices = padnorm_gamepad::models::DEVICES;
     let plugin: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
+        serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
+            .unwrap();
     for source in devices {
         let mut original = Profile::for_device(source);
         original.touchpad_split = true;
@@ -329,7 +349,7 @@ fn cross_device_loading_preserves_all_bindings_and_plugin_overrides() {
                 crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
                 PluginOverride {
                     target: ControlId {
-                        plugin: "missing_plugin".into(),
+                        plugin: "00000000-0000-4000-8000-000000000099".into(),
                         id: "action".into(),
                     },
                     values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
@@ -340,7 +360,7 @@ fn cross_device_loading_preserves_all_bindings_and_plugin_overrides() {
         for destination in devices {
             let loaded = Profile::parse_for_device(&yaml, destination).unwrap();
             loaded.validate().unwrap();
-            assert_eq!(loaded.device_id(), Some(destination.id));
+            assert_eq!(loaded.device_id(), destination.id);
             assert_eq!(loaded.layers, original.layers);
             assert!(loaded.touchpad_split);
             assert_eq!(Profile::repair(&yaml, destination).unwrap(), loaded);
@@ -382,7 +402,7 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
-                plugin: "example".into(),
+                plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "action".into(),
             },
             values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
@@ -444,22 +464,22 @@ fn loading_discards_unknown_nested_fields_but_rejects_invalid_known_values() {
     );
     assert!(parse(&yaml.replace("inner_deadzone: 0.0", "inner_deadzone: 100.0")).is_err());
     assert_eq!(
-        parse("layers: [{}, {}, {}, {}]").unwrap(),
+        parse("device: dualsense_edge\nlayers: [{}, {}, {}, {}]").unwrap(),
         Profile::for_device(device)
     );
 }
 
 #[test]
-fn loading_preserves_plugin_id_scalar_strings() {
+fn loading_preserves_control_id_scalar_strings() {
     let device = device();
     let mut profile = Profile::for_device(device);
     let layer = &mut profile.layers[0];
     let button: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: n, id: 1e3}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}").unwrap();
     let stick: crate::plugins::StickTarget =
-        serde_saphyr::from_str("{plugin: 001, id: no}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: no}").unwrap();
     let trigger: crate::plugins::TriggerTarget =
-        serde_saphyr::from_str("{plugin: yes, id: 0x10}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 0x10}").unwrap();
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
         plugin: button.clone(),
     };
@@ -476,7 +496,7 @@ fn loading_preserves_plugin_id_scalar_strings() {
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
-                plugin: "n".into(),
+                plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "1e3".into(),
             },
             values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
@@ -484,26 +504,13 @@ fn loading_preserves_plugin_id_scalar_strings() {
     );
     let yaml = serde_saphyr::to_string(&profile)
         .unwrap()
-        .replace("'n'", "n")
-        .replace("\"n\"", "n")
         .replace("'1e3'", "1e3")
         .replace("\"1e3\"", "1e3")
-        .replace("'001'", "001")
-        .replace("\"001\"", "001")
         .replace("'no'", "no")
         .replace("\"no\"", "no")
-        .replace("'yes'", "yes")
-        .replace("\"yes\"", "yes")
         .replace("'0x10'", "0x10")
         .replace("\"0x10\"", "0x10");
-    for field in [
-        "plugin: n",
-        "id: 1e3",
-        "plugin: 001",
-        "id: no",
-        "plugin: yes",
-        "id: 0x10",
-    ] {
+    for field in ["id: 1e3", "id: no", "id: 0x10"] {
         assert!(yaml.contains(field), "{field}");
     }
     assert_eq!(parse(&yaml).unwrap(), profile);
@@ -512,29 +519,30 @@ fn loading_preserves_plugin_id_scalar_strings() {
     let tagged_bool = yaml.replacen("enabled: true", "enabled: !!bool yes", 1);
     assert_eq!(parse(&tagged_bool).unwrap(), profile);
     let alias = yaml
-        .replacen("plugin: n", "plugin: &id n", 1)
         .replacen("id: 1e3", "id: &num 1e3", 1)
-        .replacen("plugin: n", "plugin: *id", 1)
         .replacen("id: 1e3", "id: *num", 1);
     assert_eq!(parse(&alias).unwrap(), profile);
     let merged = yaml
-        .replacen("device:", "shared: &ref {plugin: n, id: 1e3}\ndevice:", 1)
-        .replacen("plugin: n\n          id: 1e3", "<<: *ref", 1);
+        .replacen(
+            "device:",
+            "shared: &ref {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}\ndevice:",
+            1,
+        )
+        .replacen(
+            "plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\n          id: 1e3",
+            "<<: *ref",
+            1,
+        );
     assert!(merged.contains("<<: *ref"));
     assert_eq!(parse(&merged).unwrap(), profile);
 }
 
 #[test]
 fn plugin_overrides_use_the_same_guid_as_bindings() {
-    for (plugin, expected) in [
-        (
-            "019B6BAE-8FC4-49C9-AEF2-2E392D022E7E",
-            "019b6bae-8fc4-49c9-aef2-2e392d022e7e",
-        ),
-        ("LegacyPlugin", "LegacyPlugin"),
-    ] {
-        let yaml = format!(
-            "layers:
+    let plugin = "019B6BAE-8FC4-49C9-AEF2-2E392D022E7E";
+    let yaml = format!(
+        "device: dualsense_edge
+layers:
   - buttons:
       south: {{target: {{plugin: &control {{plugin: {plugin}, id: Action}}}}}}
     plugin_config:
@@ -542,16 +550,16 @@ fn plugin_overrides_use_the_same_guid_as_bindings() {
   - {{}}
   - {{}}
   - {{}}"
-        );
-        let profile = parse(&yaml).unwrap();
-        assert_eq!(Profile::repair(&yaml, device()).unwrap(), profile);
-        let layer = &profile.layers[0];
-        let slot = PluginSlot::Button(GamepadButton::South.into());
-        let target = &layer.plugin_config()[&slot.key()].target;
-        assert_eq!(layer.plugin_target(slot), Some(target));
-        assert_eq!(target.plugin, expected);
-        assert_eq!(target.id, "Action");
-    }
+    );
+    assert!(parse(&yaml.replace(plugin, "old_id")).is_err());
+    let profile = parse(&yaml).unwrap();
+    assert_eq!(Profile::repair(&yaml, device()).unwrap(), profile);
+    let layer = &profile.layers[0];
+    let slot = PluginSlot::Button(GamepadButton::South.into());
+    let target = &layer.plugin_config()[&slot.key()].target;
+    assert_eq!(layer.plugin_target(slot), Some(target));
+    assert_eq!(target.plugin, plugin.to_ascii_lowercase());
+    assert_eq!(target.id, "Action");
 }
 
 #[test]
@@ -559,7 +567,8 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
     let edge = device();
     let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let plugin: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: missing_plugin, id: action}").unwrap();
+        serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
+            .unwrap();
     let mut profile = Profile::for_device(edge);
     profile.output = Some(OutputKind::Switch2Pro);
     let layer = &mut profile.layers[0];
@@ -570,7 +579,7 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
     }
     let entry = PluginOverride {
         target: ControlId {
-            plugin: "missing_plugin".into(),
+            plugin: "00000000-0000-4000-8000-000000000099".into(),
             id: "action".into(),
         },
         values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
@@ -589,12 +598,12 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
     let yaml = serde_saphyr::to_string(&profile)
         .unwrap()
         .replace(
-            "\n        plugin: missing_plugin\n",
-            "\n        plugin: missing_plugin\n        ignored_id_field: true\n",
+            "\n        plugin: 00000000-0000-4000-8000-000000000099\n",
+            "\n        plugin: 00000000-0000-4000-8000-000000000099\n        ignored_id_field: true\n",
         )
         .replace(
-            "\n          plugin: missing_plugin\n",
-            "\n          plugin: missing_plugin\n          ignored_id_field: true\n",
+            "\n          plugin: 00000000-0000-4000-8000-000000000099\n",
+            "\n          plugin: 00000000-0000-4000-8000-000000000099\n          ignored_id_field: true\n",
         );
     assert!(yaml.contains("ignored_id_field"));
     assert_eq!(Profile::parse_for_device(&yaml, edge).unwrap(), profile);
@@ -628,7 +637,7 @@ fn touchpad_button_and_regions_are_independent_on_every_device() {
 #[test]
 fn touchpad_mode_defaults_to_whole_and_merges_independently_of_regions() {
     let device = device();
-    let yaml = "layers:\n  - touchpad:\n      left: {press: {target: {gamepad: south}}}\n      right: {}\n  - {}\n  - {}\n  - {}\n";
+    let yaml = "device: dualsense_edge\nlayers:\n  - touchpad:\n      left: {press: {target: {gamepad: south}}}\n      right: {}\n  - {}\n  - {}\n  - {}\n";
     let mut base = Profile::parse_for_device(yaml, device).unwrap();
     assert!(!base.touchpad_split);
     assert_eq!(
@@ -661,20 +670,21 @@ fn fixed_external_yaml_parses_to_independent_expected_profile() {
     use crate::mapping::mouse::Action;
 
     let yaml = r#"# 外部手动编辑样本
+device: dualsense_edge
 touchpad_split: true
 layers:
   - buttons:
-      south: {target: {plugin: {plugin: 001, id: 1e3}}}
+      south: {target: {plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}}}
       east: {target: {keyboard: n}, turbo: yes}
       west: {target: {keyboard: y}}
     axes:
-      left_stick: {kind: stick, invert_y: on, plugin: {plugin: yes, id: no}}
-      left_trigger: {kind: trigger, plugin: {plugin: n, id: 0x10}}
+      left_stick: {kind: stick, invert_y: on, plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: no}}
+      left_trigger: {kind: trigger, plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 0x10}}
     touchpad:
       left: {touch: {target: {keyboard: n}}, press: {target: {gamepad: south}}}
       right: {touch: null, press: {target: {mouse: left}}}
     plugin_config:
-      button_south: {target: {plugin: 001, id: 1e3}, values: {speed: 42, enabled: yes}}
+      button_south: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}, values: {speed: 42, enabled: yes}}
   - buttons:
       south: {target: {keyboard: n}}
   - {}
@@ -683,11 +693,13 @@ layers:
 
     let device = device();
     let button: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: '001', id: '1e3'}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: '1e3'}")
+            .unwrap();
     let stick: crate::plugins::StickTarget =
-        serde_saphyr::from_str("{plugin: 'yes', id: 'no'}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 'no'}").unwrap();
     let trigger: crate::plugins::TriggerTarget =
-        serde_saphyr::from_str("{plugin: 'n', id: '0x10'}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: '0x10'}")
+            .unwrap();
     let mut expected = Profile::for_device(device);
     expected.touchpad_split = true;
     let layer = &mut expected.layers[0];
@@ -721,7 +733,7 @@ layers:
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
-                plugin: "001".into(),
+                plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "1e3".into(),
             },
             values: [
@@ -743,16 +755,18 @@ layers:
 #[test]
 fn explicit_tags_preserve_type_and_block_string_restore() {
     let device = device();
-    let tagged_str = r#"layers:
+    let tagged_str = r#"device: dualsense_edge
+layers:
   - buttons:
       south:
-        target: {plugin: {plugin: !!str 123, id: !!str 456}}
+        target: {plugin: {plugin: !!str 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: !!str 456}}
   - {}
   - {}
   - {}
 "#;
     let expected: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: '123', id: '456'}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: '456'}")
+            .unwrap();
     assert_eq!(
         Profile::parse_for_device(tagged_str, device)
             .unwrap()
@@ -763,7 +777,8 @@ fn explicit_tags_preserve_type_and_block_string_restore() {
         Target::Plugin { plugin: expected }
     );
     // 显式布尔标签不恢复为字符串：键盘目标与插件 ID 均按原类型校验失败。
-    let keyboard_bool = r#"layers:
+    let keyboard_bool = r#"device: dualsense_edge
+layers:
   - buttons:
       south:
         target: {keyboard: !!bool yes}
@@ -772,19 +787,21 @@ fn explicit_tags_preserve_type_and_block_string_restore() {
   - {}
 "#;
     assert!(Profile::parse_for_device(keyboard_bool, device).is_err());
-    let id_bool = r#"layers:
+    let id_bool = r#"device: dualsense_edge
+layers:
   - buttons:
       south:
-        target: {plugin: {plugin: p, id: !!bool true}}
+        target: {plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: !!bool true}}
   - {}
   - {}
   - {}
 "#;
     assert!(Profile::parse_for_device(id_bool, device).is_err());
     // 配置值上的显式布尔标签仍按布尔读取。
-    let value_bool = r#"layers:
+    let value_bool = r#"device: dualsense_edge
+layers:
   - plugin_config:
-      button_south: {target: {plugin: p, id: a}, values: {enabled: !!bool yes}}
+      button_south: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: a}, values: {enabled: !!bool yes}}
   - {}
   - {}
   - {}
@@ -910,7 +927,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
             target: ControlId {
-                plugin: "p".into(),
+                plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "a".into(),
             },
             values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
@@ -921,7 +938,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
         crate::settings::profile::PluginSlot::Button(GamepadButton::East.into()).key(),
         PluginOverride {
             target: ControlId {
-                plugin: "p".into(),
+                plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "b".into(),
             },
             values: [("enabled".into(), ConfigValue::Toggle(false))].into(),
@@ -945,7 +962,7 @@ fn merge_three_way_preserves_independent_curve_edits() {
     use crate::mapping::gamepad::controls::axes::Curve;
 
     // 旧配置未写曲线参数，加载时应补齐默认值。
-    let base = parse("layers: [{}, {}, {}, {}]").unwrap();
+    let base = parse("device: dualsense_edge\nlayers: [{}, {}, {}, {}]").unwrap();
     let mut draft = base.clone();
     let layer = &mut draft.layers[0];
     layer
@@ -1115,7 +1132,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
 fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     let device = device();
     let target = |id: &str| ControlId {
-        plugin: "alpha".into(),
+        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: id.into(),
     };
     let initial = |id: &str| PluginOverride {
@@ -1127,11 +1144,17 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     layer
         .edit_axis(crate::mapping::gamepad::Axis::RightStick)
         .stick_mut()
-        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: old_stick}").unwrap());
+        .plugin = Some(
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: old_stick}")
+            .unwrap(),
+    );
     layer
         .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
         .trigger_mut()
-        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: old_trigger}").unwrap());
+        .plugin = Some(
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: old_trigger}")
+            .unwrap(),
+    );
     layer
         .plugin_config_mut()
         .insert("right_stick".into(), initial("old_stick"));
@@ -1144,10 +1167,16 @@ fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
     let theirs = &mut disk.layers[0];
     ours.edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
-        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: new_stick}").unwrap());
+        .plugin = Some(
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: new_stick}")
+            .unwrap(),
+    );
     ours.edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
-        .plugin = Some(serde_saphyr::from_str("{plugin: alpha, id: new_trigger}").unwrap());
+        .plugin = Some(
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: new_trigger}")
+            .unwrap(),
+    );
     theirs
         .edit_axis(crate::mapping::gamepad::Axis::RightStick)
         .stick_mut()
@@ -1257,7 +1286,7 @@ fn merge_three_way_preserves_plugin_override_links_and_values() {
 fn merge_keeps_complete_plugin_references() {
     let configured = |plugin, stick, trigger| {
         parse(&format!(
-            "
+            "device: dualsense_edge
 layers:
   - axes:
       left_stick:
@@ -1277,9 +1306,9 @@ layers:
         ))
         .unwrap()
     };
-    let base = configured("alpha", "stick1", "trigger1");
-    let mut draft = configured("alpha", "stick2", "trigger2");
-    let mut disk = configured("beta", "stick1", "trigger1");
+    let base = configured("019b6bae-8fc4-49c9-aef2-2e392d022e7e", "stick1", "trigger1");
+    let mut draft = configured("019b6bae-8fc4-49c9-aef2-2e392d022e7e", "stick2", "trigger2");
+    let mut disk = configured("00000000-0000-4000-8000-000000000002", "stick1", "trigger1");
     disk.layers[0]
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
@@ -1346,7 +1375,7 @@ fn merge_preserves_independent_values_for_same_plugin_target() {
 
     let base = Profile::for_device(device());
     let target = ControlId {
-        plugin: "alpha".into(),
+        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: "stick1".into(),
     };
     let with_value = |key: &str, value| {
@@ -1395,7 +1424,7 @@ fn merge_preserves_independent_values_for_same_plugin_target() {
 }
 
 fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
-    let reference = "{plugin: alpha, id: action}";
+    let reference = "{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: action}";
     let button = Target::Plugin {
         plugin: serde_saphyr::from_str(reference).unwrap(),
     };
@@ -1425,7 +1454,7 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
             slot.key(),
             PluginOverride {
                 target: ControlId {
-                    plugin: "alpha".into(),
+                    plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                     id: "action".into(),
                 },
                 values: [("x".into(), ConfigValue::Slider(2.0))].into(),
@@ -1512,7 +1541,7 @@ fn repair_salvages_fields_and_defaults_invalid_values() {
 /// 不被整条打回默认（即便同文件含非法轴值使严格解析失败）。
 fn repair_recovers_unquoted_yaml_scalars() {
     let device = device();
-    let yaml = "layers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    axes:\n      left_stick: {kind: stick, inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
+    let yaml = "device: dualsense_edge\nlayers:\n  - buttons:\n      south:\n        target: {keyboard: n}\n        turbo: yes\n    axes:\n      left_stick: {kind: stick, inner_deadzone: 100.0}\n  - {}\n  - {}\n  - {}\n";
     assert!(Profile::parse_for_device(yaml, device).is_err());
     let repaired = Profile::repair(yaml, device).unwrap();
     let south = repaired.layers[0].binding(GamepadButton::South).unwrap();

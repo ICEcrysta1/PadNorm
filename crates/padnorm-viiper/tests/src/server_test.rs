@@ -1,63 +1,57 @@
 //! 使用宿主构建部署的 VIIPER 运行库验证 USB/IP 监听。
 
 use std::io;
+use std::io::Read;
+use std::io::Write;
 use std::net::Ipv4Addr;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
+
+use padnorm_gamepad::models::OutputKind;
 
 use super::UsbIpServer;
+use crate::Endpoint;
 use crate::Error;
-pub use crate::dualsense::Contact;
-pub use crate::dualsense::DeviceState;
-pub use crate::dualsense::encode_position as encode_dualsense_position;
-pub use crate::dualsense::from_mapped;
-pub use crate::xbox::OutputReport;
-pub use crate::xbox::encode_position as encode_xbox_position;
-pub use crate::xbox::mask;
-
-pub fn decode_stick(value: u8) -> f64 {
-    let signed = f64::from(value) - 128.0;
-    signed / if value < 128 { 128.0 } else { 127.0 }
-}
-
-#[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
-pub fn built_library() -> &'static Path {
-    Path::new(env!("PADNORM_BUILT_VIIPER_LIBRARY"))
-}
 
 /// 验证切换期间两个服务可并存，释放后端口可重新绑定，以及端口占用错误。
-///
-/// # Safety
-///
-/// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
-pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
+#[test]
+fn listener_lifecycle() -> io::Result<()> {
+    let library_path = Path::new(env!("PADNORM_BUILT_VIIPER_LIBRARY"));
     // 仅在进程内创建总线和虚拟设备，禁止挂接本机 USB/IP 驱动。
-    for kind in padnorm_gamepad::models::OutputKind::ALL {
+    let mut previous: Option<Endpoint> = None;
+    for kind in OutputKind::ALL {
         let server = unsafe { UsbIpServer::load(library_path, None)? };
-        let endpoint = crate::Endpoint::attach(server, kind, false)?;
+        let endpoint = Endpoint::attach(server, kind, false)?;
         assert_eq!(endpoint.kind(), kind);
         assert_eq!(endpoint.feedback().motors, [0; 2]);
+        let server = &endpoint.server;
+        assert_ne!(server.port, 0);
+        if let Some(old) = previous.take() {
+            assert!(Arc::ptr_eq(&server.library, &old.server.library));
+            assert_ne!(server.bus, old.server.bus);
+            let port = old.server.port;
+            assert_ne!(server.port, port);
+            drop(old);
+            drop(TcpListener::bind((Ipv4Addr::LOCALHOST, port))?);
+        }
+        // USB/IP 1.1.1 的设备清单查询必须收到成功响应，且只发布当前端点。
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port))?;
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.write_all(&[1, 0x11, 0x80, 5, 0, 0, 0, 0])?;
+        let mut response = [0; 12];
+        stream.read_exact(&mut response)?;
+        assert_eq!(response, [1, 0x11, 0, 5, 0, 0, 0, 0, 0, 0, 0, 1]);
+        previous = Some(endpoint);
     }
-    let mut server = unsafe { UsbIpServer::load(library_path, None)? };
-    server.start()?;
-    let port = server.port;
-    assert_ne!(port, 0);
-    drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))?);
-    let mut replacement = unsafe { UsbIpServer::load(library_path, None)? };
-    assert!(Arc::ptr_eq(&server.library, &replacement.library));
-    replacement.start()?;
-    assert_ne!(server.bus, replacement.bus);
-    assert_ne!(port, replacement.port);
-    drop(server);
-    drop(TcpStream::connect((Ipv4Addr::LOCALHOST, replacement.port))?);
-    drop(replacement);
-    drop(TcpListener::bind((Ipv4Addr::LOCALHOST, port))?);
+    drop(previous);
 
     let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let port = occupied.local_addr()?.port();
     let mut server = unsafe { UsbIpServer::load(library_path, None)? };
-    let Err(error) = server.bind(occupied.local_addr()?.port()) else {
+    let Err(error) = server.bind(port) else {
         panic!("已占用的端口应绑定失败");
     };
     assert!(matches!(
@@ -66,5 +60,9 @@ pub unsafe fn assert_listener_lifecycle(library_path: &Path) -> io::Result<()> {
             .and_then(|error| error.downcast_ref::<Error>()),
         Some(Error::UsbIpStart(_))
     ));
+    assert_eq!(server.handle, 0);
+    drop(occupied);
+    server.bind(port)?;
+    assert_eq!(server.port, port);
     Ok(())
 }

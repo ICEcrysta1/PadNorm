@@ -119,7 +119,7 @@ impl Page {
                 index
                     .plugins
                     .iter()
-                    .find(|plugin| manifest.is_some_and(|item| item.guid == plugin.release().guid))
+                    .find(|plugin| registered.is_some_and(|item| item.guid == plugin.release().guid))
                     .map(|plugin| (&index.source, plugin))
             })
         });

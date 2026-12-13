@@ -54,7 +54,6 @@ impl PluginCapabilities {
     }
 
     /// 仅纯主题插件无需设备会话。没有扩展控件的普通脚本仍接收输入帧。
-    #[cfg(padnorm_desktop)]
     pub(super) fn needs_session(self) -> bool {
         self.mapping || !self.themes
     }
@@ -211,6 +210,11 @@ pub(super) fn validate_relative_file(file: &str) -> io::Result<()> {
         .map_err(|_| invalid(message::err_plugin_relative_file(file)))
 }
 
+pub(crate) fn validate_control_id(plugin: &str, id: &str) -> io::Result<()> {
+    validate_guid(plugin)?;
+    validate_id(id)
+}
+
 pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
     if !guid.split('-').map(str::len).eq([8, 4, 4, 4, 12])
         || !guid
@@ -223,7 +227,7 @@ pub(super) fn validate_guid(guid: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn validate_id(id: &str) -> io::Result<()> {
+fn validate_id(id: &str) -> io::Result<()> {
     if id.is_empty() || id.trim() != id {
         return Err(invalid(message::err_plugin_invalid_id(&id)));
     }

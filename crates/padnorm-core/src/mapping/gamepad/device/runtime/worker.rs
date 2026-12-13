@@ -160,7 +160,6 @@ struct Runtime {
     mapping_time: Duration,
 }
 
-/// 设备清单缓存：代数只标记实际完成重建的清单，错误期间到达的拓扑变化留到恢复后重建。
 impl Runtime {
     fn apply_update(&mut self, next: Update) {
         match next {
@@ -271,17 +270,14 @@ impl Runtime {
         if version == self.registry_version {
             return Ok(());
         }
-        self.registry_version = version;
         let next_registry = crate::plugins::registry()?;
+        self.registry_version = version;
         if !std::sync::Arc::ptr_eq(&self.plugin_registry, &next_registry) {
             self.status.retain_plugin_diagnostics(|diagnostic| {
-                diagnostic.plugin.as_ref().is_some_and(|id| {
-                    self.plugin_registry.enabled(id) == next_registry.enabled(id)
-                        && next_registry
-                            .manifests()
-                            .iter()
-                            .any(|manifest| &manifest.guid == id)
-                })
+                diagnostic
+                    .plugin
+                    .as_deref()
+                    .is_some_and(|id| next_registry.retains_session(&self.plugin_registry, id))
             });
             self.plugin_registry = next_registry;
             if let Some(current) = self.active.as_mut() {

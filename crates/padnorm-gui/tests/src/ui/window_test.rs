@@ -864,6 +864,14 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
     );
     assert_eq!(files::read_text(&core_path).unwrap(), old_core);
 
+    let gui = GuiSettings::parse_at(
+        &gui_path,
+        "theme: {plugin: colors, id: dark}\nfont: Example\nwindow: {height: 900}\n",
+    ).unwrap();
+    assert_eq!(gui.theme, None);
+    assert_eq!(gui.font.as_deref(), Some("Example"));
+    assert_eq!(gui.window.height, 900.0);
+
     let invalid = "window:\n  height: -1\n";
     std::fs::write(&gui_path, invalid).unwrap();
     assert!(GuiSettings::load_at(&gui_path).is_err());

@@ -19,9 +19,9 @@ crates/
 │   ├── src/
 │   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
-│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、按 SDL 实报刷新控件能力、触点、传感器、电量和反馈
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、刷新控件能力、触点和传感器、按当前连接解释原始电量读数、转发反馈
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
-│   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
+│   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器及连接方式变化时的电量显示
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
 │   └── gamepad.rs                   按平台路径规则查询设备记录、发布实体清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
@@ -41,17 +41,17 @@ crates/
 ├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
-    ├── patch/raw.patch              固定上游源码版本的补丁
+    ├── patch/raw.patch              分离端口绑定和设备发布、查询实际端口、同步总线访问、修正高速轮询间隔及验证 DualSense 产品标识
     ├── src/
-    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、按协议掩码汇总按键位、统一提交与释放
-    │   ├── server.rs                随程序部署的库定位、USB/IP 服务的自动端口分配、反馈和清理
+    │   ├── lib.rs                   虚拟端点与 VIIPER C ABI 分派，注册反馈并提交中立帧后发布设备，按协议编码提交映射帧及释放设备
+    │   ├── server.rs                定位并复用运行库、绑定 USB/IP 端口、分配总线、按设备保存反馈及退出清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
     │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
     │   ├── switch.rs                Switch 2 Pro 编码与反馈
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误
-    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码，震动与灯色分通道更新
-    ├── tests/src/server_test.rs      通过 test-support 验证虚拟设备离线创建、DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
+    ├── tests/src/lib_test.rs        各协议的摇杆量化与圆形边界、扳机、按键、触点和传感器编码，震动与灯色分通道更新
+    ├── tests/src/server_test.rs     离线查询五种输出的 USB/IP 设备清单，验证运行库复用、服务并存、总线号分配、端口释放及占用后重试
     └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
 crates/padnorm-core/src/mapping/gamepad/

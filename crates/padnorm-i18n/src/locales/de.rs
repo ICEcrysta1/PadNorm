@@ -370,6 +370,7 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation muss ein endlicher Prozentsatz in 0..=100 oder null sein" };
     (err_mapping_deadzone) => { "Totzonen müssen endliche Prozentsätze mit 0 <= inner_deadzone < outer_deadzone <= 100 sein" };
     (err_mapping_profile_name) => { "Einen Profilnamen eingeben" };
+    (err_mapping_profile_device) => { "Im Profil fehlt das Feld device oder das angegebene Controller-Modell wird nicht unterstützt" };
     (err_mapping_delete_registered) => { "Nur registrierte Profile können gelöscht werden" };
     (err_mapping_delete_default) => { "Das Standardprofil oder das letzte verbleibende Profil kann nicht gelöscht werden" };
     (err_mapping_delete_rollback) => { "Profil konnte nicht gelöscht werden: {error}; Profilliste konnte nicht wiederhergestellt werden: {rollback}" };

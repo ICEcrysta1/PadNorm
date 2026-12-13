@@ -306,6 +306,7 @@ macro_rules! catalog {
                 err_mapping_actuation,
                 err_mapping_deadzone,
                 err_mapping_profile_name,
+                err_mapping_profile_device,
                 err_mapping_delete_registered,
                 err_mapping_delete_default,
                 err_mapping_switch_registered,

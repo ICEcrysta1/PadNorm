@@ -89,6 +89,11 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
         refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
         changed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
     );
+    let replaced = changed.reload(&root, Some(&directory)).unwrap();
+    assert!(!Arc::ptr_eq(
+        &changed.manifests()[0],
+        &replaced.manifests()[0]
+    ));
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -129,9 +134,6 @@ fn reload_rejects_configuration_junction_even_when_it_points_inside_the_plugin()
 
 #[test]
 fn localized_declarations_accept_any_order_and_fall_back_to_default_language() {
-    for legacy in ["旧格式名称", "[{en: Old name}]"] {
-        assert!(serde_saphyr::from_str::<padnorm_plugin_api::LocalizedText>(legacy).is_err());
-    }
     assert!(serde_json::from_str::<padnorm_plugin_api::LocalizedText>("\"Old name\"").is_err());
     let yaml = r#"
 id: localized
@@ -313,15 +315,6 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
             .as_nanos()
     ));
     assert!(Registry::load(&root).unwrap().manifests().is_empty());
-    fs::create_dir(&root).unwrap();
-    fs::write(root.join("README.md"), "插件目录").unwrap();
-    fs::create_dir(root.join("legacy")).unwrap();
-    fs::write(
-        root.join("legacy/manifest.yaml"),
-        serde_saphyr::to_string(&manifest()).unwrap(),
-    )
-    .unwrap();
-    assert!(Registry::load(&root).unwrap().manifests().is_empty());
     fs::create_dir_all(root.join("offline/b")).unwrap();
     let missing = Registry::load(&root).unwrap();
     assert!(missing.manifests().is_empty());
@@ -478,19 +471,20 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
 fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
     use crate::mapping::Target;
     use crate::settings::profile::Profile;
-    let unknown = "{plugin: {plugin: __missing_plugin__, id: button}}";
+    let unknown = "{plugin: {plugin: 00000000-0000-4000-8000-000000000099, id: button}}";
     let target: Target = serde_saphyr::from_str(unknown).unwrap();
     let Target::Plugin { plugin } = &target else {
         panic!("应保留插件引用")
     };
     let identity = Arc::downgrade(&plugin.0);
     assert!(plugin.plugin(&Registry::default()).is_none());
-    assert_eq!(plugin.key().plugin, "__missing_plugin__");
+    assert_eq!(plugin.key().plugin, "00000000-0000-4000-8000-000000000099");
     assert_eq!(serde_saphyr::from_str::<Target>(unknown).unwrap(), target);
     let stick: StickTarget =
-        serde_saphyr::from_str("{plugin: __missing_plugin__, id: axis}").unwrap();
+        serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: axis}").unwrap();
     let trigger: TriggerTarget =
-        serde_saphyr::from_str("{plugin: __missing_plugin__, id: trigger}").unwrap();
+        serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: trigger}")
+            .unwrap();
     assert!(stick.plugin(&Registry::default()).is_none());
     assert!(trigger.plugin(&Registry::default()).is_none());
     for device in padnorm_gamepad::models::DEVICES {
@@ -503,7 +497,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
         let target = "gamepad: south";
         let unknown = yaml.replacen(
             target,
-            "plugin: {plugin: __missing_plugin__, id: button}",
+            "plugin: {plugin: 00000000-0000-4000-8000-000000000099, id: button}",
             1,
         );
         assert_ne!(unknown, yaml);
@@ -519,7 +513,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
                 .plugin = Some(trigger.clone());
         }
         let saved = profile.to_yaml().unwrap();
-        assert!(saved.contains("__missing_plugin__"));
+        assert!(saved.contains("00000000-0000-4000-8000-000000000099"));
         assert_eq!(Profile::parse_for_device(&saved, device).unwrap(), profile);
         assert!(registry().unwrap().resolve_button(plugin.key()).is_none());
     }

@@ -21,7 +21,6 @@ use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 use padnorm_core::plugins::PluginEntry;
-use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_core::plugins::repository::Plugin;
 use padnorm_core::plugins::repository::Source;
@@ -113,24 +112,20 @@ impl Page {
                 })
             })
             .collect();
-        let listed: BTreeSet<_> = plugins.iter().filter_map(|item| item.guid).collect();
+        let listed = plugins.iter().filter_map(|item| Some(item.installed?.directory.as_path())).collect();
         plugins.extend(
-            self.listed_entries()
-                .filter(|entry| entry.source == PluginSource::Online)
-                .filter_map(|entry| {
-                    let guid = entry
+            self.unlisted_online_entries(listed)
+                .map(|entry| Entry {
+                    guid: entry
                         .manifest
                         .as_ref()
-                        .map(|manifest| manifest.guid.as_str());
-                    guid.is_none_or(|guid| !listed.contains(guid)).then(|| Entry {
-                        guid,
-                        id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
-                        name: plugin_name(entry, language),
-                        online: None,
-                        installed: Some(entry),
-                        enabled: self.registry().entry_enabled(entry),
-                        has_update: false,
-                    })
+                        .map(|manifest| manifest.guid.as_str()),
+                    id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
+                    name: plugin_name(entry, language),
+                    online: None,
+                    installed: Some(entry),
+                    enabled: self.registry().entry_enabled(entry),
+                    has_update: false,
                 }),
         );
         let enabled_count = plugins

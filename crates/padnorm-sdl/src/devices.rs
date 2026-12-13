@@ -182,14 +182,14 @@ impl Gamepads {
     }
 
     pub fn inventory(&self) -> impl Iterator<Item = (&DeviceInfo, Battery)> {
-        self.pads.values().map(|pad| (&pad.info, pad.battery))
+        self.pads.values().map(|pad| (&pad.info, pad.battery()))
     }
 
     pub fn take_battery_changes(&mut self) -> impl Iterator<Item = (&str, Battery)> {
         std::mem::take(&mut self.battery_changes)
             .into_iter()
             .filter_map(|id| self.pads.get(&id))
-            .map(|pad| (pad.info.id.as_str(), pad.battery))
+            .map(|pad| (pad.info.id.as_str(), pad.battery()))
     }
 
     pub fn sample(&self, id: &str) -> Option<&Sample> {
@@ -345,7 +345,8 @@ impl Gamepads {
             sample: Sample::default(),
             update_count: 0,
             last_input_timestamp: 0,
-            battery: Battery::Unknown,
+            power_state: SDL_POWERSTATE_UNKNOWN,
+            power_percent: -1,
             power,
             contacts: BTreeMap::new(),
         };
@@ -448,10 +449,10 @@ impl Gamepads {
             SDL_EVENT_JOYSTICK_BATTERY_UPDATED => {
                 let event = unsafe { event.jbattery };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
-                    let battery =
-                        battery_reading(pad.power, pad.info.connection, event.state, event.percent);
-                    if pad.battery != battery {
-                        pad.battery = battery;
+                    let previous = pad.battery();
+                    pad.power_state = event.state;
+                    pad.power_percent = event.percent;
+                    if pad.battery() != previous {
                         self.battery_changes.insert(event.which.0);
                     }
                 }
@@ -557,47 +558,42 @@ impl PowerSource {
     }
 }
 
-fn battery_reading(
-    source: PowerSource,
-    connection: Connection,
-    state: SDL_PowerState,
-    percent: i32,
-) -> Battery {
-    match state {
-        SDL_POWERSTATE_NO_BATTERY => Battery::NoBattery,
-        // SDL 的 Xbox 驱动将有线供电标为充电，电池档位也只是估计。
-        SDL_POWERSTATE_CHARGING
-            if source == PowerSource::Xbox && connection == Connection::Wired =>
-        {
-            Battery::NoBattery
-        }
-        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED => {
-            if (0..=100).contains(&percent) {
-                if source == PowerSource::Xbox {
-                    Battery::Estimated(percent as u8)
-                } else {
-                    Battery::Percent(percent as u8)
-                }
-            } else {
-                Battery::UnknownLevel
-            }
-        }
-        _ => Battery::Unknown,
-    }
-}
-
 struct Pad {
     handle: NonNull<SDL_Gamepad>,
     info: DeviceInfo,
     sample: Sample,
     update_count: u32,
     last_input_timestamp: u64,
-    battery: Battery,
     power: PowerSource,
+    power_state: SDL_PowerState,
+    power_percent: i32,
     contacts: BTreeMap<(i32, i32), [f32; 2]>,
 }
 
 impl Pad {
+    // 连接方式可独立变化。保留 SDL 原始读数，发布清单时按当前连接解释电量。
+    fn battery(&self) -> Battery {
+        match self.power_state {
+            SDL_POWERSTATE_NO_BATTERY => Battery::NoBattery,
+            // SDL 的 Xbox 驱动将有线供电标为充电，电池档位也只是估计。
+            SDL_POWERSTATE_CHARGING
+                if self.power == PowerSource::Xbox && self.info.connection == Connection::Wired =>
+            {
+                Battery::NoBattery
+            }
+            SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED => {
+                match self.power_percent {
+                    0..=100 if self.power == PowerSource::Xbox => {
+                        Battery::Estimated(self.power_percent as u8)
+                    }
+                    0..=100 => Battery::Percent(self.power_percent as u8),
+                    _ => Battery::UnknownLevel,
+                }
+            }
+            _ => Battery::Unknown,
+        }
+    }
+
     fn layout(api: &Api, handle: NonNull<SDL_Gamepad>) -> (&'static DeviceDefinition, PowerSource) {
         let handle = handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
@@ -627,9 +623,8 @@ impl Pad {
     fn read_state(&mut self, api: &Api) {
         let handle = self.handle.as_ptr();
         self.read_connection(api);
-        let mut percent = -1;
-        let state = unsafe { (api.power_info)(handle, &mut percent) };
-        self.battery = battery_reading(self.power, self.info.connection, state, percent);
+        self.power_percent = -1;
+        self.power_state = unsafe { (api.power_info)(handle, &mut self.power_percent) };
         self.sample.input = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);

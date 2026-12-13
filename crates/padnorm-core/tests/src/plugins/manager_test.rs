@@ -133,7 +133,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed_directory.join("settings/options.yaml")).unwrap(),
             declaration
         );
-        let preferences = read_preferences(&preferences_path().unwrap()).unwrap();
+        let preferences =
+            read_preferences(&preferences_path().unwrap(), &registry().unwrap()).unwrap();
+        let corrupt = root.join("corrupt-preferences.yaml");
+        fs::write(&corrupt, "enabled: [").unwrap();
+        let recovered = read_preferences(&corrupt, &registry().unwrap()).unwrap();
+        assert!(!recovered[GUID].enabled);
+        assert!(!read_preferences(&corrupt, &registry().unwrap()).unwrap()[GUID].enabled);
         assert_eq!(
             preferences[GUID]
                 .config

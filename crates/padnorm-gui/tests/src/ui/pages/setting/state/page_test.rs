@@ -201,13 +201,14 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     let root = std::env::temp_dir().join(format!("padnorm-interface-font-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let gui_path = GuiSettings::path_in(&root);
+    let (output, events) = capture_output();
     let mut page = Page::new(
         root.clone(),
         Sources::default(),
         Language::En,
         true,
         &GuiSettings::default(),
-        Output::new(|_| {}),
+        output,
     );
     let installed = system_font_families()
         .iter()
@@ -238,6 +239,16 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
             theme: Err("插件主题求值失败".into()),
         }),
     )));
+    let padnorm_core::integrations::output::Event::Notification(notice) = events.try_recv().unwrap() else {
+        panic!("主题求值失败应发出设置错误通知");
+    };
+    assert_eq!(notice.category, Category::Settings);
+    assert_eq!(notice.message, "插件主题求值失败".into());
+    drop(page.update(Message::ThemeLoaded(
+        page.theme_request,
+        Err("已由后台报告的读取错误".into()),
+    )));
+    assert!(events.try_recv().is_err());
     assert_eq!(page.palette.font().family, expected);
     assert_eq!(page.palette.revision(), revision);
 

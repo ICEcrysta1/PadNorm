@@ -10,9 +10,6 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[features]
-test-support = []
-
 [dependencies]
 libloading = { workspace = true }
 padnorm-gamepad = { workspace = true }

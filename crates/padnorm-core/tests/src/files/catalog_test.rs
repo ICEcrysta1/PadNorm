@@ -166,11 +166,11 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
         .unwrap()
         .create(&directory, "C")
         .unwrap();
-    let mut legacy = snapshot.settings;
-    let catalog = legacy.devices.get_mut(model.id).unwrap();
+    let mut reordered = snapshot.settings;
+    let catalog = reordered.devices.get_mut(model.id).unwrap();
     catalog.profiles.rotate_left(1);
     catalog.profiles[3] = "DEFAULT.yaml".into();
-    fs::write(&settings_path, serde_saphyr::to_string(&legacy).unwrap()).unwrap();
+    fs::write(&settings_path, serde_saphyr::to_string(&reordered).unwrap()).unwrap();
     let normalized = Settings::reload_at(&settings_path).unwrap();
     assert_eq!(
         normalized.devices[model.id].profiles,
@@ -735,10 +735,11 @@ fn hand_edited_yaml_is_stable_through_save_and_reimport() {
     load_active(&directory, &settings, device()).unwrap();
     let path = directory.join(device().id).join("default.yaml");
     let edited = r#"# 手动编辑
+device: dualsense_edge
 layers:
   - buttons:
       south: {target: {keyboard: n}, turbo: yes}
-      east: {target: {plugin: {plugin: 001, id: 1e3}}}
+      east: {target: {plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}}}
     touchpad:
       left: {touch: {target: {keyboard: y}}}
       right: {}
@@ -946,7 +947,7 @@ fn imports_for_each_device_without_overwriting_files() {
     let edge = models::find("dualsense_edge").unwrap();
     let mut profile = Profile::for_device(edge);
     let plugin: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: example, id: n}").unwrap();
+        serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: n}").unwrap();
     for layer in &mut profile.layers {
         layer.binding_mut(GamepadButton::South).unwrap().target = GamepadButton::East.into();
         layer.binding_mut(GamepadButton::East).unwrap().target =
@@ -1011,33 +1012,17 @@ fn imports_for_each_device_without_overwriting_files() {
         assert!(original.import(&directory, &source).is_err());
     }
     let active = Snapshot::read(&directory, edge).unwrap();
-    let future = content.replace("device: dualsense_edge\n", "device: future_device\n");
-    fs::write(&source, &future).unwrap();
-    let imported_future = active.import(&directory, &source).unwrap();
-    assert_eq!(
-        imported_future.profile,
-        Profile::parse_for_device(&content, edge).unwrap()
-    );
-    assert!(
-        fs::read_to_string(&imported_future.path)
-            .unwrap()
-            .contains("device: dualsense_edge\n")
-    );
-    let legacy = content.replace("device: dualsense_edge\n", "");
-    fs::write(&source, &legacy).unwrap();
-    let imported_legacy = imported_future.import(&directory, &source).unwrap();
-    assert_eq!(imported_legacy.profile, imported_future.profile);
-    assert!(
-        fs::read_to_string(&imported_legacy.path)
-            .unwrap()
-            .contains("device: dualsense_edge\n")
-    );
-    let active = imported_legacy;
+    for invalid in ["", "device: future_device\n"] {
+        let yaml = content.replace("device: dualsense_edge\n", invalid);
+        fs::write(&source, &yaml).unwrap();
+        assert!(active.import(&directory, &source).is_err());
+        assert_eq!(fs::read_to_string(&source).unwrap(), yaml);
+    }
     let text = fs::read_to_string(&active.path).unwrap();
     let copy = active.import(&directory, &active.path).unwrap();
     assert_eq!(
         copy.settings.devices[edge.id].active,
-        "default (6) (2).yaml"
+        "default (4) (2).yaml"
     );
     assert_eq!(fs::read_to_string(&active.path).unwrap(), text);
     fs::remove_dir_all(root).unwrap();
@@ -1114,9 +1099,9 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
             .stick_mut()
             .inner_deadzone = 12.0;
         // 保存时不能把外来的身份标识写入当前设备的配置。
-        edited.device = Some("future_device".into());
+        edited.device = "future_device".into();
         let saved = snapshot.save(&directory, &edited).unwrap();
-        assert_eq!(saved.profile.device.as_deref(), Some(source.id));
+        assert_eq!(saved.profile.device_id(), source.id);
         let saved_text = fs::read_to_string(&saved.path).unwrap();
         assert!(saved_text.contains(&format!("device: {}\n", source.id)));
         let settings_text = fs::read_to_string(&settings_path).unwrap();
@@ -1145,7 +1130,7 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
                 imported.profile,
                 Profile::parse_for_device(&exported, destination).unwrap()
             );
-            assert_eq!(imported.profile.device.as_deref(), Some(destination.id));
+            assert_eq!(imported.profile.device_id(), destination.id);
         }
     }
     fs::remove_dir_all(root).unwrap();
@@ -1187,9 +1172,9 @@ fn export_rejects_stale_snapshot_without_creating_file() {
 }
 
 #[test]
-fn export_preserves_legacy_profile_bytes_without_rewriting_source() {
+fn export_preserves_profile_comments_and_line_endings_without_rewriting_source() {
     let root = std::env::temp_dir().join(format!(
-        "padnorm-legacy-export-{}-{}",
+        "padnorm-original-export-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1199,26 +1184,25 @@ fn export_preserves_legacy_profile_bytes_without_rewriting_source() {
     let settings = Settings::load_at(&root.join("settings.yaml")).unwrap();
     let device = models::find("dualsense_edge").unwrap();
     let path = load_active(&root, &settings, device).unwrap().path;
-    let legacy = format!("# 自定义注释\n{}", fs::read_to_string(&path).unwrap())
-        .replace("device: dualsense_edge\n", "")
-        .replace('\n', "\r\n");
-    fs::write(&path, &legacy).unwrap();
+    let original =
+        format!("# 自定义注释\n{}", fs::read_to_string(&path).unwrap()).replace('\n', "\r\n");
+    fs::write(&path, &original).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
-    let destination = root.join("legacy.yaml");
+    let destination = root.join("original.yaml");
     snapshot
         .export(&root, "default.yaml", &destination)
         .unwrap();
     let exported = fs::read_to_string(destination).unwrap();
-    assert_eq!(exported, legacy);
+    assert_eq!(exported, original);
     assert_eq!(
         Profile::parse_for_device(&exported, device).unwrap(),
         snapshot.profile
     );
-    assert_eq!(fs::read_to_string(path).unwrap(), legacy);
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
     snapshot
         .export(&root, "default.yaml", &snapshot.path)
         .unwrap();
-    assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), legacy);
+    assert_eq!(fs::read_to_string(&snapshot.path).unwrap(), original);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1292,7 +1276,8 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
     let mut profile = snapshot.profile.clone();
     profile.touchpad_split = true;
     let plugin: crate::plugins::ButtonTarget =
-        serde_saphyr::from_str("{plugin: unavailable_plugin, id: action}").unwrap();
+        serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
+            .unwrap();
     for (index, layer) in profile.layers.iter_mut().enumerate() {
         let south = layer.binding_mut(GamepadButton::South).unwrap();
         south.target = GamepadButton::East.into();
@@ -1315,7 +1300,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
             crate::settings::profile::PluginSlot::Button(GamepadButton::Misc6.into()).key(),
             PluginOverride {
                 target: ControlId {
-                    plugin: "unavailable_plugin".into(),
+                    plugin: "00000000-0000-4000-8000-000000000099".into(),
                     id: "action".into(),
                 },
                 values: [("speed".into(), ConfigValue::Slider(42.0 + index as f32))].into(),

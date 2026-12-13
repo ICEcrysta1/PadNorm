@@ -1,6 +1,29 @@
 --- a/internal/server/usb/server.go
 +++ b/internal/server/usb/server.go
-@@ -591,6 +591,7 @@
+@@ -352,4 +352,12 @@
+ // ListenAndServe starts the USB-IP server and handles incoming connections.
+ func (s *Server) ListenAndServe() error {
++	if err := s.Listen(); err != nil {
++		return err
++	}
++	return s.Serve()
++}
++
++// Listen 绑定端口，在 Serve 启动前不处理客户端请求。
++func (s *Server) Listen() error {
+ 	ln, err := net.Listen("tcp", s.config.Addr)
+ 	if err != nil {
+@@ -361,3 +369,9 @@
+ 	s.logger.Info("USBIP server listening", "addr", s.config.Addr)
++	return nil
++}
++
++// Serve 处理已绑定端口上的客户端请求。
++func (s *Server) Serve() error {
++	ln := s.ln
+ 	for {
+ 		c, err := ln.Accept()
+@@ -591,6 +605,7 @@
  	}
  
  	var owningBus *virtualbus.VirtualBus
@@ -8,7 +31,7 @@
  	for _, b := range s.busses {
  		devices := b.Devices()
  		if slices.Contains(devices, dev) {
-@@ -600,6 +601,7 @@
+@@ -600,6 +615,7 @@
  			break
  		}
  	}
@@ -16,7 +39,7 @@
  	if owningBus == nil {
  		return fmt.Errorf("device does not belong to any bus")
  	}
-@@ -931,6 +933,12 @@
+@@ -931,6 +947,12 @@
  		for _, epDesc := range desc.Interfaces[i].Endpoints {
  			if epDesc.BEndpointAddress != epAddr || epDesc.BMAttributes&0x03 != 0x03 {
  				continue
@@ -31,7 +54,71 @@
  		}
 --- a/lib/viiper/server.go
 +++ b/lib/viiper/server.go
-@@ -107,3 +107,11 @@
+@@ -31,2 +31,3 @@
+ import (
++	"context"
+ 	"log/slog"
+@@ -36,3 +37,4 @@
+
++	"github.com/Alia5/VIIPER/internal/server/api"
+ 	"github.com/Alia5/VIIPER/internal/server/usb"
+ )
+@@ -46,3 +48,14 @@
+ //export NewUSBServer
+ func NewUSBServer(config *C.USBServerConfig, outHandle *C.USBServerHandle, logCallback C.VIIPERLogCallback) bool {
++	if !PrepareUSBServer(config, outHandle, logCallback) {
++		return false
++	}
++	go cgo.Handle(*outHandle).Value().(*usbServerHandleWrapper).s.Serve()
++	return true
++}
++
++// PrepareUSBServer 只绑定监听端口，留给调用方配置设备和反馈。
++//
++//export PrepareUSBServer
++func PrepareUSBServer(config *C.USBServerConfig, outHandle *C.USBServerHandle, logCallback C.VIIPERLogCallback) bool {
+ 	addr := C.GoString(config.addr)
+@@ -86,20 +99,21 @@
+
+-	readyChan := s.Ready()
+-	errChan := make(chan error, 1)
+-
+-	go func() {
+-		errChan <- s.ListenAndServe()
+-	}()
+-
+-	select {
+-	case <-readyChan:
+-		*outHandle = C.USBServerHandle(cgo.NewHandle(&usbServerHandleWrapper{
+-			s:             s,
+-			deviceHandles: make(map[uint32][]deviceHandle),
+-		}))
+-		return true
+-	case err := <-errChan:
+-		logger.Error("NewUSBServer: ListenAndServe failed", "error", err)
+-		return false
+-	}
++	if err := s.Listen(); err != nil {
++		logger.Error("PrepareUSBServer: Listen failed", "error", err)
++		return false
++	}
++	*outHandle = C.USBServerHandle(cgo.NewHandle(&usbServerHandleWrapper{
++		s:             s,
++		deviceHandles: make(map[uint32][]deviceHandle),
++	}))
++	return true
++}
++
++// PublishUSBDevice 每个端点仅调用一次，先接收请求，再挂接本机驱动。
++//
++//export PublishUSBDevice
++func PublishUSBDevice(handle C.uintptr_t, local bool) bool {
++	d := cgo.Handle(handle).Value().(*deviceHandleWrapper)
++	s := d.usbServer.s
++	go s.Serve()
++	return !local || api.AttachLocalhostClient(context.Background(), d.exportMeta, s.GetListenPort(), true, slog.Default()) == nil
+ }
+@@ -107,3 +121,11 @@
 +// GetUSBServerPort 返回有效服务句柄的实际监听端口，供端口0的调用方清理连接。
 +//
 +//export GetUSBServerPort
@@ -43,28 +130,6 @@
  // CloseUSBServer closes the USB server associated with the given handle.
  // Automatically removes busses and devices associated with the server.
  // @param handle Handle to the USB server to close.
---- a/device/dualsense/device.go
-+++ b/device/dualsense/device.go
-@@ -184,3 +184,5 @@
- func (d *DualSense) SetOutputCallback(f func(OutputState)) {
--	d.outputFunc = f
-+	d.triggerMtx.Lock()
-+	d.outputFunc = f
-+	d.triggerMtx.Unlock()
- }
-@@ -335,6 +337,7 @@
--	d.triggerMtx.Unlock()
--
--	if d.outputFunc != nil {
--		d.outputFunc(state)
--	}
-+	callback := d.outputFunc
-+	d.triggerMtx.Unlock()
-+
-+	if callback != nil {
-+		callback(state)
-+	}
- }
 --- /dev/null
 +++ b/device/dualsense/descriptor_test.go
 @@ -0,0 +1,29 @@

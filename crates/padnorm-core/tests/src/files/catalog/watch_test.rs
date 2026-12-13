@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use ::files::WriteMode;
 use ::files::save_file;
+use padnorm_gamepad::inputs::Input;
+use padnorm_plugin_api::ButtonState;
 
 use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
-use crate::mapping::gamepad::outputs::tests::DualSenseReport as DualSenseInputReport;
-use crate::mapping::gamepad::outputs::tests::dualsense_input;
-use crate::mapping::gamepad::outputs::tests::encode_dualsense as encode;
 
 fn watch(
     directory: PathBuf,
@@ -48,29 +47,14 @@ fn watch(
     .run(updates, output, Arc::new(AtomicU64::new(0)), should_stop);
 }
 
-fn apply(mapper: &mut Mapper, input: &DualSenseInputReport) -> DualSenseInputReport {
-    encode(
-        input,
-        device().default_output.output_buttons(),
-        &mapper.apply(
-            dualsense_input(
-                input,
-                &device().input_capabilities().buttons().collect::<Vec<_>>(),
-                &mut Default::default(),
-            ),
-            &[],
-        ),
-    )
-}
-
 fn device() -> &'static DeviceDefinition {
     padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
 #[test]
-fn startup_snapshot_and_watch_share_compatible_profile_loading() {
+fn startup_snapshot_and_watch_share_cross_device_profile_loading() {
     let directory = std::env::temp_dir().join(format!(
-        "padnorm-compatible-profile-{}-{}",
+        "padnorm-cross-device-profile-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -107,6 +91,13 @@ fn startup_snapshot_and_watch_share_compatible_profile_loading() {
     assert!(watch.read(&directory, &settings).unwrap().is_none());
     assert_eq!(watch.current.as_ref().unwrap().profile, loaded);
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
+    // 不支持的型号不能被当作损坏内容，启动、热重载和已有编辑器都不得覆盖原文件。
+    let unsupported = yaml.replace("device: dualsense_edge\n", "");
+    fs::write(&path, &unsupported).unwrap();
+    assert!(load_active(&directory, &settings, xbox).is_err());
+    assert!(watch.read(&directory, &settings).is_err());
+    assert!(watch.current.unwrap().save(&directory, &loaded).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), unsupported);
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -230,16 +221,31 @@ fn file_creation_reload_recovery_and_no_overwrite() {
             device().input_capabilities(),
             Default::default(),
         );
-        let mut bytes = [0; 64];
-        bytes[0] = 1;
-        bytes[8] = 0x28;
-        let input = DualSenseInputReport::from_bytes(bytes).unwrap();
-        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        let mut input = Input::default();
+        let pressed = ButtonState {
+            pressed: true,
+            value: 255,
+        };
+        input.raw.set_control(GamepadButton::South, pressed);
+        let check = |mapper: &mut Mapper, target| {
+            let output = mapper.apply(input, &[]);
+            for button in GamepadButton::ALL {
+                assert_eq!(
+                    output.button(button),
+                    if button == target {
+                        pressed
+                    } else {
+                        ButtonState::default()
+                    }
+                );
+            }
+        };
+        check(&mut mapper, GamepadButton::East);
         // 损坏激活配置：用最后好版本（同路径上次原文）原子修复，映射保持有效，不报错。
         fs::write(&path, "buttons: [").unwrap();
         assert!(receive_device(device().id, Duration::from_millis(600)).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
-        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        check(&mut mapper, GamepadButton::East);
         // 损坏修复成功时不投递映射报错。
         let batch = events.try_iter().collect::<Vec<_>>();
         assert!(
@@ -275,7 +281,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert!(!alternate.exists());
         fs::write(&alternate, "buttons: [").unwrap();
         assert!(receive_device(device().id, Duration::from_millis(600)).is_err());
-        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        check(&mut mapper, GamepadButton::East);
         fs::write(&settings_path, "devices: [").unwrap();
         fs::write(&alternate, &original).unwrap();
         // 外部损坏的全局设置由 reload_at 修复为最后好版本，不阻断仍有效的映射配置恢复。
@@ -286,7 +292,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         );
         assert_eq!(restored.device.id, device().id);
         mapper.replace(restored.profile);
-        assert_eq!(apply(&mut mapper, &input), input);
+        check(&mut mapper, GamepadButton::South);
 
         // 改激活项会切换到已有配置；原文件恢复后仍可再次选回。
         fs::write(&path, &yaml).unwrap();
@@ -301,7 +307,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                 .unwrap()
                 .profile,
         );
-        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        check(&mut mapper, GamepadButton::East);
         let mut other_profile = Profile::for_device(other);
         other_profile.layers[0]
             .binding_mut(GamepadButton::West)
@@ -314,7 +320,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         .unwrap();
         let other_update = receive_device(other.id, Duration::from_secs(3)).unwrap();
         assert_eq!(other_update.profile, other_profile);
-        assert_eq!(apply(&mut mapper, &input).as_bytes()[8], 0x48);
+        check(&mut mapper, GamepadButton::East);
     });
     fs::remove_dir_all(directory).unwrap();
 }

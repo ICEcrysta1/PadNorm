@@ -102,33 +102,6 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         TouchpadSide::Left,
         TouchpadAction::Touch
     )));
-    assert_eq!(
-        battery_reading(
-            PowerSource::Xbox,
-            Connection::Wired,
-            SDL_POWERSTATE_CHARGING,
-            10
-        ),
-        Battery::NoBattery
-    );
-    assert_eq!(
-        battery_reading(
-            PowerSource::Xbox,
-            Connection::Wireless,
-            SDL_POWERSTATE_CHARGING,
-            70
-        ),
-        Battery::Estimated(70)
-    );
-    assert_eq!(
-        battery_reading(
-            PowerSource::Xbox,
-            Connection::Wireless,
-            SDL_POWERSTATE_ON_BATTERY,
-            70
-        ),
-        Battery::Estimated(70)
-    );
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
     assert!(!joystick.is_null());
     let pressed = |button: SDL_GamepadButton| SDL_Event {
@@ -148,8 +121,30 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::East));
     assert!(raw.buttons[&padnorm_plugin_api::Button::Misc6].pressed);
 
+    // Xbox 有线充电期间百分比变化不影响显示，改为无线时要使用最后一次读数。
+    let pad = sdl.pads.get_mut(&id.0).unwrap();
+    pad.power = PowerSource::Xbox;
+    pad.info.connection = Connection::Wired;
+    for percent in [10, 70] {
+        let event = SDL_Event {
+            jbattery: SDL_JoyBatteryEvent {
+                r#type: SDL_EVENT_JOYSTICK_BATTERY_UPDATED,
+                which: id,
+                state: SDL_POWERSTATE_CHARGING,
+                percent,
+                ..Default::default()
+            },
+        };
+        sdl.handle_event(&event, &mut |_, _| panic!("电量事件不能触发映射"));
+        assert_eq!(sdl.pads[&id.0].battery(), Battery::NoBattery);
+    }
+    let pad = sdl.pads.get_mut(&id.0).unwrap();
+    pad.info.connection = Connection::Wireless;
+    assert_eq!(pad.battery(), Battery::Estimated(70));
+    pad.power_state = SDL_POWERSTATE_ON_BATTERY;
+    assert_eq!(pad.battery(), Battery::Estimated(70));
+    pad.power = PowerSource::Standard;
     for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
-        let pad = sdl.pads.get_mut(&id.0).unwrap();
         pad.info.connection = connection;
         assert!(!pad.read_connection(&sdl.api));
         assert_eq!(pad.info.connection, connection);
@@ -312,7 +307,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
                 ..Default::default()
             },
         };
-        let previous = sdl.pads[&id.0].battery;
+        let previous = sdl.pads[&id.0].battery();
         sdl.handle_event(&event, &mut |_, _| panic!("电量事件不能触发映射"));
         assert_eq!(sdl.revision(), revision);
         assert_eq!(

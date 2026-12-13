@@ -43,9 +43,9 @@ pub(crate) fn load_active(
     } else {
         read_text(&path)?
     };
-    let (text, profile) = match parse_at(&path, &text, device) {
-        Ok(profile) => (text, profile),
-        Err(_) => {
+    let (text, profile) = match parse_repairable(&path, &text, device)? {
+        Some(profile) => (text, profile),
+        None => {
             // 与 settings 启动一视同仁：抢救可识别字段并修复落盘；抢救不出则报错，
             // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
             let profile = Profile::repair(&text, device)?;
@@ -68,6 +68,19 @@ fn read_at(path: &Path, device: &DeviceDefinition) -> io::Result<(String, Profil
 
 fn parse_at(path: &Path, text: &str, device: &DeviceDefinition) -> io::Result<Profile> {
     Profile::parse_for_device(text, device).map_err(|error| error_at(path, error))
+}
+
+/// 只有内容损坏才允许修复。缺少型号或型号不受支持时，所有写入路径都保留原文件。
+fn parse_repairable(
+    path: &Path,
+    text: &str,
+    device: &DeviceDefinition,
+) -> io::Result<Option<Profile>> {
+    match parse_at(path, text, device) {
+        Ok(profile) => Ok(Some(profile)),
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => Err(error),
+        Err(_) => Ok(None),
+    }
 }
 
 /// 启动与热加载都以修复后的实际磁盘内容为准，并保留真实的写入错误。
@@ -126,9 +139,9 @@ impl Snapshot {
         let (profile, profile_text) = save_config(
             &path,
             |text| match text {
-                Some(text) => parse_at(&path, text, device)
-                    .or_else(|_| Profile::repair(text, device))
-                    .or_else(|_| Ok(base.clone())),
+                Some(text) => Ok(parse_repairable(&path, text, device)?.unwrap_or_else(|| {
+                    Profile::repair(text, device).unwrap_or_else(|_| base.clone())
+                })),
                 None => Ok(base.clone()),
             },
             |profile| {

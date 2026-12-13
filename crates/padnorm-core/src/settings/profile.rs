@@ -33,7 +33,9 @@ use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
 use crate::plugins::Registry;
-use crate::plugins::validate_id;
+use crate::plugins::deserialize_control_id;
+use crate::plugins::repair_config_values;
+use crate::plugins::validate_control_id;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PluginSlot {
@@ -52,7 +54,7 @@ impl PluginSlot {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginOverride {
-    #[serde(deserialize_with = "crate::plugins::deserialize_control_id")]
+    #[serde(deserialize_with = "deserialize_control_id")]
     pub target: ControlId,
     pub(crate) values: BTreeMap<String, ConfigValue>,
 }
@@ -250,8 +252,7 @@ impl Layer {
 /// 各型号共用完整的四层映射，型号标识只记录配置归属。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) device: Option<String>,
+    pub(crate) device: String,
     /// 未指定时使用输入类型对应的默认输出。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputKind>,
@@ -261,13 +262,13 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn device_id(&self) -> Option<&str> {
-        self.device.as_deref()
+    pub fn device_id(&self) -> &str {
+        &self.device
     }
 
     pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
         Self {
-            device: Some(device.id.to_owned()),
+            device: device.id.to_owned(),
             output: None,
             touchpad_split: false,
             layers: Default::default(),
@@ -275,7 +276,7 @@ impl Profile {
     }
 
     pub(crate) fn identify_device(&mut self, device: &DeviceDefinition) {
-        self.device = Some(device.id.to_owned());
+        self.device = device.id.to_owned();
     }
 
     pub fn output_kind(&self, device: &DeviceDefinition) -> OutputKind {
@@ -326,10 +327,18 @@ impl Profile {
                 {
                     layer.touchpad = touchpad;
                 }
-                if let Some(value) = layer_value.get("plugin_config")
-                    && let Ok(config) = serde_json::from_value::<PluginOverrides>(value.clone())
-                {
-                    *layer.plugin_config_mut() = config;
+                if let Some(config) = layer_value.get("plugin_config").and_then(Value::as_object) {
+                    for (slot, entry) in config {
+                        let values = repair_config_values(entry.get("values"));
+                        if !values.is_empty()
+                            && let Some(target) = entry.get("target")
+                            && let Ok(target) = deserialize_control_id(target)
+                        {
+                            layer
+                                .plugin_config
+                                .insert(slot.clone(), PluginOverride { target, values });
+                        }
+                    }
                 }
             }
         }
@@ -828,7 +837,19 @@ fn profile_source(content: &str) -> io::Result<(serde_json::Value, Option<Text>)
             filter_layer(layer, content, &mut target_error);
         }
     }
-    Ok((root.into_value(), target_error))
+    let root = root.into_value();
+    if root
+        .get("device")
+        .and_then(serde_json::Value::as_str)
+        .and_then(padnorm_gamepad::models::find)
+        .is_none()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            message::err_mapping_profile_device(),
+        ));
+    }
+    Ok((root, target_error))
 }
 
 /// 只过滤未知控件和失效的关联配置，设备与输出协议不参与配置裁剪。
@@ -888,7 +909,7 @@ fn filter_layer(layer: &mut SourceValue, content: &str, target_error: &mut Optio
                 || PressSource::all().any(|source| source.key() == *slot);
             if supported && !discarded.contains(slot) {
                 if let Some(target) = entry.get_mut("target") {
-                    filter_control_id(target, content);
+                    filter_control_target(target, content, target_error);
                 }
                 true
             } else {
@@ -935,31 +956,23 @@ fn filter_binding(value: &mut SourceValue, content: &str, target_error: &mut Opt
 
 /// 目标引用还会校验 ID；直接给 serde 会把此错误的消息字段展平。
 fn filter_control_target(value: &mut SourceValue, content: &str, target_error: &mut Option<Text>) {
-    filter_control_id(value, content);
+    let Some(id) = value.mapping_mut() else {
+        return;
+    };
+    id.retain(|key, _| key == "plugin" || key == "id");
+    restore_string(id.get_mut("id"), content, false);
     if target_error.is_some() {
         return;
     }
-    let SourceKind::Mapping(id) = &value.value else {
-        return;
-    };
     let fields = ["plugin", "id"].map(|key| {
         id.get(key)
             .and_then(SourceValue::scalar)
             .and_then(serde_json::Value::as_str)
     });
     if let [Some(plugin), Some(control)] = fields
-        && let Err(error) = validate_id(plugin).and_then(|()| validate_id(control))
+        && let Err(error) = validate_control_id(plugin, control)
     {
         *target_error = Some(crate::integrations::errors::to_text(&error));
-    }
-}
-
-fn filter_control_id(value: &mut SourceValue, content: &str) {
-    if let Some(id) = value.mapping_mut() {
-        id.retain(|key, _| key == "plugin" || key == "id");
-        for key in ["plugin", "id"] {
-            restore_string(id.get_mut(key), content, false);
-        }
     }
 }
 

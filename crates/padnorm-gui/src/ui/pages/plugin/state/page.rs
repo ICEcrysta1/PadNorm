@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -101,14 +102,13 @@ impl Page {
         self.registry.installed(PluginSource::Online, guid)
     }
 
-    /// 本地库按目录展示，在线库按 GUID 展示，清单不可读的目录仍可单独卸载。
-    pub(in crate::ui::pages::plugin) fn listed_entries(&self) -> impl Iterator<Item = &PluginEntry> {
-        self.registry.entries().iter().filter(|entry| {
-            entry.source == PluginSource::Offline
-                || entry.manifest.as_ref().is_none_or(|manifest| {
-                    self.installed(&manifest.guid)
-                        .is_some_and(|installed| installed.directory == entry.directory)
-                })
+    /// 只跳过仓库条目已经展示的目录，同 GUID 的其他副本仍可按目录卸载。
+    pub(in crate::ui::pages::plugin) fn unlisted_online_entries(
+        &self,
+        listed: BTreeSet<&Path>,
+    ) -> impl Iterator<Item = &PluginEntry> {
+        self.registry.entries().iter().filter(move |entry| {
+            entry.source == PluginSource::Online && !listed.contains(entry.directory.as_path())
         })
     }
 
@@ -150,9 +150,9 @@ impl Page {
         let selected = if let Some((_, guid)) = &self.online_selected {
             self.installed(guid)
         } else {
-            self.listed_entries()
-                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
-                .or_else(|| self.listed_entries().next())
+            self.registry.entries().iter().min_by_key(|entry| {
+                (self.selected.as_ref() != Some(&entry.directory), !entry.is_registered())
+            })
         };
         self.selected = selected.map(|entry| entry.directory.clone());
         let previous = self.icon_cache.clone();
