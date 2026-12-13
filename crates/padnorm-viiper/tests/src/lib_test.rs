@@ -144,6 +144,25 @@ fn partial_feedback_updates_preserve_other_channels() {
     }
     assert_eq!(target.latest().motors, [9, 5]);
     assert_eq!(target.latest().color, Some([1, 2, 3]));
+    let send = |flags, large| {
+        let output = dualsense::OutputState {
+            flags,
+            small: 7,
+            large,
+            color: [0; 3],
+            player_leds: 0,
+            triggers: [[0; 33]; 2],
+        };
+        assert_eq!(std::mem::size_of_val(&output), 75);
+        unsafe { dualsense::feedback(handle, output) };
+    };
+    send([1, 0, 0], 11);
+    assert_eq!(target.latest().motors, [11, 7]);
+    assert_eq!(target.latest().color, Some([1, 2, 3]));
+    send([0, 0, 4], 13);
+    send([0, 4, 0], 0);
+    assert_eq!(target.latest().motors, [13, 7]);
+    assert_eq!(target.latest().color, Some([0; 3]));
     let mut packet = switch::OutputState {
         flags: 1,
         ..Default::default()

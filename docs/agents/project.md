@@ -110,7 +110,7 @@ PadNorm/
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
-│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码
+│   │   ├── tests/src/lib_test.rs       虚拟协议精度、按钮与传感器编码、震动与灯色分通道更新
 │   │   ├── tests/src/server_test.rs    虚拟设备离线挂接和 USB/IP 端口分配、释放和占用的测试断言，仅通过 test-support 启用
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
@@ -131,11 +131,11 @@ PadNorm/
 │   └── padnorm-logo.svg                Windows 应用图标、标题栏及映射空状态共用的标志轮廓
 ├── third_party/                        第三方分发依赖及其原始许可证
 │   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
-│   ├── viiper/                         libVIIPER 0.9.0 原始分发文件，raw扩展单独构建
+│   ├── viiper/                         libVIIPER 0.10.0 原始分发文件，raw扩展单独构建
 │   │   ├── libVIIPER.dll               Windows x64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
 │   │   ├── libVIIPER.def               DLL 导出符号定义
-│   │   ├── LICENSE.txt                 与官方0.9.0分发包逐字节一致的组件及依赖声明
+│   │   ├── LICENSE.txt                 与官方分发包 licenses.txt 逐字节一致的组件及依赖声明
 │   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
 │   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
 │   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包

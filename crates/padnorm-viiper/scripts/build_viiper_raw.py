@@ -21,7 +21,7 @@ from urllib.request import urlopen
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[3]
 PATCH = SCRIPT.parents[1] / "patch" / "raw.patch"
-COMMIT = "ef817d51ca1175c86c6c485c0bf52822c5d6ae49"
+COMMIT = "84adecba3a7e109a02a76a8c4ba63192adb9080a"
 GO_VERSION = "go1.27.4"
 
 check_path = partial(
@@ -99,9 +99,9 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
         else "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
     )
     source_checksum = (
-        "f028404f10698fabcd63195ea13b36dda077ca5ec5a728b14433bdfef991e43b"
+        "0eb76b177621e38134557b30bade5d1f36c1f57c6c38b7663c1e37e8c0e8cd4f"
         if windows
-        else "9a37873653f68de6f02e14ae03bc9ad129dbf922eff2f30ed5dcc656d54317e7"
+        else "98d3641c36fd999dddef9fd5fecee333fa5a1bd681c27c9c0d2e87f27d14c7f9"
     )
     source_archive = cache / f"source.{ext}"
     go_archive = cache / f"{GO_VERSION}.{target}-amd64.{ext}"

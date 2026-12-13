@@ -8,7 +8,6 @@ use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::StickOutput;
 
-use crate::Feedback;
 use crate::quantization::quantize;
 use crate::server::FeedbackTarget;
 
@@ -152,26 +151,28 @@ pub fn encode_position(mut output: StickOutput) -> [u8; 2] {
     quantize::<8>(output).map(|offset| (128 + offset) as u8)
 }
 
-pub(super) type Callback = unsafe extern "C" fn(usize, u8, u8, u8, u8, u8, u8);
+/// VIIPER 按值传递 DSOutputState，末尾保留两个完整的 DSTriggerEffect。
+#[repr(C)]
+pub(super) struct OutputState {
+    pub(super) flags: [u8; 3],
+    pub(super) small: u8,
+    pub(super) large: u8,
+    pub(super) color: [u8; 3],
+    pub(super) player_leds: u8,
+    pub(super) triggers: [[u8; 33]; 2],
+}
+
+pub(super) type Callback = unsafe extern "C" fn(usize, OutputState);
 pub(super) type Ds4Callback = unsafe extern "C" fn(usize, u8, u8, u8, u8, u8, u8, u8, u8);
 
-pub(super) unsafe extern "C" fn feedback(
-    device: usize,
-    small: u8,
-    large: u8,
-    red: u8,
-    green: u8,
-    blue: u8,
-    _: u8,
-) {
-    let color = [red, green, blue];
-    // VIIPER 的结构化反馈在报告未设置灯色时也返回零。
-    FeedbackTarget::update(device, |state| {
-        *state = Feedback {
-            motors: [large, small],
-            color: (color != [0; 3]).then_some(color),
-        }
-    });
+pub(super) unsafe extern "C" fn feedback(device: usize, output: OutputState) {
+    let [first, second, third] = output.flags;
+    // 普通震动和增强震动共用电机值，灯色有独立的更新标志。
+    update_feedback(
+        device,
+        (first & 1 != 0 || third & 4 != 0).then_some([output.large, output.small]),
+        (second & 4 != 0).then_some(output.color),
+    );
 }
 
 pub(super) unsafe extern "C" fn ds4_feedback(
@@ -185,12 +186,16 @@ pub(super) unsafe extern "C" fn ds4_feedback(
     _: u8,
     _: u8,
 ) {
+    update_feedback(
+        device,
+        (flags & 1 != 0).then_some([large, small]),
+        (flags & 2 != 0).then_some([red, green, blue]),
+    );
+}
+
+fn update_feedback(device: usize, motors: Option<[u8; 2]>, color: Option<[u8; 3]>) {
     FeedbackTarget::update(device, |state| {
-        if flags & 1 != 0 {
-            state.motors = [large, small];
-        }
-        if flags & 2 != 0 {
-            state.color = Some([red, green, blue]);
-        }
+        state.motors = motors.unwrap_or(state.motors);
+        state.color = color.or(state.color);
     });
 }

@@ -50,7 +50,7 @@ crates/
     │   ├── switch.rs                Switch 2 Pro 编码与反馈
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误
-    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码
+    ├── tests/src/lib_test.rs        各协议的摇杆精度、扳机、按键、触点和传感器编码，震动与灯色分通道更新
     ├── tests/src/server_test.rs      通过 test-support 验证虚拟设备离线创建、DLL 复用、USB/IP 服务并存、总线号分配及端口释放和占用
     └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
