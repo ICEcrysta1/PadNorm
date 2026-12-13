@@ -63,10 +63,9 @@ use super::super::Selection;
 use super::icons::button_model;
 use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
+use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
-use super::positions::IMAGE_TOP;
-use super::positions::IMAGE_WIDTH;
 use crate::assets::gamepad;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
@@ -1102,10 +1101,13 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<T
         width: vw,
         height: vh,
     } = shape.bounds;
-    let scale = IMAGE_WIDTH / vw;
+    // 上下各留一行按钮的空间给外发光，各型号按可见高度等比居中。
+    let height = CANVAS.height - 2.0 * BUTTON_ROW_HEIGHT;
+    let scale = height / vh;
+    let width = vw * scale;
     let image = Rectangle::new(
-        Point::new((CANVAS.width - IMAGE_WIDTH) / 2.0, IMAGE_TOP),
-        Size::new(IMAGE_WIDTH, vh * scale),
+        Point::new((CANVAS.width - width) / 2.0, BUTTON_ROW_HEIGHT),
+        Size::new(width, height),
     );
     let transform =
         |[x, y]: [f32; 2]| Point::new(image.x + (x - vx) * scale, image.y + (y - vy) * scale);

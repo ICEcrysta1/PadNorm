@@ -12,7 +12,7 @@ const SIZES: [Size; 6] = [
     Size::new(1280.0, 700.0),
 ];
 
-fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
+fn assert_button_arrival(target: &Target, route: &[Point]) {
     let &[from, end] = route.last_chunk().unwrap();
     let step = end - from;
     let offset = end - target.link_end();
@@ -37,7 +37,6 @@ fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
             },
         "{route:?}"
     );
-    diagonal
 }
 
 #[test]
@@ -797,7 +796,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let Layout { image, targets, .. } = layout.as_ref();
-            assert!(image.y >= 0.0 && image.y + image.height <= size.height);
+            assert!(image.y > 0.0 && (image.center_y() - size.height / 2.0).abs() < 0.001);
             assert_eq!(targets.len(), device.input_buttons.len() + 2);
             for (index, target) in targets.iter().enumerate() {
                 assert!(
@@ -886,22 +885,8 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
                     target.selection,
                     Selection::Button(GamepadButton::Back | GamepadButton::Start)
                 ) {
+                    assert_button_arrival(target, route);
                     if !split {
-                        let diagonal = assert_button_arrival(target, route);
-                        if device.default_output == OutputKind::DualShock4 {
-                            // DS4 触摸板较窄，整板模式也有空间从斜段转为竖直接入。
-                            assert!(!diagonal && route.len() == 4, "{size:?} {route:?}");
-                        } else if device.default_output == OutputKind::DualSenseEdge
-                            || (size.width >= CANVAS.width && size.height >= CANVAS.height)
-                        {
-                            let room_for_straight =
-                                size.width > CANVAS.width && size.height > CANVAS.height;
-                            assert_eq!(diagonal, !room_for_straight, "{size:?} {route:?}");
-                            assert!(
-                                route.len() <= 3 + usize::from(room_for_straight),
-                                "{size:?} {route:?}"
-                            );
-                        }
                         let touchpad = layout
                             .targets
                             .iter()
@@ -917,7 +902,6 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
                             device.id,
                             target.selection
                         );
-                        continue;
                     }
                     let [source, departure, bend, end] = route.as_slice() else {
                         panic!(
@@ -1213,9 +1197,8 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let icons = Default::default();
     let mut tree = Tree::empty();
     let size = SIZES[3];
-    let top = 48;
-    let physical = Size::new(size.width as u32, size.height as u32 + top);
-    let viewport = Rectangle::with_size(Size::new(physical.width as f32, physical.height as f32));
+    let physical = Size::new(size.width as u32, size.height as u32);
+    let viewport = Rectangle::with_size(size);
     let stride = physical.width as usize * 4;
     let mut previous: Option<(f32, Vec<u8>)> = None;
     for (selected, split, ready) in [
@@ -1243,10 +1226,9 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &icons,
         );
         tree.diff(&view);
-        let node = view
-            .as_widget_mut()
-            .layout(&mut tree, &renderer, &layout::Limits::new(size, size))
-            .move_to(Point::new(0.0, top as f32));
+        let node =
+            view.as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
         if previous.is_none() {
             // 先让流光远离初始相位，之后在同一时刻对比切换前后的绘制。
             let now =
@@ -1277,26 +1259,41 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &viewport,
         );
         let pixels = Headless::screenshot(&mut renderer, physical, 1.0, palette.background);
-        let above_canvas = &pixels[(top as usize - 5) * stride..top as usize * stride];
+        // 只采样左扳机正上方，避开整板和分区模式下位置不同的顶部按钮。
+        let layout = &diagram.frame.as_ref().unwrap().layout;
+        let trigger = layout
+            .targets
+            .iter()
+            .find(|target| target.selection == Selection::Button(GamepadButton::LeftTrigger))
+            .unwrap();
+        let top_glow: Vec<_> = pixels
+            .chunks_exact(stride)
+            .take(layout.image.y as usize - 2)
+            .map(|row| row[trigger.anchor.x as usize * 4 + 2])
+            .collect();
         assert!(
-            above_canvas
+            top_glow[0] == 0 && top_glow.iter().any(|&blue| blue > 5),
+            "{selected:?} 的顶部外发光应在画布内渐隐"
+        );
+        assert!(
+            pixels[pixels.len() - stride..]
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .any(|pixel| pixel[2] > 5),
-            "{selected:?} 的顶部外发光被画布截断"
+                .all(|pixel| pixel[2] == 0),
+            "{selected:?} 的底部外发光应在画布内渐隐"
         );
         if let Some((phase, glow)) = &previous {
             assert_eq!(elapsed, *phase, "{selected:?} 的流光相位发生跳变");
             assert!(
-                above_canvas
+                top_glow
                     .iter()
                     .zip(glow)
                     .all(|(before, after)| before.abs_diff(*after) <= 1),
                 "{selected:?} 的顶部光晕发生跳变"
             );
         } else {
-            previous = Some((elapsed, above_canvas.to_vec()));
+            previous = Some((elapsed, top_glow));
         }
     }
 }
@@ -1440,10 +1437,10 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
 fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
+        let raster_width = builtin.routed_layout(CANVAS).image.width;
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             // 拖动时使用原有的纹理宽度，线帽需贴合实际投影后的描边。
-            let raster_width = IMAGE_WIDTH;
             let outline = SvgImage::outline_half_width(layout.image.width, raster_width);
             for target in &layout.targets {
                 let Some(radius) = target.face_radius else {

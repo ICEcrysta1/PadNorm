@@ -96,7 +96,7 @@ controls:
     hit_size: [101.092, 101.092]
     shape_ids: [_摇杆_底座-2]
   - control: left_paddle1
-    anchor: [531.1483, 475.512]
+    anchor: [522.3805, 475.512]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
@@ -113,7 +113,7 @@ controls:
     hit_size: [34, 34]
     shape_ids: [switch_button_home]
   - control: right_paddle1
-    anchor: [668.963, 475.512]
+    anchor: [677.73083, 475.512]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false

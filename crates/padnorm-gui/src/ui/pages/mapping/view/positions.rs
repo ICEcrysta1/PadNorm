@@ -13,10 +13,9 @@ use serde::Deserialize;
 use super::super::Selection;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
-pub(super) const IMAGE_WIDTH: f32 = 476.0;
-pub(super) const IMAGE_TOP: f32 = 22.0;
 pub(super) const BUTTON_PITCH: f32 = 50.0;
 const BUTTON: Size = Size::new(DEFAULT_MAPPING_BUTTON_SIZE, DEFAULT_MAPPING_BUTTON_SIZE);
+pub(super) const BUTTON_ROW_HEIGHT: f32 = BUTTON.height + 2.0;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,7 +59,7 @@ impl Groups {
                     Side::Top => Point::new(x, 0.0),
                     Side::Left => Point::new(16.0, y),
                     Side::Right => Point::new(CANVAS.width - BUTTON.width - 16.0, y),
-                    Side::Bottom => Point::new(x, CANVAS.height - BUTTON.height - 2.0),
+                    Side::Bottom => Point::new(x, CANVAS.height - BUTTON_ROW_HEIGHT),
                 };
                 if positions[control]
                     .replace((side, Rectangle::new(position, BUTTON)))
