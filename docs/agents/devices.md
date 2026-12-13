@@ -82,7 +82,7 @@ crates/padnorm-core/src/mapping/
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
-└── pages/mapping/view/diagram.rs     从型号 ID 选择手柄轮廓与布局
+└── pages/mapping/view/diagram.rs     按输入型号的默认输出类型选择手柄轮廓与布局
 ```
 
 只允许修改目录树

@@ -378,7 +378,7 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 七种输入类型共用的三套轮廓和映射布局
+│   │   │   ├── gamepad/                 七种输入类型共用的四套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
 │   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局

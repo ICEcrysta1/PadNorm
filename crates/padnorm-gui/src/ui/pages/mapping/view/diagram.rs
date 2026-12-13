@@ -125,12 +125,11 @@ struct Builtin {
 }
 
 fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
-    if device.input_buttons.contains(&GamepadButton::LeftPaddle2) {
-        gamepad::DUALSENSE_EDGE
-    } else if device.has_touchpad() {
-        gamepad::DUALSENSE
-    } else {
-        gamepad::XBOX_360
+    match device.default_output {
+        OutputKind::DualSense => gamepad::DUALSENSE,
+        OutputKind::DualSenseEdge => gamepad::DUALSENSE_EDGE,
+        OutputKind::DualShock4 => gamepad::DUALSHOCK_4,
+        OutputKind::Xbox360 | OutputKind::Switch2Pro => gamepad::XBOX_360,
     }
 }
 

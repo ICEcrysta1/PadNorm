@@ -13,6 +13,10 @@ pub(crate) const DUALSENSE_EDGE: (&[u8], &str) = (
     include_bytes!("PlayStation Series/dualsense_edge.svg"),
     include_str!("PlayStation Series/dualsense_edge.yaml"),
 );
+pub(crate) const DUALSHOCK_4: (&[u8], &str) = (
+    include_bytes!("PlayStation Series/dualshock4.svg"),
+    include_str!("PlayStation Series/dualshock4.yaml"),
+);
 pub(crate) const XBOX_360: (&[u8], &str) = (
     include_bytes!("Xbox Series/xbox_series_s.svg"),
     include_str!("Xbox Series/xbox_360.yaml"),
