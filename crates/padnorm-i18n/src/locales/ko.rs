@@ -370,7 +370,6 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation은 0..=100 범위의 유한한 백분율 또는 null이어야 합니다" };
     (err_mapping_deadzone) => { "데드존은 유한한 백분율이며 0 <= inner_deadzone < outer_deadzone <= 100이어야 합니다" };
     (err_mapping_profile_name) => { "프로필 이름을 입력하세요" };
-    (err_mapping_profile_device) => { "매핑 프로필에 device 필드가 없거나 지정한 컨트롤러 모델이 지원되지 않습니다" };
     (err_mapping_delete_registered) => { "등록된 프로필만 삭제할 수 있습니다" };
     (err_mapping_delete_default) => { "기본 프로필이나 마지막 프로필은 삭제할 수 없습니다" };
     (err_mapping_delete_rollback) => { "프로필 삭제 실패: {error}; 프로필 목록 복원 실패: {rollback}" };

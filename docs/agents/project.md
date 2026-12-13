@@ -236,7 +236,7 @@ crates/padnorm-core/
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、按平台规则合并和更新设备记录、校验与字段修复、系统语言和插件语言切换通知
-│       └── profile.rs                 校验映射所属型号，处理跨型号导入、四层按键与轴、触摸板和局部插件参数，负责 YAML 编解码、逐项修复与三方合并
+│       └── profile.rs                 各型号共用的四层按键与轴、触摸板和局部插件参数，按当前输入型号解析默认输出，负责 YAML 编解码、逐项修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
     ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
     └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
@@ -272,7 +272,7 @@ crates/padnorm-core/
         │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
         └── settings/
             ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
-            └── profile_test.rs                    完整四层配置跨型号往返、绑定与自身切层校验
+            └── profile_test.rs                    完整四层配置往返、各型号的默认输出与指定输出、绑定与自身切层校验
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui

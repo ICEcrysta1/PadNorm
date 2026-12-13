@@ -370,7 +370,6 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation doit être un pourcentage fini entre 0 et 100 ou null" };
     (err_mapping_deadzone) => { "Les zones mortes doivent être des pourcentages finis avec 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "Saisissez un nom de profil" };
-    (err_mapping_profile_device) => { "Le champ device est absent du profil ou le modèle de manette indiqué n’est pas pris en charge" };
     (err_mapping_delete_registered) => { "Seuls les profils enregistrés peuvent être supprimés" };
     (err_mapping_delete_default) => { "Le profil par défaut ou le dernier profil ne peut pas être supprimé" };
     (err_mapping_delete_rollback) => { "Suppression du profil impossible : {error} ; restauration de la liste impossible : {rollback}" };

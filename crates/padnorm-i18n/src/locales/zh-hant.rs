@@ -370,7 +370,6 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation 必須是 0..=100 的有限百分比或 null" };
     (err_mapping_deadzone) => { "死區必須是有限百分比，並滿足 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "請輸入設定檔名稱" };
-    (err_mapping_profile_device) => { "映射設定檔缺少 device 欄位或指定的控制器型號不受支援" };
     (err_mapping_delete_registered) => { "只能刪除已登記的設定檔" };
     (err_mapping_delete_default) => { "不能刪除預設設定檔或最後一個設定檔" };
     (err_mapping_delete_rollback) => { "刪除設定檔失敗：{error}；恢復設定檔清單失敗：{rollback}" };

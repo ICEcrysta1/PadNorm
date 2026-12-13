@@ -487,36 +487,28 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
             .unwrap();
     assert!(stick.plugin(&Registry::default()).is_none());
     assert!(trigger.plugin(&Registry::default()).is_none());
-    for device in padnorm_gamepad::models::DEVICES {
-        let yaml = Profile::for_device(device).to_yaml().unwrap();
-        let yaml = yaml
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let target = "gamepad: south";
-        let unknown = yaml.replacen(
-            target,
-            "plugin: {plugin: 00000000-0000-4000-8000-000000000099, id: button}",
-            1,
-        );
-        assert_ne!(unknown, yaml);
-        let mut profile = Profile::parse_for_device(&unknown, device).unwrap();
-        for layer in &mut profile.layers {
-            layer
-                .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
-                .stick_mut()
-                .plugin = Some(stick.clone());
-            layer
-                .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
-                .trigger_mut()
-                .plugin = Some(trigger.clone());
-        }
-        let saved = profile.to_yaml().unwrap();
-        assert!(saved.contains("00000000-0000-4000-8000-000000000099"));
-        assert_eq!(Profile::parse_for_device(&saved, device).unwrap(), profile);
-        assert!(registry().unwrap().resolve_button(plugin.key()).is_none());
+    let yaml = Profile::default().to_yaml().unwrap();
+    let unknown = yaml.replacen(
+        "gamepad: south",
+        "plugin: {plugin: 00000000-0000-4000-8000-000000000099, id: button}",
+        1,
+    );
+    assert_ne!(unknown, yaml);
+    let mut profile = Profile::parse(&unknown).unwrap();
+    for layer in &mut profile.layers {
+        layer
+            .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
+            .stick_mut()
+            .plugin = Some(stick.clone());
+        layer
+            .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
+            .trigger_mut()
+            .plugin = Some(trigger.clone());
     }
+    let saved = profile.to_yaml().unwrap();
+    assert!(saved.contains("00000000-0000-4000-8000-000000000099"));
+    assert_eq!(Profile::parse(&saved).unwrap(), profile);
+    assert!(registry().unwrap().resolve_button(plugin.key()).is_none());
     drop(target);
     assert!(identity.upgrade().is_none());
     assert!(serde_saphyr::from_str::<Target>("{plugin: {plugin: '', id: button}}").is_err());

@@ -18,7 +18,6 @@ use padnorm_platform::directory_watch::ChangeWatch;
 use super::LoadedProfile;
 use super::Snapshot;
 use super::load_active;
-use super::parse_repairable;
 use super::repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
@@ -27,7 +26,7 @@ use crate::integrations::output::Output;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
 
-/// 配置始终携带所属型号，避免切换界面或热加载时应用到另一种设备。
+/// 热加载按目录定位接收更新的设备，映射内容与型号无关。
 #[derive(Clone, Debug)]
 pub(crate) struct DeviceProfile {
     pub(crate) device: &'static DeviceDefinition,
@@ -96,21 +95,21 @@ impl ProfileWatch {
         {
             (text, current.profile.clone())
         } else {
-            match parse_repairable(&path, &text, device)? {
-                Some(profile) => (text, profile),
-                None => {
+            match Profile::parse(&text) {
+                Ok(profile) => (text, profile),
+                Err(_) => {
                     let replacement = match &self.current {
                         Some(current) if current.path == path => current.profile_text.clone(),
                         Some(current) => current
                             .profile
                             .to_yaml()
                             .map_err(|error| error_at(&path, error))?,
-                        None => Profile::repair(&text, device)
-                            .unwrap_or_else(|_| Profile::for_device(device))
+                        None => Profile::repair(&text)
+                            .unwrap_or_default()
                             .to_yaml()
                             .map_err(|error| error_at(&path, error))?,
                     };
-                    repair_profile(&path, &text, &replacement, device)?
+                    repair_profile(&path, &text, &replacement)?
                 }
             }
         };

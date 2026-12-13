@@ -370,7 +370,6 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation は 0..=100 の有限の割合または null にしてください" };
     (err_mapping_deadzone) => { "デッドゾーンは有限の割合とし、0 <= inner_deadzone < outer_deadzone <= 100 を満たしてください" };
     (err_mapping_profile_name) => { "プロファイル名を入力してください" };
-    (err_mapping_profile_device) => { "マッピングプロファイルに device フィールドがないか、指定されたコントローラーの機種がサポートされていません" };
     (err_mapping_delete_registered) => { "登録済みのプロファイルのみ削除できます" };
     (err_mapping_delete_default) => { "既定または最後のプロファイルは削除できません" };
     (err_mapping_delete_rollback) => { "プロファイルの削除に失敗しました：{error}；一覧の復元にも失敗しました：{rollback}" };

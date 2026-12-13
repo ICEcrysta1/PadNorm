@@ -249,10 +249,9 @@ impl Layer {
     }
 }
 
-/// 各型号共用完整的四层映射，型号标识只记录配置归属。
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// 所有型号共用的四层映射，未指定输出时按当前输入设备选择。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
-    pub(crate) device: String,
     /// 未指定时使用输入类型对应的默认输出。切换输出时保留原有按钮目标。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputKind>,
@@ -262,43 +261,28 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn device_id(&self) -> &str {
-        &self.device
-    }
-
-    pub(crate) fn for_device(device: &DeviceDefinition) -> Self {
-        Self {
-            device: device.id.to_owned(),
-            output: None,
-            touchpad_split: false,
-            layers: Default::default(),
-        }
-    }
-
-    pub(crate) fn identify_device(&mut self, device: &DeviceDefinition) {
-        self.device = device.id.to_owned();
-    }
-
     pub fn output_kind(&self, device: &DeviceDefinition) -> OutputKind {
         self.output.unwrap_or(device.default_output)
     }
 
     /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
     /// 配置捡回到默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
-    pub(crate) fn repair(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+    pub(crate) fn repair(content: &str) -> io::Result<Self> {
         use serde_json::Value;
-        // 复用 parse_for_device 的 SourceValue 预处理：按原文恢复未加引号标量
+        // 与严格解析共用 SourceValue 预处理，按原文恢复未加引号标量
         // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤未知字段，
         // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
         let (root, _) = profile_source(content)?;
-        let mut profile = Self::for_device(device);
-        profile.output = root
-            .get("output")
-            .and_then(|value| OutputKind::deserialize(value).ok());
-        profile.touchpad_split = root
-            .get("touchpad_split")
-            .and_then(Value::as_bool)
-            .unwrap_or_default();
+        let mut profile = Self {
+            output: root
+                .get("output")
+                .and_then(|value| OutputKind::deserialize(value).ok()),
+            touchpad_split: root
+                .get("touchpad_split")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
+            ..Default::default()
+        };
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (layer, layer_value) in profile.layers.iter_mut().zip(layers) {
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
@@ -346,7 +330,7 @@ impl Profile {
         Ok(profile)
     }
 
-    pub(crate) fn parse_for_device(content: &str, device: &DeviceDefinition) -> io::Result<Self> {
+    pub(crate) fn parse(content: &str) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
         let (root, target_error) = profile_source(content)?;
         if let Some(error) = target_error {
@@ -356,7 +340,6 @@ impl Profile {
         for layer in &mut profile.layers {
             layer.fill_defaults();
         }
-        profile.identify_device(device);
         profile.validate()?;
         Ok(profile)
     }
@@ -407,7 +390,6 @@ impl Profile {
     /// 按配置类型选择最小的独立修改单位，包括整个目标、单个配置值及整组控制点。
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
         Self {
-            device: apply_draft_diff(&base.device, &ours.device, &theirs.device),
             output: apply_draft_diff(&base.output, &ours.output, &theirs.output),
             touchpad_split: apply_draft_diff(
                 &base.touchpad_split,
@@ -837,19 +819,7 @@ fn profile_source(content: &str) -> io::Result<(serde_json::Value, Option<Text>)
             filter_layer(layer, content, &mut target_error);
         }
     }
-    let root = root.into_value();
-    if root
-        .get("device")
-        .and_then(serde_json::Value::as_str)
-        .and_then(padnorm_gamepad::models::find)
-        .is_none()
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            message::err_mapping_profile_device(),
-        ));
-    }
-    Ok((root, target_error))
+    Ok((root.into_value(), target_error))
 }
 
 /// 只过滤未知控件和失效的关联配置，设备与输出协议不参与配置裁剪。

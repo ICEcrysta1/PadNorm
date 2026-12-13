@@ -85,7 +85,7 @@ PadNorm/
 │           ├── settings/
 │           │   ├── mod.rs                     设置与映射配置模型的声明和导出
 │           │   ├── configuration.rs           核心设置的 YAML 模型和校验、系统语言和插件语言切换通知
-│           │   └── profile.rs                 四层映射 YAML、校验来源型号和插件轴唯一性、跨型号导入与逐项恢复局部插件配置
+│           │   └── profile.rs                 各型号共用的四层映射 YAML、插件轴唯一性校验与局部插件配置逐项恢复
 │           ├── files/
 │           │   ├── mod.rs                     核心配置持久化入口，文件读写直接调用 files 包
 │           │   ├── background.rs              管理后台保存生命周期，将失败投递给调用方提供的出口

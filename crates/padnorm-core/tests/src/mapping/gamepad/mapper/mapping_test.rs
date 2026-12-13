@@ -42,7 +42,7 @@ fn remaps_use_physical_sources_and_merge_simultaneous_targets() {
     use GamepadButton::South;
     use GamepadButton::West;
     let device = padnorm_gamepad::models::DEVICES[0];
-    let mut profile = Profile::for_device(device);
+    let mut profile = Profile::default();
     for (source, gamepad) in [
         (South, East),
         (East, South),
@@ -110,7 +110,7 @@ fn toggle_and_turbo_follow_edges_and_reload_for_all_output_types() {
             mouse: Action::Left,
         },
     ] {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         let binding = profile.layers[0].binding_mut(South).unwrap();
         binding.target = target.clone();
         binding.turbo = true;
@@ -158,7 +158,7 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
     use GamepadButton::LeftTrigger;
     use GamepadButton::South;
     let device = padnorm_gamepad::models::DEVICES[0];
-    let mut profile = Profile::for_device(device);
+    let mut profile = Profile::default();
     let layer = &mut profile.layers[0];
     layer.edit_axis(Axis::LeftTrigger).trigger_mut().actuation = Some(80.0);
     let binding = layer.binding_mut(LeftTrigger).unwrap();
@@ -194,7 +194,7 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
         .iter()
         .filter(|d| d.input_capabilities().has_touchpad())
     {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         let pad = &mut profile.layers[0].touchpad;
         pad.whole.touch = Some(ButtonBinding::identity(South));
         pad.whole.press = Some(ButtonBinding::identity(East));
@@ -248,8 +248,7 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
             },
         );
     }
-    let device = &padnorm_gamepad::models::STANDARD;
-    let mut profile = Profile::for_device(device);
+    let mut profile = Profile::default();
     let layer = &mut profile.layers[0];
     layer.binding_mut(Misc2).unwrap().target = South.into();
     layer.binding_mut(Touchpad).unwrap().target = East.into();
@@ -289,14 +288,16 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
     assert!(!output.button(LeftPaddle2).pressed);
     assert!(output.button(DpadUp).pressed && output.button(DpadDown).pressed);
 
-    let mut profile = Profile::for_device(device);
+    let profile = Profile {
+        touchpad_split: true,
+        ..Default::default()
+    };
     let shift = ButtonBinding {
         toggle: true,
         ..ButtonBinding::identity(Target::System {
             system: system::Button::Shift1,
         })
     };
-    profile.touchpad_split = true;
     for (button, capabilities) in [
         (Misc2, InputCapabilities::default()),
         (Touchpad, input.raw.capabilities(true)),
@@ -315,7 +316,6 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
 
 #[test]
 fn reload_uses_the_same_registry_and_device_capabilities() {
-    let device = padnorm_gamepad::models::DEVICES[0];
     let mut registry = Registry::default();
     registry
         .register(serde_saphyr::from_str(
@@ -326,7 +326,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
     let stick = registry.sticks()[0].clone();
     let capabilities =
         InputCapabilities::new([GamepadButton::South, GamepadButton::Touchpad], [], true);
-    let mut profile = Profile::for_device(device);
+    let mut profile = Profile::default();
     let mut mapper = Mapper::new(profile.clone(), capabilities, Arc::new(registry));
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::Touchpad).unwrap().target = Target::Plugin {
@@ -384,7 +384,7 @@ fn plugins_without_a_session_skip_input_frame_construction() {
     registry.register(serde_saphyr::from_str("id: colors\nguid: 00000000-0000-4000-8000-000000000099\nname: {en: Colors}\nthemes: [{id: blue, name: {en: Blue}}]").unwrap()).unwrap();
     let guid = registry.manifests()[0].guid.clone();
     let device = padnorm_gamepad::models::DEVICES[0];
-    let mut profile = Profile::for_device(device);
+    let mut profile = Profile::default();
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
         plugin: registry.button_targets()[0].clone(),
@@ -465,7 +465,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000010, id: trigger}")
             .unwrap();
     for device in padnorm_gamepad::models::DEVICES {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         let (south, east) = (GamepadButton::South, GamepadButton::East);
         let layer = &mut profile.layers[0];
         layer.binding_mut(south).unwrap().target = missing.clone();
@@ -563,7 +563,7 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
 
     let left = GamepadButton::LeftTrigger;
     let right = GamepadButton::RightTrigger;
-    let mut profile = Profile::for_device(DEVICES[0]);
+    let mut profile = Profile::default();
     let layer = &mut profile.layers[0];
     layer.binding_mut(left).unwrap().target = right.into();
     layer
@@ -656,7 +656,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     registry
         .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
-    let mut profile = Profile::for_device(DEVICES[0]);
+    let mut profile = Profile::default();
     let trigger = profile.layers[0]
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut();
@@ -780,7 +780,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         .unwrap();
     let registry = Arc::new(Registry::load(&root).unwrap());
     for device in DEVICES {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         let source = device.input_buttons[0];
         for layer in &mut profile.layers {
             layer
@@ -934,7 +934,7 @@ fn plugin_local_values_follow_input_arbitration() {
     let pedal = registry.triggers()[0].clone();
 
     for device in DEVICES {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()
@@ -943,7 +943,7 @@ fn plugin_local_values_follow_input_arbitration() {
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
             .plugin = Some(axis.clone());
-        assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
+        assert!(Profile::parse(&profile.to_yaml().unwrap()).is_err());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
@@ -960,7 +960,7 @@ fn plugin_local_values_follow_input_arbitration() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .plugin = Some(pedal.clone());
-        assert!(Profile::parse_for_device(&profile.to_yaml().unwrap(), device).is_err());
+        assert!(Profile::parse(&profile.to_yaml().unwrap()).is_err());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
             .trigger_mut()
@@ -1009,7 +1009,7 @@ fn plugin_local_values_follow_input_arbitration() {
             plugin: action.clone(),
         };
         let yaml = profile.to_yaml().unwrap();
-        let profile = Profile::parse_for_device(&yaml, device).unwrap();
+        let profile = Profile::parse(&yaml).unwrap();
         assert!(profile.layers[1].plugin_config().is_empty());
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
         for (pressed, left, right, button_speed) in [
@@ -1111,7 +1111,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
             .unwrap();
     let plugin = registry.button_targets()[0].clone();
     for device in padnorm_gamepad::models::DEVICES {
-        let mut profile = Profile::for_device(device);
+        let mut profile = Profile::default();
         for source in &device.input_buttons[..2] {
             profile.layers[0].binding_mut(*source).unwrap().target = Target::Plugin {
                 plugin: plugin.clone(),
@@ -1136,7 +1136,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
                 assert_eq!(output.button(button), input.raw.control(button).unwrap());
             }
         }
-        mapper.replace(Profile::for_device(device));
+        mapper.replace(Profile::default());
         assert!(mapper.output.plugins.is_empty());
     }
 }
@@ -1165,13 +1165,14 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
     }
     let registry = Arc::new(registry);
     let targets = registry.button_targets();
-    let device = &padnorm_gamepad::models::STANDARD;
     let left = Some([0.25, 0.375]);
     let moved = Some([0.375, 0.625]);
     let right = Some([0.75, 0.5]);
     for split in [false, true] {
-        let mut profile = Profile::for_device(device);
-        profile.touchpad_split = split;
+        let mut profile = Profile {
+            touchpad_split: split,
+            ..Default::default()
+        };
         let touchpad = &mut profile.layers[0].touchpad;
         touchpad.left.touch = Some(ButtonBinding::identity(Target::Plugin {
             plugin: targets[0].clone(),
@@ -1258,8 +1259,10 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
     let touch = Some([0.25, 0.5]);
     let moved = Some([0.375, 0.75]);
     for (index, local) in [true, false].into_iter().enumerate() {
-        let mut profile = Profile::for_device(device);
-        profile.touchpad_split = true;
+        let mut profile = Profile {
+            touchpad_split: true,
+            ..Default::default()
+        };
         let target = Target::Plugin {
             plugin: registry.button_targets()[index].clone(),
         };
@@ -1321,7 +1324,6 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
 
 mod shift_tests {
     use padnorm_gamepad::models::DEVICES;
-    use padnorm_gamepad::models::DeviceDefinition;
     use padnorm_gamepad::models::OutputKind;
 
     use super::Input;
@@ -1349,8 +1351,8 @@ mod shift_tests {
         input
     }
 
-    fn profile(device: &DeviceDefinition, toggle: bool) -> Profile {
-        let mut profile = Profile::for_device(device);
+    fn profile(toggle: bool) -> Profile {
+        let mut profile = Profile::default();
         let [first, second, output] = SOURCES;
         *profile.layers[0].binding_mut(first).unwrap() = ButtonBinding {
             toggle,
@@ -1403,7 +1405,7 @@ mod shift_tests {
     #[test]
     fn output_only_change_and_release_preserve_shift_state() {
         let device = DEVICES[0];
-        let mut settings = profile(device, true);
+        let mut settings = profile(true);
         let mut mapper = Mapper::new(
             settings.clone(),
             device.input_capabilities(),
@@ -1429,7 +1431,7 @@ mod shift_tests {
         for device in DEVICES {
             for release_parent_first in [false, true] {
                 let mut mapper = Mapper::new(
-                    profile(device, false),
+                    profile(false),
                     device.input_capabilities(),
                     Default::default(),
                 );
@@ -1453,7 +1455,7 @@ mod shift_tests {
     #[test]
     fn toggle_shift_can_be_released_from_another_layer_and_shift0_is_temporary() {
         for device in DEVICES {
-            let mut profile = profile(device, true);
+            let mut profile = profile(true);
             profile.layers[1].binding_mut(SOURCES[1]).unwrap().target = Target::System {
                 system: SystemButton::Shift0,
             };
@@ -1475,7 +1477,7 @@ mod shift_tests {
     #[test]
     fn shift_edges_use_one_layer_and_reload_does_not_reactivate_held_shift() {
         for device in DEVICES {
-            let profile = profile(device, false);
+            let profile = profile(false);
             let mut mapper = Mapper::new(
                 profile.clone(),
                 device.input_capabilities(),
@@ -1503,7 +1505,7 @@ mod shift_tests {
     fn entering_a_layer_preserves_new_toggle_edges_but_does_not_replay_held_keys() {
         for device in DEVICES {
             for held_before_shift in [false, true] {
-                let mut profile = profile(device, false);
+                let mut profile = profile(false);
                 profile.layers[1].binding_mut(SOURCES[2]).unwrap().toggle = true;
                 let mut mapper =
                     Mapper::new(profile, device.input_capabilities(), Default::default());
@@ -1535,7 +1537,7 @@ mod shift_tests {
         registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
         for device in DEVICES {
             for side in 0..2 {
-                let mut profile = profile(device, false);
+                let mut profile = profile(false);
                 let trigger = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger][side];
                 profile.layers[0].binding_mut(trigger).unwrap().target = Target::System {
                     system: SystemButton::Shift1,
@@ -1608,7 +1610,7 @@ mod shift_tests {
     fn nested_shift_release_stays_consumed_when_plugin_outputs_are_remixed() {
         for device in DEVICES {
             for side in 0..2 {
-                let mut profile = Profile::for_device(device);
+                let mut profile = Profile::default();
                 profile.layers[0].binding_mut(SOURCES[2]).unwrap().target = Target::System {
                     system: SystemButton::Shift1,
                 };
@@ -1668,7 +1670,7 @@ mod shift_tests {
                 (TouchpadSide::Whole, false),
                 (TouchpadSide::Whole, true),
             ] {
-                let mut profile = profile(device, false);
+                let mut profile = profile(false);
                 let split = side == TouchpadSide::Left;
                 profile.touchpad_split = split;
                 profile.layers[0].touchpad.region_mut(side).touch = Some(ButtonBinding {
@@ -1711,7 +1713,7 @@ mod shift_tests {
             .iter()
             .filter(|device| device.input_capabilities().has_touchpad())
         {
-            let mut profile = profile(device, false);
+            let mut profile = profile(false);
             profile.touchpad_split = true;
             profile.layers[0].touchpad.left.press =
                 Some(ButtonBinding::identity(Target::Keyboard {

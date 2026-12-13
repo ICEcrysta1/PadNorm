@@ -52,9 +52,9 @@ fn device() -> &'static DeviceDefinition {
 }
 
 #[test]
-fn startup_snapshot_and_watch_share_cross_device_profile_loading() {
+fn startup_snapshot_and_watch_share_profile_loading() {
     let directory = std::env::temp_dir().join(format!(
-        "padnorm-cross-device-profile-{}-{}",
+        "padnorm-profile-watch-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -65,7 +65,7 @@ fn startup_snapshot_and_watch_share_cross_device_profile_loading() {
     let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let initial = load_active(&directory, &settings, xbox).unwrap();
     let path = initial.path.clone();
-    let mut source = Profile::for_device(device());
+    let mut source = Profile::default();
     source.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
@@ -91,13 +91,6 @@ fn startup_snapshot_and_watch_share_cross_device_profile_loading() {
     assert!(watch.read(&directory, &settings).unwrap().is_none());
     assert_eq!(watch.current.as_ref().unwrap().profile, loaded);
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
-    // 不支持的型号不能被当作损坏内容，启动、热重载和已有编辑器都不得覆盖原文件。
-    let unsupported = yaml.replace("device: dualsense_edge\n", "");
-    fs::write(&path, &unsupported).unwrap();
-    assert!(load_active(&directory, &settings, xbox).is_err());
-    assert!(watch.read(&directory, &settings).is_err());
-    assert!(watch.current.unwrap().save(&directory, &loaded).is_err());
-    assert_eq!(fs::read_to_string(&path).unwrap(), unsupported);
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -128,7 +121,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     let initial = load_active(&directory, &settings, device()).unwrap();
     let path = initial.path.clone();
     assert_eq!(path, directory.join("dualsense_edge/default.yaml"));
-    assert_eq!(initial.profile, Profile::for_device(device()));
+    assert_eq!(initial.profile, Profile::default());
     let original = fs::read_to_string(&path).unwrap();
     load_active(&directory, &settings, device()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
@@ -163,7 +156,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
             })
         });
         // 一种型号的损坏配置不能阻止另一种型号继续更新。
-        let mut changed = Profile::for_device(device());
+        let mut changed = Profile::default();
         changed.layers[0]
             .binding_mut(GamepadButton::South)
             .unwrap()
@@ -185,7 +178,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         assert_eq!(applied.profile, changed);
         // 启动时损坏的未连接型号被修复为默认配置并参与热加载。
         let other_applied = first_profiles.remove(other.id).unwrap();
-        assert_eq!(other_applied.profile, Profile::for_device(other));
+        assert_eq!(other_applied.profile, Profile::default());
         assert_ne!(fs::read_to_string(&other_path).unwrap(), "buttons: [");
         // 持久列表的新增和移除都必须通知设备线程，不能只观察全局开关。
         for remembered in [true, false] {
@@ -308,7 +301,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                 .profile,
         );
         check(&mut mapper, GamepadButton::East);
-        let mut other_profile = Profile::for_device(other);
+        let mut other_profile = Profile::default();
         other_profile.layers[0]
             .binding_mut(GamepadButton::West)
             .unwrap()
@@ -367,7 +360,7 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
         GamepadButton::South,
     ];
     for i in 0..24 {
-        let mut profile = Profile::for_device(device());
+        let mut profile = Profile::default();
         profile.layers[0]
             .binding_mut(GamepadButton::South)
             .unwrap()
@@ -375,7 +368,7 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
         save_file(&path, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
     }
     // 最终配置与循环中任何份都不同，确保必然触发一次更新。
-    let mut final_profile = Profile::for_device(device());
+    let mut final_profile = Profile::default();
     final_profile.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
@@ -458,7 +451,7 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
         }
     }
     let baseline = baseline.unwrap();
-    assert_eq!(baseline.profile, Profile::for_device(device()));
+    assert_eq!(baseline.profile, Profile::default());
     let watch_revision = revision.clone();
     let handle = thread::spawn(move || {
         catalog.run(sender, output, watch_revision, || {
@@ -469,7 +462,7 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     // 已发布的启动基线不再给设备线程和显示端重复投递。
     assert!(display.recv_timeout(Duration::from_millis(600)).is_err());
     assert!(receiver.try_recv().is_err());
-    let mut changed = Profile::for_device(device());
+    let mut changed = Profile::default();
     changed.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
