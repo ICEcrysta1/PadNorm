@@ -9,10 +9,13 @@
 根 Cargo workspace 包含主程序和 `crates/` 下的包，排除整个 `plugins/` 目录。接口包只依赖 Serde，并定义插件主题回调采用的 `ThemeAppearance` 与 `ThemeRadii`。主程序启动时读取 EXE 同级插件目录的声明，会话运行时加载外置 `main.lua`；修改插件后重启生效，无须重新编译。接口与使用说明见 `docs/plugins/README.md`。
 
 ```text
-Vision_output/
+PadNorm/
 ├── Cargo.toml                         工作区成员与公共依赖，含 ureq 在线清单请求
 ├── crates/
 │   ├── files/                        独立的文件读写、条件替换、目录边界检查和通用监视
+│   ├── padnorm-gamepad/src/
+│   │   ├── controls.rs                按键与插件抽象控件身份的对应关系
+│   │   └── models.rs                  实体输入能力与插件配置表单可选的手柄按键
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
 │   ├── padnorm-i18n/                  前端的插件界面文案与结构化诊断渲染
 │   ├── padnorm-theme/src/lib.rs        共享默认配色、圆角和排版，合并插件接口包提供的可选 RGB 与圆角覆盖
@@ -47,7 +50,7 @@ Vision_output/
 │   │       ├── main.rs                校验在线预览图标的 PNG 格式与尺寸，解码并缓存可显示结果，过滤过期结果
 │   │       ├── plugin/
 │   │       │   ├── mod.rs             插件页面与配置表单的模块声明及导出
-│   │       │   ├── configuration.rs   共用声明式配置表单，按多语言字段声明生成开关、单独或并排滑块和指定型号的手柄按钮选择
+│   │       │   ├── configuration.rs   共用声明式配置表单，按多语言字段声明生成开关、单独或并排滑块，按输入能力列出可选手柄按键
 │   │       │   ├── images.rs          校验本地图片路径，读取插件 PNG 并调用通用控件包解码、复用图片句柄并记录图标警告
 │   │       │   ├── state/
 │   │       │   │   ├── mod.rs          状态与消息模块声明及导出
@@ -58,7 +61,7 @@ Vision_output/
 │   │       │       ├── layout.rs       插件页切换与页面布局
 │   │       │       ├── local.rs        本地安装项展示、分组与排序
 │   │       │       ├── online.rs       在线库、断网管理、安装更新操作与预览详情
-│   │       │       ├── properties.rs   本地详情、能力配置和诊断信息
+│   │       │       ├── properties.rs   本地详情、配置和诊断信息，按核心提供的控件、主题能力和会话状态渲染
 │   │       │       └── components.rs   共用搜索、排序、分组标题、PNG 图标和能力控件
 │   │       ├── setting/
 │   │       │   ├── mod.rs             设置页模块声明与导出
@@ -93,14 +96,14 @@ Vision_output/
 │           ├── app.rs                         隐藏插件工作进程分派，向前端回调提供核心会话和退出回执
 │           ├── plugins/
 │           │   ├── mod.rs                      插件模块声明与统一入口
-│           │   ├── registry.rs                 插件分类扫描、GUID 冲突、不可变注册快照、控件索引及已注册按钮图标定位
+│           │   ├── registry.rs                 插件分类扫描、按来源与 GUID 定位已安装条目、刷新时保留未替换目录的有效归属并按启动顺序校验替换目录、判定条目启用状态、绑定与局部配置的 GUID 规范化、不可变注册快照及控件索引
 │           │   ├── preferences.rs              共用偏好模型、读取与损坏条目修复
-│           │   ├── manifest.rs                 插件清单读取、声明校验的字段诊断及相对路径校验
+│           │   ├── manifest.rs                 本地与在线清单的控件枚举、映射和主题能力、设备会话需求、声明校验的字段诊断及相对路径校验
 │           │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
 │           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览图标的原始字节、比较点分数字版本、按清单下载资源，经 files 包写入安装前暂存目录
 │           │   ├── lua.rs                     可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调及主题值反序列化、返回值转换与异步任务取消
-│           │   ├── runtime.rs                 维护插件会话相位、超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
+│           │   ├── runtime.rs                 合并注册、启用和设备会话状态，维护超时、待处理输入与输出有效期，按GUID与静态配置重用或重新Init，统一判定复位及调度定时和主动重算，分流诊断，通过平台端点连接工作进程并持有回收守卫
 │           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │           └── mapping/
 │               └── gamepad/
@@ -109,7 +112,6 @@ Vision_output/
 │                   │   ├── mod.rs                 手柄映射模块声明与导出
 │                   │   ├── mapping.rs             抽象输入、Shift 与插件映射结果合并、独立于槽位模式的半区插件绑定
 │                   │   └── contributions.rs       会话共享的插件注册快照、按采样共享原始输入、按绑定共享预解析曲线与局部参数、曲线前的轴输入、按键归属、按有效绑定选择单触点及异步贡献
-│                   ├── device/models.rs           实体输入能力与插件抽象控件身份
 │                   └── controls/axes.rs           归一化摇杆和扳机处理及轴插件绑定
 ├── docs/plugins/                      LuaJIT SDK 的可分发内容
 │   ├── README.md                      开发、调试与发布说明

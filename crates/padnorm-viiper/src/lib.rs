@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 use std::ptr::null_mut;
 
+use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
 use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
@@ -36,6 +37,18 @@ enum Protocol {
     DualShock4(Submit<dualsense::Ds4State>),
     Xbox360(Submit<xbox::OutputReport>),
     Switch2Pro(Submit<switch::DeviceState>),
+}
+
+fn encode_buttons(
+    controls: &[GamepadButton],
+    output: &GamepadOutput,
+    mask: impl Fn(GamepadButton) -> u32,
+) -> u32 {
+    controls
+        .iter()
+        .copied()
+        .filter(|&button| output.button(button).pressed)
+        .fold(0, |bits, button| bits | mask(button))
 }
 
 pub struct Endpoint {

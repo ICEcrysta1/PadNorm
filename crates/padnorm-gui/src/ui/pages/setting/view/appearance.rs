@@ -2,12 +2,9 @@
 
 use iced_controls::Element;
 use iced_controls::layout as control_layout;
-use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
-use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::style::system_font_families;
 use iced_controls::text as control_text;
@@ -17,6 +14,7 @@ use padnorm_i18n::message;
 use padnorm_plugin_api::ControlId;
 
 use super::super::Message;
+use super::setting_row;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -127,19 +125,5 @@ fn selection_row<'a>(
     hint: &'static str,
     picker: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    container(
-        row![
-            column![
-                control_text::label(palette, title).line_height(Pixels(19.0)),
-                control_text::caption(palette, hint).line_height(Pixels(16.0)),
-            ]
-            .spacing(3)
-            .width(Fill),
-            container(picker).width(200),
-        ]
-        .spacing(12)
-        .align_y(iced_controls::layout::Center),
-    )
-    .padding(12)
-    .into()
+    setting_row(palette, title, hint, container(picker).width(200))
 }

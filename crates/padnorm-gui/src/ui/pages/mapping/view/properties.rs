@@ -1,5 +1,6 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use iced_controls::Element;
@@ -41,6 +42,7 @@ use padnorm_core::mapping::gamepad::CURVE_POINT_COUNT;
 use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::mapping::gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -135,6 +137,7 @@ pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
     output: OutputKind,
     capabilities: InputCapabilities,
+    touchpad_split: bool,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
@@ -147,6 +150,7 @@ impl<'a> From<&'a Page> for Editor<'a> {
             device: page.device,
             output: page.draft.output_kind(page.device),
             capabilities: page.capabilities,
+            touchpad_split: page.draft.touchpad_split,
             selection: page.selected,
             profile: &page.draft.layers[page.layer],
             layer: page.layer,
@@ -166,17 +170,14 @@ pub(super) fn view<'a>(
         device,
         output,
         capabilities,
+        touchpad_split,
         selection,
         profile,
         layer,
         dirty,
     } = editor;
     let selected_binding = if let Selection::Button(button) = selection {
-        #[expect(clippy::expect_used, reason = "选中的可用按钮来自当前设备的映射草稿")]
-        let binding = profile
-            .binding(button)
-            .expect("映射草稿包含当前选中的按钮绑定");
-        Some((button, binding))
+        profile.binding(button).map(|binding| (button, binding))
     } else {
         None
     };
@@ -188,7 +189,7 @@ pub(super) fn view<'a>(
             (message::ui_trigger(), message::mapping_reset_trigger())
         }
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
-        Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
+        Selection::Touchpad(_) => (message::gamepad_touchpad(), message::mapping_reset_region()),
     };
     let kind = match selected_binding.map(|(_, binding)| &binding.target) {
         Some(Target::Keyboard { .. }) => message::ui_keyboard(),
@@ -197,12 +198,25 @@ pub(super) fn view<'a>(
         Some(Target::Plugin { .. }) => message::ui_plugin(),
         _ => kind,
     };
-    let selected = control_layout::selection_summary(
-        palette,
-        graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
-        selection.label(device),
-        None::<&str>,
-    );
+    let available = || Selection::available(capabilities, touchpad_split);
+    let layout = device.input_capabilities();
+    let selected = if available().any(|item| !item.is_supported(layout)) {
+        select::with_icon(
+            palette,
+            &available().collect::<Vec<_>>(),
+            Some(selection),
+            Some(Message::Select),
+            move |item| item.label(device).to_owned(),
+            move |item| item.icon(palette, device.default_output).into(),
+        )
+    } else {
+        control_layout::selection_summary(
+            palette,
+            graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
+            selection.label(device),
+            None::<&str>,
+        )
+    };
 
     let heading = row![
         caption(palette, breadcrumb(&[message::mapping_properties(), kind])),
@@ -239,10 +253,6 @@ pub(super) fn view<'a>(
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
-                    matches!(
-                        device.default_output,
-                        OutputKind::Xbox360 | OutputKind::Switch2Pro
-                    ),
                     output,
                     registry,
                 ))
@@ -264,13 +274,11 @@ pub(super) fn view<'a>(
             .map(move |edit| Message::Binding(button.into(), edit)),
         );
     } else if let Selection::Touchpad(side) = selection {
-        content = content.push(touchpad_fields(
-            palette, output, side, profile, layer, registry, icons,
-        ));
+        content = content.push(touchpad_fields(palette, &editor, side, registry, icons));
     }
 
     let mut forms = Vec::new();
-    for slot in selection.plugin_slots().into_iter().flatten() {
+    for slot in selection.supported_slots(capabilities) {
         let Some(target) = profile.plugin_target(slot) else {
             continue;
         };
@@ -374,22 +382,23 @@ pub(super) fn view<'a>(
 
 fn touchpad_fields<'a>(
     palette: Palette,
-    output: OutputKind,
+    editor: &Editor<'_>,
     side: TouchpadSide,
-    profile: &Layer,
-    layer: usize,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Column<'a, Message> {
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
     for action in TouchpadAction::ALL {
+        let source = PressSource::Touchpad(side, action);
+        if !editor.capabilities.supports(source) {
+            continue;
+        }
         let label = match action {
             TouchpadAction::Touch => message::mapping_touch(),
             TouchpadAction::Press => message::mapping_press(),
         };
-        let source = PressSource::Touchpad(side, action);
-        let binding = profile.binding(source).cloned();
+        let binding = editor.profile.binding(source).cloned();
         let is_mapped = binding.is_some();
         let mut behavior = column![control_layout::field(
             palette,
@@ -406,8 +415,16 @@ fn touchpad_fields<'a>(
         .width(Fill);
         if let Some(binding) = binding {
             behavior = behavior.push(
-                binding_fields(palette, output, binding, source, layer, registry, icons)
-                    .map(move |edit| Message::Binding(source, edit)),
+                binding_fields(
+                    palette,
+                    editor.output,
+                    binding,
+                    source,
+                    editor.layer,
+                    registry,
+                    icons,
+                )
+                .map(move |edit| Message::Binding(source, edit)),
             );
         }
         content = content.push(behavior);
@@ -487,12 +504,6 @@ fn binding_fields<'a>(
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Element<'a, BindingEdit> {
     let output_buttons = output.output_buttons();
-    let source_button = source.output_button();
-    let default_button = if output_buttons.contains(&source_button) {
-        source_button
-    } else {
-        GamepadButton::South
-    };
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
@@ -554,7 +565,7 @@ fn binding_fields<'a>(
     let output_type = output_type(
         palette,
         binding.target.clone(),
-        default_button,
+        output.default_button(source),
         layer,
         registry.button_targets().first().cloned(),
     );
@@ -623,7 +634,7 @@ fn binding_fields<'a>(
 }
 
 fn system_targets(layer: usize) -> &'static [SystemButton] {
-    static TARGETS: OnceLock<[Vec<SystemButton>; 4]> = OnceLock::new();
+    static TARGETS: OnceLock<[Vec<SystemButton>; SystemButton::ALL.len()]> = OnceLock::new();
     &TARGETS.get_or_init(|| {
         std::array::from_fn(|layer| {
             SystemButton::ALL
@@ -654,9 +665,9 @@ fn stick_fields<'a>(
         (config.response_curve(), Vec::new())
     };
     let output = if left {
-        message::mapping_left_stick()
+        message::gamepad_left_stick()
     } else {
-        message::mapping_right_stick()
+        message::gamepad_right_stick()
     };
     let fixed_output = container(body(palette, output))
         .width(Fill)
@@ -746,12 +757,11 @@ fn trigger_fields<'a>(
     palette: Palette,
     config: &TriggerConfig,
     other: &[&TriggerTarget],
-    has_native_threshold: bool,
     output: OutputKind,
     registry: &'a Registry,
 ) -> Column<'a, Message> {
     // 仅在预览中使用设备能表示的扳机模式，切换回模拟设备时保留原配置。
-    let digital_only = output == OutputKind::Switch2Pro;
+    let digital_only = !output.has_analog_triggers();
     let digital_config;
     let config = if digital_only && config.output_mode != TriggerOutput::Digital {
         digital_config = TriggerConfig {
@@ -762,30 +772,25 @@ fn trigger_fields<'a>(
     } else {
         config
     };
-    let native_threshold = has_native_threshold
-        .then_some(padnorm_core::mapping::gamepad::models::XBOX_TRIGGER_THRESHOLD);
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
-    let (points, markers, digital, output_unknown) = if config.curve == Curve::Custom {
+    let samples = || {
+        config
+            .response_curve(Some(DEFAULT_TRIGGER_THRESHOLD))
+            .unwrap_or_default()
+    };
+    let (points, markers, digital) = if config.curve == Curve::Custom {
         let (points, markers) =
             curve_preview(&config.curve_parameters, boundaries, 1.0, |strength| {
                 config.response_at(strength)
             });
         let digital = if config.output_mode == TriggerOutput::Digital {
-            config.response_curve(native_threshold)
+            samples()
         } else {
-            Some(Vec::new())
+            Vec::new()
         };
-        let output_unknown = digital.is_none();
-        (points, markers, digital.unwrap_or_default(), output_unknown)
+        (points, markers, digital)
     } else {
-        let samples = config.response_curve(native_threshold);
-        let output_unknown = samples.is_none();
-        (
-            samples.unwrap_or_default(),
-            Vec::new(),
-            Vec::new(),
-            output_unknown,
-        )
+        (samples(), Vec::new(), Vec::new())
     };
     let mut content = column![
         axis_plugin_picker(
@@ -822,9 +827,7 @@ fn trigger_fields<'a>(
     ]
     .spacing(14)
     .width(Fill);
-    if output_unknown {
-        content = content.push(caption(palette, message::mapping_digital_trigger_hint()));
-    } else if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
+    if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
         content = content.push(caption(palette, message::mapping_custom_digital_preview()));
     } else if config.quick_trigger {
         content = content.push(caption(palette, message::mapping_trigger_preview_hint()));
@@ -862,16 +865,8 @@ fn trigger_fields<'a>(
             body(palette, message::mapping_trigger_advanced()).color(palette.text),
             toggle_row(
                 palette,
-                if has_native_threshold {
-                    message::mapping_default_actuation()
-                } else {
-                    message::mapping_preserve_press()
-                },
-                if has_native_threshold {
-                    message::mapping_native_actuation_hint()
-                } else {
-                    message::mapping_custom_actuation_hint()
-                },
+                message::mapping_default_actuation(),
+                message::mapping_native_actuation_hint(&DEFAULT_TRIGGER_THRESHOLD, &u8::MAX),
                 config.actuation.is_none(),
                 Message::DefaultActuation(config.actuation.is_some()),
             ),
@@ -1041,7 +1036,7 @@ fn curve_fields(
 fn toggle_row<Message: Clone + 'static>(
     palette: Palette,
     label: &'static str,
-    description: &'static str,
+    description: impl Into<Cow<'static, str>>,
     value: bool,
     message: Message,
 ) -> Element<'static, Message> {
@@ -1120,7 +1115,7 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 #[path = "../../../../../tests/src/ui/pages/mapping/view/properties_test.rs"]
 mod tests;
 
-fn curve_labels() -> [std::borrow::Cow<'static, str>; 4] {
+fn curve_labels() -> [Cow<'static, str>; 4] {
     let (minimum, maximum, output_maximum) = padnorm_i18n::display::PERCENT_SCALE_LABELS;
     [
         message::mapping_curve_output().into(),

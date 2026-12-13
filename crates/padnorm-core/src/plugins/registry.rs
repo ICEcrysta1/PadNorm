@@ -24,6 +24,7 @@ use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
+use serde::Deserialize;
 
 use super::manifest::invalid;
 use super::manifest::read_configuration;
@@ -49,7 +50,8 @@ pub struct Diagnostic {
 /// 收集已经接入的插件声明；不负责脚本加载或插件算法。
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
-    pub(super) entries: Vec<PluginEntry>,
+    entries: Vec<PluginEntry>,
+    installed: BTreeMap<PluginSource, BTreeMap<String, usize>>,
     pub(super) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
     pub(super) directories: Vec<PathBuf>,
@@ -57,18 +59,22 @@ pub struct Registry {
     triggers: Vec<TriggerTarget>,
     diagnostics: Vec<Diagnostic>,
     pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
-    locations: [BTreeMap<Arc<ControlId>, (usize, usize)>; 3],
+    button_locations: BTreeMap<ButtonTarget, (usize, usize)>,
+    stick_locations: BTreeMap<StickTarget, (usize, usize)>,
+    trigger_locations: BTreeMap<TriggerTarget, (usize, usize)>,
     pub(crate) preferences: BTreeMap<String, Preference>,
 }
 
 /// 安装来源只决定目录和管理页面，插件及映射身份仍使用 GUID。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PluginSource {
     Offline,
     Online,
 }
 
 impl PluginSource {
+    pub(super) const ALL: [Self; 2] = [Self::Offline, Self::Online];
+
     pub(crate) fn folder(self) -> &'static str {
         match self {
             Self::Offline => "offline",
@@ -179,9 +185,20 @@ pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
     Ok(())
 }
 
+/// 绑定与局部配置使用同一 GUID 格式，保留旧插件标识和控件 ID 的大小写。
+pub(crate) fn deserialize_control_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<ControlId, D::Error> {
+    let mut key = ControlId::deserialize(deserializer)?;
+    if validate_guid(&key.plugin).is_ok() {
+        key.plugin.make_ascii_lowercase();
+    }
+    Ok(key)
+}
+
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
 macro_rules! control_target {
-    ($name:ident, $field:ident, $list:ident, $kind:expr) => {
+    ($name:ident, $field:ident, $list:ident, $locations:ident) => {
         #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
         pub struct $name(Arc<ControlId>);
 
@@ -189,8 +206,21 @@ macro_rules! control_target {
             pub fn key(&self) -> &ControlId {
                 &self.0
             }
-            pub(crate) fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
-                registry.locations[$kind].get(self.key()).copied()
+            fn register(registry: &mut Registry, manifest: &Manifest) {
+                let plugin = registry.manifests.len();
+                for (control, item) in manifest.$field.iter().enumerate() {
+                    let target = Self(Arc::new(ControlId {
+                        plugin: manifest.guid.clone(),
+                        id: item.id.clone(),
+                    }));
+                    registry
+                        .$locations
+                        .insert(target.clone(), (plugin, control));
+                    registry.$field.push(target);
+                }
+            }
+            fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
+                registry.$locations.get(self).copied()
             }
             pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
@@ -212,12 +242,9 @@ macro_rules! control_target {
         }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let mut key = ControlId::deserialize(deserializer)?;
+                let key = deserialize_control_id(deserializer)?;
                 validate_id(&key.plugin).map_err(serde::de::Error::custom)?;
                 validate_id(&key.id).map_err(serde::de::Error::custom)?;
-                if validate_guid(&key.plugin).is_ok() {
-                    key.plugin.make_ascii_lowercase();
-                }
                 Ok(Self(Arc::new(key)))
             }
         }
@@ -228,9 +255,9 @@ macro_rules! control_target {
         }
     };
 }
-control_target!(ButtonTarget, buttons, button_targets, 0);
-control_target!(StickTarget, sticks, sticks, 1);
-control_target!(TriggerTarget, triggers, triggers, 2);
+control_target!(ButtonTarget, buttons, button_targets, button_locations);
+control_target!(StickTarget, sticks, sticks, stick_locations);
+control_target!(TriggerTarget, triggers, triggers, trigger_locations);
 
 impl ButtonTarget {
     /// 返回由当前注册快照选中的插件声明所指定的图标路径。
@@ -246,18 +273,13 @@ impl ButtonTarget {
 impl Registry {
     /// 仅扫描 offline 和 online 下的直属插件目录，不兼容旧的平铺目录。
     pub fn load(directory: &Path) -> io::Result<Self> {
-        Self::read_directory(directory, None)
+        Self::default().reload(directory, None)
     }
 
-    /// 刷新时保留已注册目录的 GUID 归属，后出现的重复项不能取代它。
-    #[cfg(any(padnorm_desktop, test))]
-    pub(crate) fn reload(&self, directory: &Path) -> io::Result<Self> {
-        Self::read_directory(directory, Some(self))
-    }
-
-    fn read_directory(directory: &Path, previous: Option<&Self>) -> io::Result<Self> {
+    /// 已替换的目录按冷启动规则参与注册，其他目录保留原有 GUID 归属。
+    pub(super) fn reload(&self, directory: &Path, replaced: Option<&Path>) -> io::Result<Self> {
         let mut paths = Vec::new();
-        for source in [PluginSource::Offline, PluginSource::Online] {
+        for source in PluginSource::ALL {
             let root = directory.join(source.folder());
             let entries = match checked_target(Some(directory), Path::new(source.folder()))
                 .and_then(fs::read_dir)
@@ -284,6 +306,11 @@ impl Registry {
         let mut origins = BTreeMap::new();
         let mut conflicts = BTreeSet::new();
         for (source, directory) in paths {
+            let prior = self
+                .entries
+                .iter()
+                .find(|item| item.directory == directory)
+                .filter(|item| Some(item.directory.as_path()) != replaced);
             let manifest_path = checked_target(Some(&directory), Path::new("manifest.yaml"));
             let updated_at = manifest_path
                 .as_ref()
@@ -291,13 +318,8 @@ impl Registry {
                 .and_then(|path| fs::metadata(path).ok()?.modified().ok());
             let (content, manifest) = match manifest_path.and_then(|path| read_text(&path)) {
                 Ok(content) => {
-                    let cached = previous
-                        .and_then(|previous| {
-                            previous.entries.iter().find(|entry| {
-                                entry.directory == directory
-                                    && entry.manifest_text.as_deref() == Some(content.as_str())
-                            })
-                        })
+                    let cached = prior
+                        .filter(|entry| entry.manifest_text.as_deref() == Some(content.as_str()))
                         .and_then(|entry| entry.manifest.clone());
                     let manifest = match cached {
                         Some(manifest) => Ok(manifest),
@@ -312,19 +334,19 @@ impl Registry {
                 }
                 Err(error) => (None, Err(error)),
             };
-            if let Ok(manifest) = &manifest {
-                if origins
-                    .get(&manifest.guid)
-                    .is_some_and(|origin| *origin != source)
-                {
-                    conflicts.insert(manifest.guid.clone());
-                }
-                origins.insert(manifest.guid.clone(), source);
+            if let Ok(manifest) = &manifest
+                && origins
+                    .insert(manifest.guid.clone(), source)
+                    .is_some_and(|origin| origin != source)
+            {
+                conflicts.insert(manifest.guid.clone());
             }
-            declarations.push((source, directory, content, manifest, updated_at));
+            declarations.push((source, directory, content, manifest, updated_at, prior));
         }
-        let mut registry = Self::default();
-        for (source, directory, content, manifest, updated_at) in declarations {
+        // 先确认原目录仍可注册，再按目录顺序建立索引，避免排序靠前的新副本抢占 GUID。
+        let mut owners = BTreeMap::new();
+        let mut candidates = Vec::with_capacity(declarations.len());
+        for (source, directory, content, manifest, updated_at, prior) in declarations {
             let mut entry = PluginEntry {
                 source,
                 directory,
@@ -337,55 +359,58 @@ impl Registry {
             let result = (|| {
                 let manifest = manifest?;
                 entry.manifest = Some(manifest.clone());
-                let configuration_stamp = configuration_stamp(&manifest, &entry.directory);
-                // 清单和配置文件未变化时复用既有配置。
-                let reusable = previous.and_then(|previous| {
-                    previous
-                        .entries
-                        .iter()
-                        .any(|item| {
-                            item.directory == entry.directory
-                                && item.is_registered()
-                                && item.manifest_text.is_some()
-                                && item.manifest_text == content
-                                && (manifest.config.is_none() || configuration_stamp.is_some())
-                                && item.configuration_stamp == configuration_stamp
-                        })
-                        .then_some(previous)
+                let owner = prior.filter(|item| {
+                    item.is_registered()
+                        && item
+                            .manifest
+                            .as_ref()
+                            .is_some_and(|old| old.guid == manifest.guid)
                 });
-                if conflicts.contains(&manifest.guid) {
-                    let incumbent = previous.and_then(|registry| {
-                        registry
-                            .manifests
-                            .iter()
-                            .position(|item| item.guid == manifest.guid)
-                            .map(|index| &registry.directories[index])
-                    });
-                    match incumbent {
-                        Some(directory) if directory == &entry.directory => {}
-                        Some(_) => {
-                            return Err(invalid(message::err_plugin_guid_occupied(&manifest.guid)));
-                        }
-                        None => {
-                            return Err(invalid(message::err_plugin_guid_sources(&manifest.guid)));
-                        }
-                    }
+                if conflicts.contains(&manifest.guid) && owner.is_none() {
+                    let occupied = self.manifests.iter().any(|item| item.guid == manifest.guid);
+                    return Err(invalid(if occupied {
+                        message::err_plugin_guid_occupied(&manifest.guid)
+                    } else {
+                        message::err_plugin_guid_sources(&manifest.guid)
+                    }));
                 }
-                let configuration = match reusable {
-                    Some(previous) => previous
-                        .configurations
-                        .get(&manifest.guid)
-                        .cloned()
-                        .unwrap_or_default(),
+                let stamp = configuration_stamp(&manifest, &entry.directory);
+                // 清单和配置文件未变化时复用既有配置。
+                let cached = owner
+                    .filter(|item| {
+                        item.manifest_text == content
+                            && (manifest.config.is_none() || stamp.is_some())
+                            && item.configuration_stamp == stamp
+                    })
+                    .and_then(|_| self.configurations.get(&manifest.guid));
+                let configuration = match cached {
+                    Some(configuration) => configuration.clone(),
                     None => read_configuration(&entry.directory, &manifest)?,
                 };
-                entry.manifest_text = content.clone();
-                entry.configuration_stamp = configuration_stamp;
-                let guid = manifest.guid.clone();
-                registry.register_manifest(manifest, entry.directory.clone())?;
-                registry.configurations.insert(guid, configuration);
-                Ok::<(), io::Error>(())
+                validate_manifest(&manifest)?;
+                if let Some(owner) = owner {
+                    owners.insert(manifest.guid.clone(), owner.directory.as_path());
+                }
+                entry.manifest_text = content;
+                entry.configuration_stamp = stamp;
+                Ok((manifest, configuration))
             })();
+            candidates.push((entry, result));
+        }
+        let mut registry = Self::default();
+        for (mut entry, result) in candidates {
+            let result = result.and_then(|(manifest, configuration)| {
+                if owners
+                    .get(&manifest.guid)
+                    .is_some_and(|&path| path != entry.directory)
+                {
+                    return Err(invalid(message::err_plugin_guid_occupied(&manifest.guid)));
+                }
+                let guid = manifest.guid.clone();
+                registry.register_validated(manifest, entry.directory.clone())?;
+                registry.configurations.insert(guid, configuration);
+                Ok(())
+            });
             if let Err(error) = result {
                 entry.diagnostics.push(Diagnostic {
                     plugin: entry
@@ -402,6 +427,15 @@ impl Registry {
             registry
                 .diagnostics
                 .extend(entry.diagnostics.iter().cloned());
+            if let Some(manifest) = &entry.manifest {
+                let index = registry.entries.len();
+                let installed = registry.installed.entry(entry.source).or_default();
+                if entry.is_registered() {
+                    installed.insert(manifest.guid.clone(), index);
+                } else {
+                    installed.entry(manifest.guid.clone()).or_insert(index);
+                }
+            }
             registry.entries.push(entry);
         }
         Ok(registry)
@@ -419,6 +453,14 @@ impl Registry {
         directory: PathBuf,
     ) -> io::Result<()> {
         validate_manifest(&manifest)?;
+        self.register_validated(manifest, directory)
+    }
+
+    fn register_validated(
+        &mut self,
+        manifest: Arc<Manifest>,
+        directory: PathBuf,
+    ) -> io::Result<()> {
         if self
             .manifests
             .iter()
@@ -426,25 +468,9 @@ impl Registry {
         {
             return Err(invalid(message::err_plugin_duplicate_guid(&manifest.guid)));
         }
-        let plugin = self.manifests.len();
-        for (kind, items) in [
-            (0, &manifest.buttons),
-            (1, &manifest.sticks),
-            (2, &manifest.triggers),
-        ] {
-            for (control, item) in items.iter().enumerate() {
-                let key = Arc::new(ControlId {
-                    plugin: manifest.guid.clone(),
-                    id: item.id.clone(),
-                });
-                self.locations[kind].insert(key.clone(), (plugin, control));
-                match kind {
-                    0 => self.buttons.push(ButtonTarget(key)),
-                    1 => self.sticks.push(StickTarget(key)),
-                    _ => self.triggers.push(TriggerTarget(key)),
-                }
-            }
-        }
+        ButtonTarget::register(self, &manifest);
+        StickTarget::register(self, &manifest);
+        TriggerTarget::register(self, &manifest);
         self.manifests.push(manifest);
         self.directories.push(directory);
         Ok(())
@@ -473,6 +499,15 @@ impl Registry {
         self.preferences.get(guid).is_none_or(|item| item.enabled)
     }
 
+    /// 注册失败的目录不能沿用同 GUID 插件的启用状态。
+    pub fn entry_enabled(&self, entry: &PluginEntry) -> bool {
+        entry.is_registered()
+            && entry
+                .manifest
+                .as_ref()
+                .is_some_and(|item| self.enabled(&item.guid))
+    }
+
     #[cfg(padnorm_desktop)]
     pub fn last_used(&self, guid: &str) -> u64 {
         self.preferences.get(guid).map_or(0, |item| item.last_used)
@@ -493,6 +528,12 @@ impl Registry {
     /// 按目录顺序返回两种安装来源的条目，包括声明失败的插件。
     pub fn entries(&self) -> &[PluginEntry] {
         &self.entries
+    }
+
+    /// 同一来源优先定位已注册目录，仅有失败项时仍可修复或卸载首个目录。
+    pub fn installed(&self, source: PluginSource, guid: &str) -> Option<&PluginEntry> {
+        let index = *self.installed.get(&source)?.get(guid)?;
+        Some(&self.entries[index])
     }
 
     pub fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
@@ -550,19 +591,6 @@ impl Registry {
                 )
         })
     }
-
-    /// 现有实体按键、左右摇杆与插件项合成同一份类型列表。
-    pub fn controls_for_device(&self, device_id: &str) -> io::Result<Vec<Control>> {
-        let device = device(device_id)?;
-        Ok(device
-            .controls()
-            .chain(self.controls().map(|(control, _)| control))
-            .collect())
-    }
-}
-
-fn device(id: &str) -> io::Result<&'static padnorm_gamepad::models::DeviceDefinition> {
-    padnorm_gamepad::models::find(id).ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
 fn configuration_stamp(

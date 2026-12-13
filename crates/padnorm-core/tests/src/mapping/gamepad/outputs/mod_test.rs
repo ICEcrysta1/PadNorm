@@ -3,8 +3,8 @@
 use padnorm_gamepad::decode_i16;
 use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
+use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_gamepad::models::OutputKind;
-use padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickInput;
 use padnorm_viiper::test_support::OutputReport;
@@ -31,7 +31,7 @@ pub(crate) fn xbox_input(report: &OutputReport) -> Input {
         raw.set_control(
             button,
             ButtonState {
-                pressed: value > XBOX_TRIGGER_THRESHOLD,
+                pressed: value > DEFAULT_TRIGGER_THRESHOLD,
                 value,
             },
         );
@@ -135,15 +135,16 @@ fn button_field(button: GamepadButton) -> (usize, u8) {
         RightTrigger => (9, 0x08),
         LeftStick => (9, 0x40),
         RightStick => (9, 0x80),
-        Select => (9, 0x10),
+        Back => (9, 0x10),
         Start => (9, 0x20),
-        Home => (10, 0x01),
-        Microphone => (10, 0x04),
-        TouchpadClick => (10, 0x02),
-        LeftFunction => (10, 0x10),
-        RightFunction => (10, 0x20),
-        LeftPaddle => (10, 0x40),
-        RightPaddle => (10, 0x80),
+        Guide => (10, 0x01),
+        Misc1 => (10, 0x04),
+        Misc2 | Misc3 | Misc4 | Misc5 | Misc6 => unreachable!("DualSense 只支持第一个扩展键"),
+        Touchpad => (10, 0x02),
+        LeftPaddle1 => (10, 0x40),
+        RightPaddle1 => (10, 0x80),
+        LeftPaddle2 => (10, 0x10),
+        RightPaddle2 => (10, 0x20),
         DpadUp | DpadRight | DpadDown | DpadLeft => unreachable!("十字键共用一个 hat 字段"),
     }
 }

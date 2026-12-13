@@ -4,7 +4,6 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::path::PathBuf;
 
 use resvg::tiny_skia;
 use resvg::usvg;
@@ -15,19 +14,22 @@ const LOGO: &str = concat!(
 );
 
 fn main() -> io::Result<()> {
+    let out = padnorm_build::out_dir()?;
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        embed_windows_resources()?;
+        embed_windows_resources(&out)?;
     }
-    padnorm_build::stage_third_party_notices()
+    let name = "THIRD_PARTY_NOTICES.md";
+    padnorm_build::stage_file(
+        &Path::new("../../third_party").join(name),
+        padnorm_build::profile_dir(&out)?,
+        name,
+    )
 }
 
 #[expect(clippy::disallowed_macros, reason = "Cargo 构建指令通过 stdout 发送")]
-fn embed_windows_resources() -> io::Result<()> {
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo 未提供 OUT_DIR"))?,
-    );
+fn embed_windows_resources(out: &Path) -> io::Result<()> {
     println!("cargo:rerun-if-changed={LOGO}");
-    write_application_icon(&out)?;
+    write_application_icon(out)?;
 
     let version = env!("CARGO_PKG_VERSION");
     let numbers = concat!(
@@ -63,7 +65,7 @@ BEGIN
 END
 "#
     );
-    let object = padnorm_build::compile_windows_resource(&out, "windows-app", &resource)?;
+    let object = padnorm_build::compile_windows_resource(out, "windows-app", &resource)?;
     println!("cargo:rustc-link-arg-bin=padnorm={}", object.display());
     Ok(())
 }

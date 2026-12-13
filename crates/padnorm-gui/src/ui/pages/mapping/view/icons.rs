@@ -1,7 +1,5 @@
 //! 映射编辑项的名称与图标，复用设备 SVG 和插件声明的 PNG。
 
-use std::borrow::Cow;
-
 use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
 use padnorm_core::mapping::KeyboardKey;
@@ -19,24 +17,25 @@ use crate::assets::keys::button_label;
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::playstation;
 use crate::assets::keys::recolor_icon;
+use crate::assets::keys::stick_icons;
 use crate::assets::keys::system;
-use crate::assets::keys::xbox;
 use crate::assets::navigation;
 use crate::ui::theme::Palette;
 
 impl Selection {
-    pub(super) fn label(self, device: &DeviceDefinition) -> Cow<'static, str> {
-        let label = match self {
+    pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
+        match self {
             Self::Button(button) => button_label(button, device.default_output),
-            Self::Touchpad(TouchpadSide::Whole) => message::ui_touchpad(),
-            Self::Touchpad(_) => message::dualsense_touchpad_label(),
-            Self::LeftStick => message::mapping_left_stick_label(),
-            Self::RightStick => message::mapping_right_stick_label(),
-        };
-        label.into()
+            Self::Touchpad(TouchpadSide::Whole) => message::gamepad_touchpad(),
+            Self::Touchpad(TouchpadSide::Left) => message::gamepad_touchpad_left(),
+            Self::Touchpad(TouchpadSide::Right) => message::gamepad_touchpad_right(),
+            Self::LeftStick => message::gamepad_left_stick(),
+            Self::RightStick => message::gamepad_right_stick(),
+        }
     }
 
     pub(super) fn icon(self, palette: Palette, output: OutputKind) -> svg::Handle {
+        let (left_stick, right_stick) = stick_icons(output);
         let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
         match self {
             Self::Button(button) => button_icon(button, output, palette.mapping_icon_foreground),
@@ -49,14 +48,8 @@ impl Selection {
             Self::Touchpad(TouchpadSide::Right) => {
                 mapping_svg(playstation::PLAYSTATION5_TOUCHPAD_PRESS_RIGHT)
             }
-            Self::LeftStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
-                mapping_svg(xbox::XBOX_STICK_TOP_L)
-            }
-            Self::RightStick if matches!(output, OutputKind::Xbox360 | OutputKind::Switch2Pro) => {
-                mapping_svg(xbox::XBOX_STICK_TOP_R)
-            }
-            Self::LeftStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_L),
-            Self::RightStick => mapping_svg(playstation::PLAYSTATION_STICK_TOP_R),
+            Self::LeftStick => mapping_svg(left_stick),
+            Self::RightStick => mapping_svg(right_stick),
         }
     }
 }

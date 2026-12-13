@@ -6,6 +6,8 @@ use std::time::Duration;
 use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_message::Text;
+use padnorm_platform::discovery::same_path;
+use padnorm_platform::gamepad::find_by_path;
 
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
@@ -132,7 +134,11 @@ impl Status {
     }
 
     pub(super) fn set_session(&mut self, id: &str, phase: Phase, metrics: Option<Metrics>) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id) {
+        if let Some(device) = self
+            .devices
+            .iter_mut()
+            .find(|device| same_path(&device.info.id, id))
+        {
             let changed = device.phase != phase || device.metrics != metrics;
             // 启停结果需要确认界面上的过渡状态，每秒采样只发送变化的数值。
             if !changed && metrics.is_some() {
@@ -145,7 +151,7 @@ impl Status {
             device.phase = phase.clone();
             device.metrics = metrics;
             self.output.emit(Event::Device(DeviceUpdate::Session {
-                id: id.to_owned(),
+                id: device.info.id.clone(),
                 phase,
                 metrics,
             }));
@@ -156,14 +162,18 @@ impl Status {
     }
 
     pub(super) fn set_battery(&mut self, id: &str, battery: Battery) {
-        if let Some(device) = self.devices.iter_mut().find(|device| device.info.id == id) {
+        if let Some(device) = self
+            .devices
+            .iter_mut()
+            .find(|device| same_path(&device.info.id, id))
+        {
             let battery = battery.with_previous(device.battery);
             if device.battery == battery {
                 return;
             }
             device.battery = battery;
             self.output.emit(Event::Device(DeviceUpdate::Battery {
-                id: id.to_owned(),
+                id: device.info.id.clone(),
                 battery,
             }));
         }
@@ -192,7 +202,7 @@ impl Status {
         auto_attempted.retain(|id, completed| {
             devices
                 .iter()
-                .find(|(device, _)| &device.id == id)
+                .find(|(device, _)| same_path(&device.id, id))
                 .is_none_or(|(device, _)| device.arrival <= *completed)
         });
         let mut devices: Vec<_> = devices
@@ -205,20 +215,21 @@ impl Status {
             })
             .collect();
         for previous in &self.devices {
+            let active = active_id.is_some_and(|id| same_path(id, &previous.info.id));
             if let Some(device) = devices
                 .iter_mut()
-                .find(|device| device.info.id == previous.info.id)
+                .find(|device| same_path(&device.info.id, &previous.info.id))
             {
                 let same_connection = device.info.arrival == previous.info.arrival
-                    || auto_attempted.contains_key(&device.info.id);
+                    || find_by_path(auto_attempted, &device.info.id).is_some();
                 if same_connection {
                     device.battery = device.battery.with_previous(previous.battery);
                 }
-                if same_connection || active_id == Some(previous.info.id.as_str()) {
+                if same_connection || active {
                     device.phase = previous.phase.clone();
                     device.metrics = previous.metrics;
                 }
-            } else if active_id == Some(previous.info.id.as_str()) {
+            } else if active {
                 // 独占与 HID 重启期间枚举可能暂时不可见；由设备线程判断会话是否已断开。
                 devices.push(previous.clone());
             }

@@ -22,6 +22,7 @@ use padnorm_core::plugins::repository::Sources;
 use padnorm_i18n::message;
 
 use super::super::Message;
+use super::setting_row;
 use crate::assets::action;
 use crate::assets::status;
 use crate::ui::display::elapsed_since;
@@ -63,15 +64,10 @@ pub(super) fn view<'a>(
             style.background = palette.panel.into();
             style
         });
-    let add = row![
-        column![
-            control_text::label(palette, message::settings_add_repository())
-                .line_height(Pixels(19.0)),
-            control_text::caption(palette, message::settings_repository_address_hint())
-                .line_height(Pixels(16.0)),
-        ]
-        .spacing(3)
-        .width(Fill),
+    let add = setting_row(
+        palette,
+        message::settings_add_repository(),
+        message::settings_repository_address_hint(),
         row![
             input,
             button::view(
@@ -102,11 +98,9 @@ pub(super) fn view<'a>(
         ]
         .spacing(8)
         .align_y(iced_controls::layout::Center),
-    ]
-    .spacing(12)
-    .align_y(iced_controls::layout::Center);
+    );
     list = list
-        .push(container(add).padding(12))
+        .push(add)
         .push(control_layout::divider(palette))
         .push(
             container(
@@ -167,13 +161,6 @@ fn source_row(
             .host()
             .unwrap_or_else(|| message::plugin_third_party_repository().into())
     };
-    let description = column![
-        control_text::label(palette, name).line_height(Pixels(19.0)),
-        control_text::caption(palette, padnorm_i18n::display::detail(&source.url, detail))
-            .line_height(Pixels(16.0)),
-    ]
-    .spacing(3)
-    .width(Fill);
     let actions: Element<'_, Message> = if official {
         container(
             row![
@@ -219,11 +206,10 @@ fn source_row(
         .align_y(iced_controls::layout::Center)
         .into()
     };
-    container(
-        row![description, actions]
-            .spacing(12)
-            .align_y(iced_controls::layout::Center),
+    setting_row(
+        palette,
+        name,
+        padnorm_i18n::display::detail(&source.url, detail),
+        actions,
     )
-    .padding(12)
-    .into()
 }

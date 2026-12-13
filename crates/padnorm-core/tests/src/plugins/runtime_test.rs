@@ -53,6 +53,8 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     manifest.buttons.clear();
     manifest.sticks.clear();
     manifest.triggers.clear();
+    let script = PluginCapabilities::of(manifest);
+    assert!(script.is_empty() && script.needs_session());
     manifest.themes.push(padnorm_plugin_api::ThemeDeclaration {
         id: "violet".into(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "Violet".into())].into()),
@@ -74,6 +76,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         },
     );
     assert_eq!(registry.themes().count(), 1);
+    assert!(!PluginCapabilities::of(&registry.manifests[0]).needs_session());
     let runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert!(runtime.workers.iter().all(Option::is_none));
     let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
@@ -850,7 +853,24 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         let manifest = serde_saphyr::to_string(&fixture.manifests[0]).unwrap();
         std::fs::write(original.join("manifest.yaml"), &manifest).unwrap();
         std::fs::copy(root.join("main.lua"), original.join("main.lua")).unwrap();
-        let registry = Registry::load(&library).unwrap();
+        let mut registry = Registry::load(&library).unwrap();
+        let phases = Default::default();
+        let entry = &registry.entries()[0];
+        let guid = entry.manifest.as_ref().unwrap().guid.clone();
+        assert_eq!(
+            registry.plugin_phase(entry, &phases),
+            Some(PluginPhase::WaitingForGamepad)
+        );
+        registry
+            .preferences
+            .entry(guid.clone())
+            .or_default()
+            .enabled = false;
+        assert_eq!(
+            registry.plugin_phase(&registry.entries()[0], &phases),
+            Some(PluginPhase::Disabled)
+        );
+        registry.preferences.remove(&guid);
         let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
         runtime.input(vec![InputFrame::default()]);
         wait(&mut runtime, |runtime| {
@@ -861,7 +881,7 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         std::fs::create_dir_all(&duplicate).unwrap();
         std::fs::write(duplicate.join("manifest.yaml"), &manifest).unwrap();
         std::fs::copy(root.join("main.lua"), duplicate.join("main.lua")).unwrap();
-        let refreshed = registry.reload(&library).unwrap();
+        let refreshed = registry.reload(&library, None).unwrap();
         assert_eq!(refreshed.manifests().len(), 1);
         assert_eq!(refreshed.directories[0], original);
         assert!(
@@ -873,6 +893,12 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
                 .is_registered()
         );
         runtime.configure(&refreshed);
+        for entry in refreshed.entries() {
+            assert_eq!(
+                refreshed.plugin_phase(entry, runtime.phases()),
+                (entry.directory == original).then_some(PluginPhase::Running)
+            );
+        }
         assert_eq!(
             runtime.workers[0].as_ref().unwrap().thread.thread().id(),
             owner

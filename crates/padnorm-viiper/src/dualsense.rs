@@ -2,6 +2,7 @@
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
+use padnorm_gamepad::TouchpadSide;
 use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
@@ -95,17 +96,13 @@ fn encode(
         contact.map_or_else(Contact::default, |[x, y]| Contact {
             x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
             y: (y.clamp(0.0, 1.0) * height).round() as u16,
-            active: u8::from(!output.suppress_touch[usize::from(x >= 0.5)]),
+            active: u8::from(!output.suppress_touch[TouchpadSide::half_at(x).index()]),
         })
     });
     // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。
     DeviceState {
         sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
-        buttons: controls
-            .iter()
-            .copied()
-            .filter(|&button| output.button(button).pressed)
-            .fold(0, |bits, button| bits | mask(button)),
+        buttons: crate::encode_buttons(controls, output, mask),
         dpad,
         triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
         contacts,
@@ -121,26 +118,26 @@ fn encode(
 fn mask(button: GamepadButton) -> u32 {
     use GamepadButton::*;
     match button {
-        West => 0x000010,
         South => 0x000020,
         East => 0x000040,
+        West => 0x000010,
         North => 0x000080,
         LeftShoulder => 0x000100,
         RightShoulder => 0x000200,
         LeftTrigger => 0x000400,
         RightTrigger => 0x000800,
-        Select => 0x001000,
-        Start => 0x002000,
         LeftStick => 0x004000,
         RightStick => 0x008000,
-        Home => 0x010000,
-        TouchpadClick => 0x020000,
-        Microphone => 0x040000,
-        LeftFunction => 0x100000,
-        RightFunction => 0x200000,
-        LeftPaddle => 0x400000,
-        RightPaddle => 0x800000,
-        DpadUp | DpadDown | DpadLeft | DpadRight => 0,
+        Back => 0x001000,
+        Start => 0x002000,
+        Guide => 0x010000,
+        Misc1 => 0x040000,
+        Touchpad => 0x020000,
+        LeftPaddle1 => 0x400000,
+        RightPaddle1 => 0x800000,
+        LeftPaddle2 => 0x100000,
+        RightPaddle2 => 0x200000,
+        _ => 0,
     }
 }
 

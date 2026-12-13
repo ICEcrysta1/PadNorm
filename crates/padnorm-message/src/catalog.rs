@@ -75,7 +75,6 @@ macro_rules! catalog {
                 mapping_reset_trigger,
                 ui_button,
                 mapping_reset_button,
-                ui_touchpad,
                 mapping_reset_region,
                 ui_keyboard,
                 ui_mouse,
@@ -105,14 +104,10 @@ macro_rules! catalog {
                 mapping_type_keyboard,
                 mapping_type_plugin,
                 mapping_mapped_to,
-                mapping_left_stick,
-                mapping_right_stick,
                 mapping_additional_plugins,
                 mapping_curve_custom,
                 mapping_curve_strength,
                 mapping_curve_point_count,
-                err_mapping_curve_strength,
-                err_mapping_curve_points,
                 mapping_custom_digital_preview,
                 mapping_curve_output,
                 mapping_output_mode,
@@ -122,13 +117,9 @@ macro_rules! catalog {
                 mapping_invert_y_hint,
                 mapping_circular,
                 mapping_circular_hint,
-                mapping_digital_trigger_hint,
                 mapping_trigger_preview_hint,
                 mapping_trigger_advanced,
                 mapping_default_actuation,
-                mapping_preserve_press,
-                mapping_native_actuation_hint,
-                mapping_custom_actuation_hint,
                 mapping_quick_trigger,
                 mapping_quick_trigger_hint,
                 mapping_curve_linear,
@@ -144,45 +135,51 @@ macro_rules! catalog {
                 mapping_start_deadzone,
                 mapping_end_range,
                 mapping_actuation,
-                dualsense_touchpad_label,
-                mapping_left_stick_label,
-                mapping_right_stick_label,
-                dualsense_cross,
-                dualsense_circle,
-                dualsense_square,
-                dualsense_triangle,
-                mapping_dpad_up,
-                mapping_dpad_right,
-                mapping_dpad_down,
-                mapping_dpad_left,
-                dualsense_l1,
-                dualsense_r1,
-                dualsense_l2,
-                dualsense_r2,
-                dualsense_l3,
-                dualsense_r3,
-                dualsense_create,
-                dualsense_options,
-                dualsense_ps,
-                dualsense_mute,
-                dualsense_touchpad_press,
-                dualsense_fn_left,
-                dualsense_fn_right,
-                dualsense_rear_left,
-                dualsense_rear_right,
-                xbox_a,
-                xbox_b,
-                xbox_x,
-                xbox_y,
-                xbox_lb,
-                xbox_rb,
-                xbox_lt,
-                xbox_rt,
-                xbox_ls,
-                xbox_rs,
-                xbox_back,
-                xbox_start,
-                xbox_guide,
+                gamepad_button_a,
+                gamepad_button_b,
+                gamepad_button_x,
+                gamepad_button_y,
+                gamepad_button_cross,
+                gamepad_button_circle,
+                gamepad_button_square,
+                gamepad_button_triangle,
+                gamepad_dpad_up,
+                gamepad_dpad_right,
+                gamepad_dpad_down,
+                gamepad_dpad_left,
+                gamepad_left_shoulder,
+                gamepad_right_shoulder,
+                gamepad_left_trigger,
+                gamepad_right_trigger,
+                gamepad_left_stick,
+                gamepad_right_stick,
+                gamepad_left_stick_press,
+                gamepad_right_stick_press,
+                gamepad_back,
+                gamepad_start,
+                gamepad_button_xbox,
+                gamepad_button_share,
+                gamepad_create,
+                gamepad_options,
+                gamepad_button_ps,
+                gamepad_button_minus,
+                gamepad_button_plus,
+                gamepad_button_home,
+                gamepad_mute,
+                gamepad_capture,
+                gamepad_button_c,
+                gamepad_touchpad,
+                gamepad_touchpad_left,
+                gamepad_touchpad_right,
+                gamepad_touchpad_press,
+                gamepad_left_paddle1,
+                gamepad_right_paddle1,
+                gamepad_left_paddle2,
+                gamepad_right_paddle2,
+                gamepad_button_gl,
+                gamepad_button_gr,
+                gamepad_left_fn,
+                gamepad_right_fn,
                 plugin_filter_all,
                 plugin_filter_enabled,
                 plugin_filter_disabled,
@@ -320,9 +317,6 @@ macro_rules! catalog {
                 err_mapping_turbo_interval,
                 err_mapping_turbo_jitter,
                 err_mapping_shift_turbo,
-                err_mapping_touchpad_capability,
-                err_mapping_target_button,
-                err_mapping_touchpad_target,
                 err_plugin_preview_png,
                 err_plugin_config_path,
                 err_plugin_empty_name,
@@ -431,6 +425,9 @@ macro_rules! catalog {
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
+                err_mapping_curve_strength(minimum: Display, maximum: Display) => (minimum, maximum);
+                err_mapping_curve_points(minimum: Display, maximum: Display) => (minimum, maximum);
+                mapping_native_actuation_hint(threshold: Display, maximum: Display) => (threshold, maximum);
                 err_plugin_slider_pair(field: Display) => (field);
                 plugin_enabled_count(count: Display) => (count = count);
                 plugin_update_version(version: Display) => (version);
@@ -457,11 +454,9 @@ macro_rules! catalog {
                 err_plugin_operation_lock(error: Display) => (error = error);
                 err_device_neutral_frame(error: Display) => (error = error);
                 err_mapping_unknown_target(field: Display, expected: Display) => (field = field, expected = expected);
-                err_mapping_unsupported_target(device: Display, role: Display, button: Debug) => (device, role = role, button = button);
                 err_mapping_duplicate_axis_plugin(index: Display, axis: Display) => (index = index, axis = axis);
                 err_mapping_self_shift(index: Display, system: Display) => (index = index, system = system);
                 err_mapping_missing_button(button: Debug) => (button = button);
-                err_mapping_source_button(device: Display, button: Debug) => (device, button = button);
                 err_plugin_unloaded(plugin: Display, control: Display) => (plugin, control);
                 err_plugin_directory(path: Display, error: Display) => (path, error = error);
                 err_plugin_guid_occupied(guid: Display) => (guid);
@@ -484,7 +479,6 @@ macro_rules! catalog {
                 err_repository_duplicate(url: Display) => (url);
                 err_repository_duplicate_guid(guid: Display) => (guid);
                 err_repository_invalid_url(error: Display) => (error = error);
-                err_unknown_device(id: Display) => (id = id);
                 err_cleanup(previous: Display, context: Display, error: Display) => (previous = previous, context = context, error = error);
                 err_device_restore_failed(error: Display) => (error = error);
                 err_device_suspend_restore(error: Display) => (error = error);

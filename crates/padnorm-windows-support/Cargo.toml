@@ -14,7 +14,6 @@ workspace = true
 test-support = []
 
 [build-dependencies]
-files = { workspace = true }
 padnorm-build = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]

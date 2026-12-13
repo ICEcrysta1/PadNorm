@@ -92,7 +92,11 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
         );
     })
     .unwrap();
-    let removed = BTreeSet::from(["controller-path".into()]);
+    let removed = BTreeSet::from([if cfg!(windows) {
+        "CONTROLLER-PATH".into()
+    } else {
+        "controller-path".into()
+    }]);
     let saved = Settings::save_preferences_at(
         &path,
         &saved.repositories,

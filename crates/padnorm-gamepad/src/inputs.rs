@@ -126,7 +126,7 @@ impl Touchpad {
     pub fn update(&mut self, positions: impl IntoIterator<Item = [f32; 2]>) {
         self.contacts = [None; 2];
         for position in positions {
-            self.contacts[usize::from(position[0] >= 0.5)].get_or_insert(position);
+            self.contacts[TouchpadSide::half_at(position[0]).index()].get_or_insert(position);
         }
         let touched = self.contacts.map(|contact| contact.is_some());
         if touched.contains(&true) {
@@ -148,24 +148,19 @@ impl Input {
     ) -> PressTable<ButtonState> {
         let click = self
             .raw
-            .control(GamepadButton::TouchpadClick)
+            .control(GamepadButton::Touchpad)
             .unwrap_or_default()
             .pressed;
         let touched = self.touchpad.contacts.map(|contact| contact.is_some());
         let pressed = self.touchpad.recent;
-        let fallback = split && click && !pressed.contains(&true);
-        let native_click = fallback
-            || click
-                && !capabilities.supports(PressSource::Touchpad(
-                    TouchpadSide::Whole,
-                    TouchpadAction::Press,
-                ));
         PressTable::from_fn(|source| {
             if !capabilities.supports(source) {
                 return ButtonState::default();
             }
             let pressed = match source {
-                PressSource::Button(GamepadButton::TouchpadClick) => native_click,
+                PressSource::Button(GamepadButton::Touchpad) if capabilities.has_touchpad() => {
+                    split && click && !pressed.contains(&true)
+                }
                 PressSource::Button(button) => {
                     return self.raw.control(button).unwrap_or_default();
                 }

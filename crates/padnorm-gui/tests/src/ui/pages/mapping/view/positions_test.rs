@@ -3,15 +3,15 @@ use super::*;
 #[test]
 fn group_order_sets_positions_in_selection_order() {
     let groups: Groups = serde_saphyr::from_str(
-        "top: [select, start]\nleft: [left_trigger, left_shoulder]\nright: [right_trigger, right_shoulder]\nbottom: [home, south]\n",
+        "top: [back, start]\nleft: [left_trigger, left_shoulder]\nright: [right_trigger, right_shoulder]\nbottom: [guide, south]\n",
     )
     .unwrap();
     let selections = [
         "left_shoulder",
         "start",
         "right_trigger",
-        "select",
-        "home",
+        "back",
+        "guide",
         "left_trigger",
         "south",
         "right_shoulder",
@@ -22,8 +22,8 @@ fn group_order_sets_positions_in_selection_order() {
         (Side::Left, left_shoulder),
         (Side::Top, start),
         (Side::Right, right_trigger),
-        (Side::Top, select),
-        (Side::Bottom, home),
+        (Side::Top, back),
+        (Side::Bottom, guide),
         (Side::Left, left_trigger),
         (Side::Bottom, south),
         (Side::Right, right_shoulder),
@@ -35,8 +35,8 @@ fn group_order_sets_positions_in_selection_order() {
         (left_shoulder, 16.0, 60.0),
         (start, 365.0, 0.0),
         (right_trigger, 664.0, 10.0),
-        (select, 315.0, 0.0),
-        (home, 315.0, 404.0),
+        (back, 315.0, 0.0),
+        (guide, 315.0, 404.0),
         (left_trigger, 16.0, 10.0),
         (south, 365.0, 404.0),
         (right_shoulder, 664.0, 60.0),
@@ -56,21 +56,23 @@ fn group_order_sets_positions_in_selection_order() {
 #[test]
 fn touchpad_modes_use_the_same_top_button_pitch() {
     for (split, slots) in [
-        (false, &["select", "touchpad_whole", "start"][..]),
+        (false, &["back", "touchpad_whole", "start"][..]),
         (
             true,
-            &["select", "touchpad_left", "touchpad_right", "start"][..],
+            &["back", "touchpad_left", "touchpad_right", "start"][..],
         ),
     ] {
         let groups: Groups = serde_saphyr::from_str(
-            "top: [select, touchpad_whole, touchpad_left, touchpad_right, start]\nleft: []\nright: []\nbottom: []\n",
+            "top: [back, touchpad_whole, touchpad_left, touchpad_right, start]\nleft: []\nright: []\nbottom: []\n",
         )
         .unwrap();
         let selections: Vec<_> = slots
             .iter()
             .map(|id| Selection::parse(id).unwrap())
             .collect();
-        let positions = groups.positions(&selections, |item| item.is_active(split)).unwrap();
+        let positions = groups
+            .positions(&selections, |item| item.is_active(split))
+            .unwrap();
         assert_eq!(positions.len(), slots.len());
         assert!(
             positions
@@ -86,11 +88,11 @@ fn touchpad_modes_use_the_same_top_button_pitch() {
 
 #[test]
 fn groups_require_each_control_exactly_once() {
-    let selections = ["select", "start"].map(|id| Selection::parse(id).unwrap());
+    let selections = ["back", "start"].map(|id| Selection::parse(id).unwrap());
     for (top, left) in [
-        ("[select, start]", "[select]"),
-        ("[select]", "[]"),
-        ("[select, start, home]", "[]"),
+        ("[back, start]", "[back]"),
+        ("[back]", "[]"),
+        ("[back, start, guide]", "[]"),
     ] {
         let groups: Groups = serde_saphyr::from_str(&format!(
             "top: {top}\nleft: {left}\nright: []\nbottom: []\n"

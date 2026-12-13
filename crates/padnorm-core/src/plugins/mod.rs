@@ -23,6 +23,9 @@ pub use manager::save_configuration;
 pub use manager::set_enabled;
 #[cfg(padnorm_desktop)]
 pub use manager::uninstall;
+pub use manifest::PluginCapabilities;
+pub use manifest::PluginControlKind;
+pub use manifest::declared_controls;
 pub(crate) use manifest::validate_id;
 pub(crate) use protocol::PluginInput;
 pub use registry::ButtonTarget;
@@ -32,6 +35,7 @@ pub use registry::PluginSource;
 pub use registry::Registry;
 pub use registry::StickTarget;
 pub use registry::TriggerTarget;
+pub(crate) use registry::deserialize_control_id;
 #[cfg(padnorm_desktop)]
 pub(crate) use registry::directory;
 #[cfg(padnorm_desktop)]

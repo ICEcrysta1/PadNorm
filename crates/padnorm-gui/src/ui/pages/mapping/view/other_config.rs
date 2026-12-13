@@ -2,12 +2,9 @@
 
 use iced_controls::Element;
 use iced_controls::layout as control_layout;
-use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
-use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
@@ -20,6 +17,7 @@ use super::super::workspace::Workspace;
 use super::layout;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
+use crate::ui::pages::setting::setting_row;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -85,11 +83,11 @@ pub(in crate::ui::pages) fn view<'a>(
         ))
         .width(200),
     )];
-    if let Some((page, _)) = selected.filter(|(page, _)| page.has_touchpad()) {
-        let split = page.draft.touchpad_split();
+    if let Some((page, _)) = selected.filter(|(page, _)| page.capabilities.has_touchpad()) {
+        let split = page.draft.touchpad_split;
         categories = categories.push(category(
             palette,
-            message::ui_touchpad(),
+            message::gamepad_touchpad(),
             message::other_configuration_touchpad_split(),
             message::other_configuration_touchpad_split_hint(),
             toggle::view(
@@ -123,20 +121,7 @@ fn category<'a>(
 ) -> Element<'a, WorkspaceMessage> {
     column![
         container(control_text::caption(palette, title)).padding(Padding::ZERO.bottom(10.0)),
-        container(
-            row![
-                column![
-                    control_text::label(palette, label).line_height(Pixels(19.0)),
-                    control_text::caption(palette, hint).line_height(Pixels(16.0)),
-                ]
-                .spacing(3)
-                .width(Fill),
-                control.into(),
-            ]
-            .spacing(12)
-            .align_y(iced_controls::layout::Center),
-        )
-        .padding(12),
+        setting_row(palette, label, hint, control),
         control_layout::divider(palette),
     ]
     .into()

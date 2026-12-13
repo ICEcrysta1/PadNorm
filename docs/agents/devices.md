@@ -8,22 +8,23 @@
 crates/
 ├── padnorm-gamepad/src/
 │   ├── lib.rs                       与平台无关的手柄数据类型、统一映射输出帧和虚拟输出错误
-│   ├── controls.rs                  按键、轴、触摸分区及动作身份和定长控件表
+│   ├── controls.rs                  按 SDL 控件身份统一声明按键、配置名称和插件控件，定义轴、触摸动作、采样与输出共用的半区判定和定长控件表
 │   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
-│   ├── inputs.rs                    控件采样、触点分区和最近按压位置、传感器快照及轴归一化
+│   ├── inputs.rs                    控件采样、按触点能力区分普通按压与触摸板分区、最近触点位置、传感器快照及轴归一化
 │   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
-│   └── models.rs                    输入类型、可配置控件、默认虚拟输出及各输出协议能力
+│   └── models.rs                    输入类型与离线布局、在线输入能力、采样与预览共用的扳机阈值、默认虚拟输出、输出协议能力及新建映射的默认目标
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
+│   ├── scripts/prepare_sdl.py       校验 SDL3 归档、准备平台运行库及许可
 │   ├── src/
 │   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
-│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、能力、触点、传感器、电量和反馈
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、按 SDL 实报刷新控件能力、触点、传感器、电量和反馈
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
 │   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器和电量
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── gamepad.rs                   发布启动时已确认的实体和完整设备清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
+│   └── gamepad.rs                   按平台路径规则查询设备记录、发布实体清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出和反馈
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
@@ -42,7 +43,7 @@ crates/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              固定上游源码版本的补丁
     ├── src/
-    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、统一提交与释放
+    │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、按协议掩码汇总按键位、统一提交与释放
     │   ├── server.rs                随程序部署的库定位、USB/IP 服务、反馈和清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
     │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
@@ -66,9 +67,9 @@ crates/padnorm-core/src/mapping/gamepad/
 │   └── hiding.rs                     持久隔离设置、已记忆设备与结构化诊断
 ├── mapper/
 │   ├── mod.rs                        手柄映射模块声明与导出
-│   ├── mapping.rs                    配置热替换及输入基线恢复、逐帧映射与抽象输出、独立于槽位模式的半区插件绑定
+│   ├── mapping.rs                    按实时输入能力启用绑定、配置热替换及输入基线恢复、逐帧映射与抽象输出、独立于槽位模式的半区插件绑定
 │   └── contributions.rs              插件输入帧、按键归属、按有效绑定选择单触点及异步贡献
-├── target.rs                         映射目标与原生输出能力校验
+├── target.rs                         映射目标与虚拟输出协议支持判断
 └── outputs/
     ├── mod.rs                        宿主输出模块声明与导出
     └── viiper.rs                     打开统一虚拟端点，转换错误并处理重连清理诊断

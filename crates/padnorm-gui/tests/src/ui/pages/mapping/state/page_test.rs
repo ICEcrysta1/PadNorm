@@ -156,6 +156,7 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 #[test]
 fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
     use padnorm_core::mapping::GamepadButton;
+    use padnorm_core::mapping::TouchpadAction;
     use padnorm_core::mapping::gamepad::models::OutputKind;
 
     let unique = std::time::SystemTime::now()
@@ -171,7 +172,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     let mut page = Page::new(&baseline, Output::new(|_| {}));
     let registry = Registry::default();
     let south = GamepadButton::South;
-    let paddle = GamepadButton::LeftPaddle;
+    let paddle = GamepadButton::LeftPaddle1;
     let bind = |source: GamepadButton, target: GamepadButton| {
         Message::Binding(source.into(), BindingEdit::Target(target.into()))
     };
@@ -189,12 +190,15 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         page.draft.layers[0].binding(south).unwrap().target,
         paddle.into()
     );
-    assert!(page.draft.layers[0].binding(paddle).is_none());
+    assert_eq!(
+        page.draft.layers[0].binding(paddle).unwrap().target,
+        paddle.into()
+    );
 
     let saved = page.saved.save(&directory, &page.draft).unwrap();
     let mut page = Page::new(&saved, Output::new(|_| {}));
     drop(page.update(Message::OutputModel(None), &saved, &registry));
-    drop(page.update(bind(south, GamepadButton::RightPaddle), &saved, &registry));
+    drop(page.update(bind(south, GamepadButton::RightPaddle1), &saved, &registry));
     assert_eq!(page.draft.layers, saved.profile.layers);
     page.saved.save(&directory, &page.draft).unwrap();
     assert_eq!(
@@ -211,9 +215,111 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     generic_page.set_capabilities(Some(standard.input_capabilities()));
     drop(generic_page.update(bind(paddle, south), &generic, &registry));
     let saved = generic.save(&directory, &generic_page.draft).unwrap();
-    assert_eq!(saved.profile.layers[0].binding(paddle).unwrap().target, south.into());
+    assert_eq!(
+        saved.profile.layers[0].binding(paddle).unwrap().target,
+        south.into()
+    );
     assert_eq!(saved.profile.output_kind(standard), OutputKind::Xbox360);
-    assert_eq!(Snapshot::read(&directory, device).unwrap().profile, page.draft);
+    // SDL 实报的布局外按键允许作为来源，不会扩大当前输出协议的目标集合。
+    let extra = GamepadButton::Misc6;
+    let mut live = Page::new(&saved, Output::new(|_| {}));
+    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], false)));
+    drop(live.update(Message::Select(Selection::Button(extra)), &saved, &registry));
+    assert_eq!(live.selected, Selection::Button(extra));
+    drop(live.update(bind(south, extra), &saved, &registry));
+    assert!(!live.dirty());
+    drop(live.update(bind(extra, south), &saved, &registry));
+    assert!(live.layer_changes().contains(&live.selected));
+    let edited = saved.save(&directory, &live.draft).unwrap();
+    let reloaded = Snapshot::read(&directory, standard).unwrap();
+    assert_eq!(
+        reloaded.profile.layers[0].binding(extra).unwrap().target,
+        south.into()
+    );
+    live.set_capabilities(Some(standard.input_capabilities()));
+    assert_ne!(live.selected, Selection::Button(extra));
+    drop(live.update(bind(extra, GamepadButton::East), &edited, &registry));
+    assert_eq!(live.draft, reloaded.profile);
+    live.set_capabilities(Some(InputCapabilities::new([extra], [], false)));
+    drop(live.update(Message::ResetSelected, &edited, &registry));
+    assert_eq!(live.draft, saved.profile);
+    assert_eq!(
+        Snapshot::read(&directory, device).unwrap().profile,
+        page.draft
+    );
+    // 通用布局没有触摸板，SDL 上报触点后可以选整板和分区。
+    let click = GamepadButton::Touchpad;
+    live.set_capabilities(Some(InputCapabilities::new([south, click], [], true)));
+    let whole = Selection::Touchpad(TouchpadSide::Whole);
+    drop(live.update(Message::Select(whole), &saved, &registry));
+    assert_eq!(live.selected, whole);
+    drop(live.update(Message::TouchpadSplit(true), &saved, &registry));
+    let left = TouchpadSide::Left;
+    assert_eq!(live.selected, Selection::Touchpad(left));
+    for action in TouchpadAction::ALL {
+        drop(live.update(
+            Message::TouchpadEnabled(left, action, true),
+            &saved,
+            &registry,
+        ));
+        assert!(
+            live.draft.layers[0]
+                .binding(PressSource::Touchpad(left, action))
+                .is_some()
+        );
+    }
+    // 仅支持触点时，重置区域仍保留当前不可用的按压映射。
+    live.set_capabilities(Some(InputCapabilities::new([south], [], true)));
+    drop(live.update(Message::ResetSelected, &saved, &registry));
+    assert!(
+        live.draft.layers[0]
+            .binding(PressSource::Touchpad(left, TouchpadAction::Touch))
+            .is_none()
+    );
+    assert!(
+        live.draft.layers[0]
+            .binding(PressSource::Touchpad(left, TouchpadAction::Press))
+            .is_some()
+    );
+    live.set_capabilities(Some(standard.input_capabilities()));
+    drop(live.update(Message::TouchpadSplit(false), &saved, &registry));
+    assert!(live.draft.touchpad_split);
+    // 同一实体触摸板在不同输出协议下新建映射，不能选中该协议不存在的目标。
+    let touchpad = default_snapshot(
+        &directory,
+        &padnorm_core::mapping::gamepad::models::DUALSENSE,
+    );
+    let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
+    click_only.set_capabilities(Some(InputCapabilities::new([click], [], false)));
+    assert_eq!(click_only.selected, Selection::Button(click));
+    drop(click_only.update(bind(click, south), &touchpad, &registry));
+    assert_eq!(
+        click_only.draft.layers[0].binding(click).unwrap().target,
+        south.into()
+    );
+    click_only.set_capabilities(Some(touchpad.device.input_capabilities()));
+    assert_ne!(click_only.selected, Selection::Button(click));
+    for kind in OutputKind::ALL {
+        let mut page = Page::new(&touchpad, Output::new(|_| {}));
+        drop(page.update(Message::OutputModel(Some(kind)), &touchpad, &registry));
+        let expected = match kind {
+            OutputKind::Xbox360 | OutputKind::Switch2Pro => south,
+            _ => GamepadButton::Touchpad,
+        };
+        for action in TouchpadAction::ALL {
+            let side = TouchpadSide::Whole;
+            drop(page.update(
+                Message::TouchpadEnabled(side, action, true),
+                &touchpad,
+                &registry,
+            ));
+            let source = PressSource::Touchpad(side, action);
+            assert_eq!(
+                page.draft.layers[0].binding(source).unwrap().target,
+                expected.into()
+            );
+        }
+    }
     std::fs::remove_dir_all(directory).unwrap();
 }
 

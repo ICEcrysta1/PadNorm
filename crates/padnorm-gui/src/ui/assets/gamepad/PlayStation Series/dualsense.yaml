@@ -4,7 +4,7 @@
 # layout 的上下两组从左到右排列，左右两组从上到下排列。
 layout:
   top:
-    - select
+    - back
     - touchpad_whole
     - touchpad_left
     - touchpad_right
@@ -28,8 +28,8 @@ layout:
     - right_stick
     - right_stick_press
   bottom:
-    - home
-    - microphone
+    - guide
+    - misc1
 controls:
   - control: left_trigger
     anchor: [383.064, 106.650]
@@ -39,7 +39,7 @@ controls:
     anchor: [381.141, 172.060]
     hit_size: [97.304, 35.409]
     shape_ids: [left_shoulder_region]
-  - control: select
+  - control: back
     anchor: [437.38, 214.178]
     hit_size: [16, 30]
     shape_ids: [create_outline]
@@ -111,11 +111,11 @@ controls:
   - control: touchpad_right
     shape_ids: [touchpad_region]
     half: right
-  - control: home
+  - control: guide
     anchor: [600, 382]
     hit_size: [45, 35]
     shape_ids: [ps标志]
-  - control: microphone
+  - control: misc1
     anchor: [600, 423.466]
     hit_size: [34.147, 7]
     shape_ids: [_麦克风_按钮]

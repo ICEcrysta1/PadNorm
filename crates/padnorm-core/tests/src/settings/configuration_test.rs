@@ -14,6 +14,36 @@ use crate::files::directory;
 use crate::mapping::gamepad::models::DEVICES;
 
 #[test]
+fn remembered_paths_follow_platform_case_rules_without_losing_isolation_targets() {
+    let mut settings = Settings::parse(
+        r#"devices: {xbox_one: {}}
+controller_state:
+  mapped:
+    HID-PAD: {name: One, model: xbox_one, targets: [A, B]}
+    hid-pad: {name: Other, model: xbox_360, targets: [a, C]}
+"#,
+    )
+    .unwrap();
+    settings.normalize();
+    assert!(!settings.normalize());
+    let state = &mut settings.controller_state;
+    if cfg!(windows) {
+        assert_eq!(state.mapped.len(), 1);
+        assert_eq!(state.mapped["HID-PAD"].targets, ["A", "B", "C"]);
+    } else {
+        assert_eq!(state.mapped["HID-PAD"].targets, ["A", "B"]);
+        assert_eq!(state.mapped["hid-pad"].targets, ["a", "C"]);
+    }
+    let mut updated = state.mapped["HID-PAD"].clone();
+    updated.name = "Reconnected".into();
+    state.set_mapping("hid-pad", Some(updated));
+    let key = if cfg!(windows) { "HID-PAD" } else { "hid-pad" };
+    assert_eq!(state.mapped[key].name, "Reconnected");
+    state.set_mapping("hid-pad", None);
+    assert_eq!(state.mapped.is_empty(), cfg!(windows));
+}
+
+#[test]
 fn startup_repairs_known_fields_and_rejects_unparseable_yaml() {
     let executable = std::env::current_exe().unwrap();
     assert_eq!(

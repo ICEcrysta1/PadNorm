@@ -72,7 +72,7 @@ fn mapped_triggers_consume_source_and_reload_uses_held_baseline() {
             ..Profile::for_device(device())
         }
     }
-    let mut profile = Layer::for_device(device());
+    let mut profile = Layer::default();
     let binding = profile
         .buttons
         .get_mut(&GamepadButton::LeftTrigger)

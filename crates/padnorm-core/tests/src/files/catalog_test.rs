@@ -11,11 +11,6 @@ use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::keyboard::Key;
-use crate::settings::profile::Layer;
-
-fn ds(profile: &Profile) -> &Layer {
-    &profile.layers[0]
-}
 
 fn device() -> &'static DeviceDefinition {
     padnorm_gamepad::models::find("dualsense_edge").unwrap()
@@ -243,7 +238,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         let created = original.create(&root, "原件").unwrap();
         let mut edited = created.profile.clone();
         edited.layers[0]
-            .binding_mut(model.input_capabilities().buttons().next().unwrap())
+            .binding_mut(GamepadButton::Misc6)
             .unwrap()
             .turbo = true;
         let saved = created.save(&root, &edited).unwrap();
@@ -710,7 +705,7 @@ fn active_profiles_and_device_directories_stay_separate() {
         ..
     } = load_active(&directory, &settings, standard).unwrap();
     assert_eq!(standard_path, directory.join("dualsense/default.yaml"));
-    assert_eq!(ds(&standard_profile).buttons.len(), 18);
+    assert_eq!(standard_profile, Profile::for_device(standard));
     let edge_before = fs::read_to_string(&path).unwrap();
     let snapshot = Snapshot::read(&directory, standard).unwrap();
     let mut standard_edited = snapshot.profile.clone();
@@ -959,7 +954,10 @@ fn imports_for_each_device_without_overwriting_files() {
         layer.binding_mut(GamepadButton::West).unwrap().target = Target::Plugin {
             plugin: plugin.clone(),
         };
-        layer.binding_mut(GamepadButton::LeftPaddle).unwrap().target = GamepadButton::North.into();
+        layer
+            .binding_mut(GamepadButton::LeftPaddle1)
+            .unwrap()
+            .target = GamepadButton::North.into();
         layer
             .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
             .stick_mut()
@@ -990,36 +988,7 @@ fn imports_for_each_device_without_overwriting_files() {
         let imported_text = fs::read_to_string(&imported.path).unwrap();
         assert!(imported_text.contains(&format!("device: {}\n", model.id)));
         assert!(!imported_text.contains("unknown: true"));
-        assert_eq!(
-            imported.profile.layers[0]
-                .binding(GamepadButton::South)
-                .unwrap()
-                .target,
-            GamepadButton::East.into()
-        );
-        assert_eq!(
-            imported.profile.layers[0]
-                .axis(crate::mapping::gamepad::Axis::LeftStick)
-                .stick()
-                .inner_deadzone,
-            12.0
-        );
-        assert_eq!(
-            imported.profile.layers[0]
-                .binding(GamepadButton::West)
-                .unwrap()
-                .target,
-            Target::Plugin {
-                plugin: plugin.clone()
-            }
-        );
-        assert_eq!(
-            imported.profile.layers[0]
-                .binding(GamepadButton::East)
-                .unwrap()
-                .target,
-            Target::Keyboard { keyboard: Key::N }
-        );
+        assert_eq!(imported.profile.layers, profile.layers);
         assert_eq!(
             Snapshot::read(&directory, model).unwrap().profile,
             imported.profile
@@ -1317,10 +1286,11 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
             .as_nanos()
     ));
     let settings = Settings::load_at(&root.join("settings.yaml")).unwrap();
-    let device = models::find("dualsense_edge").unwrap();
+    let device = models::find("dualsense").unwrap();
     load_active(&root, &settings, device).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
     let mut profile = snapshot.profile.clone();
+    profile.touchpad_split = true;
     let plugin: crate::plugins::ButtonTarget =
         serde_saphyr::from_str("{plugin: unavailable_plugin, id: action}").unwrap();
     for (index, layer) in profile.layers.iter_mut().enumerate() {
@@ -1328,7 +1298,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
         south.target = GamepadButton::East.into();
         south.turbo = true;
         south.turbo_interval_ms = 100 + index as u32;
-        layer.binding_mut(GamepadButton::East).unwrap().target = crate::mapping::Target::Plugin {
+        layer.binding_mut(GamepadButton::Misc6).unwrap().target = Target::Plugin {
             plugin: plugin.clone(),
         };
         layer
@@ -1339,10 +1309,10 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .quick_trigger = true;
-        layer.touchpad_mut().unwrap().left.touch =
-            Some(ButtonBinding::identity(GamepadButton::North));
+        layer.touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::North));
+        layer.touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
         layer.plugin_config_mut().insert(
-            crate::settings::profile::PluginSlot::Button(GamepadButton::East.into()).key(),
+            crate::settings::profile::PluginSlot::Button(GamepadButton::Misc6.into()).key(),
             PluginOverride {
                 target: ControlId {
                     plugin: "unavailable_plugin".into(),
@@ -1367,5 +1337,31 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
         fs::read_to_string(&imported.path).unwrap(),
         fs::read_to_string(&source).unwrap()
     );
+
+    // 在 Xbox 上实际修改并保存，再导回 DualSense，保留所有未触碰的映射与插件配置。
+    let xbox = models::find("xbox_360").unwrap();
+    load_active(&root, &imported.settings, xbox).unwrap();
+    let xbox_import = Snapshot::read(&root, xbox)
+        .unwrap()
+        .import(&root, &source)
+        .unwrap();
+    assert_eq!(xbox_import.profile.layers, profile.layers);
+    assert!(xbox_import.profile.touchpad_split);
+    let mut edited = xbox_import.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    let xbox_saved = xbox_import.save(&root, &edited).unwrap();
+    let returned = Snapshot::read(&root, device)
+        .unwrap()
+        .import(&root, &xbox_saved.path)
+        .unwrap();
+    profile.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    assert_eq!(returned.profile, profile);
+    assert_eq!(Snapshot::read(&root, device).unwrap().profile, profile);
     fs::remove_dir_all(root).unwrap();
 }

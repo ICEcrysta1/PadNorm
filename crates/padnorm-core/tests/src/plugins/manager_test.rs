@@ -211,7 +211,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let second_directory = directory().unwrap().join("offline/second-source");
         let (commands, received) = mpsc::channel();
         let stopped = std::thread::spawn(move || {
-            let mut remaining = 5;
+            let mut remaining = 6;
             loop {
                 match received.recv().unwrap() {
                     crate::mapping::gamepad::Command::PluginsChanged { complete } => {
@@ -328,6 +328,14 @@ fn local_install_preferences_refresh_and_uninstall() {
                 == 2
         );
         assert!(!online.enabled(ONLINE_GUID));
+        // 同来源的有效副本排序更靠前，刷新时保留原目录，但更新不能依赖这份临时优先权。
+        let earlier = directory().unwrap().join("online/a");
+        fs::create_dir_all(earlier.join("settings")).unwrap();
+        fs::write(earlier.join("manifest.yaml"), &online_manifest).unwrap();
+        fs::copy(source.join("main.lua"), earlier.join("main.lua")).unwrap();
+        fs::write(earlier.join("settings/options.yaml"), declaration).unwrap();
+        let refreshed = online.reload(&directory().unwrap(), None).unwrap();
+        crate::plugins::publish(with_preferences(refreshed).unwrap(), &output).unwrap();
         let expected_online = online.configuration(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
         edited_online.fields[0].control = ConfigControl::Toggle { value: false };
@@ -360,6 +368,15 @@ fn local_install_preferences_refresh_and_uninstall() {
             &updated_declaration,
         )
         .unwrap();
+        let error =
+            install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap_err();
+        assert!(error_text(error).contains("GUID 重复"));
+        assert_eq!(
+            fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
+            online_manifest
+        );
+        // 排在前面的副本已损坏，不妨碍更新原目录。
+        fs::remove_file(earlier.join("settings/options.yaml")).unwrap();
         let preferences = preferences_path().unwrap();
         let saved_preferences = preferences.with_extension("saved");
         fs::rename(&preferences, &saved_preferences).unwrap();
@@ -376,6 +393,8 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::rename(saved_preferences, &preferences).unwrap();
         install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap();
         let updated = registry().unwrap();
+        let restarted = Registry::load(&directory().unwrap()).unwrap();
+        assert_eq!(restarted.manifests(), updated.manifests());
         assert_eq!(
             updated
                 .manifests()
@@ -404,6 +423,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             original
         );
         uninstall(&online_directory, &commands, &wake, &output).unwrap();
+        let remaining = registry().unwrap();
+        let failed = remaining
+            .installed(PluginSource::Online, ONLINE_GUID)
+            .unwrap();
+        assert_eq!(failed.directory, earlier);
+        assert!(!failed.is_registered());
+        fs::remove_dir_all(earlier).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected

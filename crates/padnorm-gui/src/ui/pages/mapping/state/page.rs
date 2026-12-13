@@ -7,7 +7,7 @@ use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::ButtonBinding;
-use padnorm_core::mapping::TouchpadAction;
+use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::AxisConfig;
 use padnorm_core::mapping::gamepad::PressSource;
@@ -15,6 +15,7 @@ use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::Registry;
 use padnorm_core::settings::profile::Layer;
+use padnorm_core::settings::profile::PluginSlot;
 use padnorm_core::settings::profile::Profile;
 use padnorm_message::message;
 
@@ -33,7 +34,7 @@ pub(in crate::ui) struct Page {
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     pub(super) saved: Snapshot,
     pub(in crate::ui::pages::mapping) draft: Profile,
-    differences: [LayerDiff; 4],
+    differences: [LayerDiff; SystemButton::ALL.len()],
     profile_fields_changed: bool,
     pub(in crate::ui::pages::mapping) layer: usize,
     pub(in crate::ui::pages::mapping) selected: Selection,
@@ -50,13 +51,13 @@ struct LayerDiff {
 }
 
 impl LayerDiff {
-    fn between(device: &DeviceDefinition, draft: &Layer, current: &Layer) -> Self {
+    fn between(draft: &Layer, current: &Layer) -> Self {
         if draft == current {
             return Self::default();
         }
         Self {
             dirty: true,
-            selections: Selection::for_device(device)
+            selections: Selection::all()
                 .filter(|&selection| changed(selection, draft, current))
                 .collect(),
         }
@@ -83,32 +84,17 @@ impl Page {
 
     pub(super) fn set_capabilities(&mut self, capabilities: Option<InputCapabilities>) {
         self.capabilities = capabilities.unwrap_or_else(|| self.device.input_capabilities());
-        if !self.selected.is_supported(self.capabilities)
-            && let Some(selection) = self
-                .capabilities
-                .buttons()
-                .filter_map(|button| {
-                    self.draft.layers[self.layer]
-                        .binding(button)
-                        .map(|_| Selection::Button(button))
-                })
-                .chain([Selection::LeftStick, Selection::RightStick])
-                .find(|selection| selection.is_supported(self.capabilities))
+        let mut available = Selection::available(self.capabilities, self.draft.touchpad_split);
+        if let Some(first) = available.next()
+            && self.selected != first
+            && !available.any(|item| item == self.selected)
         {
-            self.selected = selection;
+            self.selected = first;
         }
     }
 
     pub(in crate::ui) fn dirty(&self) -> bool {
         self.profile_fields_changed || self.differences.iter().any(|layer| layer.dirty)
-    }
-
-    pub(in crate::ui::pages::mapping) fn has_touchpad(&self) -> bool {
-        self.device.has_touchpad()
-            && self.capabilities.supports(PressSource::Touchpad(
-                TouchpadSide::Whole,
-                TouchpadAction::Touch,
-            ))
     }
 
     fn replace_draft(&mut self, baseline: Snapshot) {
@@ -121,7 +107,7 @@ impl Page {
     }
 
     fn refresh_touchpad_selection(&mut self) {
-        let split = self.draft.touchpad_split();
+        let split = self.draft.touchpad_split;
         if !self.selected.is_active(split) {
             self.selected = Selection::Touchpad(if split {
                 TouchpadSide::Left
@@ -139,11 +125,8 @@ impl Page {
 
     fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
         let layer = self.layer;
-        self.differences[layer] = LayerDiff::between(
-            self.device,
-            &self.draft.layers[layer],
-            &baseline.profile.layers[layer],
-        );
+        self.differences[layer] =
+            LayerDiff::between(&self.draft.layers[layer], &baseline.profile.layers[layer]);
     }
 
     /// 基线刷新：按草稿原始基线 saved 判脏（而非 Catalog 旧快照，避免连续外部修改
@@ -167,8 +150,7 @@ impl Page {
         {
             if old_layer != new_layer {
                 profile_changed = true;
-                self.differences[index] =
-                    LayerDiff::between(self.device, &self.draft.layers[index], new_layer);
+                self.differences[index] = LayerDiff::between(&self.draft.layers[index], new_layer);
             }
         }
         if new.path != old.path || profile_changed {
@@ -212,8 +194,7 @@ impl Page {
             }
             Message::Select(selected) => {
                 if selected.is_supported(self.capabilities)
-                    && selected.is_active(self.draft.touchpad_split())
-                    && !matches!(selected, Selection::Button(button) if self.draft.layers[self.layer].binding(button).is_none())
+                    && selected.is_active(self.draft.touchpad_split)
                 {
                     self.selected = selected;
                 }
@@ -225,8 +206,8 @@ impl Page {
                 self.refresh_profile_diff(baseline);
             }
             Message::TouchpadSplit(split) => {
-                if self.has_touchpad() {
-                    self.draft.touchpad_split = Some(split);
+                if self.capabilities.has_touchpad() {
+                    self.draft.touchpad_split = split;
                     self.refresh_touchpad_selection();
                     self.refresh_profile_diff(baseline);
                 }
@@ -237,32 +218,21 @@ impl Page {
                 self.replace_draft(baseline.clone());
             }
             Message::ResetSelected => {
-                for slot in self.selected.plugin_slots().into_iter().flatten() {
-                    self.draft.layers[self.layer]
-                        .plugin_config_mut()
-                        .remove(&slot.key());
-                }
-                if let Some(axis) = self.selected.axis() {
-                    *self.draft.layers[self.layer].edit_axis(axis) = AxisConfig::for_axis(axis);
-                }
-                match self.selected {
-                    Selection::Button(button) => {
-                        #[expect(
-                            clippy::expect_used,
-                            reason = "当前选中的按钮绑定已随设备草稿加载"
-                        )]
-                        let binding = self.draft.layers[self.layer]
-                            .binding_mut(button)
-                            .expect("映射草稿包含当前选中的按钮绑定");
-                        *binding = ButtonBinding::identity(button);
-                    }
-                    Selection::LeftStick | Selection::RightStick => {}
-                    Selection::Touchpad(side) => {
-                        #[expect(clippy::expect_used, reason = "只有带触摸板的设备可选触摸板分区")]
-                        let touchpad = self.draft.layers[self.layer]
-                            .touchpad_mut()
-                            .expect("映射草稿包含当前选中的触摸板");
-                        *touchpad.region_mut(side) = Default::default();
+                let layer = &mut self.draft.layers[self.layer];
+                for slot in self.selected.supported_slots(self.capabilities) {
+                    layer.plugin_config_mut().remove(&slot.key());
+                    match slot {
+                        PluginSlot::Axis(axis) => {
+                            *layer.edit_axis(axis) = AxisConfig::for_axis(axis)
+                        }
+                        PluginSlot::Button(PressSource::Button(button)) => {
+                            if let Some(binding) = layer.binding_mut(button) {
+                                *binding = ButtonBinding::identity(button);
+                            }
+                        }
+                        PluginSlot::Button(PressSource::Touchpad(side, action)) => {
+                            layer.set_touchpad_binding(side, action, None);
+                        }
                     }
                 }
                 self.refresh_layer_diff(baseline);
@@ -285,22 +255,30 @@ impl Page {
         );
         match message {
             Message::PluginConfig(layer, slot, target, id, value) => {
-                if layer == self.layer && self.selected.plugin_slots().contains(&Some(slot)) {
+                if layer == self.layer
+                    && self
+                        .selected
+                        .supported_slots(self.capabilities)
+                        .any(|item| item == slot)
+                {
                     self.draft.layers[layer].set_plugin_value(slot, target, id, value, registry);
                 }
                 return;
             }
-            Message::Binding(source, ref edit) => {
-                let output = self.draft.output_kind(self.device);
-                if self.capabilities.supports(source)
-                    && !matches!(source, PressSource::Touchpad(side, _) if !side.is_active(self.draft.touchpad_split()))
-                    && let Some(binding) = self.draft.layers[self.layer].binding_mut(source)
+            Message::Binding(source, ref edit) if self.capabilities.supports(source) => {
+                if let PressSource::Touchpad(side, _) = source
+                    && !side.is_active(self.draft.touchpad_split)
                 {
+                    return;
+                }
+                let output = self.draft.output_kind(self.device);
+                if let Some(binding) = self.draft.layers[self.layer].binding_mut(source) {
                     edit.clone().apply(binding, output, self.layer);
                 }
             }
             Message::TouchpadEnabled(side, action, enabled) => {
-                let split = self.draft.touchpad_split();
+                let split = self.draft.touchpad_split;
+                let output = self.draft.output_kind(self.device);
                 let layer = &mut self.draft.layers[self.layer];
                 let source = PressSource::Touchpad(side, action);
                 if side.is_active(split)
@@ -310,7 +288,7 @@ impl Page {
                     layer.set_touchpad_binding(
                         side,
                         action,
-                        enabled.then(|| ButtonBinding::identity(source.output_button())),
+                        enabled.then(|| ButtonBinding::identity(output.default_button(source))),
                     );
                 }
             }
@@ -349,7 +327,7 @@ impl Page {
         }
         if target_changed {
             let layer = &mut self.draft.layers[self.layer];
-            for slot in self.selected.plugin_slots().into_iter().flatten() {
+            for slot in self.selected.supported_slots(self.capabilities) {
                 let key = slot.key();
                 if let Some(entry) = layer.plugin_config().get(&key)
                     && layer.plugin_target(slot) != Some(&entry.target)
@@ -366,7 +344,7 @@ impl Page {
 }
 
 fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
-    if selection.plugin_slots().into_iter().flatten().any(|slot| {
+    if selection.plugin_slots().any(|slot| {
         let key = slot.key();
         profile.plugin_config().get(&key) != saved.plugin_config().get(&key)
     }) {
@@ -380,8 +358,7 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
     }
     match selection {
         Selection::Touchpad(side) => {
-            profile.touchpad().map(|touchpad| touchpad.region(side))
-                != saved.touchpad().map(|touchpad| touchpad.region(side))
+            profile.touchpad().region(side) != saved.touchpad().region(side)
         }
         Selection::Button(button) => profile.binding(button) != saved.binding(button),
         Selection::LeftStick | Selection::RightStick => false,

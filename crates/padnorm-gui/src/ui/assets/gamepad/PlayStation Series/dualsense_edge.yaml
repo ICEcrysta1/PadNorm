@@ -4,7 +4,7 @@
 # layout 的上下两组从左到右排列，左右两组从上到下排列。
 layout:
   top:
-    - select
+    - back
     - touchpad_whole
     - touchpad_left
     - touchpad_right
@@ -28,12 +28,12 @@ layout:
     - right_stick
     - right_stick_press
   bottom:
-    - left_paddle
-    - left_function
-    - home
-    - microphone
-    - right_function
-    - right_paddle
+    - left_paddle1
+    - left_paddle2
+    - guide
+    - misc1
+    - right_paddle2
+    - right_paddle1
 controls:
   - control: left_trigger
     anchor: [383.064, 106.650]
@@ -43,7 +43,7 @@ controls:
     anchor: [381.141, 172.060]
     hit_size: [97.304, 35.409]
     shape_ids: [left_shoulder_region]
-  - control: select
+  - control: back
     anchor: [437.38, 214.178]
     hit_size: [16, 30]
     shape_ids: [create_outline]
@@ -115,28 +115,28 @@ controls:
   - control: touchpad_right
     shape_ids: [touchpad_region]
     half: right
-  - control: left_paddle
+  - control: left_paddle1
     anchor: [407, 485]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
-  - control: left_function
+  - control: left_paddle2
     anchor: [489, 474.5]
     hit_size: [50, 28]
     shape_ids: [FN_按钮]
-  - control: home
+  - control: guide
     anchor: [600, 382]
     hit_size: [45, 35]
     shape_ids: [ps标志]
-  - control: microphone
+  - control: misc1
     anchor: [600, 423.466]
     hit_size: [34.147, 7]
     shape_ids: [_麦克风_按钮]
-  - control: right_function
+  - control: right_paddle2
     anchor: [711, 474.5]
     hit_size: [50, 28]
     shape_ids: [FN_按钮-2]
-  - control: right_paddle
+  - control: right_paddle1
     anchor: [793, 485]
     hit_size: [24, 30]
     shape_ids: []

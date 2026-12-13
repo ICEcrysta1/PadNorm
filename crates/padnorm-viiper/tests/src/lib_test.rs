@@ -6,6 +6,53 @@ use padnorm_plugin_api::ButtonState;
 use super::*;
 
 #[test]
+fn switch_pro_targets_match_each_native_button_bit() {
+    use GamepadButton::*;
+    // 按协议位逐个按下，避免组合掩码掩盖按键互换。
+    let buttons = [
+        (South, 0),
+        (East, 1),
+        (West, 2),
+        (North, 3),
+        (DpadUp, 11),
+        (DpadRight, 9),
+        (DpadDown, 8),
+        (DpadLeft, 10),
+        (LeftShoulder, 12),
+        (RightShoulder, 4),
+        (LeftTrigger, 13),
+        (RightTrigger, 5),
+        (LeftStick, 15),
+        (RightStick, 7),
+        (Back, 14),
+        (Start, 6),
+        (Guide, 16),
+        (Misc1, 17),
+        (Misc2, 20),
+        (LeftPaddle1, 19),
+        (RightPaddle1, 18),
+    ];
+    assert_eq!(
+        OutputKind::Switch2Pro.output_buttons(),
+        buttons.map(|(button, _)| button)
+    );
+    for (button, bit) in buttons {
+        let mut output = GamepadOutput::default();
+        let pressed = ButtonState {
+            pressed: true,
+            value: 255,
+        };
+        if let Some(axis) = button.trigger_axis() {
+            output.axes[axis] = AxisOutput::Trigger(pressed);
+        } else {
+            output.buttons[button.into()] = pressed;
+        }
+        let report = switch::DeviceState::from_mapped(&output, &Sample::default());
+        assert_eq!(report.buttons, 1 << bit, "{button}");
+    }
+}
+
+#[test]
 fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
     let mut output = GamepadOutput::default();
     let sample = Sample::default();
@@ -57,13 +104,13 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
     use GamepadButton::*;
     let mut output = GamepadOutput::default();
     for button in [
-        Home,
-        TouchpadClick,
-        Microphone,
         South,
-        LeftPaddle,
         DpadUp,
         DpadRight,
+        Guide,
+        Misc1,
+        Touchpad,
+        LeftPaddle1,
     ] {
         output.buttons[button.into()].pressed = true;
     }
@@ -73,6 +120,8 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
         accel: [0.0, 9.80665, 0.0],
         ..Default::default()
     };
+    let ds = dualsense::from_mapped(OutputKind::DualSense.output_buttons(), &output, &sample);
+    assert_eq!(ds.buttons, 0x70020);
     let ds4 = dualsense::Ds4State::from_mapped(&output, &sample);
     assert_eq!(std::mem::size_of_val(&ds4), 34);
     assert_eq!(ds4.buttons, 0x23);
@@ -81,7 +130,7 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
     assert_eq!(ds4.gyro[0], 16);
     let ns = switch::DeviceState::from_mapped(&output, &sample);
     assert_eq!(std::mem::size_of_val(&ns), 24);
-    assert_eq!(ns.buttons, 0x90a01);
+    assert_eq!(ns.buttons, 0xb0a01);
     assert_eq!(ns.accel, [0, 0, 4096]);
 }
 

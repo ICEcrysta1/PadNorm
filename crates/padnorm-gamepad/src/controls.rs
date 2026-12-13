@@ -6,134 +6,71 @@ use padnorm_plugin_api::Control;
 use serde::Deserialize;
 use serde::Serialize;
 
-/// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GamepadButton {
-    South,
-    East,
-    West,
-    North,
-    DpadUp,
-    DpadRight,
-    DpadDown,
-    DpadLeft,
-    LeftShoulder,
-    RightShoulder,
-    LeftTrigger,
-    RightTrigger,
-    LeftStick,
-    RightStick,
-    Select,
-    Start,
-    Home,
-    Microphone,
-    TouchpadClick,
-    LeftFunction,
-    RightFunction,
-    LeftPaddle,
-    RightPaddle,
+// 所有型号共用这组按键和序列化顺序，在线可用性由输入后端提供。
+macro_rules! gamepad_buttons {
+    ($($button:ident => $kind:ident, $name:literal);+ $(;)?) => {
+        /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+        pub enum GamepadButton {
+            $(#[serde(rename = $name)] $button),+
+        }
+
+        impl GamepadButton {
+            pub const COUNT: usize = [$($name),+].len();
+            pub const ALL: [Self; Self::COUNT] = [$(Self::$button),+];
+
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$button => $name),+ }
+            }
+
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(Self::$button),)+
+                    _ => None,
+                }
+            }
+
+            pub fn control(self) -> Control {
+                match self { $(Self::$button => Control::$kind($kind::$button)),+ }
+            }
+        }
+    };
+}
+
+gamepad_buttons! {
+    South => Button, "south";
+    East => Button, "east";
+    West => Button, "west";
+    North => Button, "north";
+    DpadUp => Button, "dpad_up";
+    DpadRight => Button, "dpad_right";
+    DpadDown => Button, "dpad_down";
+    DpadLeft => Button, "dpad_left";
+    LeftShoulder => Button, "left_shoulder";
+    RightShoulder => Button, "right_shoulder";
+    LeftTrigger => Axis, "left_trigger";
+    RightTrigger => Axis, "right_trigger";
+    LeftStick => Button, "left_stick";
+    RightStick => Button, "right_stick";
+    Back => Button, "back";
+    Start => Button, "start";
+    Guide => Button, "guide";
+    Misc1 => Button, "misc1";
+    Misc2 => Button, "misc2";
+    Misc3 => Button, "misc3";
+    Misc4 => Button, "misc4";
+    Misc5 => Button, "misc5";
+    Misc6 => Button, "misc6";
+    Touchpad => Button, "touchpad";
+    LeftPaddle1 => Button, "left_paddle1";
+    RightPaddle1 => Button, "right_paddle1";
+    LeftPaddle2 => Button, "left_paddle2";
+    RightPaddle2 => Button, "right_paddle2";
 }
 
 impl GamepadButton {
-    pub const COUNT: usize = Self::RightPaddle as usize + 1;
-    pub const ALL: [Self; Self::COUNT] = [
-        Self::South,
-        Self::East,
-        Self::West,
-        Self::North,
-        Self::DpadUp,
-        Self::DpadRight,
-        Self::DpadDown,
-        Self::DpadLeft,
-        Self::LeftShoulder,
-        Self::RightShoulder,
-        Self::LeftTrigger,
-        Self::RightTrigger,
-        Self::LeftStick,
-        Self::RightStick,
-        Self::Select,
-        Self::Start,
-        Self::Home,
-        Self::Microphone,
-        Self::TouchpadClick,
-        Self::LeftFunction,
-        Self::RightFunction,
-        Self::LeftPaddle,
-        Self::RightPaddle,
-    ];
-
     const fn index(self) -> usize {
         self as usize
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "输出协议的内置范围在控件归属处切分。"
-    )]
-    pub(crate) const fn before(self) -> &'static [Self] {
-        Self::ALL.split_at(self.index()).0
-    }
-
-    /// YAML 里的按键名回到抽象身份；名称解析只在本模块维护。
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|button| button.name() == name)
-    }
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::South => "south",
-            Self::East => "east",
-            Self::West => "west",
-            Self::North => "north",
-            Self::DpadUp => "dpad_up",
-            Self::DpadRight => "dpad_right",
-            Self::DpadDown => "dpad_down",
-            Self::DpadLeft => "dpad_left",
-            Self::LeftShoulder => "left_shoulder",
-            Self::RightShoulder => "right_shoulder",
-            Self::LeftTrigger => "left_trigger",
-            Self::RightTrigger => "right_trigger",
-            Self::LeftStick => "left_stick",
-            Self::RightStick => "right_stick",
-            Self::Select => "select",
-            Self::Start => "start",
-            Self::Home => "home",
-            Self::Microphone => "microphone",
-            Self::TouchpadClick => "touchpad_click",
-            Self::LeftFunction => "left_function",
-            Self::RightFunction => "right_function",
-            Self::LeftPaddle => "left_paddle",
-            Self::RightPaddle => "right_paddle",
-        }
-    }
-
-    pub fn control(self) -> Control {
-        Control::Button(match self {
-            Self::South => Button::South,
-            Self::East => Button::East,
-            Self::West => Button::West,
-            Self::North => Button::North,
-            Self::DpadUp => Button::DpadUp,
-            Self::DpadRight => Button::DpadRight,
-            Self::DpadDown => Button::DpadDown,
-            Self::DpadLeft => Button::DpadLeft,
-            Self::LeftShoulder => Button::LeftShoulder,
-            Self::RightShoulder => Button::RightShoulder,
-            Self::LeftTrigger => return Control::Axis(Axis::LeftTrigger),
-            Self::RightTrigger => return Control::Axis(Axis::RightTrigger),
-            Self::LeftStick => Button::LeftStick,
-            Self::RightStick => Button::RightStick,
-            Self::Select => Button::Select,
-            Self::Start => Button::Start,
-            Self::Home => Button::Home,
-            Self::Microphone => Button::Microphone,
-            Self::TouchpadClick => Button::TouchpadClick,
-            Self::LeftFunction => Button::LeftFunction,
-            Self::RightFunction => Button::RightFunction,
-            Self::LeftPaddle => Button::LeftPaddle,
-            Self::RightPaddle => Button::RightPaddle,
-        })
     }
 
     pub const fn for_axis(axis: Axis) -> Option<Self> {
@@ -203,7 +140,7 @@ impl PressSource {
     pub fn output_button(self) -> GamepadButton {
         match self {
             Self::Button(button) => button,
-            Self::Touchpad(..) => GamepadButton::TouchpadClick,
+            Self::Touchpad(..) => GamepadButton::Touchpad,
         }
     }
 }
@@ -268,6 +205,11 @@ pub enum TouchpadAction {
 impl TouchpadSide {
     pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
     pub const HALVES: [Self; 2] = [Self::Left, Self::Right];
+
+    /// 归一化触点的中线归右半区，采样和原生触点屏蔽共用。
+    pub const fn half_at(x: f32) -> Self {
+        if x >= 0.5 { Self::Right } else { Self::Left }
+    }
 
     pub const fn is_active(self, split: bool) -> bool {
         matches!(self, Self::Left | Self::Right) == split

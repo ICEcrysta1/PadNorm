@@ -2,7 +2,6 @@ use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
-use crate::ui::test_helpers::default_layer;
 
 const SIZES: [Size; 6] = [
     Size::new(560.0, 360.0),
@@ -42,11 +41,37 @@ fn assert_button_arrival(target: &Target, route: &[Point]) -> bool {
 }
 
 #[test]
+fn common_button_names_and_family_keycaps() {
+    use GamepadButton::*;
+    use OutputKind::*;
+    use padnorm_i18n::message::*;
+
+    use crate::assets::keys::button_label;
+
+    for (model, south, guide) in [
+        (DualSenseEdge, gamepad_button_cross(), gamepad_button_ps()),
+        (Xbox360, gamepad_button_a(), gamepad_button_xbox()),
+        (Switch2Pro, gamepad_button_b(), gamepad_button_home()),
+    ] {
+        assert_eq!(button_label(LeftShoulder, model), gamepad_left_shoulder());
+        assert_eq!(button_label(LeftTrigger, model), gamepad_left_trigger());
+        assert_eq!(button_label(South, model), south);
+        assert_eq!(button_label(Guide, model), guide);
+    }
+    assert_eq!(
+        button_label(RightPaddle2, DualSenseEdge),
+        gamepad_right_fn()
+    );
+    assert_eq!(button_label(RightPaddle2, Xbox360), gamepad_right_paddle2());
+}
+
+#[test]
 fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     use iced_controls::graphics::Icon;
 
     use crate::assets::keys::playstation;
     use crate::assets::keys::recolor_icon;
+    use crate::assets::keys::switch;
     use crate::assets::keys::xbox;
 
     let palette = Palette::default();
@@ -59,18 +84,83 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         ),
         (
             GamepadButton::South,
-            OutputKind::Xbox360,
+            models::STANDARD.default_output,
             xbox::XBOX_BUTTON_A,
         ),
         (
             GamepadButton::South,
             OutputKind::Switch2Pro,
-            xbox::XBOX_BUTTON_B,
+            switch::SWITCH_BUTTON_B,
+        ),
+        (
+            GamepadButton::East,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_A,
         ),
         (
             GamepadButton::West,
             OutputKind::Switch2Pro,
-            xbox::XBOX_BUTTON_Y,
+            switch::SWITCH_BUTTON_Y,
+        ),
+        (
+            GamepadButton::North,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_X,
+        ),
+        (
+            GamepadButton::LeftTrigger,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_ZL,
+        ),
+        (
+            GamepadButton::LeftStick,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_STICK_SIDE_L,
+        ),
+        (
+            GamepadButton::RightStick,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_STICK_SIDE_R,
+        ),
+        (
+            GamepadButton::Guide,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_HOME,
+        ),
+        (
+            GamepadButton::Misc1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_CAPTURE,
+        ),
+        (
+            GamepadButton::Misc2,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_C,
+        ),
+        (
+            GamepadButton::LeftPaddle1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_GL,
+        ),
+        (
+            GamepadButton::RightPaddle1,
+            OutputKind::Switch2Pro,
+            switch::SWITCH_BUTTON_GR,
+        ),
+        (
+            GamepadButton::Misc1,
+            OutputKind::DualSense,
+            playstation::PLAYSTATION5_BUTTON_MUTE,
+        ),
+        (
+            GamepadButton::Misc2,
+            OutputKind::DualSense,
+            crate::assets::navigation::GAMEPAD,
+        ),
+        (
+            GamepadButton::Misc2,
+            OutputKind::Xbox360,
+            crate::assets::navigation::GAMEPAD,
         ),
         (
             GamepadButton::South,
@@ -78,14 +168,39 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             playstation::PLAYSTATION_BUTTON_CROSS,
         ),
         (
-            GamepadButton::TouchpadClick,
+            GamepadButton::Touchpad,
             OutputKind::Xbox360,
             playstation::PLAYSTATION5_TOUCHPAD_PRESS,
         ),
         (
-            GamepadButton::LeftPaddle,
+            GamepadButton::LeftPaddle1,
             OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_TOP_LEFT,
+        ),
+        (
+            GamepadButton::RightPaddle1,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_TOP_RIGHT,
+        ),
+        (
+            GamepadButton::LeftPaddle2,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_BOTTOM_LEFT,
+        ),
+        (
+            GamepadButton::RightPaddle2,
+            OutputKind::Xbox360,
+            xbox::XBOX_ELITE_PADDLE_BOTTOM_RIGHT,
+        ),
+        (
+            GamepadButton::LeftPaddle1,
+            OutputKind::DualSenseEdge,
             playstation::PLAYSTATION5_ELITE_LB,
+        ),
+        (
+            GamepadButton::RightPaddle2,
+            OutputKind::DualSenseEdge,
+            playstation::PLAYSTATION5_ELITE_FN_R,
         ),
     ] {
         let Icon::Svg(icon) = target_icon(palette, &button.into(), output, &icons) else {
@@ -96,6 +211,10 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             recolor_icon(expected, palette.mapping_icon_foreground).id(),
         );
     }
+    assert_eq!(
+        crate::assets::keys::stick_icons(OutputKind::Switch2Pro),
+        (switch::SWITCH_STICK_TOP_L, switch::SWITCH_STICK_TOP_R),
+    );
 }
 
 #[test]
@@ -133,7 +252,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             .filter(|&(_, split)| !split || device.has_touchpad())
     }) {
         let mut diagram = Diagram::new(device);
-        let profile = default_layer(device);
+        let profile = Layer::default();
         {
             let size = SIZES[0];
             let mut view = diagram.view(
@@ -594,10 +713,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             let layout = builtin.routed_layout(size);
             let Layout { image, targets, .. } = layout.as_ref();
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
-            assert_eq!(
-                targets.len(),
-                device.mapping_buttons().count() + 2 + usize::from(device.has_touchpad())
-            );
+            assert_eq!(targets.len(), device.input_buttons.len() + 2);
             for (index, target) in targets.iter().enumerate() {
                 assert!(
                     target.button.x >= 0.0 && target.button.x + target.button.width <= size.width
@@ -676,7 +792,7 @@ fn dualsense_create_and_options_routes_clear_the_touchpad() {
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 if matches!(
                     target.selection,
-                    Selection::Button(GamepadButton::Select | GamepadButton::Start)
+                    Selection::Button(GamepadButton::Back | GamepadButton::Start)
                 ) {
                     if !split {
                         let diagonal = assert_button_arrival(target, route);
@@ -997,7 +1113,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let draft = default_layer(device);
+    let draft = Layer::default();
     let changed = Default::default();
     let icons = Default::default();
     let mut tree = Tree::empty();
@@ -1128,7 +1244,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let layer = default_layer(device);
+    let layer = Layer::default();
     let changed = Default::default();
     let icons = Default::default();
     for (prepared_size, size) in SIZES

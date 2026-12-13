@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "Réinitialiser la gâchette" };
     (ui_button) => { "Bouton" };
     (mapping_reset_button) => { "Réinitialiser ce bouton" };
-    (ui_touchpad) => { "Pavé tactile" };
     (mapping_reset_region) => { "Réinitialiser cette zone" };
     (ui_keyboard) => { "Clavier" };
     (ui_mouse) => { "Souris" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "Clavier" };
     (mapping_type_plugin) => { "Plugin" };
     (mapping_mapped_to) => { "Affecter à" };
-    (mapping_left_stick) => { "Stick gauche" };
-    (mapping_right_stick) => { "Stick droit" };
     (mapping_additional_plugins) => { "Plugin additionnel" };
 
     // 摇杆、扳机与响应曲线。
@@ -127,8 +124,8 @@ macro_rules! message {
     (mapping_curve_strength) => { "Intensité de la courbe" };
     (mapping_curve_point_count) => { "Points de contrôle" };
     (mapping_curve_point) => { "Point {} {}" };
-    (err_mapping_curve_strength) => { "L’intensité de la courbe doit être comprise entre 0,01 et 4,0" };
-    (err_mapping_curve_points) => { "Une courbe personnalisée nécessite 1 à 5 points avec X strictement croissant entre 0 % et 100 % et Y de 0 % à 100 %" };
+    (err_mapping_curve_strength) => { "L’intensité de la courbe doit être comprise entre {} et {}" };
+    (err_mapping_curve_points) => { "Une courbe personnalisée nécessite {} à {} points. X et Y doivent être compris entre 0 % et 100 % inclus, avec X strictement croissant" };
     (mapping_custom_digital_preview) => { "La courbe à points montre la course calibrée. La ligne en escalier montre la sortie numérique" };
     (err_plugin_slider_pair) => { "Un curseur associé doit être suivi d’un curseur ordinaire de même portée : {}" };
     (mapping_curve_output) => { "Sortie" };
@@ -139,13 +136,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "Inverser le haut et le bas" };
     (mapping_circular) => { "Plage circulaire" };
     (mapping_circular_hint) => { "Corriger la plage carrée en cercle" };
-    (mapping_digital_trigger_hint) => { "La sortie numérique suit l'appui d'origine ; la course seule ne suffit pas" };
     (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement" };
     (mapping_trigger_advanced) => { "Gâchette · Avancé" };
     (mapping_default_actuation) => { "Seuil d'activation par défaut" };
-    (mapping_preserve_press) => { "Conserver l'état d'appui initial" };
-    (mapping_native_actuation_hint) => { "Course brute > 30/255 : appui. Désactiver pour personnaliser" };
-    (mapping_custom_actuation_hint) => { "Désactivez pour définir le seuil d'activation" };
+    (mapping_native_actuation_hint) => { "Course brute > {}/{} : appui. Désactiver pour personnaliser" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (mapping_curve_linear) => { "Linéaire" };
@@ -162,46 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "Fin de plage" };
     (mapping_actuation) => { "Seuil d'activation" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "Pavé tactile" };
-    (mapping_left_stick_label) => { "Stick gauche" };
-    (mapping_right_stick_label) => { "Stick droit" };
-    (dualsense_cross) => { "Croix" };
-    (dualsense_circle) => { "Cercle" };
-    (dualsense_square) => { "Carré" };
-    (dualsense_triangle) => { "Triangle" };
-    (mapping_dpad_up) => { "Croix directionnelle ↑" };
-    (mapping_dpad_right) => { "Croix directionnelle →" };
-    (mapping_dpad_down) => { "Croix directionnelle ↓" };
-    (mapping_dpad_left) => { "Croix directionnelle ←" };
-    (dualsense_l1) => { "Bouton supérieur gauche" };
-    (dualsense_r1) => { "Bouton supérieur droit" };
-    (dualsense_l2) => { "Gâchette gauche" };
-    (dualsense_r2) => { "Gâchette droite" };
-    (dualsense_l3) => { "Clic du stick gauche" };
-    (dualsense_r3) => { "Clic du stick droit" };
-    (dualsense_create) => { "Touche de création" };
-    (dualsense_options) => { "Options" };
-    (dualsense_ps) => { "Touche PS" };
-    (dualsense_mute) => { "Touche mode silencieux" };
-    (dualsense_touchpad_press) => { "Touche pavé tactile" };
-    (dualsense_fn_left) => { "Touche Fn gauche" };
-    (dualsense_fn_right) => { "Touche Fn droite" };
-    (dualsense_rear_left) => { "Bouton arrière gauche" };
-    (dualsense_rear_right) => { "Bouton arrière droit" };
-    (xbox_a) => { "Bouton A" };
-    (xbox_b) => { "Bouton B" };
-    (xbox_x) => { "Bouton X" };
-    (xbox_y) => { "Bouton Y" };
-    (xbox_lb) => { "Bouton de tranche gauche" };
-    (xbox_rb) => { "Bouton de tranche droit" };
-    (xbox_lt) => { "Gâchette gauche" };
-    (xbox_rt) => { "Gâchette droite" };
-    (xbox_ls) => { "Clic du stick gauche" };
-    (xbox_rs) => { "Clic du stick droit" };
-    (xbox_back) => { "Retour" };
-    (xbox_start) => { "Bouton Start" };
-    (xbox_guide) => { "Bouton Xbox" };
+    // 手柄面键。
+    (gamepad_button_a) => { "Bouton A" };
+    (gamepad_button_b) => { "Bouton B" };
+    (gamepad_button_x) => { "Bouton X" };
+    (gamepad_button_y) => { "Bouton Y" };
+    (gamepad_button_cross) => { "Croix" };
+    (gamepad_button_circle) => { "Cercle" };
+    (gamepad_button_square) => { "Carré" };
+    (gamepad_button_triangle) => { "Triangle" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "Croix directionnelle ↑" };
+    (gamepad_dpad_right) => { "Croix directionnelle →" };
+    (gamepad_dpad_down) => { "Croix directionnelle ↓" };
+    (gamepad_dpad_left) => { "Croix directionnelle ←" };
+    (gamepad_left_shoulder) => { "Bouton de tranche gauche" };
+    (gamepad_right_shoulder) => { "Bouton de tranche droit" };
+    (gamepad_left_trigger) => { "Gâchette gauche" };
+    (gamepad_right_trigger) => { "Gâchette droite" };
+    (gamepad_left_stick) => { "Stick gauche" };
+    (gamepad_right_stick) => { "Stick droit" };
+    (gamepad_left_stick_press) => { "Clic du stick gauche" };
+    (gamepad_right_stick_press) => { "Clic du stick droit" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "Retour" };
+    (gamepad_start) => { "Bouton Start" };
+    (gamepad_button_xbox) => { "Bouton Xbox" };
+    (gamepad_button_share) => { "Bouton SHARE" };
+    (gamepad_create) => { "Touche de création" };
+    (gamepad_options) => { "Options" };
+    (gamepad_button_ps) => { "Touche PS" };
+    (gamepad_button_minus) => { "Bouton −" };
+    (gamepad_button_plus) => { "Bouton +" };
+    (gamepad_button_home) => { "Bouton HOME" };
+    (gamepad_mute) => { "Touche mode silencieux" };
+    (gamepad_capture) => { "Bouton de capture d’écran" };
+    (gamepad_button_c) => { "Bouton C" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "Pavé tactile" };
+    (gamepad_touchpad_left) => { "Pavé tactile gauche" };
+    (gamepad_touchpad_right) => { "Pavé tactile droit" };
+    (gamepad_touchpad_press) => { "Touche pavé tactile" };
+    (gamepad_left_paddle1) => { "Palette gauche 1" };
+    (gamepad_right_paddle1) => { "Palette droite 1" };
+    (gamepad_left_paddle2) => { "Palette gauche 2" };
+    (gamepad_right_paddle2) => { "Palette droite 2" };
+    (gamepad_button_gl) => { "Bouton GL" };
+    (gamepad_button_gr) => { "Bouton GR" };
+    (gamepad_left_fn) => { "Touche Fn gauche" };
+    (gamepad_right_fn) => { "Touche Fn droite" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "Tous" };
@@ -375,17 +381,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
     (err_mapping_unknown_target) => { "Champ de cible d’affectation « {field} » inconnu. Format attendu : {expected}" };
     (err_mapping_single_target) => { "La cible doit contenir un seul champ gamepad, keyboard, mouse, system ou plugin" };
-    (err_mapping_unsupported_target) => { "{} ne prend pas en charge {role} : {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
     (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
-    (err_mapping_touchpad_capability) => { "Les zones tactiles du profil ne correspondent pas aux capacités de la manette" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
     (err_mapping_missing_button) => { "Configuration de bouton manquante : {button:?}" };
-    (err_mapping_target_button) => { "le bouton cible" };
-    (err_mapping_source_button) => { "{} ne prend pas en charge le bouton source : {button:?}" };
-    (err_mapping_touchpad_target) => { "le bouton cible du pavé tactile" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Non chargé : {} / {}" };
@@ -459,7 +460,6 @@ macro_rules! message {
     (err_repository_github_root) => { "Saisissez l'URL racine du dépôt GitHub ou celle du fichier d'index" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "Modèle de manette inconnu : {id}" };
     (err_device_release_keyboard) => { "Libération des touches du clavier affectées" };
     (err_device_release_mouse) => { "Libération des boutons de souris affectés" };
     (err_device_restore) => { "Restauration de la manette physique" };

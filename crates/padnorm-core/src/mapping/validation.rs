@@ -7,13 +7,8 @@ use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 
-use super::GamepadButton;
-
-#[derive(Debug)]
-pub(crate) enum TargetRole {
-    Button,
-    Touchpad,
-}
+use super::gamepad::CURVE_POINT_COUNT;
+use super::gamepad::CURVE_STRENGTH;
 
 #[derive(Debug)]
 pub(crate) enum ValidationError {
@@ -30,19 +25,19 @@ pub(crate) enum ValidationError {
     EmptyTarget,
     UnknownTarget(String),
     SingleTarget,
-    UnsupportedTarget {
-        device: &'static str,
-        role: TargetRole,
-        button: GamepadButton,
-    },
 }
 
 impl ToText for ValidationError {
     fn to_text(&self) -> Text {
         match self {
             Self::AxisKind(axis) => message::err_mapping_axis_kind(&axis.name()),
-            Self::CurveStrength => message::err_mapping_curve_strength(),
-            Self::CurvePoints => message::err_mapping_curve_points(),
+            Self::CurveStrength => {
+                message::err_mapping_curve_strength(CURVE_STRENGTH.start(), CURVE_STRENGTH.end())
+            }
+            Self::CurvePoints => message::err_mapping_curve_points(
+                CURVE_POINT_COUNT.start(),
+                CURVE_POINT_COUNT.end(),
+            ),
             Self::Sensitivity => message::err_mapping_sensitivity(),
             Self::Actuation => message::err_mapping_actuation(),
             Self::Deadzone => message::err_mapping_deadzone(),
@@ -55,17 +50,6 @@ impl ToText for ValidationError {
                 message::err_mapping_unknown_target(field, &message::err_mapping_target_syntax())
             }
             Self::SingleTarget => message::err_mapping_single_target(),
-            Self::UnsupportedTarget {
-                device,
-                role,
-                button,
-            } => {
-                let role = match role {
-                    TargetRole::Button => message::err_mapping_target_button(),
-                    TargetRole::Touchpad => message::err_mapping_touchpad_target(),
-                };
-                message::err_mapping_unsupported_target(device, &role, button)
-            }
         }
     }
 }

@@ -53,7 +53,6 @@ pub(in crate::ui) struct Page {
     icon_cache: Arc<IconCache>,
     icon_diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
     pub(in crate::ui::pages::plugin) online_logos: OnlineLogos,
-    online_entry_indices: BTreeMap<String, usize>,
     pub(in crate::ui::pages::plugin) online_filter: Filter,
     pub(in crate::ui::pages::plugin) online_sort: SortOrder,
     pub(in crate::ui::pages::plugin) search: String,
@@ -85,7 +84,6 @@ impl Page {
             icon_cache: Arc::default(),
             icon_diagnostics: BTreeMap::new(),
             online_logos: BTreeMap::new(),
-            online_entry_indices: BTreeMap::new(),
             online_filter: Filter::All,
             online_sort: SortOrder::default(),
             search: String::new(),
@@ -100,9 +98,18 @@ impl Page {
     }
 
     pub(in crate::ui::pages::plugin) fn installed(&self, guid: &str) -> Option<&PluginEntry> {
-        self.online_entry_indices
-            .get(guid)
-            .map(|&index| &self.registry.entries()[index])
+        self.registry.installed(PluginSource::Online, guid)
+    }
+
+    /// 本地库按目录展示，在线库按 GUID 展示，清单不可读的目录仍可单独卸载。
+    pub(in crate::ui::pages::plugin) fn listed_entries(&self) -> impl Iterator<Item = &PluginEntry> {
+        self.registry.entries().iter().filter(|entry| {
+            entry.source == PluginSource::Offline
+                || entry.manifest.as_ref().is_none_or(|manifest| {
+                    self.installed(&manifest.guid)
+                        .is_some_and(|installed| installed.directory == entry.directory)
+                })
+        })
     }
 
     pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) -> Task<Message> {
@@ -113,17 +120,6 @@ impl Page {
         }
         if Arc::ptr_eq(&self.registry, &registry) {
             return Task::none();
-        }
-        self.online_entry_indices.clear();
-        for (index, entry) in registry.entries().iter().enumerate() {
-            if entry.source == PluginSource::Online
-                && let Some(manifest) = &entry.manifest
-            {
-                // 保留目录顺序中的首个条目，包括有声明的注册失败项。
-                self.online_entry_indices
-                    .entry(manifest.guid.clone())
-                    .or_insert(index);
-            }
         }
         // 在替换快照前核对配置基线，防止旧草稿覆盖更新后的插件声明。
         self.configurations.retain(|directory, draft| {
@@ -151,18 +147,14 @@ impl Page {
                 && baseline != *draft
         });
         self.registry = registry.clone();
-        if !self
-            .registry
-            .entries()
-            .iter()
-            .any(|entry| self.selected.as_ref() == Some(&entry.directory))
-        {
-            self.selected = self
-                .registry
-                .entries()
-                .first()
-                .map(|entry| entry.directory.clone());
-        }
+        let selected = if let Some((_, guid)) = &self.online_selected {
+            self.installed(guid)
+        } else {
+            self.listed_entries()
+                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
+                .or_else(|| self.listed_entries().next())
+        };
+        self.selected = selected.map(|entry| entry.directory.clone());
         let previous = self.icon_cache.clone();
         let source = registry.clone();
         background_task(
@@ -238,18 +230,7 @@ impl Page {
                 return Task::none();
             }
             Message::SelectOnline(source, guid) => {
-                self.selected = self
-                    .registry
-                    .entries()
-                    .iter()
-                    .find(|entry| {
-                        entry.source == PluginSource::Online
-                            && entry
-                                .manifest
-                                .as_ref()
-                                .is_some_and(|item| item.guid == guid)
-                    })
-                    .map(|entry| entry.directory.clone());
+                self.selected = self.installed(&guid).map(|entry| entry.directory.clone());
                 self.online_selected = Some((source, guid));
                 return Task::none();
             }
@@ -352,11 +333,7 @@ impl Page {
     }
 
     pub(in crate::ui::pages::plugin) fn enabled(&self, entry: &PluginEntry) -> bool {
-        entry.is_registered()
-            && entry
-                .manifest
-                .as_ref()
-                .is_some_and(|item| self.registry.enabled(&item.guid))
+        self.registry.entry_enabled(entry)
     }
 }
 

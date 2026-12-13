@@ -18,6 +18,8 @@ use padnorm_core::plugins::repository::Sources;
 use padnorm_core::settings::Language;
 use padnorm_core::settings::PreferenceChanges;
 use padnorm_core::settings::Settings;
+use padnorm_platform::discovery::same_path;
+use padnorm_platform::gamepad::find_by_path;
 use padnorm_plugin_api::ControlId;
 
 use super::Message;
@@ -296,15 +298,13 @@ impl Page {
                 }
                 match result {
                     Ok(mappings) => {
-                        let removed: BTreeSet<_> = self
-                            .saved_mappings
-                            .keys()
-                            .filter(|id| !self.draft_mappings.contains_key(*id))
-                            .cloned()
-                            .collect();
-                        self.saved_mappings = mappings.clone();
-                        self.draft_mappings = mappings;
-                        self.draft_mappings.retain(|id, _| !removed.contains(id));
+                        let mut draft = mappings.clone();
+                        draft.retain(|id, _| {
+                            find_by_path(&self.saved_mappings, id)
+                                .is_none_or(|(saved, _)| self.draft_mappings.contains_key(saved))
+                        });
+                        self.saved_mappings = mappings;
+                        self.draft_mappings = draft;
                     }
                     Err(error) => {
                         self.output.error(Category::Settings, error);
@@ -462,7 +462,7 @@ impl Page {
                 self.draft_restore_mapping = enabled;
             }
             Message::RemoveMapping(id) => {
-                self.draft_mappings.remove(&id);
+                self.draft_mappings.retain(|key, _| !same_path(key, &id));
             }
             Message::Save => {
                 let path = self.prepare_preferences();

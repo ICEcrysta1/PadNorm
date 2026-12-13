@@ -95,17 +95,15 @@ impl Output {
         source: PressSource,
         contributions: &[OutputFrame],
     ) -> ButtonState {
-        // 查表只需要声明 id 的借用，不克隆整份控件身份。
-        let Some((plugin, control)) = target.location(&self.registry) else {
+        let Some(plugin) = target.plugin(&self.registry) else {
             return ButtonState::default();
         };
         if self.local_config(plugin) && self.button_owners.get(target) != Some(&source) {
             return ButtonState::default();
         }
-        let id = &self.registry.manifests()[plugin].buttons[control].id;
         contributions
             .get(plugin)
-            .and_then(|output| output.buttons.get(id))
+            .and_then(|output| output.buttons.get(&target.key().id))
             .copied()
             .unwrap_or_default()
     }
@@ -119,9 +117,12 @@ impl Output {
             .plugin
             .as_ref()
             .and_then(|target| {
-                let (plugin, control) = target.location(&self.registry)?;
-                let id = &self.registry.manifests()[plugin].sticks[control].id;
-                contributions.get(plugin)?.sticks.get(id).copied()
+                let plugin = target.plugin(&self.registry)?;
+                contributions
+                    .get(plugin)?
+                    .sticks
+                    .get(&target.key().id)
+                    .copied()
             })
             .unwrap_or_default()
     }
@@ -133,15 +134,18 @@ impl Output {
         contributions: &[OutputFrame],
     ) -> Option<TriggerContribution> {
         config.plugin.as_ref().and_then(|target| {
-            let (plugin, control) = target.location(&self.registry)?;
+            let plugin = target.plugin(&self.registry)?;
             if self.local_config(plugin) {
                 let ButtonState { value, pressed } = self.triggers[axis];
                 if !pressed && value == 0 {
                     return None;
                 }
             }
-            let id = &self.registry.manifests()[plugin].triggers[control].id;
-            contributions.get(plugin)?.triggers.get(id).copied()
+            contributions
+                .get(plugin)?
+                .triggers
+                .get(&target.key().id)
+                .copied()
         })
     }
 
@@ -206,8 +210,7 @@ impl Mapper {
 
     pub(super) fn prepare_plugin_bindings(&mut self) {
         let registry = self.output.registry.clone();
-        for layer in 0..4 {
-            let profile = &self.profiles[layer];
+        for (layer, profile) in self.profiles.iter().enumerate() {
             let local = &self.output.local;
             let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| PluginBinding {
                 plugin,
@@ -267,34 +270,17 @@ impl Mapper {
         std::mem::take(&mut self.state.invalidated_plugins)
     }
 
-    pub(super) fn invalidate_layer_plugins(&mut self, layers: &[usize]) {
-        let registry = self.output.registry.clone();
-        for &index in layers {
-            let layer = &self.profiles[index];
+    pub(super) fn invalidate_layer_plugins(&mut self, layers: impl IntoIterator<Item = usize>) {
+        for index in layers {
+            let layer = &self.plugin_bindings[index];
             for source in PressSource::all() {
-                let Some(binding) = self.bindings[index][source].as_ref() else {
-                    continue;
-                };
-                let Target::Plugin { plugin } = &binding.target else {
-                    continue;
-                };
-                if let Some(plugin) = plugin.plugin(&registry) {
-                    self.state.invalidated_plugins.insert(plugin);
+                if let Some(binding) = &layer.buttons[source] {
+                    self.state.invalidated_plugins.insert(binding.plugin);
                 }
             }
-            for (_, axis) in layer.axes() {
-                let plugin = match axis {
-                    AxisConfig::Stick(config) => config
-                        .plugin
-                        .as_ref()
-                        .and_then(|target| target.plugin(&registry)),
-                    AxisConfig::Trigger(config) => config
-                        .plugin
-                        .as_ref()
-                        .and_then(|target| target.plugin(&registry)),
-                };
-                if let Some(plugin) = plugin {
-                    self.state.invalidated_plugins.insert(plugin);
+            for axis in Axis::ALL {
+                if let Some((binding, _)) = &layer.axes[axis] {
+                    self.state.invalidated_plugins.insert(binding.plugin);
                 }
             }
         }
@@ -346,12 +332,15 @@ impl Mapper {
             })
             .collect();
         for (target, state) in &self.output.plugins {
-            if let Some((plugin, control)) = target.location(&registry)
+            if let Some(plugin) = target.plugin(&registry)
                 && frame_status[plugin].0
                 && !self.output.local[plugin]
             {
-                let id = registry.manifests()[plugin].buttons[control].id.clone();
-                frames[plugin].frame.controls.buttons.insert(id, *state);
+                frames[plugin]
+                    .frame
+                    .controls
+                    .buttons
+                    .insert(target.key().id.clone(), *state);
             }
         }
         let select_touch =

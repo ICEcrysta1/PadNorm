@@ -49,7 +49,7 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
     let original = "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]";
     std::fs::write(directory.join("config.yaml"), original).unwrap();
     let registry = Registry::load(&root).unwrap();
-    let refreshed = registry.reload(&root).unwrap();
+    let refreshed = registry.reload(&root, None).unwrap();
     assert!(Arc::ptr_eq(
         &registry.manifests()[0],
         &refreshed.manifests()[0]
@@ -63,7 +63,7 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
         original.replace("value: 5", "value: 10"),
     )
     .unwrap();
-    let changed = refreshed.reload(&root).unwrap();
+    let changed = refreshed.reload(&root, None).unwrap();
     assert!(Arc::ptr_eq(
         &refreshed.manifests()[0],
         &changed.manifests()[0]
@@ -96,7 +96,7 @@ fn reload_rejects_configuration_junction_even_when_it_points_inside_the_plugin()
 
     fs::rename(&assets, &real_assets).unwrap();
     test_support::create_directory_link(&real_assets, &assets).unwrap();
-    let reloaded = registry.reload(&root).unwrap();
+    let reloaded = registry.reload(&root, None).unwrap();
     let entry = &reloaded.entries()[0];
     assert!(!entry.is_registered());
     assert_eq!(entry.diagnostics.len(), 1);
@@ -401,6 +401,16 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     );
     assert_eq!(duplicate.diagnostics()[0].level, DiagnosticLevel::Error);
     assert!(diagnostic_text(&duplicate.diagnostics()[0].message).contains("GUID 重复"));
+    // 新增目录排序更靠前，刷新时仍应保留原先成功注册的目录。
+    let earlier = root.join("offline/0");
+    fs::create_dir(&earlier).unwrap();
+    fs::copy(&path, earlier.join("manifest.yaml")).unwrap();
+    let refreshed = duplicate.reload(&root, None).unwrap();
+    assert_eq!(refreshed.entries()[0].directory, earlier);
+    assert!(!refreshed.entries()[0].is_registered());
+    assert!(refreshed.entries()[1].is_registered());
+    assert_eq!(refreshed.manifests()[0].id, "a");
+    fs::remove_dir_all(&earlier).unwrap();
     fs::create_dir_all(root.join("online/conflict")).unwrap();
     fs::write(
         root.join("online/conflict/manifest.yaml"),
@@ -419,6 +429,17 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
                 .iter()
                 .any(|diagnostic| diagnostic_text(&diagnostic.message).contains("两边均拒绝加载"))
     }));
+    let refreshed = refreshed.reload(&root, None).unwrap();
+    assert_eq!(refreshed.manifests().len(), 1);
+    assert_eq!(refreshed.manifests()[0].id, "a");
+    fs::remove_dir_all(root.join("online/conflict")).unwrap();
+    fs::write(
+        root.join("offline/a/manifest.yaml"),
+        "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\nconfig: missing.yaml\n",
+    )
+    .unwrap();
+    let recovered = refreshed.reload(&root, None).unwrap();
+    assert_eq!(recovered.manifests()[0].id, "b");
     assert!(
         root.canonicalize()
             .unwrap()
@@ -482,7 +503,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
 }
 
 #[test]
-fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities() {
+fn controls_preserve_plugin_declaration_order_and_names() {
     let mut registry = Registry::default();
     registry.register(manifest()).unwrap();
     let controls: Vec<_> = registry
@@ -501,22 +522,6 @@ fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities(
             (Control::Trigger(key("g")), "扳机G"),
         ]
     );
-    for device in padnorm_gamepad::models::DEVICES {
-        let items = registry.controls_for_device(device.id).unwrap();
-        assert_eq!(
-            items.len(),
-            device.input_capabilities().buttons().count() + 2 + controls.len()
-        );
-        assert_eq!(items.iter().collect::<BTreeSet<_>>().len(), items.len());
-        assert_eq!(
-            &items[items.len() - 3..],
-            controls
-                .iter()
-                .map(|(id, _)| id.clone())
-                .collect::<Vec<_>>()
-        );
-    }
-    assert!(registry.controls_for_device("missing").is_err());
 }
 
 #[test]

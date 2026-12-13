@@ -36,11 +36,15 @@ Linux 上，虚拟手柄挂接需要当前用户有权操作 `vhci_hcd`，键鼠
 
 SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以接管。PadNorm 按当前模式选择映射配置和默认虚拟输出，实际可用的按键、轴和触摸板由 SDL 上报。
 
-| SDL 输入类型 | 映射配置与默认虚拟输出 |
-| --- | --- |
-| PS5，具备左右第二组额外按键 | DualSense Edge |
-| 其他 PS5、PS4、PS3 | DualSense |
-| Xbox、D-input、Switch 等其他标准映射 | Xbox 360 |
+| SDL 输入类型 | 映射配置 | 默认虚拟输出 |
+| --- | --- | --- |
+| PS5，具备左右第二组额外按键 | DualSense Edge | DualSense Edge |
+| 其他 PS5、PS3 | DualSense | DualSense |
+| PS4 | DualShock 4 | DualShock 4 |
+| Xbox 360 | Xbox 360 | Xbox 360 |
+| Xbox One | Xbox One | Xbox 360 |
+| Switch Pro | Switch Pro | Switch 2 Pro |
+| D-input 等其他标准映射 | Standard Gamepad | Xbox 360 |
 
 Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄。重枚举后无法确认隔离或恢复实体输入时，PadNorm 会回滚接管。
 

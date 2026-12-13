@@ -127,7 +127,7 @@ fn response_curve_preserves_trigger_activation_source_and_processed_threshold() 
     assert!(native.response_curve(None).is_none());
     assert!(TriggerConfig::default().response_curve(None).is_some());
 
-    let threshold = padnorm_gamepad::models::XBOX_TRIGGER_THRESHOLD;
+    let threshold = padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
     let points = native.response_curve(Some(threshold)).unwrap();
     assert_eq!(points[usize::from(threshold)][1], 0.0);
     assert_eq!(points[usize::from(threshold) + 1][1], 1.0);
@@ -161,11 +161,18 @@ fn custom_curve_round_trips_and_matches_stick_and_trigger_output() {
     stick
         .curve_parameters
         .set_point(0, [None, Some(80.25)], 0.01);
-    stick.curve_parameters.set_point_count(9);
-    assert_eq!(stick.curve_parameters.points().len(), 5);
+    stick.curve_parameters.set_point_count(usize::MAX);
+    assert_eq!(
+        stick.curve_parameters.point_ids().len(),
+        *CURVE_POINT_COUNT.end()
+    );
+    assert!((stick.curve_parameters.interpolate(100.0) - 100.0).abs() < 1e-9);
     assert!(stick.curve_parameters.points().contains(&[50.0, 80.25]));
     stick.curve_parameters.set_point_count(0);
-    assert_eq!(stick.curve_parameters.points().len(), 1);
+    assert_eq!(
+        stick.curve_parameters.points().len(),
+        *CURVE_POINT_COUNT.start()
+    );
     let samples = stick.response_curve();
 
     let yaml = serde_saphyr::to_string(&stick).unwrap();

@@ -15,6 +15,7 @@ use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_platform::discovery;
+use padnorm_platform::gamepad::find_by_path;
 use padnorm_platform::hiding as native;
 
 use crate::integrations::output::Category;
@@ -162,7 +163,7 @@ pub(crate) fn sync_persistent(
     } else {
         Vec::new()
     };
-    if let Some(device) = active_id.and_then(|id| previous.mapped.get(id)) {
+    if let Some((_, device)) = active_id.and_then(|id| find_by_path(&previous.mapped, id)) {
         desired.extend(device.targets.iter().cloned());
     }
     let mut state = settings.controller_state.clone();
@@ -194,11 +195,7 @@ pub(crate) fn remember_mapping(
         .transpose()
         .map_err(device_error)?;
     crate::settings::Settings::save_controller_state_at(path, |state| {
-        if let Some(mapping) = mapping {
-            state.mapped.insert(id.to_owned(), mapping);
-        } else {
-            state.mapped.remove(id);
-        }
+        state.set_mapping(id, mapping);
     })
 }
 
@@ -243,12 +240,8 @@ fn restore_persistence(
             Ok(if settings.restore_mapping {
                 let state = &settings.controller_state;
                 let targets = if let Persistence::ReadDevice(id) = action {
-                    state
-                        .mapped
-                        .iter()
-                        .find_map(|(key, device)| {
-                            discovery::same_path(key, id).then(|| device.targets.clone())
-                        })
+                    find_by_path(&state.mapped, id)
+                        .map(|(_, device)| device.targets.clone())
                         .unwrap_or_default()
                 } else {
                     mapping_entries(state)

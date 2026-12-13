@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "重置扳机设置" };
     (ui_button) => { "按钮" };
     (mapping_reset_button) => { "重置此按键" };
-    (ui_touchpad) => { "触摸板" };
     (mapping_reset_region) => { "重置此分区" };
     (ui_keyboard) => { "键盘" };
     (ui_mouse) => { "鼠标" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "键盘" };
     (mapping_type_plugin) => { "插件" };
     (mapping_mapped_to) => { "映射为" };
-    (mapping_left_stick) => { "左摇杆" };
-    (mapping_right_stick) => { "右摇杆" };
     (mapping_additional_plugins) => { "附加插件" };
 
     // 摇杆、扳机与响应曲线。
@@ -127,8 +124,8 @@ macro_rules! message {
     (mapping_curve_strength) => { "曲线强度" };
     (mapping_curve_point_count) => { "控制点数量" };
     (mapping_curve_point) => { "点{} {}" };
-    (err_mapping_curve_strength) => { "曲线强度必须在 0.01 至 4.0 之间" };
-    (err_mapping_curve_points) => { "自定义曲线须有 1 至 5 个控制点，X 严格递增且介于 0% 和 100% 之间，Y 须在 0% 至 100% 范围内" };
+    (err_mapping_curve_strength) => { "曲线强度必须在 {} 至 {} 之间" };
+    (err_mapping_curve_points) => { "自定义曲线须有 {} 至 {} 个控制点，X 和 Y 的范围均为 0% 至 100%（含端点），且 X 须严格递增" };
     (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出" };
     (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
     (mapping_curve_output) => { "输出" };
@@ -139,13 +136,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向互换" };
     (mapping_circular) => { "圆形范围修正" };
     (mapping_circular_hint) => { "把方形范围修正为圆形" };
-    (mapping_digital_trigger_hint) => { "数字输出跟随原始按下位，无法仅由行程确定" };
     (mapping_trigger_preview_hint) => { "预览显示从释放到逐步压下时的输出" };
     (mapping_trigger_advanced) => { "扳机进阶" };
     (mapping_default_actuation) => { "使用默认触发行程" };
-    (mapping_preserve_press) => { "保留原始按下位" };
-    (mapping_native_actuation_hint) => { "原始行程超过 30/255 时按下，关闭后可自定义" };
-    (mapping_custom_actuation_hint) => { "关闭后可设置触发行程" };
+    (mapping_native_actuation_hint) => { "原始行程超过 {}/{} 时按下，关闭后可自定义" };
     (mapping_quick_trigger) => { "快速触发" };
     (mapping_quick_trigger_hint) => { "回松即释放，再压下即触发" };
     (mapping_curve_linear) => { "线性" };
@@ -162,46 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "结束范围" };
     (mapping_actuation) => { "触发行程" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "触摸板" };
-    (mapping_left_stick_label) => { "左摇杆" };
-    (mapping_right_stick_label) => { "右摇杆" };
-    (dualsense_cross) => { "叉键" };
-    (dualsense_circle) => { "圆圈" };
-    (dualsense_square) => { "方块" };
-    (dualsense_triangle) => { "三角形" };
-    (mapping_dpad_up) => { "十字键 ↑" };
-    (mapping_dpad_right) => { "十字键 →" };
-    (mapping_dpad_down) => { "十字键 ↓" };
-    (mapping_dpad_left) => { "十字键 ←" };
-    (dualsense_l1) => { "左肩键" };
-    (dualsense_r1) => { "右肩键" };
-    (dualsense_l2) => { "左扳机" };
-    (dualsense_r2) => { "右扳机" };
-    (dualsense_l3) => { "左摇杆按下" };
-    (dualsense_r3) => { "右摇杆按下" };
-    (dualsense_create) => { "创建" };
-    (dualsense_options) => { "选项" };
-    (dualsense_ps) => { "PS 键" };
-    (dualsense_mute) => { "静音键" };
-    (dualsense_touchpad_press) => { "触摸板按键" };
-    (dualsense_fn_left) => { "左 Fn 键" };
-    (dualsense_fn_right) => { "右 Fn 键" };
-    (dualsense_rear_left) => { "左背键" };
-    (dualsense_rear_right) => { "右背键" };
-    (xbox_a) => { "A 键" };
-    (xbox_b) => { "B 键" };
-    (xbox_x) => { "X 键" };
-    (xbox_y) => { "Y 键" };
-    (xbox_lb) => { "左肩键" };
-    (xbox_rb) => { "右肩键" };
-    (xbox_lt) => { "左扳机" };
-    (xbox_rt) => { "右扳机" };
-    (xbox_ls) => { "左摇杆按下" };
-    (xbox_rs) => { "右摇杆按下" };
-    (xbox_back) => { "返回" };
-    (xbox_start) => { "开始" };
-    (xbox_guide) => { "Xbox 键" };
+    // 手柄面键。
+    (gamepad_button_a) => { "A 键" };
+    (gamepad_button_b) => { "B 键" };
+    (gamepad_button_x) => { "X 键" };
+    (gamepad_button_y) => { "Y 键" };
+    (gamepad_button_cross) => { "叉键" };
+    (gamepad_button_circle) => { "圆圈" };
+    (gamepad_button_square) => { "方块" };
+    (gamepad_button_triangle) => { "三角形" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "十字键 ↑" };
+    (gamepad_dpad_right) => { "十字键 →" };
+    (gamepad_dpad_down) => { "十字键 ↓" };
+    (gamepad_dpad_left) => { "十字键 ←" };
+    (gamepad_left_shoulder) => { "左肩键" };
+    (gamepad_right_shoulder) => { "右肩键" };
+    (gamepad_left_trigger) => { "左扳机" };
+    (gamepad_right_trigger) => { "右扳机" };
+    (gamepad_left_stick) => { "左摇杆" };
+    (gamepad_right_stick) => { "右摇杆" };
+    (gamepad_left_stick_press) => { "左摇杆按下" };
+    (gamepad_right_stick_press) => { "右摇杆按下" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "返回" };
+    (gamepad_start) => { "开始" };
+    (gamepad_button_xbox) => { "Xbox 键" };
+    (gamepad_button_share) => { "SHARE 键" };
+    (gamepad_create) => { "创建" };
+    (gamepad_options) => { "选项" };
+    (gamepad_button_ps) => { "PS 键" };
+    (gamepad_button_minus) => { "− 键" };
+    (gamepad_button_plus) => { "+ 键" };
+    (gamepad_button_home) => { "HOME 键" };
+    (gamepad_mute) => { "静音键" };
+    (gamepad_capture) => { "截图键" };
+    (gamepad_button_c) => { "C 键" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "触摸板" };
+    (gamepad_touchpad_left) => { "触摸板左区" };
+    (gamepad_touchpad_right) => { "触摸板右区" };
+    (gamepad_touchpad_press) => { "触摸板按键" };
+    (gamepad_left_paddle1) => { "左背键 1" };
+    (gamepad_right_paddle1) => { "右背键 1" };
+    (gamepad_left_paddle2) => { "左背键 2" };
+    (gamepad_right_paddle2) => { "右背键 2" };
+    (gamepad_button_gl) => { "GL 键" };
+    (gamepad_button_gr) => { "GR 键" };
+    (gamepad_left_fn) => { "左 Fn 键" };
+    (gamepad_right_fn) => { "右 Fn 键" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "全部" };
@@ -375,17 +381,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "映射目标不能为空" };
     (err_mapping_unknown_target) => { "未知的映射目标字段“{field}”，可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目标只能包含一个gamepad、keyboard、mouse、system或plugin字段" };
-    (err_mapping_unsupported_target) => { "{} 不支持{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内" };
     (err_mapping_shift_turbo) => { "Shift 层切换不支持连发" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}层的左右{axis}不能绑定到同一个插件控件" };
-    (err_mapping_touchpad_capability) => { "映射配置的触摸板分区与当前手柄能力不匹配" };
     (err_mapping_self_shift) => { "第{index}层不能映射到自身的{system}" };
     (err_mapping_missing_button) => { "缺少按键配置：{button:?}" };
-    (err_mapping_target_button) => { "目标按键" };
-    (err_mapping_source_button) => { "{} 不支持源按键：{button:?}" };
-    (err_mapping_touchpad_target) => { "触摸板目标按键" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未加载：{} / {}" };
@@ -459,7 +460,6 @@ macro_rules! message {
     (err_repository_github_root) => { "请填写 GitHub 仓库根链接或索引文件链接" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "未知手柄型号：{id}" };
     (err_device_release_keyboard) => { "释放映射键盘" };
     (err_device_release_mouse) => { "释放映射鼠标" };
     (err_device_restore) => { "恢复实体手柄" };

@@ -88,7 +88,6 @@ macro_rules! message {
     (mapping_reset_trigger) => { "トリガー設定をリセット" };
     (ui_button) => { "ボタン" };
     (mapping_reset_button) => { "このボタンをリセット" };
-    (ui_touchpad) => { "タッチパッド" };
     (mapping_reset_region) => { "この領域をリセット" };
     (ui_keyboard) => { "キーボード" };
     (ui_mouse) => { "マウス" };
@@ -118,8 +117,6 @@ macro_rules! message {
     (mapping_type_keyboard) => { "キー" };
     (mapping_type_plugin) => { "拡張" };
     (mapping_mapped_to) => { "割り当て先" };
-    (mapping_left_stick) => { "左スティック" };
-    (mapping_right_stick) => { "右スティック" };
     (mapping_additional_plugins) => { "追加プラグイン" };
 
     // 摇杆、扳机与响应曲线。
@@ -127,8 +124,8 @@ macro_rules! message {
     (mapping_curve_strength) => { "カーブの強度" };
     (mapping_curve_point_count) => { "制御点の数" };
     (mapping_curve_point) => { "点{} {}" };
-    (err_mapping_curve_strength) => { "カーブの強度は 0.01～4.0 の範囲で指定してください" };
-    (err_mapping_curve_points) => { "カスタムカーブには 1～5 個の制御点が必要です。X は 0% より大きく 100% 未満で厳密に昇順、Y は 0～100% にしてください" };
+    (err_mapping_curve_strength) => { "カーブの強度は {}～{} の範囲で指定してください" };
+    (err_mapping_curve_points) => { "カスタムカーブには {}～{} 個の制御点が必要です。X と Y は 0% 以上 100% 以下とし、X は重複しない昇順にしてください" };
     (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します" };
     (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
     (mapping_curve_output) => { "出力" };
@@ -139,13 +136,10 @@ macro_rules! message {
     (mapping_invert_y_hint) => { "上下方向を入れ替える" };
     (mapping_circular) => { "円形範囲に補正" };
     (mapping_circular_hint) => { "四角形の範囲を円形に補正する" };
-    (mapping_digital_trigger_hint) => { "デジタル出力は元の押下状態に従い、押し込み量だけでは決まらない" };
     (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー" };
     (mapping_trigger_advanced) => { "トリガーの詳細設定" };
     (mapping_default_actuation) => { "既定の作動点を使用" };
-    (mapping_preserve_press) => { "元の押下状態を維持" };
-    (mapping_native_actuation_hint) => { "実機の押し込み量 > 30/255 で作動。オフで変更可能" };
-    (mapping_custom_actuation_hint) => { "オフにすると作動点を設定できます" };
+    (mapping_native_actuation_hint) => { "実機の押し込み量 > {}/{} で作動。オフで変更可能" };
     (mapping_quick_trigger) => { "ラピッドトリガー" };
     (mapping_quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
     (mapping_curve_linear) => { "リニア" };
@@ -162,46 +156,58 @@ macro_rules! message {
     (mapping_end_range) => { "終了範囲" };
     (mapping_actuation) => { "作動点" };
 
-    // 手柄按钮与输入身份。
-    (dualsense_touchpad_label) => { "タッチパッド" };
-    (mapping_left_stick_label) => { "左スティック" };
-    (mapping_right_stick_label) => { "右スティック" };
-    (dualsense_cross) => { "×ボタン" };
-    (dualsense_circle) => { "○ボタン" };
-    (dualsense_square) => { "□ボタン" };
-    (dualsense_triangle) => { "△ボタン" };
-    (mapping_dpad_up) => { "方向キー ↑" };
-    (mapping_dpad_right) => { "方向キー →" };
-    (mapping_dpad_down) => { "方向キー ↓" };
-    (mapping_dpad_left) => { "方向キー ←" };
-    (dualsense_l1) => { "左ショルダーボタン" };
-    (dualsense_r1) => { "右ショルダーボタン" };
-    (dualsense_l2) => { "左トリガー" };
-    (dualsense_r2) => { "右トリガー" };
-    (dualsense_l3) => { "左スティック押し込み" };
-    (dualsense_r3) => { "右スティック押し込み" };
-    (dualsense_create) => { "クリエイトボタン" };
-    (dualsense_options) => { "オプションボタン" };
-    (dualsense_ps) => { "PSボタン" };
-    (dualsense_mute) => { "MUTEボタン" };
-    (dualsense_touchpad_press) => { "タッチパッドボタン" };
-    (dualsense_fn_left) => { "左Fnボタン" };
-    (dualsense_fn_right) => { "右Fnボタン" };
-    (dualsense_rear_left) => { "左背面ボタン" };
-    (dualsense_rear_right) => { "右背面ボタン" };
-    (xbox_a) => { "Aボタン" };
-    (xbox_b) => { "Bボタン" };
-    (xbox_x) => { "Xボタン" };
-    (xbox_y) => { "Yボタン" };
-    (xbox_lb) => { "左ショルダーボタン" };
-    (xbox_rb) => { "右ショルダーボタン" };
-    (xbox_lt) => { "左トリガー" };
-    (xbox_rt) => { "右トリガー" };
-    (xbox_ls) => { "左スティック押し込み" };
-    (xbox_rs) => { "右スティック押し込み" };
-    (xbox_back) => { "戻る" };
-    (xbox_start) => { "スタート" };
-    (xbox_guide) => { "Xboxボタン" };
+    // 手柄面键。
+    (gamepad_button_a) => { "Aボタン" };
+    (gamepad_button_b) => { "Bボタン" };
+    (gamepad_button_x) => { "Xボタン" };
+    (gamepad_button_y) => { "Yボタン" };
+    (gamepad_button_cross) => { "×ボタン" };
+    (gamepad_button_circle) => { "○ボタン" };
+    (gamepad_button_square) => { "□ボタン" };
+    (gamepad_button_triangle) => { "△ボタン" };
+
+    // 方向键、肩键、扳机与摇杆。
+    (gamepad_dpad_up) => { "方向キー ↑" };
+    (gamepad_dpad_right) => { "方向キー →" };
+    (gamepad_dpad_down) => { "方向キー ↓" };
+    (gamepad_dpad_left) => { "方向キー ←" };
+    (gamepad_left_shoulder) => { "左ショルダーボタン" };
+    (gamepad_right_shoulder) => { "右ショルダーボタン" };
+    (gamepad_left_trigger) => { "左トリガー" };
+    (gamepad_right_trigger) => { "右トリガー" };
+    (gamepad_left_stick) => { "左スティック" };
+    (gamepad_right_stick) => { "右スティック" };
+    (gamepad_left_stick_press) => { "左スティック押し込み" };
+    (gamepad_right_stick_press) => { "右スティック押し込み" };
+
+    // 系统键与扩展键。
+    (gamepad_back) => { "戻る" };
+    (gamepad_start) => { "スタート" };
+    (gamepad_button_xbox) => { "Xboxボタン" };
+    (gamepad_button_share) => { "SHAREボタン" };
+    (gamepad_create) => { "クリエイトボタン" };
+    (gamepad_options) => { "オプションボタン" };
+    (gamepad_button_ps) => { "PSボタン" };
+    (gamepad_button_minus) => { "−ボタン" };
+    (gamepad_button_plus) => { "+ボタン" };
+    (gamepad_button_home) => { "HOMEボタン" };
+    (gamepad_mute) => { "MUTEボタン" };
+    (gamepad_capture) => { "キャプチャーボタン" };
+    (gamepad_button_c) => { "Cボタン" };
+
+    // 触摸板与背键。
+    (gamepad_touchpad) => { "タッチパッド" };
+    (gamepad_touchpad_left) => { "タッチパッド左側" };
+    (gamepad_touchpad_right) => { "タッチパッド右側" };
+    (gamepad_touchpad_press) => { "タッチパッドボタン" };
+    (gamepad_left_paddle1) => { "左背面ボタン 1" };
+    (gamepad_right_paddle1) => { "右背面ボタン 1" };
+    (gamepad_left_paddle2) => { "左背面ボタン 2" };
+    (gamepad_right_paddle2) => { "右背面ボタン 2" };
+    (gamepad_button_gl) => { "GLボタン" };
+    (gamepad_button_gr) => { "GRボタン" };
+    (gamepad_left_fn) => { "左Fnボタン" };
+    (gamepad_right_fn) => { "右Fnボタン" };
 
     // 插件管理、配置与详情。
     (plugin_filter_all) => { "すべて" };
@@ -375,17 +381,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
     (err_mapping_unknown_target) => { "不明なマッピング先フィールド「{field}」。指定できる形式：{expected}" };
     (err_mapping_single_target) => { "マッピング先には gamepad、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
-    (err_mapping_unsupported_target) => { "{} は{role}に対応していません：{button:?}" };
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
     (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
-    (err_mapping_touchpad_capability) => { "マッピングプロファイルのタッチパッド領域がコントローラーの機能と一致しません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
     (err_mapping_missing_button) => { "ボタンの設定がありません：{button:?}" };
-    (err_mapping_target_button) => { "割り当て先のボタン" };
-    (err_mapping_source_button) => { "{} は入力元のボタンに対応していません：{button:?}" };
-    (err_mapping_touchpad_target) => { "タッチパッドの割り当て先ボタン" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未読み込み：{} / {}" };
@@ -459,7 +460,6 @@ macro_rules! message {
     (err_repository_github_root) => { "GitHub リポジトリのルートURL またはインデックスファイルのURL を入力してください" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "不明なコントローラーモデル：{id}" };
     (err_device_release_keyboard) => { "マッピングしたキーボード入力の解除" };
     (err_device_release_mouse) => { "マッピングしたマウス入力の解除" };
     (err_device_restore) => { "実機コントローラーの復元" };

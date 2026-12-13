@@ -255,14 +255,17 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     )));
     drop(page.update(Message::RemoveMapping("offline".into())));
     let mut latest = original.clone();
+    let offline = if cfg!(windows) { "OFFLINE" } else { "offline" };
+    let name = latest.remove("offline").unwrap();
+    latest.insert(offline.into(), name);
     latest.insert("new".into(), "DualSense".into());
     drop(page.update(Message::MappingsLoaded(original, Ok(latest.clone()))));
-    assert!(!page.draft_mappings.contains_key("offline"));
+    assert!(!page.draft_mappings.contains_key(offline));
     assert!(page.draft_mappings.contains_key("new"));
     drop(page.update(Message::Save));
     drop(page.update(Message::Saved(Err("写入失败".into()))));
-    assert!(!page.draft_mappings.contains_key("offline"));
-    assert!(page.saved_mappings.contains_key("offline"));
+    assert!(!page.draft_mappings.contains_key(offline));
+    assert!(page.saved_mappings.contains_key(offline));
     let mut settings: Settings = serde_saphyr::from_str(
         "devices: {dualsense_edge: {}}
 controller_state:

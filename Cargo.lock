@@ -2231,7 +2231,6 @@ dependencies = [
 name = "padnorm-viiper"
 version = "0.1.0"
 dependencies = [
- "files",
  "libloading",
  "padnorm-build",
  "padnorm-gamepad",
@@ -2246,7 +2245,6 @@ version = "0.1.0"
 name = "padnorm-windows-support"
 version = "0.1.0"
 dependencies = [
- "files",
  "libloading",
  "padnorm-build",
  "padnorm-gamepad",

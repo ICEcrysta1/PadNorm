@@ -80,9 +80,10 @@ impl AxisConfig {
 
 pub const CURVE_STRENGTH: std::ops::RangeInclusive<f64> = 0.01..=4.0;
 pub const CURVE_POINT_COUNT: std::ops::RangeInclusive<usize> = 1..=5;
+const MAX_CURVE_POINTS: usize = *CURVE_POINT_COUNT.end();
 const DEFAULT_POINTS: [[f64; 2]; 1] = [[50.0, 50.0]];
 
-fn point_order() -> [usize; 5] {
+fn point_order() -> [usize; MAX_CURVE_POINTS] {
     std::array::from_fn(|index| index)
 }
 
@@ -114,7 +115,7 @@ pub struct CurveParameters {
     points: Vec<[f64; 2]>,
     /// 控制点在一次编辑中保持固定身份，配置只保存排序后的坐标。
     #[serde(skip, default = "point_order")]
-    order: [usize; 5],
+    order: [usize; MAX_CURVE_POINTS],
     /// 段切线只随控制点变化，编辑时失效，采样时按需重建。
     #[serde(skip)]
     prepared: std::sync::OnceLock<PreparedCurve>,
@@ -253,7 +254,7 @@ impl CurveParameters {
         self.prepared.get_or_init(|| {
             let knots = self.knots();
             let len = knots.interior.len();
-            let mut interior = [0.0; 5];
+            let mut interior = [0.0; MAX_CURVE_POINTS];
             for (slot, point) in interior.iter_mut().zip(knots.interior) {
                 *slot = point[0];
             }
@@ -391,9 +392,9 @@ impl CurveKnots<'_> {
 /// 预计算的段切线与内部节点横坐标；段数至多为控制点上限加一。
 #[derive(Clone, Copy, Debug)]
 struct PreparedCurve {
-    interior: [f64; 5],
+    interior: [f64; MAX_CURVE_POINTS],
     len: usize,
-    segments: [CurveSegment; 6],
+    segments: [CurveSegment; MAX_CURVE_POINTS + 1],
 }
 
 #[derive(Clone, Copy, Debug, Default)]

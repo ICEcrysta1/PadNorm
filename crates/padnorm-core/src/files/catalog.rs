@@ -133,11 +133,10 @@ impl Snapshot {
             },
             |profile| {
                 *profile = Profile::merge_three_way(&base, edited, profile);
-                // 按快照所属的输入类型校验合并结果，草稿中的外来型号不能决定输出能力。
                 profile.identify_device(device);
                 Ok(())
             },
-            |profile| profile.validate_for_device(device),
+            |profile| profile.validate(),
             |profile| {
                 let content = profile.to_yaml()?;
                 settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
