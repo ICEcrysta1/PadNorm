@@ -374,17 +374,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "La cible de l'affectation ne doit pas être vide" };
     (err_mapping_unknown_target) => { "Champ de cible d’affectation « {field} » inconnu. Format attendu : {expected}" };
     (err_mapping_single_target) => { "La cible doit contenir un seul champ gamepad, keyboard, mouse, system ou plugin" };
-    (err_mapping_unsupported_target) => { "{} ne prend pas en charge {role} : {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
     (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
-    (err_mapping_touchpad_capability) => { "Les zones tactiles du profil ne correspondent pas aux capacités de la manette" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
     (err_mapping_missing_button) => { "Configuration de bouton manquante : {button:?}" };
-    (err_mapping_target_button) => { "le bouton cible" };
-    (err_mapping_source_button) => { "{} ne prend pas en charge le bouton source : {button:?}" };
-    (err_mapping_touchpad_target) => { "le bouton cible du pavé tactile" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Non chargé : {} / {}" };

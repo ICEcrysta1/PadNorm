@@ -374,17 +374,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "Mapping target must not be empty" };
     (err_mapping_unknown_target) => { "Unknown mapping target field “{field}”. Expected {expected}" };
     (err_mapping_single_target) => { "Mapping target must contain exactly one gamepad, keyboard, mouse, system, or plugin field" };
-    (err_mapping_unsupported_target) => { "{} does not support {role}: {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms must be at least 2ms to allow both press and release phases" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms must keep the full cycle within 2ms..=u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Shift layer switching does not support turbo" };
     (err_mapping_duplicate_axis_plugin) => { "The left and right {axis} in layer {index} cannot use the same plugin control" };
-    (err_mapping_touchpad_capability) => { "Mapping profile touchpad regions do not match the controller capabilities" };
     (err_mapping_self_shift) => { "Layer {index} cannot map to its own {system}" };
     (err_mapping_missing_button) => { "Missing button configuration: {button:?}" };
-    (err_mapping_target_button) => { "target button" };
-    (err_mapping_source_button) => { "{} does not support source button: {button:?}" };
-    (err_mapping_touchpad_target) => { "touchpad target button" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Not loaded: {} / {}" };

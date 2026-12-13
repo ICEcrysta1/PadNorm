@@ -23,5 +23,4 @@ pub use gamepad::TriggerOutput;
 pub use keyboard::Key as KeyboardKey;
 pub use mouse::Action as MouseAction;
 pub use system::Button as SystemButton;
-pub(crate) use validation::TargetRole;
 pub(crate) use validation::ValidationError;

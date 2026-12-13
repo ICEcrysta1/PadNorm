@@ -129,13 +129,37 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
     let device = &padnorm_gamepad::models::STANDARD;
     let mut profile = Profile::for_device(device);
     let layer = &mut profile.layers[0];
-    layer.set_button_binding(device, Misc2, ButtonBinding::identity(South));
-    layer.set_button_binding(device, Touchpad, ButtonBinding::identity(East));
-    let mut mapper = Mapper::new(profile, input.raw.capabilities(true), Arc::default());
+    layer.binding_mut(Misc2).unwrap().target = South.into();
+    layer.binding_mut(Touchpad).unwrap().target = East.into();
+    layer.touchpad.whole.press = Some(ButtonBinding::identity(West));
+    layer.touchpad.left.touch = Some(ButtonBinding::identity(North));
+    let mut mapper = Mapper::new(
+        profile.clone(),
+        input.raw.capabilities(false),
+        Arc::default(),
+    );
     let output = mapper.apply(input, &[]);
     assert!(output.button(South).pressed);
     assert!(output.button(East).pressed);
+    assert!(!output.button(West).pressed);
     assert!(output.button(LeftPaddle2).pressed);
+    mapper.set_input_capabilities(input.raw.capabilities(true));
+    let output = mapper.apply(input, &[]);
+    assert!(!output.button(East).pressed);
+    assert!(output.button(West).pressed);
+    assert!(!output.button(Touchpad).pressed);
+    profile.touchpad_split = true;
+    mapper.replace(profile);
+    let output = mapper.apply(input, &[]);
+    assert!(!output.button(East).pressed);
+    assert!(!output.button(West).pressed);
+    assert!(output.button(Touchpad).pressed);
+    let mut touch_only = Input::default();
+    touch_only.touchpad.update([[0.25, 0.5]]);
+    mapper.set_input_capabilities(touch_only.raw.capabilities(true));
+    let output = mapper.apply(touch_only, &[]);
+    assert!(output.button(North).pressed);
+    assert!(!output.button(Touchpad).pressed);
     mapper.set_input_capabilities(InputCapabilities::new([DpadUp, DpadDown], [], false));
     let output = mapper.apply(input, &[]);
     assert!(!output.button(South).pressed);
@@ -150,13 +174,21 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
             system: system::Button::Shift1,
         })
     };
-    profile.layers[0].set_button_binding(device, Misc2, shift);
-    let mut mapper = Mapper::new(profile, input.raw.capabilities(false), Arc::default());
-    mapper.apply(input, &[]);
-    assert_eq!(mapper.state.shifts.layer, 1);
-    mapper.set_input_capabilities(InputCapabilities::default());
-    mapper.apply(Input::default(), &[]);
-    assert_eq!(mapper.state.shifts.layer, 0);
+    profile.touchpad_split = true;
+    for (button, capabilities) in [
+        (Misc2, InputCapabilities::default()),
+        (Touchpad, input.raw.capabilities(true)),
+    ] {
+        let mut profile = profile.clone();
+        *profile.layers[0].binding_mut(button).unwrap() = shift.clone();
+        let mut mapper = Mapper::new(profile, input.raw.capabilities(false), Arc::default());
+        mapper.apply(input, &[]);
+        mapper.apply(Input::default(), &[]);
+        assert_eq!(mapper.state.shifts.layer, 1);
+        mapper.set_input_capabilities(capabilities);
+        mapper.apply(Input::default(), &[]);
+        assert_eq!(mapper.state.shifts.layer, 0);
+    }
 }
 
 #[test]
@@ -165,15 +197,28 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
     let mut registry = Registry::default();
     registry
         .register(serde_saphyr::from_str(
-            "id: reload_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Reload}\nbuttons: [{id: action, name: {en: Action}}]\n",
+            "id: reload_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Reload}\nbuttons: [{id: action, name: {en: Action}}]\nsticks: [{id: aim, name: {en: Aim}}]\n",
         ).unwrap())
         .unwrap();
     let plugin = registry.button_targets()[0].clone();
-    let capabilities = InputCapabilities::new([GamepadButton::South], [], false);
+    let stick = registry.sticks()[0].clone();
+    let capabilities =
+        InputCapabilities::new([GamepadButton::South, GamepadButton::Touchpad], [], true);
     let mut profile = Profile::for_device(device);
     let mut mapper = Mapper::new(profile.clone(), capabilities, Arc::new(registry));
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(GamepadButton::Touchpad).unwrap().target = Target::Plugin {
+        plugin: plugin.clone(),
+    };
+    layer.edit_axis(Axis::LeftStick).stick_mut().plugin = Some(stick);
+    mapper.replace(profile.clone());
+    assert!(mapper.take_invalidated_plugins().is_empty());
     let mut input = Input::default();
-    for button in [GamepadButton::South, GamepadButton::East] {
+    for button in [
+        GamepadButton::South,
+        GamepadButton::East,
+        GamepadButton::Touchpad,
+    ] {
         input.raw.set_control(
             button,
             ButtonState {
@@ -182,12 +227,17 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
             },
         );
     }
-    assert!(
-        mapper
-            .apply(input, &[])
-            .button(GamepadButton::South)
-            .pressed
+    input.raw.set_control(
+        Axis::LeftStick,
+        AxisInput::Stick(padnorm_plugin_api::StickInput {
+            position: [0.5, 0.0],
+        }),
     );
+    let output = mapper.apply(input, &[]);
+    assert!(output.button(GamepadButton::South).pressed);
+    assert!(output.button(GamepadButton::Touchpad).pressed);
+    assert_eq!(output.stick(Axis::LeftStick).position, [0.0; 2]);
+    assert!(mapper.plugin_inputs()[0].sources.is_empty());
     profile.layers[0]
         .binding_mut(GamepadButton::South)
         .unwrap()
@@ -1100,14 +1150,14 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
     }
     let registry = Arc::new(registry);
     let targets = registry.button_targets();
-    let device = padnorm_gamepad::models::DEVICES[0];
+    let device = &padnorm_gamepad::models::STANDARD;
     let left = Some([0.25, 0.375]);
     let moved = Some([0.375, 0.625]);
     let right = Some([0.75, 0.5]);
     for split in [false, true] {
         let mut profile = Profile::for_device(device);
-        profile.touchpad_split = Some(split);
-        let touchpad = profile.layers[0].touchpad_mut().unwrap();
+        profile.touchpad_split = split;
+        let touchpad = &mut profile.layers[0].touchpad;
         touchpad.left.touch = Some(ButtonBinding::identity(Target::Plugin {
             plugin: targets[0].clone(),
         }));
@@ -1117,8 +1167,11 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
         touchpad.right.press = Some(ButtonBinding::identity(Target::Plugin {
             plugin: targets[2].clone(),
         }));
-        let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
         let mut input = Input::default();
+        input
+            .raw
+            .set_control(GamepadButton::Touchpad, ButtonState::default());
+        let mut mapper = Mapper::new(profile, input.raw.capabilities(true), registry.clone());
         for (contacts, click, pressed, expected) in [
             ([None, right], false, [false, true, false], [right, None]),
             ([left, right], false, [true, true, false], [right, None]),
@@ -1191,13 +1244,13 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
     let moved = Some([0.375, 0.75]);
     for (index, local) in [true, false].into_iter().enumerate() {
         let mut profile = Profile::for_device(device);
-        profile.touchpad_split = Some(true);
+        profile.touchpad_split = true;
         let target = Target::Plugin {
             plugin: registry.button_targets()[index].clone(),
         };
         let layer = &mut profile.layers[0];
         layer.binding_mut(GamepadButton::South).unwrap().target = target.clone();
-        layer.touchpad_mut().unwrap().left.touch = Some(ButtonBinding::identity(target));
+        layer.touchpad.left.touch = Some(ButtonBinding::identity(target));
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
         for (button, contact) in [
             (true, None),
@@ -1331,7 +1384,7 @@ mod shift_tests {
         {
             profile.layers[layer].binding_mut(output).unwrap().target = target;
         }
-        profile.validate_for_device(device).unwrap();
+        profile.validate().unwrap();
         profile
     }
 
@@ -1661,19 +1714,15 @@ mod shift_tests {
             ] {
                 let mut profile = profile(device, false);
                 let split = side == TouchpadSide::Left;
-                profile.touchpad_split = Some(split);
-                profile.layers[0]
-                    .touchpad_mut()
-                    .unwrap()
-                    .region_mut(side)
-                    .touch = Some(ButtonBinding {
+                profile.touchpad_split = split;
+                profile.layers[0].touchpad.region_mut(side).touch = Some(ButtonBinding {
                     pass_through_shift,
                     ..ButtonBinding::identity(Target::System {
                         system: SystemButton::Shift1,
                     })
                 });
                 if !split {
-                    profile.layers[1].touchpad_mut().unwrap().left.touch =
+                    profile.layers[1].touchpad.left.touch =
                         Some(ButtonBinding::identity(Target::Plugin {
                             plugin: registry.button_targets()[0].clone(),
                         }));
@@ -1710,8 +1759,8 @@ mod shift_tests {
     fn reload_keeps_the_last_touch_region_while_click_remains_held() {
         for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
             let mut profile = profile(device, false);
-            profile.touchpad_split = Some(true);
-            profile.layers[0].touchpad_mut().unwrap().left.press =
+            profile.touchpad_split = true;
+            profile.layers[0].touchpad.left.press =
                 Some(ButtonBinding::identity(Target::Keyboard {
                     keyboard: KeyboardKey::W,
                 }));

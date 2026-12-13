@@ -4,8 +4,8 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::layout as control_layout;
-use iced_controls::layout::Container;
 use iced_controls::layout::Center;
+use iced_controls::layout::Container;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
@@ -65,7 +65,7 @@ impl Page {
             .view(
                 palette,
                 self.selected,
-                self.draft.touchpad_split(),
+                self.draft.touchpad_split,
                 &self.draft.layers[self.layer],
                 self.layer_changes(),
                 self.capabilities,

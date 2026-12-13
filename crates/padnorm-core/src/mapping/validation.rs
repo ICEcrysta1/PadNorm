@@ -7,15 +7,8 @@ use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 
-use super::GamepadButton;
 use super::gamepad::CURVE_POINT_COUNT;
 use super::gamepad::CURVE_STRENGTH;
-
-#[derive(Debug)]
-pub(crate) enum TargetRole {
-    Button,
-    Touchpad,
-}
 
 #[derive(Debug)]
 pub(crate) enum ValidationError {
@@ -32,11 +25,6 @@ pub(crate) enum ValidationError {
     EmptyTarget,
     UnknownTarget(String),
     SingleTarget,
-    UnsupportedTarget {
-        device: &'static str,
-        role: TargetRole,
-        button: GamepadButton,
-    },
 }
 
 impl ToText for ValidationError {
@@ -62,17 +50,6 @@ impl ToText for ValidationError {
                 message::err_mapping_unknown_target(field, &message::err_mapping_target_syntax())
             }
             Self::SingleTarget => message::err_mapping_single_target(),
-            Self::UnsupportedTarget {
-                device,
-                role,
-                button,
-            } => {
-                let role = match role {
-                    TargetRole::Button => message::err_mapping_target_button(),
-                    TargetRole::Touchpad => message::err_mapping_touchpad_target(),
-                };
-                message::err_mapping_unsupported_target(device, &role, button)
-            }
         }
     }
 }

@@ -2,7 +2,6 @@ use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
-use crate::ui::test_helpers::default_layer;
 
 const SIZES: [Size; 6] = [
     Size::new(560.0, 360.0),
@@ -203,7 +202,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             .filter(|&(_, split)| !split || device.has_touchpad())
     }) {
         let mut diagram = Diagram::new(device);
-        let profile = default_layer(device);
+        let profile = Layer::default();
         {
             let size = SIZES[0];
             let mut view = diagram.view(
@@ -664,10 +663,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             let layout = builtin.routed_layout(size);
             let Layout { image, targets, .. } = layout.as_ref();
             assert!(image.y >= 0.0 && image.y + image.height <= size.height);
-            assert_eq!(
-                targets.len(),
-                device.mapping_buttons().count() + 2 + usize::from(device.has_touchpad())
-            );
+            assert_eq!(targets.len(), device.input_buttons.len() + 2);
             for (index, target) in targets.iter().enumerate() {
                 assert!(
                     target.button.x >= 0.0 && target.button.x + target.button.width <= size.width
@@ -1067,7 +1063,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let draft = default_layer(device);
+    let draft = Layer::default();
     let changed = Default::default();
     let icons = Default::default();
     let mut tree = Tree::empty();
@@ -1198,7 +1194,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let layer = default_layer(device);
+    let layer = Layer::default();
     let changed = Default::default();
     let icons = Default::default();
     for (prepared_size, size) in SIZES

@@ -374,17 +374,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "Das Belegungsziel darf nicht leer sein" };
     (err_mapping_unknown_target) => { "Unbekanntes Feld „{field}“ für das Belegungsziel. Erwartet: {expected}" };
     (err_mapping_single_target) => { "Das Belegungsziel muss genau ein Feld gamepad, keyboard, mouse, system oder plugin enthalten" };
-    (err_mapping_unsupported_target) => { "{} unterstützt {role} nicht: {button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms muss für Drücken und Loslassen mindestens 2 ms betragen" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms muss den vollständigen Zyklus in 2ms..=u32::MAX ms halten" };
     (err_mapping_shift_turbo) => { "Shift-Ebenenwechsel unterstützt kein Turbo" };
     (err_mapping_duplicate_axis_plugin) => { "In Ebene {index} dürfen linker und rechter {axis} nicht dasselbe Plugin-Steuerelement verwenden" };
-    (err_mapping_touchpad_capability) => { "Die Touchpad-Bereiche des Belegungsprofils passen nicht zu den Controller-Funktionen" };
     (err_mapping_self_shift) => { "Ebene {index} kann nicht ihrem eigenen {system} zugeordnet werden" };
     (err_mapping_missing_button) => { "Tastenkonfiguration fehlt: {button:?}" };
-    (err_mapping_target_button) => { "die Zieltaste" };
-    (err_mapping_source_button) => { "{} unterstützt die Quelltaste nicht: {button:?}" };
-    (err_mapping_touchpad_target) => { "die Touchpad-Zieltaste" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "Nicht geladen: {} / {}" };

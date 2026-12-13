@@ -190,7 +190,10 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         page.draft.layers[0].binding(south).unwrap().target,
         paddle.into()
     );
-    assert!(page.draft.layers[0].binding(paddle).is_none());
+    assert_eq!(
+        page.draft.layers[0].binding(paddle).unwrap().target,
+        paddle.into()
+    );
 
     let saved = page.saved.save(&directory, &page.draft).unwrap();
     let mut page = Page::new(&saved, Output::new(|_| {}));
@@ -244,12 +247,48 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         Snapshot::read(&directory, device).unwrap().profile,
         page.draft
     );
+    // 通用布局没有触摸板，SDL 上报触点后可以选整板和分区。
+    let click = GamepadButton::Touchpad;
+    live.set_capabilities(Some(InputCapabilities::new([south, click], [], true)));
+    let whole = Selection::Touchpad(TouchpadSide::Whole);
+    drop(live.update(Message::Select(whole), &saved, &registry));
+    assert_eq!(live.selected, whole);
+    drop(live.update(Message::TouchpadSplit(true), &saved, &registry));
+    let left = TouchpadSide::Left;
+    assert_eq!(live.selected, Selection::Touchpad(left));
+    for action in TouchpadAction::ALL {
+        drop(live.update(
+            Message::TouchpadEnabled(left, action, true),
+            &saved,
+            &registry,
+        ));
+        assert!(
+            live.draft.layers[0]
+                .binding(PressSource::Touchpad(left, action))
+                .is_some()
+        );
+    }
+    // 仅支持触点时，重置区域仍保留当前不可用的按压映射。
+    live.set_capabilities(Some(InputCapabilities::new([south], [], true)));
+    drop(live.update(Message::ResetSelected, &saved, &registry));
+    assert!(
+        live.draft.layers[0]
+            .binding(PressSource::Touchpad(left, TouchpadAction::Touch))
+            .is_none()
+    );
+    assert!(
+        live.draft.layers[0]
+            .binding(PressSource::Touchpad(left, TouchpadAction::Press))
+            .is_some()
+    );
+    live.set_capabilities(Some(standard.input_capabilities()));
+    drop(live.update(Message::TouchpadSplit(false), &saved, &registry));
+    assert!(live.draft.touchpad_split);
     // 同一实体触摸板在不同输出协议下新建映射，不能选中该协议不存在的目标。
     let touchpad = default_snapshot(
         &directory,
         &padnorm_core::mapping::gamepad::models::DUALSENSE,
     );
-    let click = GamepadButton::Touchpad;
     let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
     click_only.set_capabilities(Some(InputCapabilities::new([click], [], false)));
     assert_eq!(click_only.selected, Selection::Button(click));

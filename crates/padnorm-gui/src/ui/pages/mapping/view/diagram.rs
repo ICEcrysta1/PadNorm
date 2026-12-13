@@ -141,8 +141,8 @@ impl Builtin {
             serde_saphyr::from_str(layout).map_err(io::Error::other)?;
         let geometry = SvgGeometry::from_line_art(svg).map_err(svg_error)?;
         let expected: Vec<_> =
-            Selection::available(device, device.input_capabilities(), touchpad_split).collect();
-        // 共用轮廓的输入类型只排列本型号可配置的控件。
+            Selection::available(device.input_capabilities(), touchpad_split).collect();
+        // 共用轮廓只排列默认控件，SDL 上报的布局外控件从属性栏选择。
         let active = |item: &Selection| expected.contains(item);
         let mut selections = Vec::new();
         let mut active_controls = Vec::new();
@@ -679,10 +679,7 @@ impl Diagram {
                 for target in targets {
                     let icon = match target.selection {
                         Selection::Button(source) => {
-                            #[expect(
-                                clippy::expect_used,
-                                reason = "按图示控件的同一设备定义加载映射草稿"
-                            )]
+                            #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
                             let binding =
                                 draft.binding(source).expect("映射草稿包含图中的按钮绑定");
                             target_icon(palette, &binding.target, output, icons)

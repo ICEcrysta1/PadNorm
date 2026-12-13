@@ -83,8 +83,8 @@ pub(in crate::ui::pages) fn view<'a>(
         ))
         .width(200),
     )];
-    if let Some((page, _)) = selected.filter(|(page, _)| page.has_touchpad()) {
-        let split = page.draft.touchpad_split();
+    if let Some((page, _)) = selected.filter(|(page, _)| page.capabilities.has_touchpad()) {
+        let split = page.draft.touchpad_split;
         categories = categories.push(category(
             palette,
             message::ui_touchpad(),

@@ -9,6 +9,7 @@ use crate::AxisTable;
 use crate::GamepadButton;
 use crate::PressSource;
 use crate::PressTable;
+use crate::TouchpadAction;
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -48,12 +49,20 @@ impl InputCapabilities {
             PressSource::Button(button) => button
                 .trigger_axis()
                 .map_or_else(|| self.buttons[source], |axis| self.has_axis(axis)),
-            PressSource::Touchpad(..) => self.touchpad,
+            PressSource::Touchpad(_, TouchpadAction::Touch) => self.touchpad,
+            PressSource::Touchpad(_, TouchpadAction::Press) => {
+                self.touchpad && self.buttons[GamepadButton::Touchpad.into()]
+            }
         }
     }
 
     pub fn has_axis(self, axis: Axis) -> bool {
         self.axes[axis]
+    }
+
+    /// 能否上报触点坐标。触摸板按压是独立的按键能力。
+    pub fn has_touchpad(self) -> bool {
+        self.touchpad
     }
 }
 
@@ -148,29 +157,11 @@ impl DeviceDefinition {
         )
     }
 
-    /// 触摸板点击由独立区域配置，不作为普通按键源。
-    pub fn mapping_buttons(&self) -> impl Iterator<Item = GamepadButton> + '_ {
-        self.input_buttons
-            .iter()
-            .copied()
-            .filter(|&button| button != GamepadButton::Touchpad)
-    }
-
     pub fn has_touchpad(&self) -> bool {
         self.input_buttons.contains(&GamepadButton::Touchpad)
     }
 
-    /// 默认配置和手柄图中包含的普通按键。
-    pub fn has_default_button(&self, button: GamepadButton) -> bool {
-        button != GamepadButton::Touchpad && self.input_buttons.contains(&button)
-    }
-
-    /// 未指定输出时，按该输入型号的默认协议过滤和校验目标。
-    pub fn supports_output_button(&self, button: GamepadButton) -> bool {
-        self.default_output.supports_button(button)
-    }
-
-    /// 物理控件能力归设备所有；插件注册层只枚举这些抽象身份。
+    /// 供插件注册层枚举离线布局中的控件。
     pub fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
         use padnorm_plugin_api::Control;
         let capabilities = self.input_capabilities();
@@ -197,7 +188,7 @@ pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
     DEVICES.iter().copied().find(|device| device.id == id)
 }
 
-// 显式列出公共按键，各型号只追加自身支持的扩展键。
+// 离线布局共用这些按键，按型号追加图中的扩展键。
 macro_rules! buttons {
     ($($extra:ident),* $(,)?) => {{
         use GamepadButton::*;

@@ -1,8 +1,5 @@
 //! 抽象按键身份与绑定目标。
 
-use std::io;
-
-use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::OutputKind;
 use serde::Deserialize;
 use serde::Serialize;
@@ -11,7 +8,6 @@ use super::super::keyboard::Key as KeyboardKey;
 use super::super::mouse::Action as MouseAction;
 use super::super::system::Button as SystemButton;
 use super::GamepadButton;
-use crate::mapping::TargetRole;
 use crate::mapping::ValidationError;
 
 impl From<GamepadButton> for Target {
@@ -99,25 +95,5 @@ impl Target {
             Self::Gamepad { gamepad } => output.supports_button(*gamepad),
             _ => true,
         }
-    }
-
-    /// 共享层检查输出能力；设备配置无需判断其它设备的目标类型。
-    pub(crate) fn validate_for_device(
-        &self,
-        device: &DeviceDefinition,
-        role: TargetRole,
-    ) -> io::Result<()> {
-        let Self::Gamepad { gamepad: button } = self else {
-            return Ok(());
-        };
-        if !device.supports_output_button(*button) {
-            return Err(ValidationError::UnsupportedTarget {
-                device: device.name,
-                role,
-                button: *button,
-            }
-            .into());
-        }
-        Ok(())
     }
 }

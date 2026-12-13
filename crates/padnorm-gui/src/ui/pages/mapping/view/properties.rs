@@ -150,7 +150,7 @@ impl<'a> From<&'a Page> for Editor<'a> {
             device: page.device,
             output: page.draft.output_kind(page.device),
             capabilities: page.capabilities,
-            touchpad_split: page.draft.touchpad_split(),
+            touchpad_split: page.draft.touchpad_split,
             selection: page.selected,
             profile: &page.draft.layers[page.layer],
             layer: page.layer,
@@ -177,7 +177,7 @@ pub(super) fn view<'a>(
         dirty,
     } = editor;
     let selected_binding = if let Selection::Button(button) = selection {
-        Some((button, profile.button_binding(button)))
+        profile.binding(button).map(|binding| (button, binding))
     } else {
         None
     };
@@ -191,20 +191,16 @@ pub(super) fn view<'a>(
         Selection::Button(_) => (message::ui_button(), message::mapping_reset_button()),
         Selection::Touchpad(_) => (message::ui_touchpad(), message::mapping_reset_region()),
     };
-    let kind = match selected_binding
-        .as_ref()
-        .map(|(_, binding)| &binding.target)
-    {
+    let kind = match selected_binding.map(|(_, binding)| &binding.target) {
         Some(Target::Keyboard { .. }) => message::ui_keyboard(),
         Some(Target::Mouse { .. }) => message::ui_mouse(),
         Some(Target::System { .. }) => message::ui_system(),
         Some(Target::Plugin { .. }) => message::ui_plugin(),
         _ => kind,
     };
-    let available = || Selection::available(device, capabilities, touchpad_split);
-    let selected = if available()
-        .any(|item| matches!(item, Selection::Button(button) if !device.has_default_button(button)))
-    {
+    let available = || Selection::available(capabilities, touchpad_split);
+    let layout = device.input_capabilities();
+    let selected = if available().any(|item| !item.is_supported(layout)) {
         select::with_icon(
             palette,
             &available().collect::<Vec<_>>(),
@@ -269,7 +265,7 @@ pub(super) fn view<'a>(
             binding_fields(
                 palette,
                 output,
-                binding,
+                binding.clone(),
                 button.into(),
                 layer,
                 registry,
@@ -278,13 +274,11 @@ pub(super) fn view<'a>(
             .map(move |edit| Message::Binding(button.into(), edit)),
         );
     } else if let Selection::Touchpad(side) = selection {
-        content = content.push(touchpad_fields(
-            palette, output, side, profile, layer, registry, icons,
-        ));
+        content = content.push(touchpad_fields(palette, &editor, side, registry, icons));
     }
 
     let mut forms = Vec::new();
-    for slot in selection.plugin_slots().into_iter().flatten() {
+    for slot in selection.supported_slots(capabilities) {
         let Some(target) = profile.plugin_target(slot) else {
             continue;
         };
@@ -388,22 +382,23 @@ pub(super) fn view<'a>(
 
 fn touchpad_fields<'a>(
     palette: Palette,
-    output: OutputKind,
+    editor: &Editor<'_>,
     side: TouchpadSide,
-    profile: &Layer,
-    layer: usize,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Column<'a, Message> {
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
     for action in TouchpadAction::ALL {
+        let source = PressSource::Touchpad(side, action);
+        if !editor.capabilities.supports(source) {
+            continue;
+        }
         let label = match action {
             TouchpadAction::Touch => message::mapping_touch(),
             TouchpadAction::Press => message::mapping_press(),
         };
-        let source = PressSource::Touchpad(side, action);
-        let binding = profile.binding(source).cloned();
+        let binding = editor.profile.binding(source).cloned();
         let is_mapped = binding.is_some();
         let mut behavior = column![control_layout::field(
             palette,
@@ -420,8 +415,16 @@ fn touchpad_fields<'a>(
         .width(Fill);
         if let Some(binding) = binding {
             behavior = behavior.push(
-                binding_fields(palette, output, binding, source, layer, registry, icons)
-                    .map(move |edit| Message::Binding(source, edit)),
+                binding_fields(
+                    palette,
+                    editor.output,
+                    binding,
+                    source,
+                    editor.layer,
+                    registry,
+                    icons,
+                )
+                .map(move |edit| Message::Binding(source, edit)),
             );
         }
         content = content.push(behavior);

@@ -271,33 +271,16 @@ impl Mapper {
     }
 
     pub(super) fn invalidate_layer_plugins(&mut self, layers: impl IntoIterator<Item = usize>) {
-        let registry = self.output.registry.clone();
         for index in layers {
-            let layer = &self.profiles[index];
+            let layer = &self.plugin_bindings[index];
             for source in PressSource::all() {
-                let Some(binding) = self.bindings[index][source].as_ref() else {
-                    continue;
-                };
-                let Target::Plugin { plugin } = &binding.target else {
-                    continue;
-                };
-                if let Some(plugin) = plugin.plugin(&registry) {
-                    self.state.invalidated_plugins.insert(plugin);
+                if let Some(binding) = &layer.buttons[source] {
+                    self.state.invalidated_plugins.insert(binding.plugin);
                 }
             }
-            for (_, axis) in layer.axes() {
-                let plugin = match axis {
-                    AxisConfig::Stick(config) => config
-                        .plugin
-                        .as_ref()
-                        .and_then(|target| target.plugin(&registry)),
-                    AxisConfig::Trigger(config) => config
-                        .plugin
-                        .as_ref()
-                        .and_then(|target| target.plugin(&registry)),
-                };
-                if let Some(plugin) = plugin {
-                    self.state.invalidated_plugins.insert(plugin);
+            for axis in Axis::ALL {
+                if let Some((binding, _)) = &layer.axes[axis] {
+                    self.state.invalidated_plugins.insert(binding.plugin);
                 }
             }
         }

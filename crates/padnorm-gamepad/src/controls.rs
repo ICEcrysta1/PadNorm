@@ -6,7 +6,7 @@ use padnorm_plugin_api::Control;
 use serde::Deserialize;
 use serde::Serialize;
 
-// 声明顺序只决定按键枚举和状态表的下标，型号能力由 models 显式指定。
+// 所有型号共用这组按键和序列化顺序，在线可用性由输入后端提供。
 macro_rules! gamepad_buttons {
     ($($button:ident => $kind:ident, $name:literal);+ $(;)?) => {
         /// 可用作按键绑定的抽象输入，包含可同时传递行程的扳机。

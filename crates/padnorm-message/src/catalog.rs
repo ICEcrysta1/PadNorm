@@ -316,9 +316,6 @@ macro_rules! catalog {
                 err_mapping_turbo_interval,
                 err_mapping_turbo_jitter,
                 err_mapping_shift_turbo,
-                err_mapping_touchpad_capability,
-                err_mapping_target_button,
-                err_mapping_touchpad_target,
                 err_plugin_preview_png,
                 err_plugin_config_path,
                 err_plugin_empty_name,
@@ -456,11 +453,9 @@ macro_rules! catalog {
                 err_plugin_operation_lock(error: Display) => (error = error);
                 err_device_neutral_frame(error: Display) => (error = error);
                 err_mapping_unknown_target(field: Display, expected: Display) => (field = field, expected = expected);
-                err_mapping_unsupported_target(device: Display, role: Display, button: Debug) => (device, role = role, button = button);
                 err_mapping_duplicate_axis_plugin(index: Display, axis: Display) => (index = index, axis = axis);
                 err_mapping_self_shift(index: Display, system: Display) => (index = index, system = system);
                 err_mapping_missing_button(button: Debug) => (button = button);
-                err_mapping_source_button(device: Display, button: Debug) => (device, button = button);
                 err_plugin_unloaded(plugin: Display, control: Display) => (plugin, control);
                 err_plugin_directory(path: Display, error: Display) => (path, error = error);
                 err_plugin_guid_occupied(guid: Display) => (guid);

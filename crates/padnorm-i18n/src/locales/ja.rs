@@ -374,17 +374,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
     (err_mapping_unknown_target) => { "不明なマッピング先フィールド「{field}」。指定できる形式：{expected}" };
     (err_mapping_single_target) => { "マッピング先には gamepad、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
-    (err_mapping_unsupported_target) => { "{} は{role}に対応していません：{button:?}" };
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
     (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
-    (err_mapping_touchpad_capability) => { "マッピングプロファイルのタッチパッド領域がコントローラーの機能と一致しません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
     (err_mapping_missing_button) => { "ボタンの設定がありません：{button:?}" };
-    (err_mapping_target_button) => { "割り当て先のボタン" };
-    (err_mapping_source_button) => { "{} は入力元のボタンに対応していません：{button:?}" };
-    (err_mapping_touchpad_target) => { "タッチパッドの割り当て先ボタン" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未読み込み：{} / {}" };

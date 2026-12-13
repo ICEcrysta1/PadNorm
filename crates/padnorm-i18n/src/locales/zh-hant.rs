@@ -374,17 +374,12 @@ macro_rules! message {
     (err_mapping_empty_target) => { "映射目標不能為空" };
     (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」，可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目標只能包含一個gamepad、keyboard、mouse、system或plugin欄位" };
-    (err_mapping_unsupported_target) => { "{} 不支援{role}：{button:?}" };
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必須保證完整週期在 2ms..=u32::MAX ms 內" };
     (err_mapping_shift_turbo) => { "Shift 層切換不支援連發" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}層的左右{axis}不能繫結到同一個外掛控制項" };
-    (err_mapping_touchpad_capability) => { "映射設定的觸控板分區與目前控制器能力不符" };
     (err_mapping_self_shift) => { "第{index}層不能映射到自身的{system}" };
     (err_mapping_missing_button) => { "缺少按鍵設定：{button:?}" };
-    (err_mapping_target_button) => { "目標按鍵" };
-    (err_mapping_source_button) => { "{} 不支援源按鍵：{button:?}" };
-    (err_mapping_touchpad_target) => { "觸控板目標按鍵" };
 
     // 诊断：插件声明、安装与运行。
     (err_plugin_unloaded) => { "未載入：{} / {}" };

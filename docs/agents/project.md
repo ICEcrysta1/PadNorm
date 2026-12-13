@@ -183,10 +183,10 @@ crates/padnorm-core/
 │   │   ├── injection.rs                键鼠共用的边沿同步、失败处理与 Win32 SendInput 调用
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
 │   │   │   ├── mod.rs                  抽象手柄映射与原生协议模块入口
-│   │   │   ├── target.rs               绑定目标与原生输出能力校验
+│   │   │   ├── target.rs               绑定目标与虚拟输出协议支持判断
 │   │   │   ├── mapper/
 │   │   │   │   ├── mod.rs              手柄映射模块声明与导出
-│   │   │   │   ├── mapping.rs          按控件身份访问输出、按轴统一合成、四层行为与 Shift、配置热替换及输入基线恢复、独立于槽位模式的半区插件绑定
+│   │   │   │   ├── mapping.rs          按实时输入能力启用绑定、按轴统一合成、四层行为与 Shift、配置热替换及输入基线恢复、独立于槽位模式的半区插件绑定
 │   │   │   │   └── contributions.rs    以会话注册快照初始化输出、输出累加、同次采样共用原始输入、为插件构建含可选单触点的逻辑帧并共享预解析曲线及局部参数
 │   │   │   ├── controls/
 │   │   │   │   ├── mod.rs              控件处理模块声明与导出
@@ -232,7 +232,7 @@ crates/padnorm-core/
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、按平台规则合并和更新设备记录、校验与字段修复、系统语言和插件语言切换通知
-│       └── profile.rs                 四层映射、实体身份、可选虚拟输出型号与触摸板槽位模式、YAML 编解码、保留同型号配置的扩展来源和非活跃目标、能力校验、修复与三方合并
+│       └── profile.rs                 所有型号共用的四层按键、轴与触摸板分区配置，记录所属型号和可选虚拟输出，负责 YAML 编解码、结构校验、修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
     ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
     └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
@@ -242,7 +242,7 @@ crates/padnorm-core/
         │   └── output_test.rs                    验证通知仅交给传入的接收方
         ├── mapping/
         │   ├── gamepad/
-        │   │   ├── mapper/mapping_test.rs          插件绑定失效、贡献合并、多源目标与 Shift 混流
+        │   │   ├── mapper/mapping_test.rs          输入能力切换、触摸板按压与分区、插件绑定失效、贡献合并、多源目标与 Shift 混流
         │   │   ├── controls/
         │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
@@ -268,12 +268,12 @@ crates/padnorm-core/
         ├── files/
         │   ├── background_test.rs                应用后台保存任务排空与失败通知
         │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载
-        │   ├── catalog_test.rs                   配置编辑、导入导出、冲突及回滚
+        │   ├── catalog_test.rs                   配置编辑、跨型号导入导出、冲突及回滚
         │   └── catalog/
         │       └── watch_test.rs                 启动基线、目录热加载、修复及错误通知
         └── settings/
             ├── configuration_test.rs              默认值、已知字段修复及设备目录隔离
-            └── profile_test.rs                    四层配置往返、能力与自身切层校验
+            └── profile_test.rs                    完整四层配置跨型号往返、绑定与自身切层校验
 
 crates/padnorm-app/
 ├── Cargo.toml                          声明 padnorm 二进制，frontend 依赖当前选用 padnorm-gui
@@ -346,7 +346,7 @@ crates/padnorm-gui/
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
-│   │   │           ├── properties.rs   实体控件属性及布局外按键选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
+│   │   │           ├── properties.rs   实体控件属性及布局外按键与触摸板区域选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标
 │   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载

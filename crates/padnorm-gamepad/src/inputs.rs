@@ -144,9 +144,8 @@ impl Input {
     pub fn press_states(
         &self,
         capabilities: InputCapabilities,
-        touchpad_split: Option<bool>,
+        split: bool,
     ) -> PressTable<ButtonState> {
-        let split = touchpad_split.unwrap_or_default();
         let click = self
             .raw
             .control(GamepadButton::Touchpad)
@@ -154,18 +153,14 @@ impl Input {
             .pressed;
         let touched = self.touchpad.contacts.map(|contact| contact.is_some());
         let pressed = self.touchpad.recent;
-        let regions = touchpad_split.is_some()
-            && capabilities.supports(PressSource::Touchpad(
-                TouchpadSide::Whole,
-                TouchpadAction::Press,
-            ));
-        let native_click = click && (!regions || split && !pressed.contains(&true));
         PressTable::from_fn(|source| {
             if !capabilities.supports(source) {
                 return ButtonState::default();
             }
             let pressed = match source {
-                PressSource::Button(GamepadButton::Touchpad) => native_click,
+                PressSource::Button(GamepadButton::Touchpad) if capabilities.has_touchpad() => {
+                    split && click && !pressed.contains(&true)
+                }
                 PressSource::Button(button) => {
                     return self.raw.control(button).unwrap_or_default();
                 }

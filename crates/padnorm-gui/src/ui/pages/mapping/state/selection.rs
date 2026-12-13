@@ -7,7 +7,6 @@ use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::Axis;
 use padnorm_core::mapping::gamepad::PressSource;
-use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::settings::profile::PluginSlot;
 use serde::Deserialize;
@@ -31,21 +30,10 @@ impl Selection {
     }
 
     pub(in crate::ui::pages::mapping) fn available(
-        device: &DeviceDefinition,
         capabilities: InputCapabilities,
         split: bool,
     ) -> impl Iterator<Item = Self> {
-        let regions =
-            device.has_touchpad() && Self::Touchpad(TouchpadSide::Whole).is_supported(capabilities);
-        Self::all().filter(move |&item| {
-            item.is_supported(capabilities)
-                && item.is_active(split)
-                && match item {
-                    Self::Button(GamepadButton::Touchpad) => !regions,
-                    Self::Touchpad(_) => regions,
-                    _ => true,
-                }
-        })
+        Self::all().filter(move |item| item.is_supported(capabilities) && item.is_active(split))
     }
 
     pub(in crate::ui::pages::mapping) fn is_active(self, touchpad_split: bool) -> bool {
@@ -64,7 +52,7 @@ impl Selection {
         }
     }
 
-    pub(in crate::ui::pages::mapping) fn plugin_slots(self) -> [Option<PluginSlot>; 2] {
+    pub(super) fn plugin_slots(self) -> impl Iterator<Item = PluginSlot> {
         match self {
             Self::LeftStick | Self::RightStick => [self.axis().map(PluginSlot::Axis), None],
             Self::Button(button) => [
@@ -74,6 +62,18 @@ impl Selection {
             Self::Touchpad(side) => TouchpadAction::ALL
                 .map(|action| Some(PluginSlot::Button(PressSource::Touchpad(side, action)))),
         }
+        .into_iter()
+        .flatten()
+    }
+
+    pub(in crate::ui::pages::mapping) fn supported_slots(
+        self,
+        capabilities: InputCapabilities,
+    ) -> impl Iterator<Item = PluginSlot> {
+        self.plugin_slots().filter(move |slot| match *slot {
+            PluginSlot::Button(source) => capabilities.supports(source),
+            PluginSlot::Axis(axis) => capabilities.has_axis(axis),
+        })
     }
 
     pub(in crate::ui::pages::mapping) fn is_supported(
@@ -81,10 +81,11 @@ impl Selection {
         capabilities: InputCapabilities,
     ) -> bool {
         match self {
-            Self::Button(button) => capabilities.supports(button.into()),
-            Self::Touchpad(side) => {
-                capabilities.supports(PressSource::Touchpad(side, TouchpadAction::Touch))
+            Self::Button(button) => {
+                capabilities.supports(button.into())
+                    && (button != GamepadButton::Touchpad || !capabilities.has_touchpad())
             }
+            Self::Touchpad(_) => capabilities.has_touchpad(),
             Self::LeftStick | Self::RightStick => {
                 self.axis().is_some_and(|axis| capabilities.has_axis(axis))
             }

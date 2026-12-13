@@ -6,29 +6,11 @@ use serde::Serialize;
 use super::super::TouchpadAction;
 use super::super::TouchpadSide;
 use crate::mapping::gamepad::ButtonBinding;
-use crate::mapping::gamepad::Target;
-
-impl ButtonBinding {
-    pub(in crate::mapping::gamepad) fn accepts_touch(
-        &self,
-        side: TouchpadSide,
-        split: bool,
-    ) -> bool {
-        side.is_active(split)
-            || side != TouchpadSide::Whole && matches!(self.target, Target::Plugin { .. })
-    }
-}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct TouchpadRegionConfig {
     pub(crate) touch: Option<ButtonBinding>,
     pub(crate) press: Option<ButtonBinding>,
-}
-
-impl TouchpadRegionConfig {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.touch.is_none() && self.press.is_none()
-    }
 }
 
 impl std::ops::Index<TouchpadAction> for TouchpadRegionConfig {
@@ -57,7 +39,7 @@ pub struct TouchpadConfig {
     pub(crate) left: TouchpadRegionConfig,
     #[serde(default)]
     pub(crate) right: TouchpadRegionConfig,
-    #[serde(default, skip_serializing_if = "TouchpadRegionConfig::is_empty")]
+    #[serde(default)]
     pub(crate) whole: TouchpadRegionConfig,
 }
 
