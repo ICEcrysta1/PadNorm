@@ -194,9 +194,9 @@ const DUALSENSE_EDGE_BUTTONS: &[GamepadButton] = buttons!(
 const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
 const DUALSHOCK_4_BUTTONS: &[GamepadButton] = buttons!(Touchpad);
 const XBOX_360_BUTTONS: &[GamepadButton] = buttons!();
-const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
+const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!();
 const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
-const STANDARD_BUTTONS: &[GamepadButton] = XBOX_ONE_BUTTONS;
+const STANDARD_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
 
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
