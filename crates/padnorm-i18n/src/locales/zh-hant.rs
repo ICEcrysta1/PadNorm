@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "請填寫 GitHub 儲存庫根鏈接或索引檔案鏈接" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "未知控制器型號：{id}" };
     (err_device_release_keyboard) => { "釋放映射鍵盤" };
     (err_device_release_mouse) => { "釋放映射滑鼠" };
     (err_device_restore) => { "恢復實體控制器" };

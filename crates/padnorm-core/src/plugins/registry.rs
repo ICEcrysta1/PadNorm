@@ -603,19 +603,6 @@ impl Registry {
                 )
         })
     }
-
-    /// 现有实体按键、左右摇杆与插件项合成同一份类型列表。
-    pub fn controls_for_device(&self, device_id: &str) -> io::Result<Vec<Control>> {
-        let device = device(device_id)?;
-        Ok(device
-            .controls()
-            .chain(self.controls().map(|(control, _)| control))
-            .collect())
-    }
-}
-
-fn device(id: &str) -> io::Result<&'static padnorm_gamepad::models::DeviceDefinition> {
-    padnorm_gamepad::models::find(id).ok_or_else(|| invalid(message::err_unknown_device(id)))
 }
 
 fn configuration_stamp(

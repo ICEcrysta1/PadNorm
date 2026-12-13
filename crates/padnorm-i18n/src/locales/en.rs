@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "Enter a GitHub repository root URL or an index file URL" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "Unknown controller model: {id}" };
     (err_device_release_keyboard) => { "Release mapped keyboard keys" };
     (err_device_release_mouse) => { "Release mapped mouse buttons" };
     (err_device_restore) => { "Restore the physical controller" };

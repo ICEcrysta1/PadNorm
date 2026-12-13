@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "GitHub リポジトリのルートURL またはインデックスファイルのURL を入力してください" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "不明なコントローラーモデル：{id}" };
     (err_device_release_keyboard) => { "マッピングしたキーボード入力の解除" };
     (err_device_release_mouse) => { "マッピングしたマウス入力の解除" };
     (err_device_restore) => { "実機コントローラーの復元" };

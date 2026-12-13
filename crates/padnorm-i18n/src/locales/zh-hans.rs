@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "请填写 GitHub 仓库根链接或索引文件链接" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "未知手柄型号：{id}" };
     (err_device_release_keyboard) => { "释放映射键盘" };
     (err_device_release_mouse) => { "释放映射鼠标" };
     (err_device_restore) => { "恢复实体手柄" };

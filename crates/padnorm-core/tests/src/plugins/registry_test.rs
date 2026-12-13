@@ -503,7 +503,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
 }
 
 #[test]
-fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities() {
+fn controls_preserve_plugin_declaration_order_and_names() {
     let mut registry = Registry::default();
     registry.register(manifest()).unwrap();
     let controls: Vec<_> = registry
@@ -522,22 +522,6 @@ fn declarations_join_all_device_catalogs_without_becoming_physical_capabilities(
             (Control::Trigger(key("g")), "扳机G"),
         ]
     );
-    for device in padnorm_gamepad::models::DEVICES {
-        let items = registry.controls_for_device(device.id).unwrap();
-        assert_eq!(
-            items.len(),
-            device.input_capabilities().buttons().count() + 2 + controls.len()
-        );
-        assert_eq!(items.iter().collect::<BTreeSet<_>>().len(), items.len());
-        assert_eq!(
-            &items[items.len() - 3..],
-            controls
-                .iter()
-                .map(|(id, _)| id.clone())
-                .collect::<Vec<_>>()
-        );
-    }
-    assert!(registry.controls_for_device("missing").is_err());
 }
 
 #[test]

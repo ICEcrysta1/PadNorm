@@ -478,7 +478,6 @@ macro_rules! catalog {
                 err_repository_duplicate(url: Display) => (url);
                 err_repository_duplicate_guid(guid: Display) => (guid);
                 err_repository_invalid_url(error: Display) => (error = error);
-                err_unknown_device(id: Display) => (id = id);
                 err_cleanup(previous: Display, context: Display, error: Display) => (previous = previous, context = context, error = error);
                 err_device_restore_failed(error: Display) => (error = error);
                 err_device_suspend_restore(error: Display) => (error = error);

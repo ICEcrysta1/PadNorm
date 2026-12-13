@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "Die Stamm-URL des GitHub-Repositorys oder die URL einer Indexdatei eingeben" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "Unbekanntes Controller-Modell: {id}" };
     (err_device_release_keyboard) => { "Zugeordnete Tastatureingaben freigeben" };
     (err_device_release_mouse) => { "Zugeordnete Maustasten freigeben" };
     (err_device_restore) => { "Physischen Controller wiederherstellen" };

@@ -1,7 +1,6 @@
 //! 内置手柄的显示信息与抽象控件能力。
 
 use padnorm_plugin_api::Axis;
-use padnorm_plugin_api::AxisKind;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -159,18 +158,6 @@ impl DeviceDefinition {
 
     pub fn has_touchpad(&self) -> bool {
         self.input_buttons.contains(&GamepadButton::Touchpad)
-    }
-
-    /// 供插件注册层枚举离线布局中的控件。
-    pub fn controls(&self) -> impl Iterator<Item = padnorm_plugin_api::Control> + '_ {
-        use padnorm_plugin_api::Control;
-        let capabilities = self.input_capabilities();
-        capabilities.buttons().map(GamepadButton::control).chain(
-            Axis::ALL
-                .into_iter()
-                .filter(move |axis| axis.kind() == AxisKind::Stick && capabilities.has_axis(*axis))
-                .map(Control::Axis),
-        )
     }
 }
 

@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "Saisissez l'URL racine du dépôt GitHub ou celle du fichier d'index" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "Modèle de manette inconnu : {id}" };
     (err_device_release_keyboard) => { "Libération des touches du clavier affectées" };
     (err_device_release_mouse) => { "Libération des boutons de souris affectés" };
     (err_device_restore) => { "Restauration de la manette physique" };

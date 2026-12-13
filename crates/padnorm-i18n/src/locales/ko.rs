@@ -453,7 +453,6 @@ macro_rules! message {
     (err_repository_github_root) => { "GitHub 저장소 루트 URL 또는 색인 파일 URL을 입력하세요" };
 
     // 诊断：设备、协议与驱动。
-    (err_unknown_device) => { "알 수 없는 컨트롤러 모델: {id}" };
     (err_device_release_keyboard) => { "매핑된 키보드 키 해제" };
     (err_device_release_mouse) => { "매핑된 마우스 버튼 해제" };
     (err_device_restore) => { "실제 컨트롤러 복원" };
