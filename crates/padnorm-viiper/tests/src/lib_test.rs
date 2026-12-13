@@ -5,10 +5,33 @@ use padnorm_plugin_api::ButtonState;
 
 use super::*;
 
+// 每次只按一个键，避免组合掩码掩盖按键互换。
+fn single_button(button: GamepadButton) -> GamepadOutput {
+    use GamepadButton::*;
+    let mut output = GamepadOutput::default();
+    let pressed = ButtonState {
+        pressed: true,
+        value: 255,
+    };
+    match button {
+        LeftTrigger => output.axes[Axis::LeftTrigger] = AxisOutput::Trigger(pressed),
+        RightTrigger => output.axes[Axis::RightTrigger] = AxisOutput::Trigger(pressed),
+        _ => output.buttons[button.into()] = pressed,
+    }
+    output
+}
+
+fn expected_triggers(button: GamepadButton) -> [u8; 2] {
+    match button {
+        GamepadButton::LeftTrigger => [255, 0],
+        GamepadButton::RightTrigger => [0, 255],
+        _ => [0, 0],
+    }
+}
+
 #[test]
 fn switch_pro_targets_match_each_native_button_bit() {
     use GamepadButton::*;
-    // 按协议位逐个按下，避免组合掩码掩盖按键互换。
     let buttons = [
         (South, 0),
         (East, 1),
@@ -37,18 +60,115 @@ fn switch_pro_targets_match_each_native_button_bit() {
         buttons.map(|(button, _)| button)
     );
     for (button, bit) in buttons {
-        let mut output = GamepadOutput::default();
-        let pressed = ButtonState {
-            pressed: true,
-            value: 255,
-        };
-        if let Some(axis) = button.trigger_axis() {
-            output.axes[axis] = AxisOutput::Trigger(pressed);
-        } else {
-            output.buttons[button.into()] = pressed;
-        }
-        let report = switch::DeviceState::from_mapped(&output, &Sample::default());
+        let report = switch::DeviceState::from_mapped(&single_button(button), &Sample::default());
         assert_eq!(report.buttons, 1 << bit, "{button}");
+    }
+}
+
+#[test]
+fn xbox_targets_match_each_native_button_and_trigger() {
+    use GamepadButton::*;
+    // Xbox 360 的扳机只传行程，不占按键位。
+    let buttons = [
+        (South, 0x1000),
+        (East, 0x2000),
+        (West, 0x4000),
+        (North, 0x8000),
+        (DpadUp, 0x0001),
+        (DpadRight, 0x0008),
+        (DpadDown, 0x0002),
+        (DpadLeft, 0x0004),
+        (LeftShoulder, 0x0100),
+        (RightShoulder, 0x0200),
+        (LeftTrigger, 0),
+        (RightTrigger, 0),
+        (LeftStick, 0x0040),
+        (RightStick, 0x0080),
+        (Back, 0x0020),
+        (Start, 0x0010),
+        (Guide, 0x0400),
+    ];
+    assert_eq!(
+        OutputKind::Xbox360.output_buttons(),
+        buttons.map(|(button, _)| button)
+    );
+    for (button, mask) in buttons {
+        let report = xbox::OutputReport::from_mapped(&single_button(button));
+        assert_eq!(report.buttons, mask, "{button}");
+        assert_eq!(
+            [report.left_trigger, report.right_trigger],
+            expected_triggers(button),
+            "{button}"
+        );
+    }
+}
+
+#[test]
+fn playstation_targets_match_each_native_button_dpad_and_trigger() {
+    use GamepadButton::*;
+    use OutputKind::*;
+    // VIIPER 接收独立的方向位掩码，DS4 的 USB 方向枚举由库内转换。
+    let common = [
+        (South, 0x0020, 0),
+        (East, 0x0040, 0),
+        (West, 0x0010, 0),
+        (North, 0x0080, 0),
+        (DpadUp, 0, 1),
+        (DpadRight, 0, 8),
+        (DpadDown, 0, 2),
+        (DpadLeft, 0, 4),
+        (LeftShoulder, 0x0100, 0),
+        (RightShoulder, 0x0200, 0),
+        (LeftTrigger, 0x0400, 0),
+        (RightTrigger, 0x0800, 0),
+        (LeftStick, 0x4000, 0),
+        (RightStick, 0x8000, 0),
+        (Back, 0x1000, 0),
+        (Start, 0x2000, 0),
+    ];
+    let ds4 = [(Guide, 0x0001, 0), (Touchpad, 0x0002, 0)];
+    let ds5 = [
+        (Guide, 0x010000, 0),
+        (Misc1, 0x040000, 0),
+        (Touchpad, 0x020000, 0),
+    ];
+    let edge = [
+        (LeftPaddle1, 0x400000, 0),
+        (RightPaddle1, 0x800000, 0),
+        (LeftPaddle2, 0x100000, 0),
+        (RightPaddle2, 0x200000, 0),
+    ];
+    let sample = Sample::default();
+    for (kind, buttons) in [
+        (DualShock4, [common.as_slice(), &ds4].concat()),
+        (DualSense, [common.as_slice(), &ds5].concat()),
+        (DualSenseEdge, [common.as_slice(), &ds5, &edge].concat()),
+    ] {
+        assert_eq!(kind.output_buttons().len(), buttons.len(), "{kind:?}");
+        for button in GamepadButton::ALL {
+            let expected = buttons
+                .iter()
+                .find_map(|&(key, mask, dpad)| (key == button).then_some((mask, dpad)));
+            assert_eq!(
+                kind.supports_button(button),
+                expected.is_some(),
+                "{kind:?} {button}"
+            );
+            let output = single_button(button);
+            let actual = if kind == DualShock4 {
+                let report = dualsense::Ds4State::from_mapped(&output, &sample);
+                (u32::from(report.buttons), report.dpad, report.triggers)
+            } else {
+                let report = dualsense::from_mapped(kind.output_buttons(), &output, &sample);
+                (report.buttons, report.dpad, report.triggers)
+            };
+            let (mask, dpad) = expected.unwrap_or_default();
+            assert_eq!(
+                actual,
+                (mask, dpad, expected_triggers(button)),
+                "{kind:?} {button}"
+            );
+        }
     }
 }
 
@@ -77,8 +197,11 @@ fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
     assert_eq!([xbox.left_trigger, xbox.right_trigger], [23, 91]);
     let ds = dualsense::from_mapped(OutputKind::DualSense.output_buttons(), &output, &sample);
     assert_eq!(ds.sticks, [0; 4]);
+    assert_eq!(ds.buttons, 0x0800);
+    assert_eq!(ds.triggers, [23, 91]);
     let ds4 = dualsense::Ds4State::from_mapped(&output, &sample);
     assert_eq!(ds4.sticks, ds.sticks);
+    assert_eq!(ds4.buttons, 0x0800);
     assert_eq!(ds4.triggers, [23, 91]);
     let ns = switch::DeviceState::from_mapped(&output, &sample);
     assert_eq!(ns.sticks[0], [2049, 2047]);
