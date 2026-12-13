@@ -771,6 +771,18 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
+        if device.default_output == OutputKind::Switch2Pro {
+            use GamepadButton::*;
+
+            let mut top: Vec<_> = builtin
+                .controls
+                .iter()
+                .filter(|control| matches!(control.side, Side::Top))
+                .collect();
+            top.sort_by(|a, b| a.button.x.total_cmp(&b.button.x));
+            let expected = [Back, Misc1, Guide, Start].map(Selection::Button);
+            assert!(top.iter().map(|control| control.selection).eq(expected));
+        }
         for control in &builtin.controls {
             if let Some(shape) = &control.shape {
                 let (anchor, _) = source_geometry(&control.definition, Some(shape));
@@ -830,6 +842,13 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                     "{} at {size:?}",
                     target.selection.label(device)
                 );
+                if device.default_output == OutputKind::Switch2Pro {
+                    let logo = Obstacle::Rectangle(layout.logo.unwrap());
+                    assert!(
+                        route.windows(2).all(|pair| !logo.hits(pair[0], pair[1])),
+                        "{size:?}: 引线穿过 NS2 标记 {route:?}"
+                    );
+                }
                 if !target.selection.is_face_button() {
                     assert!(
                         route
@@ -1606,12 +1625,33 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
 }
 
 #[test]
-fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
+fn button_symbols_keep_their_stroke_width_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
-    for (device, center_x) in [
-        (&models::DUALSENSE, 817.349),
-        (&models::DUALSENSE_EDGE, 817.349),
-        (&models::DUALSHOCK_4, 808.0),
+    let playstation = |center_x: f32| {
+        [
+            (center_x, 246.774, false, 2.0),
+            (center_x - 51.0, 279.684, false, 2.0),
+            (center_x + 51.0 + 13.473, 290.538, true, 2.0),
+        ]
+    };
+    // 垂直于笔画采样，避开交点和斜线。
+    let xbox = [
+        (784.619, 231.693, true, 2.0),
+        (784.619, 324.693, false, 2.0),
+        (825.119, 278.693, true, 2.0),
+    ];
+    let switch = [
+        (716.0, 293.177, true, 2.0),  // Y 的竖线
+        (822.0, 290.177, false, 2.0), // A 的横线
+        (761.5, 337.177, true, 2.0),  // B 的竖线
+        (595.75, 429.677, true, 1.5), // C 的左缘
+    ];
+    for (device, samples) in [
+        (&models::DUALSENSE, playstation(817.349).as_slice()),
+        (&models::DUALSENSE_EDGE, &playstation(817.349)),
+        (&models::DUALSHOCK_4, &playstation(808.0)),
+        (&models::XBOX_360, &xbox),
+        (&models::SWITCH_PRO, &switch),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1625,11 +1665,7 @@ fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
                 panic!("预期RGBA")
             };
             let scale = width / geometry.bounds.width;
-            for (x, y, horizontal) in [
-                (center_x, 246.774, false),
-                (center_x - 51.0, 279.684, false),
-                (center_x + 51.0 + 13.473, 290.538, true),
-            ] {
+            for &(x, y, horizontal, expected) in samples {
                 let x = ((RASTER_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
                 let y = ((RASTER_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
                 let coverage: f32 = (-4..=4)
@@ -1645,8 +1681,8 @@ fn playstation_face_symbols_keep_two_pixel_strokes_at_different_sizes() {
                     })
                     .sum();
                 assert!(
-                    (coverage - 2.0).abs() < 0.1,
-                    "{} 显示宽度{width}时符号描边应为2px，实际{coverage}px",
+                    (coverage - expected).abs() < 0.1,
+                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为{expected}px，实际{coverage}px",
                     device.id
                 );
             }
@@ -1726,6 +1762,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
+        (&models::SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
         (&models::DUALSHOCK_4, [396.265, 175.46], [396.265, 182.8]),
         (

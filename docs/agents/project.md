@@ -344,7 +344,7 @@ crates/padnorm-gui/
 │   │   │           ├── mod.rs          映射视图模块声明与导出
 │   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射空状态与属性栏入口
 │   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
-│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线参数、分档纹理、映射目标图标及结构化 SVG 错误
+│   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线及标志避让区域、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性及布局外按键与触摸板区域选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
 │   │   │           └── icons.rs        控件标签、映射目标图标及插件图标，输出不支持的已有目标沿用实体手柄的图标和名称
@@ -378,10 +378,11 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 七种输入类型共用的四套轮廓和映射布局
+│   │   │   ├── gamepad/                 七种输入类型共用的五套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
+│   │   │   │   ├── Nintendo Switch/     Switch Pro 使用的 Switch 2 Pro 轮廓和按键布局
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
-│   │   │   │   └── Xbox Series/         Xbox、Switch Pro 和通用手柄共用的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文

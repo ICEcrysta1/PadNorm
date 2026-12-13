@@ -105,9 +105,9 @@ impl OutputKind {
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
             Self::DualSense => DUALSENSE_BUTTONS,
-            Self::DualSenseEdge => EDGE_BUTTONS,
-            Self::Xbox360 => COMMON,
-            Self::DualShock4 => WITH_TOUCHPAD,
+            Self::DualSenseEdge => DUALSENSE_EDGE_BUTTONS,
+            Self::Xbox360 => XBOX_360_BUTTONS,
+            Self::DualShock4 => DUALSHOCK_4_BUTTONS,
             Self::Switch2Pro => SWITCH_2_PRO_BUTTONS,
         }
     }
@@ -183,12 +183,7 @@ macro_rules! buttons {
     }};
 }
 
-const COMMON: &[GamepadButton] = buttons!();
-const WITH_PADDLES: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
-const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
-const WITH_TOUCHPAD: &[GamepadButton] = buttons!(Touchpad);
-const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
-const EDGE_BUTTONS: &[GamepadButton] = buttons!(
+const DUALSENSE_EDGE_BUTTONS: &[GamepadButton] = buttons!(
     Misc1,
     Touchpad,
     LeftPaddle1,
@@ -196,11 +191,17 @@ const EDGE_BUTTONS: &[GamepadButton] = buttons!(
     LeftPaddle2,
     RightPaddle2,
 );
+const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
+const DUALSHOCK_4_BUTTONS: &[GamepadButton] = buttons!(Touchpad);
+const XBOX_360_BUTTONS: &[GamepadButton] = buttons!();
+const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
+const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
+const STANDARD_BUTTONS: &[GamepadButton] = XBOX_ONE_BUTTONS;
 
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
-    input_buttons: EDGE_BUTTONS,
+    input_buttons: DUALSENSE_EDGE_BUTTONS,
     default_output: OutputKind::DualSenseEdge,
 };
 pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
@@ -212,30 +213,30 @@ pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
 pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
     id: "dualshock_4",
     name: "DualShock 4",
-    input_buttons: WITH_TOUCHPAD,
+    input_buttons: DUALSHOCK_4_BUTTONS,
     default_output: OutputKind::DualShock4,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
-    input_buttons: COMMON,
+    input_buttons: XBOX_360_BUTTONS,
     default_output: OutputKind::Xbox360,
 };
 pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
     id: "xbox_one",
     name: "Xbox One",
-    input_buttons: WITH_PADDLES,
+    input_buttons: XBOX_ONE_BUTTONS,
     default_output: OutputKind::Xbox360,
 };
 pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
     id: "switch_pro",
     name: "Switch Pro",
-    input_buttons: COMMON,
+    input_buttons: SWITCH_2_PRO_BUTTONS,
     default_output: OutputKind::Switch2Pro,
 };
 pub static STANDARD: DeviceDefinition = DeviceDefinition {
     id: "standard",
     name: "Standard Gamepad",
-    input_buttons: WITH_PADDLES,
+    input_buttons: STANDARD_BUTTONS,
     default_output: OutputKind::Xbox360,
 };

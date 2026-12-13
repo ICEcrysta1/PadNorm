@@ -81,6 +81,7 @@ crates/padnorm-core/src/mapping/
 
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
+│   ├── Nintendo Switch/              Switch 2 Pro 轮廓、按键选区、背键配置按钮及引线避让的 NS2 标记
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
 └── pages/mapping/view/diagram.rs     按输入型号的默认输出类型选择手柄轮廓与布局
 ```
