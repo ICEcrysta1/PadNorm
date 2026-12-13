@@ -19,7 +19,10 @@ fn turbo_jitter_is_stable_within_each_cycle_and_independent_between_bindings() {
         let mut now = Duration::ZERO;
         let mut sequence = Vec::new();
         for _ in 0..64 {
-            assert_eq!(behavior.process(input, &binding, now), input);
+            assert_eq!(
+                behavior.process(input, input.value, &binding, now),
+                (input, input.value)
+            );
             let cycle = behavior.turbo_cycle.unwrap();
             assert_eq!(cycle.0, now);
             assert!((Duration::from_millis(90)..=Duration::from_millis(110)).contains(&cycle.1));
@@ -28,7 +31,8 @@ fn turbo_jitter_is_stable_within_each_cycle_and_independent_between_bindings() {
                 (cycle.1 / 2, false),
                 (cycle.1 - Duration::from_nanos(1), false),
             ] {
-                let output = behavior.process(input, &binding, now + elapsed);
+                let (output, raw) = behavior.process(input, input.value, &binding, now + elapsed);
+                assert_eq!(raw, output.value);
                 assert_eq!(output.pressed, pressed);
                 assert_eq!(output.value, if pressed { 73 } else { 0 });
                 assert_eq!(behavior.turbo_cycle, Some(cycle));
@@ -38,23 +42,30 @@ fn turbo_jitter_is_stable_within_each_cycle_and_independent_between_bindings() {
         }
         // 长暂停后立即恢复当前周期，不重放错过的输入或循环追赶。
         now += Duration::from_secs(3600);
-        assert!(behavior.process(input, &binding, now).pressed);
+        assert!(
+            behavior
+                .process(input, input.value, &binding, now)
+                .0
+                .pressed
+        );
         assert_eq!(behavior.turbo_cycle.unwrap().0, now);
-        behavior.process(ButtonState::default(), &binding, now);
+        behavior.process(ButtonState::default(), 0, &binding, now);
         assert!(behavior.turbo_cycle.is_none());
-        behavior.process(input, &binding, now);
-        behavior.reset(input);
+        behavior.process(input, input.value, &binding, now);
+        behavior.reset(input.pressed);
         assert!(behavior.turbo_cycle.is_none());
         assert!(
             !behavior
                 .process(
                     input,
+                    input.value,
                     &ButtonBinding {
                         toggle: true,
                         ..binding.clone()
                     },
                     now
                 )
+                .0
                 .pressed
         );
         sequence

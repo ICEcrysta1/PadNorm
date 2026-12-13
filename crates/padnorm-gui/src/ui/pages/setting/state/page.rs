@@ -196,10 +196,6 @@ impl Page {
         )
     }
 
-    pub(in crate::ui) fn enter(&self) -> Task<Message> {
-        self.load_mappings()
-    }
-
     pub(in crate::ui) fn status(
         &self,
         remembered_devices: &BTreeMap<String, String>,
@@ -211,7 +207,7 @@ impl Page {
         }
     }
 
-    fn load_mappings(&self) -> Task<Message> {
+    pub(in crate::ui) fn load_mappings(&self) -> Task<Message> {
         let path = self.path.clone();
         let baseline = self.saved_mappings.clone();
         background_task(

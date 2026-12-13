@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "プロファイルが外部で変更されました。再読み込みしてから保存または切り替えてください" };
     (err_mapping_target_syntax) => { "{gamepad: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
     (err_mapping_axis_kind) => { "{axis} の軸の種類が一致しません" };
-    (mapping_yaml_value) => { "YAML 値" };
     (err_mapping_empty_target) => { "マッピング先は空にできません" };
     (err_mapping_unknown_target) => { "不明なマッピング先フィールド「{field}」。指定できる形式：{expected}" };
     (err_mapping_single_target) => { "マッピング先には gamepad、keyboard、mouse、system、plugin のいずれか1つだけ指定してください" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "デバイス識別子が無効です" };
     (err_device_suspended_restore) => { "一時停止した実機コントローラーを復元できません：{error}" };
     (err_device_restore_retry) => { "実機コントローラーが復元されていません。再試行します：{error}" };
-    (err_device_usbip_port) => { "USB/IP ポートは自動割り当ての 0、または 1024 以上にしてください" };
     (err_device_bus_create) => { "USB バスを作成できません" };
     (err_device_usbip_start) => { "USB/IP サービスを開始できません（{}）" };
     (err_device_usbip_cancel_timeout) => { "USBip 再接続のキャンセルがタイムアウトしました" };

@@ -68,5 +68,5 @@ disallowed-methods = [
     { path = "iced_controls::render::svg_renderer::Handle::from_path", reason = "界面内嵌的 SVG 通过 iced_controls::graphics::embedded_svg 复用句柄。", allow-invalid = true },
     { path = "iced_controls::render::image::Handle::from_path", reason = "插件图片通过已校验并解码的 PngIcon 和插件页的 PngHandle::reuse。", allow-invalid = true },
     { path = "iced_controls::render::image::Handle::from_bytes", reason = "插件图片通过已解码的 PngIcon 和插件页的 PngHandle::reuse。", allow-invalid = true },
-    { path = "iced_controls::render::image::Handle::from_rgba", reason = "通过 iced_controls::graphics::rgba_handle 创建纹理，插件页负责缓存图片句柄。", allow-invalid = true },
+    { path = "iced_controls::render::image::Handle::from_rgba", reason = "PNG 通过 iced_controls::graphics::decode_png 解码，纹理在 graphics 内部创建。", allow-invalid = true },
 ]

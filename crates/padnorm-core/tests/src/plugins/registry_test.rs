@@ -10,6 +10,23 @@ use padnorm_plugin_api::ConfigValue;
 use super::*;
 use crate::plugins::manifest::validate_configuration;
 
+// 测试可在内存中构造清单，注册索引仍由正式加载流程的实现生成。
+impl Registry {
+    pub(crate) fn register(&mut self, manifest: Manifest) -> io::Result<()> {
+        self.register_at(manifest, Path::new(""))
+    }
+
+    pub(in crate::plugins) fn register_at(
+        &mut self,
+        mut manifest: Manifest,
+        directory: &Path,
+    ) -> io::Result<()> {
+        manifest.guid.make_ascii_lowercase();
+        validate_manifest(&manifest)?;
+        self.register_validated(Arc::new(manifest), directory.to_owned())
+    }
+}
+
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
     render_in(Language::ZhHans, text)
 }
@@ -313,9 +330,14 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert!(missing.entries()[0].manifest.is_none());
     assert_eq!(missing.entries()[0].updated_at, None);
     assert!(!missing.entries()[0].is_registered());
-    assert_eq!(missing.entries()[0].diagnostics, missing.diagnostics());
-    assert_eq!(missing.diagnostics()[0].level, DiagnosticLevel::Error);
-    assert!(diagnostic_text(&missing.diagnostics()[0].message).contains("manifest.yaml"));
+    assert_eq!(missing.entries()[0].diagnostics.len(), 1);
+    assert_eq!(
+        missing.entries()[0].diagnostics[0].level,
+        DiagnosticLevel::Error
+    );
+    assert!(
+        diagnostic_text(&missing.entries()[0].diagnostics[0].message).contains("manifest.yaml")
+    );
     let path = root.join("offline").join("b").join("manifest.yaml");
     fs::write(
             &path,
@@ -381,7 +403,8 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     assert_eq!(invalid.entries()[1].directory, root.join("offline/b"));
     assert!(invalid.entries()[1].manifest.is_none());
     assert!(
-        diagnostic_text(&invalid.diagnostics()[0].message).contains(&path.display().to_string())
+        diagnostic_text(&invalid.entries()[1].diagnostics[0].message)
+            .contains(&path.display().to_string())
     );
     fs::write(
         &path,
@@ -399,8 +422,11 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
         duplicate.entries()[1].diagnostics[0].plugin.as_deref(),
         Some("00000000-0000-4000-8000-000000000001")
     );
-    assert_eq!(duplicate.diagnostics()[0].level, DiagnosticLevel::Error);
-    assert!(diagnostic_text(&duplicate.diagnostics()[0].message).contains("GUID 重复"));
+    assert_eq!(
+        duplicate.entries()[1].diagnostics[0].level,
+        DiagnosticLevel::Error
+    );
+    assert!(diagnostic_text(&duplicate.entries()[1].diagnostics[0].message).contains("GUID 重复"));
     // 新增目录排序更靠前，刷新时仍应保留原先成功注册的目录。
     let earlier = root.join("offline/0");
     fs::create_dir(&earlier).unwrap();
@@ -504,22 +530,17 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
 
 #[test]
 fn controls_preserve_plugin_declaration_order_and_names() {
-    let mut registry = Registry::default();
-    registry.register(manifest()).unwrap();
-    let controls: Vec<_> = registry
-        .controls()
-        .map(|(id, item)| (id, item.name.get("en", "en")))
+    use crate::plugins::PluginControlKind::*;
+    let declaration = manifest();
+    let controls: Vec<_> = crate::plugins::declared_controls(&declaration)
+        .map(|(kind, item)| (kind, item.id.as_str(), item.name.get("en", "en")))
         .collect();
-    let key = |id: &str| ControlId {
-        plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-        id: id.into(),
-    };
     assert_eq!(
         controls,
         [
-            (Control::Stick(key("a")), "摇杆A"),
-            (Control::Button(Button::Plugin(key("d"))), "按键D"),
-            (Control::Trigger(key("g")), "扳机G"),
+            (Button, "d", "按键D"),
+            (Stick, "a", "摇杆A"),
+            (Trigger, "g", "扳机G"),
         ]
     );
 }
@@ -594,7 +615,6 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
         "[{id: n, name: {en: 数值}, type: slider, min: 0, max: 1, step: 1, value: 2}]",
         "[{id: a, name: {en: 开关}, type: toggle, value: true}, {id: a, name: {en: 重复}, type: toggle, value: false}]",
         "[{id: a, name: {en: 按钮}, type: button, value: {axis: left_stick}}]",
-        "[{id: a, name: {en: 按钮}, type: button, value: {button: {plugin: {plugin: abc, id: a}}}}]",
     ] {
         let configuration = serde_saphyr::from_str(&format!("fields: {fields}")).unwrap();
         assert!(
@@ -603,12 +623,30 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
         );
     }
     assert_eq!(registry.manifests().len(), 1);
-    assert_eq!(registry.controls().count(), 3);
+    assert!(
+        serde_saphyr::from_str::<padnorm_plugin_api::Control>(
+            "{button: {plugin: {plugin: abc, id: a}}}"
+        )
+        .is_err()
+    );
+    let check_targets = |registry: &Registry, count| {
+        for keys in [
+            registry
+                .button_targets()
+                .iter()
+                .map(ButtonTarget::key)
+                .collect::<BTreeSet<_>>(),
+            registry.sticks().iter().map(StickTarget::key).collect(),
+            registry.triggers().iter().map(TriggerTarget::key).collect(),
+        ] {
+            assert_eq!(keys.len(), count);
+        }
+    };
+    check_targets(&registry, 1);
     let mut other = manifest();
     other.guid = "00000000-0000-4000-8000-000000000001".into();
     registry.register(other).unwrap();
-    let items: BTreeSet<_> = registry.controls().map(|(id, _)| id).collect();
-    assert_eq!(items.len(), 6);
+    check_targets(&registry, 2);
     let mut same_id = manifest();
     same_id.guid = "AAAAAAAA-0000-4000-8000-000000000002".into();
     registry.register(same_id).unwrap();
@@ -617,8 +655,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
         registry.manifests()[2].guid,
         "aaaaaaaa-0000-4000-8000-000000000002"
     );
-    let items: BTreeSet<_> = registry.controls().map(|(id, _)| id).collect();
-    assert_eq!(items.len(), 9);
+    check_targets(&registry, 3);
     for (index, target) in registry.button_targets().iter().enumerate() {
         assert_eq!(target.plugin(&registry), Some(index));
         assert_eq!(target.key().plugin, registry.manifests()[index].guid);

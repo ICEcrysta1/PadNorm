@@ -152,12 +152,8 @@ impl DeviceDefinition {
                 GamepadButton::for_axis(*axis)
                     .is_none_or(|button| self.input_buttons.contains(&button))
             }),
-            self.has_touchpad(),
+            self.input_buttons.contains(&GamepadButton::Touchpad),
         )
-    }
-
-    pub fn has_touchpad(&self) -> bool {
-        self.input_buttons.contains(&GamepadButton::Touchpad)
     }
 }
 

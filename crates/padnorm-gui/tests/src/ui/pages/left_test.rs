@@ -103,7 +103,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
 
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
-        .block_on(Renderer::new(theme::FONT, theme::TEXT_SIZE.into(), Some("tiny-skia")))
+        .block_on(Renderer::new(theme::Palette::default().font(), theme::TEXT_SIZE.into(), Some("tiny-skia")))
         .unwrap();
     let (commands, _received) = mpsc::channel();
     let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());

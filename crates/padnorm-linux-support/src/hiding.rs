@@ -150,7 +150,10 @@ impl HidingLease {
                     ));
                 }
                 ioctl_grab(file.as_raw_fd(), true)?;
-                added.push(Grab { identity, file });
+                added.push(Grab {
+                    identity,
+                    file: Some(file),
+                });
             }
             current.push(identity);
         }
@@ -163,7 +166,7 @@ impl HidingLease {
 
     pub fn release(&mut self) -> io::Result<()> {
         let mut result = Ok(());
-        for device in self.devices.drain(..) {
+        for mut device in self.devices.drain(..) {
             result = result.and(device.release());
         }
         result.map_err(|error| Error::wrap(ErrorKind::RestoreFailed, error))
@@ -233,18 +236,22 @@ fn sdl_descriptor(identity: Identity) -> io::Result<Option<File>> {
 
 struct Grab {
     identity: Identity,
-    file: File,
+    file: Option<File>,
 }
 
 impl Grab {
-    fn release(&self) -> io::Result<()> {
-        // SDL 仍可能持有同一文件描述，必须显式释放，而不能仅关闭副本。
-        match ioctl_grab(self.file.as_raw_fd(), false) {
-            Err(error) if matches!(error.raw_os_error(), Some(libc::ENODEV | libc::EINVAL)) => {
-                Ok(())
-            }
-            result => result,
+    fn release(&mut self) -> io::Result<()> {
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        // SDL 仍可能持有同一文件描述。显式解锁后归还副本，失败时由析构重试。
+        if let Err(error) = ioctl_grab(file.as_raw_fd(), false)
+            && !matches!(error.raw_os_error(), Some(libc::ENODEV | libc::EINVAL))
+        {
+            return Err(error);
         }
+        self.file = None;
+        Ok(())
     }
 }
 

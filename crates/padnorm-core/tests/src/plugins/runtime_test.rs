@@ -15,6 +15,7 @@ use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ControlDeclaration;
+use padnorm_plugin_api::InputFrame;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
@@ -22,6 +23,32 @@ use padnorm_plugin_api::StickInput;
 use super::*;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
+
+impl From<InputFrame> for PluginInput {
+    fn from(frame: InputFrame) -> Self {
+        Self {
+            frame: padnorm_plugin_api::InputFrameData {
+                raw: Arc::new(frame.raw),
+                controls: frame.controls,
+                touchpad: frame.touchpad,
+                binding_config: frame
+                    .binding_config
+                    .into_iter()
+                    .map(|(id, config)| (id, Arc::new(config)))
+                    .collect(),
+            },
+            ..Self::default()
+        }
+    }
+}
+
+impl Runtime {
+    pub(crate) const REPORT_IDLE_INTERVAL: Duration = Duration::from_millis(100);
+
+    fn input(&mut self, frames: Vec<InputFrame>) -> bool {
+        self.submit_input(frames.into_iter().map(PluginInput::from).collect(), true)
+    }
+}
 
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
     render_in(Language::ZhHans, text)
@@ -303,7 +330,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     Arc::make_mut(&mut second_registry.manifests[0]).guid =
         "00000000-0000-4000-8000-000000000001".into();
     registry
-        .register_manifest(second_registry.manifests[0].clone(), second.clone())
+        .register_at((*second_registry.manifests[0]).clone(), &second)
         .unwrap();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default(); 2]);
@@ -333,7 +360,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         .or_default()
         .enabled = false;
     runtime.configure(&registry);
-    assert!(runtime.poll(Some(REPORT_IDLE_INTERVAL)));
+    assert!(runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL)));
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert_eq!(
         runtime.workers[1].as_ref().unwrap().thread.thread().id(),
@@ -525,7 +552,7 @@ fn continuous_input_accepts_slow_plugin_results() {
     let mut seen = false;
     for _ in 0..120 {
         runtime.input(vec![InputFrame::default()]);
-        runtime.poll(Some(REPORT_IDLE_INTERVAL));
+        runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
         seen |= runtime.outputs()[0].sticks.contains_key("aim");
         thread::sleep(Duration::from_millis(1));
     }
@@ -551,10 +578,9 @@ fn reinit_one_plugin_does_not_reset_another() {
     let mut manifest = (*second_registry.manifests[0]).clone();
     manifest.id = "isolate-second".into();
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
-    registry.register(manifest).unwrap();
-    registry.directories[1] = second.clone();
+    registry.register_at(manifest, &second).unwrap();
     let frames = |first: &str, second: &str| {
-        let mut frames = vec![crate::plugins::PluginInput::default(); 2];
+        let mut frames = vec![PluginInput::default(); 2];
         for (frame, source) in frames.iter_mut().zip([first, second]) {
             frame.sources.insert("aim".into(), source.into());
         }
@@ -672,7 +698,7 @@ fn curve_changes_update_without_reinit_or_reset() {
     "#;
     let (registry, directory) = fixture("curve-update", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    let mut input = crate::plugins::PluginInput::default();
+    let mut input = PluginInput::default();
     input
         .frame
         .controls
@@ -815,7 +841,7 @@ fn legacy_plugin_callbacks_and_input_fields_remain_supported() {
     "#;
     let (registry, directory) = fixture("legacy-fields", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    let mut input = crate::plugins::PluginInput::default();
+    let mut input = PluginInput::default();
     input
         .frame
         .controls
@@ -936,9 +962,9 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
     let survivor = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     // 新插件排在前面，使既有插件索引后移；输出必须随 GUID 迁移而不是留在旧索引。
     let mut next = Registry::default();
-    next.register_manifest(inserted.manifests[0].clone(), inserted_directory.clone())
+    next.register_at((*inserted.manifests[0]).clone(), &inserted_directory)
         .unwrap();
-    next.register_manifest(registry.manifests[0].clone(), directory.clone())
+    next.register_at((*registry.manifests[0]).clone(), &directory)
         .unwrap();
     runtime.configure(&next);
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
@@ -956,6 +982,21 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
     std::fs::remove_dir_all(inserted_directory).unwrap();
+}
+
+pub(super) fn configure_worker(
+    command: &mut Command,
+    directory: &std::path::Path,
+    endpoint: &std::ffi::OsStr,
+) {
+    command
+        .args([
+            "--exact",
+            "plugins::runtime::tests::worker_entry",
+            "--nocapture",
+        ])
+        .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
+        .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
 }
 
 #[test]
@@ -1122,14 +1163,14 @@ fn worker_owner_entry() {
     let directory = std::path::PathBuf::from(directory);
     let mut registry = Registry::default();
     registry
-        .register(
+        .register_at(
             serde_saphyr::from_str(
                 &std::fs::read_to_string(directory.join("manifest.yaml")).unwrap(),
             )
             .unwrap(),
+            &directory,
         )
         .unwrap();
-    registry.directories[0] = directory.clone();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
@@ -1137,7 +1178,7 @@ fn worker_owner_entry() {
     });
     std::fs::write(directory.join("owner-ready"), "ready").unwrap();
     loop {
-        runtime.poll(Some(REPORT_IDLE_INTERVAL));
+        runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -1264,33 +1305,35 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
     std::fs::write(directory.join("main.lua"), script).unwrap();
     let mut registry = Registry::default();
     registry
-        .register(Manifest {
-            id: name.into(),
-            guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
-            name: padnorm_plugin_api::LocalizedText([("en".into(), name.into())].into()),
-            version: String::new(),
-            author: String::new(),
-            license: String::new(),
-            description: Default::default(),
-            default_language: None,
-            files: Vec::new(),
-            logo: None,
-            config: None,
-            buttons: vec![ControlDeclaration {
-                id: "action".into(),
-                name: padnorm_plugin_api::LocalizedText([("en".into(), "按钮".into())].into()),
-                icon: None,
-            }],
-            sticks: vec![ControlDeclaration {
-                id: "aim".into(),
-                name: padnorm_plugin_api::LocalizedText([("en".into(), "摇杆".into())].into()),
-                icon: None,
-            }],
-            triggers: vec![],
-            themes: vec![],
-        })
+        .register_at(
+            Manifest {
+                id: name.into(),
+                guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
+                name: padnorm_plugin_api::LocalizedText([("en".into(), name.into())].into()),
+                version: String::new(),
+                author: String::new(),
+                license: String::new(),
+                description: Default::default(),
+                default_language: None,
+                files: Vec::new(),
+                logo: None,
+                config: None,
+                buttons: vec![ControlDeclaration {
+                    id: "action".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "按钮".into())].into()),
+                    icon: None,
+                }],
+                sticks: vec![ControlDeclaration {
+                    id: "aim".into(),
+                    name: padnorm_plugin_api::LocalizedText([("en".into(), "摇杆".into())].into()),
+                    icon: None,
+                }],
+                triggers: vec![],
+                themes: vec![],
+            },
+            &directory,
+        )
         .unwrap();
-    registry.directories[0] = directory.clone();
     (registry, directory)
 }
 
@@ -1339,10 +1382,10 @@ fn slow_initialization_uses_latest_input_without_filling_queues() {
             },
         );
         if index == 1024 {
-            runtime.reset();
+            runtime.invalidate_outputs(&[0].into());
         }
         runtime.input(vec![input]);
-        runtime.poll(Some(REPORT_IDLE_INTERVAL));
+        runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
         assert!(runtime.workers[0].is_some(), "{:?}", runtime.diagnostics);
     }
     let worker = runtime.workers[0].as_ref().unwrap();
@@ -1410,7 +1453,7 @@ fn warnings_keep_plugin_output_and_initialization_errors_reject_it() {
 }
 
 fn wait(runtime: &mut Runtime, condition: impl Fn(&Runtime) -> bool) {
-    wait_with_repeats(runtime, Some(REPORT_IDLE_INTERVAL), condition);
+    wait_with_repeats(runtime, Some(Runtime::REPORT_IDLE_INTERVAL), condition);
 }
 
 fn wait_with_repeats(
@@ -1526,7 +1569,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
     Arc::make_mut(&mut fast.manifests[0]).guid = "00000000-0000-4000-8000-000000000001".into();
     Arc::make_mut(&mut fast.manifests[0]).id = registry.manifests[0].id.clone();
     registry
-        .register_manifest(fast.manifests[0].clone(), fast_directory.clone())
+        .register_at((*fast.manifests[0]).clone(), &fast_directory)
         .unwrap();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
@@ -1614,7 +1657,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
             sources.insert("aim".into(), source.into());
         }
         runtime.submit_input(
-            vec![crate::plugins::PluginInput {
+            vec![PluginInput {
                 sources,
                 ..input.into()
             }],
@@ -1721,7 +1764,8 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         runtime.outputs()[0].sticks["aim"].position == [0.25, 0.2]
     });
 
-    runtime.reset();
+    drop(runtime);
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert!(!submit(&mut runtime, input, Some("left_stick")));
     wait(&mut runtime, |runtime| {
@@ -1770,7 +1814,7 @@ fn process_async_reset_and_complete_frames() {
     });
     let submit = |runtime: &mut Runtime, input: InputFrame, source: &str| {
         runtime.submit_input(
-            vec![crate::plugins::PluginInput {
+            vec![PluginInput {
                 sources: std::collections::BTreeMap::from([("action".into(), source.into())]),
                 ..input.into()
             }],
@@ -1837,7 +1881,7 @@ fn process_async_reset_and_complete_frames() {
             .is_some_and(|worker| worker.pending.is_empty())
     });
     thread::sleep(Duration::from_millis(60));
-    runtime.poll(Some(REPORT_IDLE_INTERVAL));
+    runtime.poll(Some(Runtime::REPORT_IDLE_INTERVAL));
     assert!(!runtime.outputs()[0].buttons["action"].pressed);
     assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);

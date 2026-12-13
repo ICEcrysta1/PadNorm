@@ -149,8 +149,8 @@ impl UsbIpServer {
         }
     }
 
-    pub(super) fn start(&mut self, port: u16) -> std::io::Result<()> {
-        self.bind(port)?;
+    pub(super) fn start(&mut self) -> std::io::Result<()> {
+        self.bind(0)?;
         let mut bus = NEXT_BUS.fetch_add(1, Ordering::Relaxed);
         if unsafe { (self.create_bus)(self.handle, &mut bus) } == 0 {
             return Err(std::io::Error::other(Error::BusCreate));
@@ -162,10 +162,6 @@ impl UsbIpServer {
     fn bind(&mut self, port: u16) -> std::io::Result<()> {
         use std::ffi::CString;
         use std::ffi::c_char;
-
-        if port != 0 && port < 1024 {
-            return Err(io::Error::other(Error::UsbIpPort));
-        }
 
         #[repr(C)]
         struct ServerConfig {

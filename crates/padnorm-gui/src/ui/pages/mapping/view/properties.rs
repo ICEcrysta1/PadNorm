@@ -765,24 +765,19 @@ fn trigger_fields<'a>(
         config
     };
     let boundaries = [config.inner_deadzone / 100.0, config.outer_deadzone / 100.0];
-    let samples = || {
-        config
-            .response_curve(Some(DEFAULT_TRIGGER_THRESHOLD))
-            .unwrap_or_default()
-    };
     let (points, markers, digital) = if config.curve == Curve::Custom {
         let (points, markers) =
             curve_preview(&config.curve_parameters, boundaries, 1.0, |strength| {
                 config.response_at(strength)
             });
         let digital = if config.output_mode == TriggerOutput::Digital {
-            samples()
+            config.response_curve()
         } else {
             Vec::new()
         };
         (points, markers, digital)
     } else {
-        (samples(), Vec::new(), Vec::new())
+        (config.response_curve(), Vec::new(), Vec::new())
     };
     let mut content = column![
         axis_plugin_picker(

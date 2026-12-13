@@ -188,36 +188,6 @@ pub struct SvgShape {
 pub struct SvgImage(FlowProgram);
 
 impl SvgImage {
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn handle(&self) -> image::Handle {
-        self.0.image.clone()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn highlight(&self) -> Option<([u32; 2], &image::Handle)> {
-        self.0
-            .highlight
-            .as_ref()
-            .map(|patch| (patch.origin, &patch.image))
-    }
-
-    #[cfg(feature = "test-support")]
-    pub fn flow_elapsed(tree: &Tree) -> Option<f32> {
-        use crate::render::widget::tree::State;
-
-        if let State::Some(state) = &tree.state
-            && let Some(flow) = state.downcast_ref::<super::flow::FlowAnimation>()
-        {
-            return Some(flow.elapsed);
-        }
-        tree.children.iter().find_map(Self::flow_elapsed)
-    }
-
-    /// 默认参考尺寸下的单侧发光留白。
-    pub fn padding(width: f32) -> f32 {
-        IMAGE_PADDING * width / FLOW_MAP_WIDTH
-    }
-
     /// 当前图像在给定显示宽度下的单侧发光留白。
     pub fn display_padding(&self, width: f32) -> f32 {
         let reference = self.0.mask.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
@@ -842,6 +812,6 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for ShapeHit<Message> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "../../tests/src/graphics/svg_test.rs"]
 mod tests;

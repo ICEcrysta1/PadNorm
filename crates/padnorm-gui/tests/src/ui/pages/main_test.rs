@@ -4,6 +4,13 @@ use padnorm_core::plugins::repository::Index;
 
 use super::*;
 
+impl MainPage {
+    /// 当前选中型号（与左侧栏选区联动），供回归观察 Window 同步。
+    pub(in crate::ui) fn selected(&self) -> Option<&'static str> {
+        self.catalog.selected()
+    }
+}
+
 #[test]
 fn refresh_results_for_removed_repositories_are_discarded() {
     let mut old = Sources::default();

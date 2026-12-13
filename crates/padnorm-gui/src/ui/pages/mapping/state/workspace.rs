@@ -73,7 +73,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn save(
-        &mut self,
+        &self,
         device: &'static str,
         catalog: &mut Catalog,
     ) -> Task<Message> {

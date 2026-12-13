@@ -1,11 +1,7 @@
-//! 插件与内置处理器共用的输入、输出及生命周期契约。
-//!
-//! Lua 插件使用本包定义的数据帧，不读取设备报告或直接提交设备事件。
-//! 内置单信号处理器使用 Processor；插件会话由宿主负责调度、输出合并与协议编码。
+//! 插件清单、配置及宿主与 Lua 插件交换的输入输出数据。
+//! 映射处理与会话调度由宿主负责，插件不读取设备报告或直接提交设备事件。
 
 #![forbid(unsafe_code)]
-
-use std::time::Duration;
 
 /// 缺少当前语言译文且插件未指定默认语言时使用的语言代码。
 pub const DEFAULT_LANGUAGE: &str = "en";
@@ -16,15 +12,6 @@ pub const DEFAULT_LANGUAGE: &str = "en";
 pub enum DiagnosticLevel {
     Warning,
     Error,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Diagnostic {
-    /// 已知时记录插件 GUID，供宿主将运行诊断归入对应条目。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<String>,
-    pub level: DiagnosticLevel,
-    pub message: String,
 }
 
 /// 插件内的稳定控件标识；名称和声明顺序不参与身份判断。
@@ -66,7 +53,6 @@ pub enum Button {
     RightPaddle1,
     LeftPaddle2,
     RightPaddle2,
-    Plugin(ControlId),
 }
 
 /// 轴值的类型，由控件身份决定。
@@ -143,23 +129,20 @@ impl AxisInput {
     }
 }
 
-/// 宿主枚举的统一输入项；插件项不会成为物理报告中的新字段。
+/// 配置表单可引用的实体控件，插件声明通过 ControlId 单独寻址。
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Control {
     Button(Button),
     Axis(Axis),
-    Stick(ControlId),
-    Trigger(ControlId),
 }
 
 impl Control {
     /// 判断该控件能否作为配置中的实体按钮或扳机选择。
     pub fn is_physical_button_or_trigger(&self) -> bool {
         match self {
-            Self::Button(button) => !matches!(button, Button::Plugin(_)),
+            Self::Button(_) => true,
             Self::Axis(axis) => axis.kind() == AxisKind::Trigger,
-            Self::Stick(_) | Self::Trigger(_) => false,
         }
     }
 }
@@ -469,7 +452,6 @@ pub struct BindingConfig {
 /// 单次原始输入的抽象快照，不携带设备型号、协议报告或输出句柄。
 ///
 /// 不支持的控件不出现在表中，不能用“未按下”代替“不支持”。
-/// 插件注册项在产生实际状态之前也不出现在快照中。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct InputState {
     pub buttons: std::collections::BTreeMap<Button, ButtonState>,
@@ -615,81 +597,4 @@ pub struct StickOutput {
     pub boundary: StickBoundary,
     /// 首次协议编码使用的量化方式；核心仍须保证编码结果满足 `boundary`。
     pub quantization: Quantization,
-}
-
-mod sealed {
-    pub trait Input {}
-    pub trait Output {}
-
-    impl Input for super::ButtonState {}
-    impl Input for super::StickInput {}
-    impl Output for super::ButtonState {}
-    impl Output for super::StickOutput {}
-}
-
-/// 统一处理入口允许的输入，仅限 [`ButtonState`] 和 [`StickInput`]。
-///
-/// 插件不能自定义另一套输入结构：
-///
-/// ```compile_fail
-/// use padnorm_plugin_api::Input;
-///
-/// struct CustomInput;
-/// impl Input for CustomInput {}
-/// ```
-pub trait Input: sealed::Input {}
-
-impl Input for ButtonState {}
-impl Input for StickInput {}
-
-/// 统一处理入口允许的输出，仅限 [`ButtonState`] 和 [`StickOutput`]。
-///
-/// 插件不能自定义另一套输出结构：
-///
-/// ```compile_fail
-/// use padnorm_plugin_api::Output;
-///
-/// struct CustomOutput;
-/// impl Output for CustomOutput {}
-/// ```
-pub trait Output: sealed::Output {}
-
-impl Output for ButtonState {}
-impl Output for StickOutput {}
-
-/// 内置处理器和插件适配器共用的处理与复位入口。
-///
-/// 输入、输出由固定类型集合约束，允许按钮生成摇杆值等跨类型转换。
-/// 宿主为每个绑定创建独立实例，在同一映射线程调用；`Send` 只允许转移实例所有权，
-/// 不要求或允许宿主并发调用同一实例。
-pub trait Processor: Default + Send {
-    /// 稳定的唯一处理器标识。
-    const ID: &'static str;
-
-    /// 由宿主在处理前解析并校验的具名配置类型。
-    ///
-    /// 插件应拒绝未知配置字段，逐报告处理不执行配置解析或文件读取。
-    type Config: serde::de::DeserializeOwned;
-
-    /// 本处理器接受的统一输入类型。
-    type Input: Input;
-
-    /// 本处理器返回的统一输出类型。
-    type Output: Output;
-
-    /// 在启用或替换配置前校验参数；失败时不得替换当前有效配置。
-    fn validate_config(config: &Self::Config) -> std::io::Result<()>;
-
-    /// 计算本次期望状态，不直接发送设备或操作系统事件。
-    ///
-    /// `now` 是宿主提供的单调经过时间，不是系统日期；同一实例内不得倒退。
-    /// 处理器不得依赖实际调用次数计时，也不得在此读取配置或执行阻塞 I/O。
-    fn process(&mut self, input: Self::Input, config: &Self::Config, now: Duration)
-    -> Self::Output;
-
-    /// 清除锁存、连发等运行状态，并以 `baseline` 建立输入边沿基线。
-    ///
-    /// 已按住的基线不能被误判成一次新的按下；宿主切层、替换配置或停用绑定时调用。
-    /// 复位不生成输出，旧的持续输出由宿主统一释放。
-    fn reset(&mut self, baseline: Self::Input);
 }

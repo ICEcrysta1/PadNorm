@@ -28,13 +28,13 @@ crates/
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
-│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约和监护进程
+│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、Xbox 槽位优先挂接、重枚举后先隔离新接口再重启关闭旧句柄、隔离租约、监护进程及暂停后的单次恢复
 │   ├── input.rs                     键盘扫描码、鼠标事件和系统输入注入
 │   ├── virtual_usb.rs               按输出类型挂接虚拟设备和检查 Xbox 槽位就绪、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
 │   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型及虚拟设备过滤
-│   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入并在结束时释放
+│   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入，显式释放后只对未解锁的句柄兜底
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
 │   └── wait.rs                      eventfd 唤醒及可中断等待
@@ -44,7 +44,7 @@ crates/
     ├── patch/raw.patch              固定上游源码版本的补丁
     ├── src/
     │   ├── lib.rs                   虚拟端点、VIIPER C ABI 分派、按协议掩码汇总按键位、统一提交与释放
-    │   ├── server.rs                随程序部署的库定位、USB/IP 服务、反馈和清理
+    │   ├── server.rs                随程序部署的库定位、USB/IP 服务的自动端口分配、反馈和清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
     │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
     │   ├── switch.rs                Switch 2 Pro 编码与反馈

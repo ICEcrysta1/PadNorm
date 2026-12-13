@@ -97,16 +97,6 @@ impl Catalog {
         }
     }
 
-    #[cfg(test)]
-    pub(in crate::ui) fn new_test(directory: PathBuf) -> Self {
-        Self::new(directory, Arc::default(), Output::new(|_| {}))
-    }
-
-    #[cfg(test)]
-    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
-        self.apply(message, false, |_, _| {})
-    }
-
     pub(in crate::ui) fn apply(
         &mut self,
         message: Message,
@@ -394,17 +384,6 @@ impl Catalog {
                 done,
             )
         })
-    }
-
-    /// 当前基线代际，供跨模块测试构造与监视线程同代际的 Synced。
-    #[cfg(test)]
-    pub(in crate::ui) fn revision(&self) -> u64 {
-        self.revision.load(Ordering::Relaxed)
-    }
-
-    #[cfg(test)]
-    pub(in crate::ui) fn profile_edit_active(&self) -> bool {
-        self.profile_edit.is_some()
     }
 
     /// busy 结束后补同步 pending 设备：重新读盘（读操作完成后的磁盘，天然含 busy 期间

@@ -52,7 +52,7 @@ impl TouchpadConfig {
         }
     }
 
-    pub fn region_mut(&mut self, side: TouchpadSide) -> &mut TouchpadRegionConfig {
+    pub(crate) fn region_mut(&mut self, side: TouchpadSide) -> &mut TouchpadRegionConfig {
         match side {
             TouchpadSide::Left => &mut self.left,
             TouchpadSide::Right => &mut self.right,

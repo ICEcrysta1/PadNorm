@@ -49,7 +49,7 @@ impl Page {
             .filter(|entry| entry.source == PluginSource::Offline)
             .collect();
         let library_empty = entries.is_empty();
-        let count = entries.iter().filter(|entry| self.enabled(entry)).count();
+        let count = entries.iter().filter(|entry| self.registry().entry_enabled(entry)).count();
         let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.local_search, Message::LocalSearch);
             let title = row![
@@ -118,8 +118,8 @@ impl Page {
                 entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
                 &query,
             ) && match self.filter {
-                Filter::Enabled => self.enabled(entry),
-                Filter::Disabled => !self.enabled(entry),
+                Filter::Enabled => self.registry().entry_enabled(entry),
+                Filter::Disabled => !self.registry().entry_enabled(entry),
                 _ => true,
             }
         });
@@ -150,7 +150,7 @@ impl Page {
             let group: Vec<_> = entries
                 .iter()
                 .copied()
-                .filter(|entry| self.enabled(entry) == enabled)
+                .filter(|entry| self.registry().entry_enabled(entry) == enabled)
                 .collect();
             if group.is_empty() {
                 continue;
@@ -188,6 +188,7 @@ impl Page {
         let selected =
             self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory);
         let manifest = entry.manifest.as_deref();
+        let enabled = self.registry().entry_enabled(entry);
         let mut description = column![
             control_text::label(
                 palette,
@@ -197,7 +198,7 @@ impl Page {
                 weight: font::Weight::Medium,
                 ..palette.font()
             })
-            .color(if self.enabled(entry) {
+            .color(if enabled {
                 palette.text_primary
             } else {
                 palette.text
@@ -237,10 +238,10 @@ impl Page {
             .unwrap_or_default();
         let toggle = toggle::view(
             palette,
-            self.enabled(entry),
+            enabled,
             manifest
                 .filter(|_| entry.is_registered())
-                .map(|manifest| Message::Toggle(manifest.guid.clone(), !self.enabled(entry))),
+                .map(|manifest| Message::Toggle(manifest.guid.clone(), !enabled)),
         );
         container(
             row![

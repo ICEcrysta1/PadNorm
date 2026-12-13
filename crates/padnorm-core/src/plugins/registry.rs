@@ -16,10 +16,8 @@ use files::checked_target;
 use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
-use padnorm_plugin_api::Button;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::Control;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::DiagnosticLevel;
@@ -57,7 +55,6 @@ pub struct Registry {
     pub(super) directories: Vec<PathBuf>,
     sticks: Vec<StickTarget>,
     triggers: Vec<TriggerTarget>,
-    diagnostics: Vec<Diagnostic>,
     pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
     button_locations: BTreeMap<ButtonTarget, (usize, usize)>,
     stick_locations: BTreeMap<StickTarget, (usize, usize)>,
@@ -424,9 +421,6 @@ impl Registry {
                     ),
                 });
             }
-            registry
-                .diagnostics
-                .extend(entry.diagnostics.iter().cloned());
             if let Some(manifest) = &entry.manifest {
                 let index = registry.entries.len();
                 let installed = registry.installed.entry(entry.source).or_default();
@@ -439,21 +433,6 @@ impl Registry {
             registry.entries.push(entry);
         }
         Ok(registry)
-    }
-
-    /// 完整校验后一次加入，失败不会留下部分注册项。
-    pub fn register(&mut self, mut manifest: Manifest) -> io::Result<()> {
-        manifest.guid.make_ascii_lowercase();
-        self.register_manifest(Arc::new(manifest), PathBuf::new())
-    }
-
-    pub(super) fn register_manifest(
-        &mut self,
-        manifest: Arc<Manifest>,
-        directory: PathBuf,
-    ) -> io::Result<()> {
-        validate_manifest(&manifest)?;
-        self.register_validated(manifest, directory)
     }
 
     fn register_validated(
@@ -495,7 +474,7 @@ impl Registry {
             })
     }
 
-    pub fn enabled(&self, guid: &str) -> bool {
+    pub(crate) fn enabled(&self, guid: &str) -> bool {
         self.preferences.get(guid).is_none_or(|item| item.enabled)
     }
 
@@ -560,36 +539,6 @@ impl Registry {
             .into_iter()
             .flat_map(|configuration| &configuration.fields)
             .filter(|field| field.scope == ConfigScope::Binding)
-    }
-
-    pub fn diagnostics(&self) -> &[Diagnostic] {
-        &self.diagnostics
-    }
-
-    /// 自动枚举各插件表，保留每张表内的声明顺序和显示名称。
-    pub fn controls(&self) -> impl Iterator<Item = (Control, &ControlDeclaration)> {
-        self.manifests.iter().flat_map(|manifest| {
-            let id = |item: &ControlDeclaration| ControlId {
-                plugin: manifest.guid.clone(),
-                id: item.id.clone(),
-            };
-            manifest
-                .sticks
-                .iter()
-                .map(move |item| (Control::Stick(id(item)), item))
-                .chain(
-                    manifest
-                        .buttons
-                        .iter()
-                        .map(move |item| (Control::Button(Button::Plugin(id(item))), item)),
-                )
-                .chain(
-                    manifest
-                        .triggers
-                        .iter()
-                        .map(move |item| (Control::Trigger(id(item)), item)),
-                )
-        })
     }
 }
 

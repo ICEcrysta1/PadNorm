@@ -17,25 +17,6 @@ pub(crate) struct PluginInput {
     pub(crate) sources: BTreeMap<String, String>,
 }
 
-#[cfg(test)]
-impl From<padnorm_plugin_api::InputFrame> for PluginInput {
-    fn from(frame: padnorm_plugin_api::InputFrame) -> Self {
-        Self {
-            frame: padnorm_plugin_api::InputFrameData {
-                raw: Arc::new(frame.raw),
-                controls: frame.controls,
-                touchpad: frame.touchpad,
-                binding_config: frame
-                    .binding_config
-                    .into_iter()
-                    .map(|(id, config)| (id, Arc::new(config)))
-                    .collect(),
-            },
-            ..Self::default()
-        }
-    }
-}
-
 #[cfg(padnorm_desktop)]
 pub(super) mod ipc {
     use std::io;

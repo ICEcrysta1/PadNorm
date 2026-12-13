@@ -12,7 +12,6 @@ use padnorm_gamepad::models::InputCapabilities;
 use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::OutputFrame;
-use padnorm_plugin_api::Processor;
 
 use super::contributions::LayerPlugins;
 use super::contributions::Output;
@@ -64,10 +63,11 @@ impl LayerState {
                 (GamepadButton::for_axis(axis), config)
             {
                 let state = &mut self.prepared[button.into()];
-                (state.value, state.pressed) =
-                    self.triggers[axis]
-                        .input
-                        .process(config, state.value, state.pressed);
+                (state.value, state.pressed) = self.triggers[axis].input.process(
+                    config,
+                    f64::from(state.value),
+                    state.pressed,
+                );
             }
         }
         PressTable::from_fn(|source| self.prepared[source].pressed)
@@ -79,10 +79,7 @@ impl LayerState {
             trigger.output = trigger.input;
         }
         for source in PressSource::all() {
-            self.behavior[source].reset(ButtonState {
-                pressed: previous[source],
-                value: 0,
-            });
+            self.behavior[source].reset(previous[source]);
         }
     }
 
@@ -107,7 +104,7 @@ impl LayerState {
                     let raw = trigger
                         .and_then(|axis| raw.control(axis))
                         .and_then(AxisInput::trigger);
-                    let (mapped, travel) = self.behavior[source].process_with_travel(
+                    let (mapped, travel) = self.behavior[source].process(
                         state,
                         raw.map_or(state.value, |state| state.value),
                         binding,
@@ -126,7 +123,7 @@ impl LayerState {
                     }
                     mapped
                 } else {
-                    self.behavior[source].reset(state);
+                    self.behavior[source].reset(state.pressed);
                     ButtonState::default()
                 };
         }
@@ -436,7 +433,7 @@ impl Mapper {
                             f64::from(base.value.max(contribution.value)) + contribution.delta;
                         let mut processor = trigger.baseline;
                         (mapped.value, mapped.pressed) =
-                            processor.process_travel(config, travel, base.pressed);
+                            processor.process(config, travel, base.pressed);
                         trigger.output = processor;
                         mapped.pressed |= contribution.pressed;
                     }

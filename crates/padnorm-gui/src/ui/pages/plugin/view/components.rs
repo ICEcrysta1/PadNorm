@@ -76,7 +76,7 @@ impl Page {
         entry: &PluginEntry,
         size: u32,
     ) -> Element<'static, Message> {
-        let color = if self.enabled(entry) || self.selected.as_ref() == Some(&entry.directory) {
+        let color = if self.registry().entry_enabled(entry) || self.selected.as_ref() == Some(&entry.directory) {
             palette.curve
         } else {
             palette.text

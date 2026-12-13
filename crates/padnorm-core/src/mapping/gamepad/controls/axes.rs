@@ -1,15 +1,14 @@
 //! 手柄摇杆与扳机的死区、曲线及触发状态，保留各协议坐标精度。
 
 use std::io;
-use std::time::Duration;
 
 pub(in crate::mapping::gamepad) use padnorm_gamepad::AxisTable;
+use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisKind;
-use padnorm_plugin_api::Processor;
 use padnorm_plugin_api::Quantization;
 use padnorm_plugin_api::StickBoundary;
 use padnorm_plugin_api::StickContribution;
@@ -35,38 +34,6 @@ impl AxisConfig {
             AxisKind::Stick => Self::Stick(StickConfig::default()),
             AxisKind::Trigger => Self::Trigger(TriggerConfig::default()),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn stick(&self) -> &StickConfig {
-        let Self::Stick(config) = self else {
-            panic!("预期摇杆配置")
-        };
-        config
-    }
-
-    #[cfg(test)]
-    pub fn stick_mut(&mut self) -> &mut StickConfig {
-        let Self::Stick(config) = self else {
-            panic!("预期摇杆配置")
-        };
-        config
-    }
-
-    #[cfg(test)]
-    pub(crate) fn trigger(&self) -> &TriggerConfig {
-        let Self::Trigger(config) = self else {
-            panic!("预期扳机配置")
-        };
-        config
-    }
-
-    #[cfg(test)]
-    pub fn trigger_mut(&mut self) -> &mut TriggerConfig {
-        let Self::Trigger(config) = self else {
-            panic!("预期扳机配置")
-        };
-        config
     }
 
     pub(crate) fn validate(&self, axis: Axis) -> io::Result<()> {
@@ -483,21 +450,17 @@ impl StickConfig {
         },
     };
 
-    pub fn validate(&self) -> io::Result<()> {
-        BuiltinStick::validate_config(self)
+    fn validate(&self) -> io::Result<()> {
+        validate_deadzones(self.inner_deadzone, self.outer_deadzone)?;
+        if !self.sensitivity.is_finite() || self.sensitivity <= 0.0 {
+            return Err(ValidationError::Sensitivity.into());
+        }
+        self.curve_parameters.validate()
     }
 
     /// 预览图与插件查询 X 轴正向的摇杆强度，保留协议编码前的精度。
     pub fn response_at(&self, strength: f64) -> f64 {
-        BuiltinStick
-            .process(
-                StickInput {
-                    position: [strength, 0.0],
-                },
-                self,
-                Duration::ZERO,
-            )
-            .position[0]
+        self.process([strength, 0.0]).position[0]
     }
 
     pub fn response_curve(&self) -> Vec<[f64; 2]> {
@@ -516,37 +479,11 @@ impl StickConfig {
             StickMix::Replace => contribution.position,
         };
         let position = position.map(|value| if value.is_finite() { value } else { 0.0 });
-        BuiltinStick.process(StickInput { position }, self, Duration::ZERO)
-    }
-}
-
-/// 内置摇杆与第三方处理器使用相同的归一化坐标。
-#[derive(Default)]
-pub(crate) struct BuiltinStick;
-
-impl Processor for BuiltinStick {
-    const ID: &'static str = "builtin_stick";
-
-    type Config = StickConfig;
-    type Input = StickInput;
-    type Output = StickOutput;
-
-    fn validate_config(config: &StickConfig) -> io::Result<()> {
-        validate_deadzones(config.inner_deadzone, config.outer_deadzone)?;
-        if !config.sensitivity.is_finite() || config.sensitivity <= 0.0 {
-            return Err(ValidationError::Sensitivity.into());
-        }
-        config.curve_parameters.validate()
+        self.process(position)
     }
 
-    fn process(
-        &mut self,
-        input: Self::Input,
-        config: &Self::Config,
-        _now: Duration,
-    ) -> Self::Output {
-        let input = input.position;
-        let boundary = if config.circular {
+    fn process(&self, input: [f64; 2]) -> StickOutput {
+        let boundary = if self.circular {
             StickBoundary::Circle
         } else {
             StickBoundary::Square
@@ -563,20 +500,20 @@ impl Processor for BuiltinStick {
         // 使默认配置逐字节直通，只有启用 circular 才收回单位圆。
         let magnitude = response(
             radius.min(1.0),
-            config.inner_deadzone,
-            config.outer_deadzone,
-            config.curve,
-            &config.curve_parameters,
+            self.inner_deadzone,
+            self.outer_deadzone,
+            self.curve,
+            &self.curve_parameters,
         ) + (radius - 1.0).max(0.0);
         // 到达轴边界时整向量一起停止放大，不能各自截断而改变方向。
         let gain =
-            (magnitude * config.sensitivity / radius).min(1.0 / input[0].abs().max(input[1].abs()));
+            (magnitude * self.sensitivity / radius).min(1.0 / input[0].abs().max(input[1].abs()));
         let mut output = input.map(|value| value * gain);
-        if config.invert_y {
+        if self.invert_y {
             output[1] = -output[1];
         }
         let radius = output[0].hypot(output[1]);
-        let clipped = config.circular && radius > 1.0;
+        let clipped = self.circular && radius > 1.0;
         if clipped {
             output = output.map(|value| value / radius);
         }
@@ -590,8 +527,6 @@ impl Processor for BuiltinStick {
             },
         }
     }
-
-    fn reset(&mut self, _baseline: Self::Input) {}
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -665,7 +600,7 @@ impl TriggerConfig {
         write: |config, value| config.actuation = Some(value),
     };
 
-    pub fn validate(&self) -> io::Result<()> {
+    fn validate(&self) -> io::Result<()> {
         validate_deadzones(self.inner_deadzone, self.outer_deadzone)?;
         if let Some(actuation) = self.actuation
             && (!actuation.is_finite() || !(0.0..=100.0).contains(&actuation))
@@ -686,41 +621,32 @@ impl TriggerConfig {
         )
     }
 
-    /// 从释放到压下依次采样数字输出；原生按下位未知时不推测数字响应。
-    pub fn response_curve(&self, native_threshold: Option<u8>) -> Option<Vec<[f64; 2]>> {
+    /// 数字预览按完整行程依次采样，与 SDL 实体输入共用按下阈值。
+    pub fn response_curve(&self) -> Vec<[f64; 2]> {
         if self.output_mode == TriggerOutput::Analog {
-            return Some(sample_response(|strength| self.response_at(strength)));
-        }
-        if self.actuation.is_none() && native_threshold.is_none() {
-            return None;
+            return sample_response(|strength| self.response_at(strength));
         }
         let mut state = TriggerState::default();
-        Some(
-            (0..=u8::MAX)
-                .map(|value| {
-                    let pressed = native_threshold.is_some_and(|threshold| value > threshold);
-                    let (output, _) = state.process(self, value, pressed);
-                    [f64::from(value) / 255.0, f64::from(output) / 255.0]
-                })
-                .collect(),
-        )
+        (0..=u8::MAX)
+            .map(|value| {
+                let (output, _) =
+                    state.process(self, f64::from(value), value > DEFAULT_TRIGGER_THRESHOLD);
+                [f64::from(value) / 255.0, f64::from(output) / 255.0]
+            })
+            .collect()
     }
 }
 
 /// 快速触发跟踪原始行程变化，避免曲线量化掩盖回退动作。
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate::mapping) struct TriggerState {
+pub(in crate::mapping::gamepad) struct TriggerState {
     previous: f64,
     tracking: bool,
     pressed: bool,
 }
 
 impl TriggerState {
-    pub fn process(&mut self, config: &TriggerConfig, value: u8, pressed: bool) -> (u8, bool) {
-        self.process_travel(config, f64::from(value), pressed)
-    }
-
-    pub(in crate::mapping::gamepad) fn process_travel(
+    pub(in crate::mapping::gamepad) fn process(
         &mut self,
         config: &TriggerConfig,
         value: f64,

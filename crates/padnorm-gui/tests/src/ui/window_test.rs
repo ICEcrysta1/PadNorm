@@ -4,6 +4,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::sync::Arc;
+
 use padnorm_i18n::message;
 
 use super::*;
@@ -364,7 +366,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -689,7 +691,7 @@ fn test_window(debug: bool) -> Window {
     })
     .unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
-    let display = crate::ui::Display::new();
+    let display = crate::ui::display::Display::new();
     let (errors, _) = mpsc::channel();
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     Window {
@@ -706,7 +708,7 @@ fn test_window(debug: bool) -> Window {
             Arc::default(),
             &display.output,
         ),
-        screen: display.screen(),
+        screen: display.screen,
         panels: Panels::new(gui.window),
         panels_size: Size::new(800.0, 600.0),
         height: 600.0,

@@ -10,7 +10,7 @@ use iced::advanced::widget::Tree;
 use iced::mouse;
 
 use super::*;
-use crate::graphics::rgba_handle;
+use crate::render::image;
 use crate::style::Dimensions;
 use crate::style::Radius;
 use crate::tests::headless_renderer;
@@ -43,7 +43,8 @@ fn mapping_icon_uses_instance_size_and_disabled_opacity() {
     let mut renderer = headless_renderer();
     let size = Size::new(40, 40);
     let viewport = Rectangle::with_size(Size::new(40.0, 40.0));
-    let icon = Icon::Png(rgba_handle(1, 1, vec![255, 0, 0, 255]));
+    #[expect(clippy::disallowed_methods, reason = "测试直接构造单个红色像素")]
+    let icon = Icon::Png(image::Handle::from_rgba(1, 1, vec![255, 0, 0, 255]));
     let mut palette = ControlStyle {
         control: Color::BLACK,
         control_outline: Color::BLACK,

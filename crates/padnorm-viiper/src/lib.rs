@@ -76,7 +76,7 @@ impl Endpoint {
 
     fn attach(mut server: UsbIpServer, kind: OutputKind, local: bool) -> io::Result<Self> {
         use OutputKind::*;
-        server.start(0)?;
+        server.start()?;
         let mut device = 0;
         let local = u8::from(local);
         // 只有 Xbox 360 最后一个参数是 XInput 子类型，其余设备传可选元数据指针。

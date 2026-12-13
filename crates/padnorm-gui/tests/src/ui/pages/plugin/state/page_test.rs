@@ -174,7 +174,7 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
 
     let registry = Registry::load(&root).unwrap();
     assert!(registry.entries()[0].is_registered());
-    assert!(registry.diagnostics().is_empty());
+    assert!(registry.entries()[0].diagnostics.is_empty());
     let icons = LocalIcons::load(&registry, &IconCache::new());
     let Handle::Rgba {
         width,

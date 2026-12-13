@@ -311,7 +311,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -322,7 +322,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     for (device, touchpad_split) in DEVICES.iter().flat_map(|&device| {
         [(device, false), (device, true)]
             .into_iter()
-            .filter(|&(_, split)| !split || device.has_touchpad())
+            .filter(|&(_, split)| !split || device.input_capabilities().has_touchpad())
     }) {
         let mut diagram = Diagram::new(device);
         let profile = Layer::default();
@@ -378,7 +378,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     .iter()
                     .filter(|target| matches!(target.selection, Selection::Touchpad(_)))
                     .count(),
-                if device.has_touchpad() {
+                if device.input_capabilities().has_touchpad() {
                     1 + usize::from(touchpad_split)
                 } else {
                     0
@@ -694,7 +694,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -706,8 +706,6 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
             377.25,
             377.25 * geometry.bounds.height / geometry.bounds.width,
         );
-        let padding = 2.0 * SvgImage::padding(size.width);
-        let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for shape in builtin
                 .controls
@@ -717,6 +715,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                 let image = geometry
                     .prepare(theme::controller_style(palette), size.width, Some(shape))
                     .unwrap();
+                let padding = 2.0 * image.display_padding(size.width);
+                let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
@@ -839,7 +839,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                         target.selection.label(device)
                     );
                 }
-                if !device.has_touchpad()
+                if !device.input_capabilities().has_touchpad()
                     && target.selection == Selection::Button(GamepadButton::West)
                 {
                     assert_eq!(route[0].x, route[1].x, "{size:?}: 左侧面键应先竖直出线");
@@ -853,7 +853,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
 fn playstation_back_and_start_routes_clear_the_touchpad() {
     for (device, split) in DEVICES
         .iter()
-        .filter(|device| device.has_touchpad())
+        .filter(|device| device.input_capabilities().has_touchpad())
         .flat_map(|device| [(device, false), (device, true)])
     {
         let builtin = Builtin::load(device, split).unwrap();
@@ -922,7 +922,7 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
 
 #[test]
 fn triangle_leader_clears_circle() {
-    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+    for device in DEVICES.iter().filter(|device| device.input_capabilities().has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -1097,7 +1097,7 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 
 #[test]
 fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
-    for device in DEVICES.iter().filter(|device| device.has_touchpad()) {
+    for device in DEVICES.iter().filter(|device| device.input_capabilities().has_touchpad()) {
         let builtin = Builtin::load(device, false).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
@@ -1172,7 +1172,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
@@ -1313,7 +1313,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some(backend),
         ))
@@ -1567,7 +1567,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            theme::FONT,
+            theme::Palette::default().font(),
             theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))

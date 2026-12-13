@@ -84,6 +84,7 @@ use crate::discovery::device_property;
 use crate::discovery::interface_instance;
 use crate::discovery::isolation_instances;
 use crate::discovery::physical_interface;
+use crate::discovery::same_path;
 use crate::discovery::usb_device;
 use crate::discovery::uses_xinput_slot;
 use crate::discovery::wide;
@@ -999,7 +1000,7 @@ pub fn sync_persistent(
         }
     }
     next.allowed_clients
-        .retain(|application| !desired.is_empty() && same(application, &executable));
+        .retain(|application| !desired.is_empty() && same_path(application, &executable));
     if !desired.is_empty()
         && !contains(&current.whitelist, &executable)
         && !contains(&next.allowed_clients, &executable)
@@ -1034,7 +1035,7 @@ pub fn sync_persistent(
     let mut whitelist = current.whitelist.clone();
     whitelist.retain(|application| {
         !contains(&pending.allowed_clients, application)
-            || (!desired.is_empty() && same(application, &executable))
+            || (!desired.is_empty() && same_path(application, &executable))
     });
     if !desired.is_empty() && !contains(&whitelist, &executable) {
         whitelist.push(executable);
@@ -1069,7 +1070,7 @@ fn restored_snapshot(plan: &GuardianPlan, mut current: Snapshot, retained: &[Str
     if retained.is_empty() && !contains(&plan.before.whitelist, &plan.executable) {
         current
             .whitelist
-            .retain(|entry| !same(entry, &plan.executable));
+            .retain(|entry| !same_path(entry, &plan.executable));
     }
     // 用撤销后的集合比较，确保上一次仅恢复了部分名单时仍可安全重试。
     let unchanged = same_set(&current.whitelist, &plan.before.whitelist)
@@ -1132,12 +1133,8 @@ fn nt_image_path() -> io::Result<String> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn same(left: &str, right: &str) -> bool {
-    left.eq_ignore_ascii_case(right)
-}
-
 fn contains(entries: &[String], value: &str) -> bool {
-    entries.iter().any(|entry| same(entry, value))
+    entries.iter().any(|entry| same_path(entry, value))
 }
 
 fn same_set(left: &[String], right: &[String]) -> bool {
@@ -1279,15 +1276,21 @@ pub fn isolation_targets(device_id: &str) -> io::Result<Vec<String>> {
 
 /// 独立进程持有恢复职责，创建虚拟设备失败或父进程退出时也会重新启用实体。
 struct SuspendedDevice<'a> {
-    resume: Handle,
+    resume: Option<Handle>,
     report: &'a dyn Fn(Event, io::Error),
     process: Handle,
 }
 
 impl SuspendedDevice<'_> {
     fn resume(&mut self) -> io::Result<()> {
-        self.resume.signal()?;
-        wait_device_task(&self.process)
+        let Some(event) = &self.resume else {
+            return Ok(());
+        };
+        // 信号发出后，子进程负责恢复。等待超时也不能在析构时再等一轮。
+        event.signal()?;
+        let result = wait_device_task(&self.process);
+        self.resume = None;
+        result
     }
 }
 
@@ -1313,8 +1316,8 @@ fn suspend_device<'a>(
         instance_id,
         &format!("{} {ready_name} {resume_name}", std::process::id()),
     )?;
-    let suspended = SuspendedDevice {
-        resume,
+    let mut suspended = SuspendedDevice {
+        resume: Some(resume),
         process,
         report,
     };
@@ -1322,6 +1325,7 @@ fn suspend_device<'a>(
     match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 30_000) } {
         WAIT_OBJECT_0 => Ok(suspended),
         result if result == WAIT_OBJECT_0 + 1 => {
+            suspended.resume = None;
             wait_device_task(&suspended.process)?;
             Err(HidHideError::SuspendReady.into())
         }

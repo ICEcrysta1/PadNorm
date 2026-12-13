@@ -113,8 +113,12 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
         saved.controller_state.remembered_devices(),
         BTreeMap::from([("new-controller".into(), "8BitDo Pro 2".into())])
     );
-    let refreshed =
-        Settings::save_controller_state_at(&path, |current| current.update_hiding(&state)).unwrap();
+    let refreshed = Settings::save_controller_state_at(&path, |current| {
+        current.hidden_devices.clone_from(&state.hidden_devices);
+        current.allowed_clients = state.allowed_clients;
+        current.owns_activation = state.owns_activation;
+    })
+    .unwrap();
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
     assert_eq!(refreshed.mapped["new-controller"].model, "xbox_one");
     assert_eq!(refreshed.hidden_devices, state.hidden_devices);

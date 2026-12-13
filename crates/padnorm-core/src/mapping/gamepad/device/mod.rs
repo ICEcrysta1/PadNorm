@@ -14,7 +14,7 @@ pub use error::DeviceError;
 #[cfg(padnorm_desktop)]
 pub(crate) use hiding::IsolationError;
 #[cfg(padnorm_desktop)]
-pub use hiding::run_internal_task_if_requested;
+pub(crate) use hiding::run_internal_task_if_requested;
 #[cfg(padnorm_desktop)]
 pub use runtime::Command;
 #[cfg(padnorm_desktop)]

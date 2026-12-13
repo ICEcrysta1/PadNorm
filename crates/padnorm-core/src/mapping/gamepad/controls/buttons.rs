@@ -6,7 +6,6 @@ use std::io;
 use std::time::Duration;
 
 use padnorm_plugin_api::ButtonState;
-use padnorm_plugin_api::Processor;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -102,37 +101,16 @@ pub(in crate::mapping::gamepad) struct ButtonBehavior {
     random: RandomState,
 }
 
-impl Processor for ButtonBehavior {
-    const ID: &'static str = "builtin_button";
-
-    type Config = ButtonBinding;
-    type Input = ButtonState;
-    type Output = ButtonState;
-
-    fn validate_config(binding: &ButtonBinding) -> io::Result<()> {
-        ButtonBinding::validate_turbo_timing(binding.turbo_interval_ms, binding.turbo_jitter_ms)
-    }
-
-    fn reset(&mut self, baseline: ButtonState) {
-        self.previous = baseline.pressed;
+impl ButtonBehavior {
+    pub(in crate::mapping::gamepad) fn reset(&mut self, pressed: bool) {
+        self.previous = pressed;
         self.latched = false;
         self.latched_values = [0; 2];
         self.turbo_cycle = None;
     }
 
-    fn process(
-        &mut self,
-        input: ButtonState,
-        binding: &ButtonBinding,
-        now: std::time::Duration,
-    ) -> ButtonState {
-        self.process_with_travel(input, input.value, binding, now).0
-    }
-}
-
-impl ButtonBehavior {
     /// 扳机的已校准行程与原始行程共用按键切换和连发状态。
-    pub(in crate::mapping::gamepad) fn process_with_travel(
+    pub(in crate::mapping::gamepad) fn process(
         &mut self,
         input: ButtonState,
         raw_value: u8,

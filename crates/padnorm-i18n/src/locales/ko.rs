@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
     (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
     (err_mapping_axis_kind) => { "{axis}의 축 유형이 일치하지 않습니다" };
-    (mapping_yaml_value) => { "YAML 값" };
     (err_mapping_empty_target) => { "매핑 대상은 비워 둘 수 없습니다" };
     (err_mapping_unknown_target) => { "알 수 없는 매핑 대상 필드 “{field}”. 사용 가능한 형식: {expected}" };
     (err_mapping_single_target) => { "매핑 대상에는 gamepad, keyboard, mouse, system, plugin 중 하나만 있어야 합니다" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "장치 식별자가 잘못되었습니다" };
     (err_device_suspended_restore) => { "일시 중지한 실제 컨트롤러 복원 실패: {error}" };
     (err_device_restore_retry) => { "실제 컨트롤러가 복원되지 않았습니다. 다시 시도합니다: {error}" };
-    (err_device_usbip_port) => { "USB/IP 포트는 자동 할당인 0 또는 1024 이상이어야 합니다" };
     (err_device_bus_create) => { "USB 버스 생성 실패" };
     (err_device_usbip_start) => { "USB/IP 서비스 시작 실패 ({})" };
     (err_device_usbip_cancel_timeout) => { "USBip 재연결 취소 시간이 초과되었습니다" };

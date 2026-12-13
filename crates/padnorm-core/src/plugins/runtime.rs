@@ -17,8 +17,6 @@ use padnorm_platform::process::WorkerListener;
 use padnorm_platform::process::spawn_worker;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::DiagnosticLevel;
-#[cfg(test)]
-use padnorm_plugin_api::InputFrame;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
@@ -39,8 +37,6 @@ use super::protocol::ipc::send_message;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 const INITIALIZATION_TIMEOUT: Duration = Duration::from_secs(60);
-#[cfg(test)]
-pub(crate) const REPORT_IDLE_INTERVAL: Duration = Duration::from_millis(100);
 
 enum Initialization {
     Pending(Instant),
@@ -245,14 +241,7 @@ pub fn load_theme(
 fn worker_command(directory: &std::path::Path, endpoint: &std::ffi::OsStr) -> io::Result<Command> {
     let mut command = Command::new(std::env::current_exe()?);
     #[cfg(test)]
-    command
-        .args([
-            "--exact",
-            "plugins::runtime::tests::worker_entry",
-            "--nocapture",
-        ])
-        .env("PADNORM_TEST_PLUGIN_DIRECTORY", directory)
-        .env("PADNORM_TEST_PLUGIN_ENDPOINT", endpoint);
+    tests::configure_worker(&mut command, directory, endpoint);
     #[cfg(not(test))]
     command.arg("--plugin-worker").arg(directory).arg(endpoint);
     Ok(command)
@@ -589,23 +578,6 @@ impl Runtime {
         }
         self.retiring = pending;
         waiting
-    }
-
-    #[cfg(test)]
-    pub(crate) fn reset(&mut self) {
-        self.previous.clear();
-        self.outputs.fill(OutputFrame::default());
-        for worker in self.workers.iter_mut().flatten() {
-            worker.last_sources.clear();
-            worker.context += 1;
-            worker.last_sent = None;
-            worker.update_requested = false;
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn input(&mut self, frames: Vec<InputFrame>) -> bool {
-        self.submit_input(frames.into_iter().map(PluginInput::from).collect(), true)
     }
 
     pub(crate) fn submit_input(&mut self, frames: Vec<PluginInput>, sampled: bool) -> bool {

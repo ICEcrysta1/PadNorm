@@ -35,7 +35,7 @@ pub fn launch() -> ExitCode {
     let output = &display.output;
     match app::run_internal(output) {
         Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => match launch_desktop(&display) {
+        Ok(false) => match launch_desktop(display) {
             Ok(status) => status,
             Err(error) => {
                 let text = to_text(&error);
@@ -54,7 +54,7 @@ pub fn launch() -> ExitCode {
     }
 }
 
-fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
+fn launch_desktop(display: Display) -> io::Result<ExitCode> {
     if std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
         && tokio::runtime::Builder::new_current_thread()
             .build()?
@@ -64,14 +64,14 @@ fn launch_desktop(display: &Display) -> io::Result<ExitCode> {
     }
 
     let output = &display.output;
-    display.with_notifications(|screen| {
+    display.messages.with_consumer(|| {
         let settings = padnorm_core::settings::Settings::load()?;
         padnorm_i18n::set_language(settings.language);
         let directory = padnorm_core::files::directory()?;
         app::run(output, &settings, |session| {
             let gui =
                 GuiSettings::load_at(&GuiSettings::path_in(&directory)).map_err(|error| to_text(&error));
-            super::window::run(screen, session, directory, gui, output)
+            super::window::run(display.screen, session, directory, gui, output)
         })
     })?;
     Ok(ExitCode::SUCCESS)
@@ -184,15 +184,15 @@ impl Hash for Screen {
     }
 }
 
-pub(crate) struct Display {
-    pub(crate) output: Output,
-    screen: Screen,
+pub(super) struct Display {
+    pub(super) output: Output,
+    pub(super) screen: Screen,
     messages: Arc<Messages>,
 }
 
 impl Display {
     #[expect(clippy::disallowed_methods, reason = "显示事件统一在此送入窗口")]
-    pub(crate) fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         let messages: Arc<Messages> = Arc::default();
         let queue = messages.clone();
@@ -210,12 +210,4 @@ impl Display {
         }
     }
 
-    pub(crate) fn with_notifications<T>(&self, run: impl FnOnce(Screen) -> T) -> T {
-        self.messages.with_consumer(|| run(self.screen.clone()))
-    }
-
-    #[cfg(test)]
-    pub(super) fn screen(&self) -> Screen {
-        self.screen.clone()
-    }
 }

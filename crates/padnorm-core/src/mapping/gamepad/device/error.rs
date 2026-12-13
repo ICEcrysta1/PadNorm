@@ -35,7 +35,6 @@ impl ToText for DeviceError {
             },
             Self::PluginReaperPanicked => message::err_plugin_reaper_panicked(),
             Self::Viiper(error) => match error {
-                ViiperError::UsbIpPort => message::err_device_usbip_port(),
                 ViiperError::BusCreate => message::err_device_bus_create(),
                 ViiperError::FeedbackLock => message::err_device_feedback_lock(),
                 ViiperError::Attach(kind) => message::err_device_output_attach(kind.name()),

@@ -377,7 +377,6 @@ macro_rules! message {
     (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
     (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
     (err_mapping_axis_kind) => { "{axis} 的軸類型不符" };
-    (mapping_yaml_value) => { "YAML 值" };
     (err_mapping_empty_target) => { "映射目標不能為空" };
     (err_mapping_unknown_target) => { "未知的映射目標欄位「{field}」，可用格式：{expected}" };
     (err_mapping_single_target) => { "映射目標只能包含一個gamepad、keyboard、mouse、system或plugin欄位" };
@@ -490,7 +489,6 @@ macro_rules! message {
     (err_isolation_invalid_device) => { "裝置識別碼無效" };
     (err_device_suspended_restore) => { "恢復暫停的實體控制器失敗：{error}" };
     (err_device_restore_retry) => { "實體控制器尚未恢復，稍後重試：{error}" };
-    (err_device_usbip_port) => { "USB/IP 端口必須為0（自動分配）或至少1024" };
     (err_device_bus_create) => { "創建 USB 總線失敗" };
     (err_device_usbip_start) => { "啟動 USB/IP 服務失敗（{}）" };
     (err_device_usbip_cancel_timeout) => { "取消 USBip 重新連線超時" };
