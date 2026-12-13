@@ -115,7 +115,9 @@ pub(super) fn header(
     });
     let saving_locked = !catalog.mapping_busy() && catalog.busy();
     responsive(move |size| {
-        let breadcrumb = || caption(palette, breadcrumb.clone());
+        let breadcrumb =
+            container(caption(palette, breadcrumb.clone()).wrapping(text::Wrapping::None))
+                .clip(true);
         let title = || {
             text(title)
                 .font(Font {
@@ -163,12 +165,12 @@ pub(super) fn header(
         };
         // 窄窗口让操作换行，避免压缩标题或遮挡图形。
         if size.width < 640.0 {
-            column![column![breadcrumb(), title()].spacing(5), actions]
+            column![column![breadcrumb, title()].spacing(5), actions]
                 .spacing(10)
                 .into()
         } else {
             column![
-                breadcrumb(),
+                breadcrumb,
                 row![title().width(Fill), actions]
                     .spacing(10)
                     .align_y(iced_controls::layout::Center)

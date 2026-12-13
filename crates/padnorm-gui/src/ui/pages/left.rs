@@ -279,6 +279,10 @@ impl Sidebar {
         )
         .spacing(6);
 
+        let heading = control_text::caption(
+            palette,
+            padnorm_i18n::display::breadcrumb(&[message::ui_workspace(), message::message_device()]),
+        );
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
             self.device_card(
                 palette,
@@ -302,7 +306,7 @@ impl Sidebar {
         };
         // 发现/映射/插件错误均经 messages 原生弹窗投递，侧栏不再内联错误块。
         let navigation: Element<'_, Message> = column![
-            devices,
+            column![heading, devices].spacing(14),
             control_text::caption(palette, message::ui_workspace()),
             navigation,
         ]
