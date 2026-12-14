@@ -528,51 +528,14 @@ impl Layout {
             } else {
                 Vec::new()
             };
-            // 只在按钮达到最小中心距或轮廓外的引线需要横移时调整末段。
-            let end = target.link_end();
-            if let [.., from, tip] = route.as_slice()
-                && (image_scale < pitch_scale || (target.shape.is_none() && route.len() > 2))
-            {
-                let outward = match target.side {
-                    Side::Left => Vector::new(-1.0, 0.0),
-                    Side::Right => Vector::new(1.0, 0.0),
-                    Side::Top => Vector::new(0.0, -1.0),
-                    Side::Bottom => Vector::new(0.0, 1.0),
-                };
-                let tangent = Vector::new(outward.y, -outward.x);
-                let along = |v: Vector| v.x * outward.x + v.y * outward.y;
-                let across = |v: Vector| v.x * tangent.x + v.y * tangent.y;
-                let shift = across(end - *tip);
-                let straight = across(*tip - *from).abs() < 0.001;
-                let direct = straight && route.len() == 2;
-                // 连续的 45° 段共用一个投影起点。
-                let mut bend = route.len().saturating_sub(if straight { 3 } else { 2 });
-                while bend > 0 && across(route[bend] - route[bend - 1]).abs() > 0.001 {
-                    if along(route[bend] - route[bend - 1]).abs() < 0.001 {
-                        route[bend] += tangent * shift;
-                        break;
-                    }
-                    bend -= 1;
-                }
-                route.truncate(bend + 1);
-                let delta = end - route[bend];
-                let mut tail = along(delta) - across(delta).abs();
-                // 直线与外壳锚点均从原位置向外出线，横向位移留在外侧间隙。
-                if (direct || target.shape.is_none()) && tail > 0.0 {
-                    if bend == 0 && across(delta).abs() > 0.001 {
-                        tail *= 0.5;
-                        route.push(route[0] + outward * tail);
-                    } else if bend == 1 && along(route[1] - route[0]).abs() < 0.001 {
-                        let step = across(route[1] - route[0]);
-                        let lift = tail.min(step.abs()) * 0.5;
-                        route[1] += outward * lift;
-                        route.insert(1, route[0] + (outward + tangent * step.signum()) * lift);
-                        tail -= lift;
-                    }
-                }
-                route.push(end - outward * tail);
-            }
-            leader::attach(&mut route, end, target.side, target.link_edge_length());
+            leader::attach(
+                &mut route,
+                target.link_end(),
+                target.side,
+                target.link_edge_length(),
+                image_scale < pitch_scale,
+                target.shape.is_none(),
+            );
             routes.push(route);
         }
         let logo = self.logo.map(rect);

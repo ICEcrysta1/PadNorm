@@ -230,26 +230,77 @@ pub fn route(
     Vec::new()
 }
 
-/// 按钮不随画布缩放。有余量时接到边缘中央，否则沿直边调整斜线落点。
-pub fn attach(points: &mut Vec<Point>, end: Point, side: Side, edge_length: f32) {
-    let [.., bend, last] = points.as_mut_slice() else {
+/// 按钮横移时重接末段，点状起点先向外出线。有余量时接到边缘中央，否则沿直边调整斜线落点。
+pub fn attach(
+    points: &mut Vec<Point>,
+    end: Point,
+    side: Side,
+    edge_length: f32,
+    pitch_changed: bool,
+    point_source: bool,
+) {
+    let [.., from, last] = *points.as_slice() else {
         return;
     };
-    let bend = side.local(*bend);
-    let tip = side.local(*last);
+    let end = side.local(end);
+    let mut bend = side.local(from);
+    let mut tip = side.local(last);
+    // 按钮间距与底图缩放比例不同时，保留连续斜线共用的起点。
+    if pitch_changed || (point_source && points.len() > 2) {
+        let straight = (tip.y - bend.y).abs() < 0.001;
+        let direct = straight && points.len() == 2;
+        // 回溯连续的 45° 段，横向直段可以吸收按钮的位移。
+        let mut index = points.len().saturating_sub(if straight { 3 } else { 2 });
+        bend = side.local(points[index]);
+        while index > 0 {
+            let previous = side.local(points[index - 1]);
+            if (bend.y - previous.y).abs() <= 0.001 {
+                break;
+            }
+            if (bend.x - previous.x).abs() < 0.001 {
+                bend.y += end.y - tip.y;
+                break;
+            }
+            bend = previous;
+            index -= 1;
+        }
+        points.truncate(index);
+        let delta = end - bend;
+        let mut room = delta.x - delta.y.abs();
+        // 直线和点状起点保留向外的出线空间，避免斜线切入轮廓。
+        if (direct || point_source) && room > 0.0 {
+            if index == 0 && delta.y.abs() > 0.001 {
+                points.push(side.world(bend));
+                room *= 0.5;
+                bend.x += room;
+            } else if let [start] = points.as_slice()
+                && (bend.x - side.local(*start).x).abs() < 0.001
+            {
+                let start = side.local(*start);
+                let step = bend.y - start.y;
+                let lift = room.min(step.abs()) * 0.5;
+                points.push(side.world(start + Vector::new(lift, step.signum() * lift)));
+                bend.x += lift;
+                room -= lift;
+            }
+        }
+        points.push(side.world(bend));
+        tip = Point::new(end.x - room, end.y);
+    } else {
+        points.pop();
+    }
     let tail = tip - bend;
     if tail.y.abs() < 0.001 || (tail.x - tail.y.abs()).abs() > 0.001 {
-        *last = end;
-        return;
-    }
-    let end = side.local(end);
-    // 放大后，斜线先到达按钮的中心线，再向外直达边缘。
-    if end.x - tip.x > EPSILON {
-        *last = side.world(Point::new(tip.x, end.y));
         points.push(side.world(end));
         return;
     }
-    let before = points.len().saturating_sub(3);
+    // 放大后，斜线先到达按钮的中心线，再向外直达边缘。
+    if end.x - tip.x > EPSILON {
+        points.push(side.world(Point::new(tip.x, end.y)));
+        points.push(side.world(end));
+        return;
+    }
+    let before = points.len().saturating_sub(2);
     let start = side.local(points[before]);
     // 只在边的中央一半内滑动。余下的位移沿原来的直段吸收。
     let inset = edge_length / 4.0;
