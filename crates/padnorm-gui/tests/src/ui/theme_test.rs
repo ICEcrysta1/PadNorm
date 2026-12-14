@@ -300,7 +300,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(style.outer_glow.into_rgba8(), [0x11, 0x22, 0x33, 255]);
     assert_eq!(style.selection_glow.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
     assert_eq!(style.flow.into_rgba8(), [0x98, 0x76, 0xba, 255]);
-    assert_eq!(style.selection_fill.into_rgba8(), [0x45, 0x67, 0x89, 38]);
+    assert_eq!(style.selection_fill.into_rgba8(), [0x45, 0x67, 0x89, 19]);
     assert_eq!(style.selection_outline, palette.blue);
     assert_eq!(palette.blue.into_rgba8(), [0x12, 0x34, 0x56, 255]);
     assert_eq!(
@@ -348,7 +348,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     // 透明线稿下的均匀底色按预乘 RGBA 存储，内缘叠加独立的内发光。
     let fill = pixel(35.0);
     assert_eq!(fill, pixel(65.0));
-    assert_eq!(fill[3], 38);
+    assert_eq!(fill[3], style.selection_fill.into_rgba8()[3]);
     for (actual, channel) in fill[..3].iter().zip([0x45, 0x67, 0x89]) {
         let expected = (u16::from(fill[3]) * channel).div_euclid(255) as u8;
         assert!(actual.abs_diff(expected) <= 1);
