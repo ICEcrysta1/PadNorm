@@ -435,6 +435,7 @@ struct Layout {
 
 impl Layout {
     fn project(&self, size: Size) -> Self {
+        const GAP: f32 = 20.0;
         let fit = (size.width / self.size.width).min(size.height / self.size.height);
         let mut first = f32::INFINITY;
         let mut last = f32::NEG_INFINITY;
@@ -447,10 +448,11 @@ impl Layout {
         }
         // 紧凑画布先收缩外围留白，给固定大小的按钮留出原有的列间距。
         let button = self.targets[0].button.size();
+        let min_scale = button.height / BUTTON_PITCH;
         let scale = if last > first {
             let max_rows = (size.height - button.height) / (last - first);
             let max_width = (size.width - 2.0 * button.width) / self.image.width;
-            fit.max((button.height / BUTTON_PITCH).min(max_rows).min(max_width))
+            fit.max(min_scale.min(max_rows).min(max_width))
         } else {
             fit
         };
@@ -461,69 +463,116 @@ impl Layout {
             offset_y = offset_y.max(min_y).min(max_y);
         }
         let offset = Point::new((size.width - self.size.width * scale) / 2.0, offset_y);
-        let point = |point: Point| offset + Vector::new(point.x * scale, point.y * scale);
-        let rect = |rect: Rectangle| {
-            Rectangle::new(
-                point(rect.position()),
-                Size::new(rect.width * scale, rect.height * scale),
-            )
-        };
+        let center = offset + (self.image.center() - Point::ORIGIN) * scale;
+        let min_room = self.image.size() * (min_scale * 0.5);
         let extra = scale - 1.0;
+        let mut image_scale = scale;
         let mut targets = self.targets.clone();
+        // 先使用外围留白，保证可见轮廓与各组按钮内沿的间距，外发光不计入。
+        for target in &mut targets {
+            let bounds = &mut target.button;
+            let (room, extent) = match target.side {
+                Side::Left => {
+                    bounds.x = (offset.x + bounds.x)
+                        .min(center.x - min_room.width - GAP - bounds.width)
+                        .max(0.0);
+                    (center.x - bounds.x - bounds.width, self.image.width)
+                }
+                Side::Right => {
+                    bounds.x = (offset.x + bounds.x + self.size.width * extra)
+                        .max(center.x + min_room.width + GAP)
+                        .min((size.width - bounds.width).max(0.0));
+                    (bounds.x - center.x, self.image.width)
+                }
+                Side::Top => {
+                    bounds.y = (offset.y + bounds.y)
+                        .min(center.y - min_room.height - GAP - bounds.height)
+                        .max(0.0);
+                    (center.y - bounds.y - bounds.height, self.image.height)
+                }
+                Side::Bottom => {
+                    bounds.y = (offset.y + bounds.y + self.size.height * extra)
+                        .max(center.y + min_room.height + GAP)
+                        .min((size.height - bounds.height).max(0.0));
+                    (bounds.y - center.y, self.image.height)
+                }
+            };
+            image_scale = image_scale.min(2.0 * (room - GAP).max(0.0) / extent);
+        }
+
+        // 组内中心距与手柄共用缩放比例，紧凑布局下保留按钮防重叠下限。
+        let pitch_scale = image_scale.max(min_scale).min(scale);
+        let point = |p: Point| center + (p - self.image.center()) * image_scale;
+        let rect =
+            |rect: Rectangle| Rectangle::new(point(rect.position()), rect.size() * image_scale);
         let mut routes = Vec::with_capacity(targets.len());
         for (target, route) in targets.iter_mut().zip(&self.routes) {
-            let reference_end = target.link_end();
-            let Size { width, height } = target.button.size();
-            // 按钮固定尺寸，放大时沿原线尾向外延伸，保持画布边距。
-            let (outward, button_offset) = match target.side {
-                Side::Left => (
-                    Vector::new(-reference_end.x, 0.0),
-                    Vector::new(-width, -height / 2.0),
-                ),
-                Side::Right => (
-                    Vector::new(self.size.width - reference_end.x, 0.0),
-                    Vector::new(0.0, -height / 2.0),
-                ),
-                Side::Top => (
-                    Vector::new(0.0, -reference_end.y),
-                    Vector::new(-width / 2.0, -height),
-                ),
-                Side::Bottom => (
-                    Vector::new(0.0, self.size.height - reference_end.y),
-                    Vector::new(-width / 2.0, 0.0),
-                ),
-            };
-            let mut position = point(reference_end) + outward * extra + button_offset;
+            let bounds = &mut target.button;
+            let position = center + (bounds.center() - self.image.center()) * pitch_scale;
             match target.side {
-                Side::Left | Side::Right => {
-                    position.x = position.x.clamp(0.0, (size.width - width).max(0.0));
-                }
-                Side::Top | Side::Bottom => {
-                    position.y = position.y.clamp(0.0, (size.height - height).max(0.0));
-                }
+                Side::Top | Side::Bottom => bounds.x = position.x - bounds.width / 2.0,
+                Side::Left | Side::Right => bounds.y = position.y - bounds.height / 2.0,
             }
-            target.button = Rectangle::new(position, target.button.size());
             target.anchor = point(target.anchor);
-            target.face_radius = target.face_radius.map(|radius| radius * scale);
+            target.face_radius = target.face_radius.map(|radius| radius * image_scale);
             target.source = match target.source {
                 Obstacle::Rectangle(bounds) => Obstacle::Rectangle(rect(bounds)),
                 Obstacle::ConvexHull(vertices) => Obstacle::ConvexHull(vertices.map(point)),
                 Obstacle::Circle { center, radius } => Obstacle::Circle {
                     center: point(center),
-                    radius: radius * scale,
+                    radius: radius * image_scale,
                 },
             };
-            let mut route = if scale > 0.0 {
+            let mut route = if image_scale > 0.0 {
                 route.iter().copied().map(point).collect::<Vec<_>>()
             } else {
                 Vec::new()
             };
-            leader::attach(
-                &mut route,
-                target.link_end(),
-                target.side,
-                target.link_edge_length(),
-            );
+            // 只在按钮达到最小中心距或轮廓外的引线需要横移时调整末段。
+            let end = target.link_end();
+            if let [.., from, tip] = route.as_slice()
+                && (image_scale < pitch_scale || (target.shape.is_none() && route.len() > 2))
+            {
+                let outward = match target.side {
+                    Side::Left => Vector::new(-1.0, 0.0),
+                    Side::Right => Vector::new(1.0, 0.0),
+                    Side::Top => Vector::new(0.0, -1.0),
+                    Side::Bottom => Vector::new(0.0, 1.0),
+                };
+                let tangent = Vector::new(outward.y, -outward.x);
+                let along = |v: Vector| v.x * outward.x + v.y * outward.y;
+                let across = |v: Vector| v.x * tangent.x + v.y * tangent.y;
+                let shift = across(end - *tip);
+                let straight = across(*tip - *from).abs() < 0.001;
+                let direct = straight && route.len() == 2;
+                // 连续的 45° 段共用一个投影起点。
+                let mut bend = route.len().saturating_sub(if straight { 3 } else { 2 });
+                while bend > 0 && across(route[bend] - route[bend - 1]).abs() > 0.001 {
+                    if along(route[bend] - route[bend - 1]).abs() < 0.001 {
+                        route[bend] += tangent * shift;
+                        break;
+                    }
+                    bend -= 1;
+                }
+                route.truncate(bend + 1);
+                let delta = end - route[bend];
+                let mut tail = along(delta) - across(delta).abs();
+                // 直线与外壳锚点均从原位置向外出线，横向位移留在外侧间隙。
+                if (direct || target.shape.is_none()) && tail > 0.0 {
+                    if bend == 0 && across(delta).abs() > 0.001 {
+                        tail *= 0.5;
+                        route.push(route[0] + outward * tail);
+                    } else if bend == 1 && along(route[1] - route[0]).abs() < 0.001 {
+                        let step = across(route[1] - route[0]);
+                        let lift = tail.min(step.abs()) * 0.5;
+                        route[1] += outward * lift;
+                        route.insert(1, route[0] + (outward + tangent * step.signum()) * lift);
+                        tail -= lift;
+                    }
+                }
+                route.push(end - outward * tail);
+            }
+            leader::attach(&mut route, end, target.side, target.link_edge_length());
             routes.push(route);
         }
         let logo = self.logo.map(rect);

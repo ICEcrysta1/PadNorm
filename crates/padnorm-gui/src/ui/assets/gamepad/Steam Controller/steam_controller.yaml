@@ -130,32 +130,32 @@ controls:
     interactive: false
   # 两侧握把触摸与背键的引线接到对应的机身下沿。
   - control: misc5
-    anchor: [260, 583.316]
+    anchor: [275.36536, 608.05098]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
   - control: left_paddle1
-    anchor: [395, 584.564]
-    hit_size: [24, 30]
+    anchor: [356.53793, 633.16062]
+    hit_size: [0, 0]
     shape_ids: []
     interactive: false
   - control: left_paddle2
-    anchor: [437.5, 551.218]
+    anchor: [437.71051, 551.18618]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
   - control: right_paddle2
-    anchor: [762.5, 551.218]
+    anchor: [762.40082, 551.20264]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
   - control: right_paddle1
-    anchor: [805, 584.564]
-    hit_size: [24, 30]
+    anchor: [843.57336, 633.20506]
+    hit_size: [0, 0]
     shape_ids: []
     interactive: false
   - control: misc6
-    anchor: [940, 583.316]
+    anchor: [924.74597, 607.92350]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
