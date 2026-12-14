@@ -109,7 +109,7 @@ PadNorm/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
+│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
 │   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
@@ -377,16 +377,16 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 七种输入类型共用的五套轮廓和映射布局
+│   │   │   ├── gamepad/                 八种输入类型共用的五套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── Nintendo Switch/     Switch Pro 使用的 Switch 2 Pro 轮廓和按键布局
+│   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 共用轮廓，按型号显示 C 键和背键
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
 │   │   │   │   └── Xbox Series/         Xbox 和通用手柄共用的轮廓及布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Switch 2 Pro 按键和摇杆图标
+│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Nintendo Switch 2 Pro 按键和摇杆图标
 │   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标

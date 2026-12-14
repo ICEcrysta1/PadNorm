@@ -30,7 +30,7 @@ use crate::settings::profile::PluginSlot;
 /// 跨设备目标的期望输出只由共享映射层归并和持有。
 pub(super) struct Output {
     registry: Arc<Registry>,
-    /// 会话是否收帧、配置是否按绑定区分，随注册快照一起更新。
+    /// 会话是否收帧、配置是否按绑定区分。运行实例退出时撤销对应绑定。
     modes: Vec<BindingMode>,
     pub(super) keyboard: KeyboardState,
     pub(super) mouse: MouseState,
@@ -219,6 +219,18 @@ impl Mapper {
         self.prepare_plugin_bindings();
     }
 
+    pub(crate) fn detach_plugins(&mut self, indices: impl Iterator<Item = usize>) {
+        let mut changed = false;
+        for index in indices {
+            let mode = &mut self.output.modes[index];
+            changed |= *mode != BindingMode::Inactive;
+            *mode = BindingMode::Inactive;
+        }
+        if changed {
+            self.prepare_plugin_bindings();
+        }
+    }
+
     pub(super) fn prepare_plugin_bindings(&mut self) {
         let registry = self.output.registry.clone();
         for (layer, profile) in self.profiles.iter().enumerate() {
@@ -306,11 +318,7 @@ impl Mapper {
     pub(crate) fn plugin_inputs(&mut self) -> Vec<PluginInput> {
         use padnorm_plugin_api::InputFrameData;
         let registry = self.output.registry.clone();
-        #[expect(
-            clippy::expect_used,
-            reason = "只有已完成实体采样与映射的会话才构建插件输入"
-        )]
-        let raw = self.last_input.as_ref().expect("插件输入前已收到实体状态");
+        let raw = &self.last_input;
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用和纯主题插件只占索引，不构建动态数据或触发其他会话重复收帧。
         let mut raw_state = None;

@@ -26,3 +26,4 @@ padnorm-viiper = { workspace = true }
 [dev-dependencies]
 padnorm-i18n = { workspace = true }
 padnorm-platform = { workspace = true, features = ["test-support"] }
+padnorm-viiper = { workspace = true, features = ["test-support"] }

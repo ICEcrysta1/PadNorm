@@ -133,7 +133,7 @@ fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
         OutputKind::DualSenseEdge => gamepad::DUALSENSE_EDGE,
         OutputKind::DualShock4 => gamepad::DUALSHOCK_4,
         OutputKind::Xbox360 => gamepad::XBOX_360,
-        OutputKind::Switch2Pro => gamepad::SWITCH_2_PRO,
+        OutputKind::NintendoSwitch2Pro => gamepad::NINTENDO_SWITCH_2_PRO,
     }
 }
 

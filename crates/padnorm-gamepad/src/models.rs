@@ -79,8 +79,8 @@ pub enum OutputKind {
     Xbox360,
     #[serde(rename = "dualshock_4")]
     DualShock4,
-    #[serde(rename = "switch_2_pro")]
-    Switch2Pro,
+    #[serde(rename = "nintendo_switch_2_pro")]
+    NintendoSwitch2Pro,
 }
 
 impl OutputKind {
@@ -89,7 +89,7 @@ impl OutputKind {
         Self::DualSense,
         Self::Xbox360,
         Self::DualShock4,
-        Self::Switch2Pro,
+        Self::NintendoSwitch2Pro,
     ];
 
     pub fn name(self) -> &'static str {
@@ -98,7 +98,7 @@ impl OutputKind {
             Self::DualSenseEdge => DUALSENSE_EDGE.name,
             Self::Xbox360 => XBOX_360.name,
             Self::DualShock4 => DUALSHOCK_4.name,
-            Self::Switch2Pro => "Switch 2 Pro",
+            Self::NintendoSwitch2Pro => NINTENDO_SWITCH_2_PRO.name,
         }
     }
 
@@ -108,7 +108,7 @@ impl OutputKind {
             Self::DualSense => (0x054c, 0x0ce6),
             Self::DualSenseEdge => (0x054c, 0x0df2),
             Self::DualShock4 => (0x054c, 0x09cc),
-            Self::Switch2Pro => (0x057e, 0x2069),
+            Self::NintendoSwitch2Pro => (0x057e, 0x2069),
             Self::Xbox360 => (0x045e, 0x028e),
         }
     }
@@ -119,7 +119,7 @@ impl OutputKind {
             Self::DualSenseEdge => DUALSENSE_EDGE_BUTTONS,
             Self::Xbox360 => XBOX_360_BUTTONS,
             Self::DualShock4 => DUALSHOCK_4_BUTTONS,
-            Self::Switch2Pro => SWITCH_2_PRO_BUTTONS,
+            Self::NintendoSwitch2Pro => NINTENDO_SWITCH_2_PRO_BUTTONS,
         }
     }
 
@@ -139,7 +139,7 @@ impl OutputKind {
 
     pub const fn has_analog_triggers(self) -> bool {
         match self {
-            Self::Switch2Pro => false,
+            Self::NintendoSwitch2Pro => false,
             Self::DualSense | Self::DualSenseEdge | Self::DualShock4 | Self::Xbox360 => true,
         }
     }
@@ -174,8 +174,9 @@ pub const DEVICES: &[&DeviceDefinition] = &[
     &XBOX_360,
     &DUALSHOCK_4,
     &XBOX_ONE,
-    &SWITCH_PRO,
-    &STANDARD,
+    &NINTENDO_SWITCH_PRO,
+    &NINTENDO_SWITCH_2_PRO,
+    &STANDARD_GAMEPAD,
 ];
 
 pub fn find(id: &str) -> Option<&'static DeviceDefinition> {
@@ -206,9 +207,10 @@ const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
 const DUALSHOCK_4_BUTTONS: &[GamepadButton] = buttons!(Touchpad);
 const XBOX_360_BUTTONS: &[GamepadButton] = buttons!();
 const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!();
-const SWITCH_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1);
-const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
-const STANDARD_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
+const NINTENDO_SWITCH_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1);
+const NINTENDO_SWITCH_2_PRO_BUTTONS: &[GamepadButton] =
+    buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
+const STANDARD_GAMEPAD_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
 
 pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
@@ -240,15 +242,21 @@ pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
     input_buttons: XBOX_ONE_BUTTONS,
     default_output: OutputKind::Xbox360,
 };
-pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
-    id: "switch_pro",
-    name: "Switch Pro",
-    input_buttons: SWITCH_PRO_BUTTONS,
-    default_output: OutputKind::Switch2Pro,
+pub static NINTENDO_SWITCH_PRO: DeviceDefinition = DeviceDefinition {
+    id: "nintendo_switch_pro",
+    name: "Nintendo Switch Pro",
+    input_buttons: NINTENDO_SWITCH_PRO_BUTTONS,
+    default_output: OutputKind::NintendoSwitch2Pro,
 };
-pub static STANDARD: DeviceDefinition = DeviceDefinition {
-    id: "standard",
+pub static NINTENDO_SWITCH_2_PRO: DeviceDefinition = DeviceDefinition {
+    id: "nintendo_switch_2_pro",
+    name: "Nintendo Switch 2 Pro",
+    input_buttons: NINTENDO_SWITCH_2_PRO_BUTTONS,
+    default_output: OutputKind::NintendoSwitch2Pro,
+};
+pub static STANDARD_GAMEPAD: DeviceDefinition = DeviceDefinition {
+    id: "standard_gamepad",
     name: "Standard Gamepad",
-    input_buttons: STANDARD_BUTTONS,
+    input_buttons: STANDARD_GAMEPAD_BUTTONS,
     default_output: OutputKind::Xbox360,
 };

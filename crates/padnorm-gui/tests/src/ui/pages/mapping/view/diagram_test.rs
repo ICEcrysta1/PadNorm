@@ -50,7 +50,7 @@ fn common_button_names_and_family_keycaps() {
     for (model, south, guide) in [
         (DualSenseEdge, gamepad_button_cross(), gamepad_button_ps()),
         (Xbox360, gamepad_button_a(), gamepad_button_xbox()),
-        (Switch2Pro, gamepad_button_b(), gamepad_button_home()),
+        (NintendoSwitch2Pro, gamepad_button_b(), gamepad_button_home()),
     ] {
         assert_eq!(button_label(LeftShoulder, model), gamepad_left_shoulder());
         assert_eq!(button_label(LeftTrigger, model), gamepad_left_trigger());
@@ -125,67 +125,67 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         ),
         (
             South,
-            models::STANDARD.default_output,
+            models::STANDARD_GAMEPAD.default_output,
             asset!("Xbox Series/Vector/xbox_button_a"),
         ),
         (
             South,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_b"),
         ),
         (
             East,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_a"),
         ),
         (
             West,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_y"),
         ),
         (
             North,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_x"),
         ),
         (
             LeftTrigger,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_zl"),
         ),
         (
             LeftStick,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_stick_side_l"),
         ),
         (
             RightStick,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_stick_side_r"),
         ),
         (
             Guide,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_home"),
         ),
         (
             Misc1,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_sync"),
         ),
         (
             Misc2,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_c"),
         ),
         (
             LeftPaddle1,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_gl"),
         ),
         (
             RightPaddle1,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_button_gr"),
         ),
         (
@@ -248,7 +248,7 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         ),
     ] {
         let Icon::Svg(icon) =
-            target_icon(palette, &button.into(), output, &models::STANDARD, &icons)
+            target_icon(palette, &button.into(), output, &models::STANDARD_GAMEPAD, &icons)
         else {
             panic!("手柄目标使用内置 SVG 图标");
         };
@@ -257,12 +257,12 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
     for (selection, output, expected) in [
         (
             Selection::LeftStick,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_stick_top_l"),
         ),
         (
             Selection::RightStick,
-            Switch2Pro,
+            NintendoSwitch2Pro,
             asset!("Nintendo Switch 2/Vector/switch_stick_top_r"),
         ),
         (
@@ -770,7 +770,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
-        if device.default_output == OutputKind::Switch2Pro {
+        if device.default_output == OutputKind::NintendoSwitch2Pro {
             use GamepadButton::*;
 
             let mut top: Vec<_> = builtin
@@ -781,6 +781,12 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             top.sort_by(|a, b| a.button.x.total_cmp(&b.button.x));
             let expected = [Back, Misc1, Guide, Start].map(Selection::Button);
             assert!(top.iter().map(|control| control.selection).eq(expected));
+            for button in [Misc2, LeftPaddle1, RightPaddle1] {
+                assert_eq!(
+                    builtin.controls.iter().any(|control| control.selection == Selection::Button(button)),
+                    *device == &models::NINTENDO_SWITCH_2_PRO
+                );
+            }
         }
         for control in &builtin.controls {
             if let Some(shape) = &control.shape {
@@ -841,7 +847,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                     "{} at {size:?}",
                     target.selection.label(device)
                 );
-                if device.default_output == OutputKind::Switch2Pro {
+                if device.default_output == OutputKind::NintendoSwitch2Pro {
                     let logo = Obstacle::Rectangle(layout.logo.unwrap());
                     assert!(
                         route.windows(2).all(|pair| !logo.hits(pair[0], pair[1])),
@@ -1637,7 +1643,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (784.619, 324.693, false, 2.0),
         (825.119, 278.693, true, 2.0),
     ];
-    let switch = [
+    let nintendo_switch_2_pro = [
         (716.0, 293.177, true, 2.0),  // Y 的竖线
         (822.0, 290.177, false, 2.0), // A 的横线
         (761.5, 337.177, true, 2.0),  // B 的竖线
@@ -1648,7 +1654,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::DUALSENSE_EDGE, &playstation(817.349)),
         (&models::DUALSHOCK_4, &playstation(808.0)),
         (&models::XBOX_360, &xbox),
-        (&models::SWITCH_PRO, &switch),
+        (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_2_pro),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1759,7 +1765,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
-        (&models::SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
+        (&models::NINTENDO_SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
         (&models::DUALSHOCK_4, [396.265, 175.46], [396.265, 182.8]),
         (

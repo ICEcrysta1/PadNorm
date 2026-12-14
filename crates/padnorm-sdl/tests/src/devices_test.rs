@@ -86,7 +86,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
     let model = pad.info.model;
-    assert_eq!(model.id, "standard");
+    assert_eq!(model.id, "standard_gamepad");
     assert!(!pad.info.can_takeover);
     assert_eq!(
         sdl.set_led(&pad.info.id, [1, 2, 3]).unwrap_err().kind(),
@@ -342,6 +342,15 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(both.right.unwrap().id, first.id);
     assert_eq!(both.whole, both.left.unwrap());
     assert_ne!(both.whole.id, first.id);
+    let remap = SDL_Event {
+        gdevice: SDL_GamepadDeviceEvent {
+            r#type: SDL_EVENT_GAMEPAD_REMAPPED,
+            which: id,
+            ..Default::default()
+        },
+    };
+    sdl.handle_event(&remap, &mut |_, _| {});
+    assert_eq!(current(&sdl), both);
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(current(&sdl).right, None);
@@ -358,6 +367,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         sdl.pads[&id.0].sample.touchpad.slots,
         [None, Some([0.25, 0.75])]
     );
+    assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_ne!(current(&sdl).whole.id, both.whole.id);
 
     // 保持相同的传感器读值，新事件仍然传递给映射。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
@@ -493,9 +505,14 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 #[test]
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     use OutputKind::*;
-    for (kind, edge_buttons, id, output) in [
-        (SDL_GAMEPAD_TYPE_STANDARD, false, "standard", Xbox360),
-        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard", Xbox360),
+    for (kind, extra_buttons, id, output) in [
+        (
+            SDL_GAMEPAD_TYPE_STANDARD,
+            false,
+            "standard_gamepad",
+            Xbox360,
+        ),
+        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard_gamepad", Xbox360),
         (SDL_GAMEPAD_TYPE_PS3, false, "dualsense", DualSense),
         (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualShock4),
         (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
@@ -505,14 +522,36 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         (
             SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
             false,
-            "switch_pro",
-            Switch2Pro,
+            "nintendo_switch_pro",
+            NintendoSwitch2Pro,
+        ),
+        (
+            SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
+            true,
+            "nintendo_switch_2_pro",
+            NintendoSwitch2Pro,
         ),
     ] {
-        let model = identify_model(kind, edge_buttons);
+        let model = identify_model(kind, |_| extra_buttons);
         assert_eq!(model.id, id);
         assert_eq!(models::find(id), Some(model));
         assert_eq!(model.default_output, output);
+    }
+    for button in [
+        GamepadButton::Misc2,
+        GamepadButton::LeftPaddle1,
+        GamepadButton::RightPaddle1,
+    ] {
+        assert!(
+            !models::NINTENDO_SWITCH_PRO
+                .input_capabilities()
+                .supports(button.into())
+        );
+        assert!(
+            models::NINTENDO_SWITCH_2_PRO
+                .input_capabilities()
+                .supports(button.into())
+        );
     }
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Misc1),

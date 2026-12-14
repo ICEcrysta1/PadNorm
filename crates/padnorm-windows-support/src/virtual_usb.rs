@@ -55,7 +55,10 @@ impl XInputSlot {
 }
 
 /// 五种输出都要等新虚拟接口出现，Xbox 还要确认该接口占用了预期槽位。
-pub(crate) fn attach<T>(kind: OutputKind, attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+pub fn attach<T>(
+    kind: OutputKind,
+    open: impl FnOnce() -> io::Result<(T, u16, u32)>,
+) -> io::Result<T> {
     let slot = if kind == OutputKind::Xbox360 {
         Some(
             XInputSlot::available()?
@@ -64,17 +67,18 @@ pub(crate) fn attach<T>(kind: OutputKind, attach: impl FnOnce() -> io::Result<T>
     } else {
         None
     };
-    let previous = discovery::virtual_outputs(kind)?;
-    let output = attach()?;
+    let (output, port, bus) = open()?;
     // 超时或枚举失败时直接释放本次挂接的端点，由会话执行原有回退。
-    wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
-        let ready = discovery::virtual_outputs(kind)?
-            .difference(&previous)
-            .any(|(path, _)| slot.as_ref().is_none_or(|slot| slot.ready(path)));
-        Ok(ready.then_some(()))
-    })?
-    .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, OutputError::ReadyTimeout))?;
-    Ok(output)
+    if discovery::wait_for_output(kind, port, bus, |path| {
+        slot.as_ref().is_none_or(|slot| slot.ready(path))
+    })? {
+        Ok(output)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            OutputError::ReadyTimeout,
+        ))
+    }
 }
 
 pub fn cancel_reconnect(port: u16, bus: u32) -> io::Result<()> {

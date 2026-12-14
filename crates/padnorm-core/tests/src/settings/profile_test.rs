@@ -103,7 +103,7 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
         (OutputKind::DualSenseEdge, "dualsense_edge"),
         (OutputKind::Xbox360, "xbox_360"),
         (OutputKind::DualShock4, "dualshock_4"),
-        (OutputKind::Switch2Pro, "switch_2_pro"),
+        (OutputKind::NintendoSwitch2Pro, "nintendo_switch_2_pro"),
     ] {
         let mut profile = fallback.clone();
         profile.output = Some(output);
@@ -512,7 +512,7 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
         serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
             .unwrap();
     let mut profile = Profile {
-        output: Some(OutputKind::Switch2Pro),
+        output: Some(OutputKind::NintendoSwitch2Pro),
         ..Profile::default()
     };
     let layer = &mut profile.layers[0];

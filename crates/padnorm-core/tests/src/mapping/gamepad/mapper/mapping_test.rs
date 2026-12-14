@@ -48,14 +48,16 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
         set_button(&mut input, button, 255);
         profile.layers[0].binding_mut(button).unwrap().target = direction.into();
     }
-    for device in DEVICES {
-        let mut physical = input;
-        let capabilities = device.input_capabilities();
-        if capabilities.has_touchpad() {
-            set_contacts(&mut physical, [[0.1, 0.2], [0.3, 0.4]]);
-        }
-        for kind in OutputKind::ALL {
-            profile.output = Some(kind);
+    for kind in OutputKind::ALL {
+        profile.output = Some(kind);
+        #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+        let (endpoint, _, _) = padnorm_viiper::Endpoint::loopback(kind).unwrap();
+        for device in DEVICES {
+            let mut physical = input;
+            let capabilities = device.input_capabilities();
+            if capabilities.has_touchpad() {
+                set_contacts(&mut physical, [[0.1, 0.2], [0.3, 0.4]]);
+            }
             let mut mapper = Mapper::new(profile.clone(), capabilities, Default::default());
             let output = mapper.apply(physical, &[]);
             assert!(
@@ -69,6 +71,11 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
             assert_eq!(Some(output.gyro), physical.gyro);
             assert_eq!(Some(output.accel), physical.accel);
             assert!(mapper.remix(&[]) == output);
+            #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+            {
+                assert_eq!(profile.output_kind(device), endpoint.kind());
+                endpoint.submit(&output).unwrap();
+            }
         }
     }
 }
@@ -189,7 +196,8 @@ fn toggle_and_turbo_follow_edges_and_reload_for_all_output_types() {
             if time == 230 {
                 mapper.replace(profile.clone());
             }
-            let output = mapper.apply_at(face_buttons(held), Duration::from_millis(time), &[]);
+            mapper.last_input = face_buttons(held);
+            let output = mapper.apply_at(Duration::from_millis(time), &[]);
             assert!(!output.button(South).pressed);
             assert_eq!(
                 output.button(East).pressed,
@@ -418,7 +426,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
     mapper.replace(profile);
 
     assert_eq!(mapper.take_invalidated_plugins(), BTreeSet::from([0]));
-    let output = mapper.reapply(&[]).unwrap();
+    let output = mapper.reapply(&[]);
     assert!(output.button(GamepadButton::South).pressed);
     assert_eq!(output.button(GamepadButton::East), ButtonState::default());
 }
@@ -776,7 +784,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     let mut mapper = Mapper::new(profile, DEVICES[0].input_capabilities(), registry);
     mapper.apply(input(100), &[]);
     for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
-        let actual = mapper.reapply(&outputs(delta)).unwrap().button(trigger);
+        let actual = mapper.reapply(&outputs(delta)).button(trigger);
         assert_eq!(actual, ButtonState { pressed, value }, "增量 {delta}");
     }
 }
@@ -1282,8 +1290,15 @@ fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
                 }
             );
         }
-        mapper.set_plugin_registry(Arc::default());
         set_contacts(&mut input, left);
+        mapper.detach_plugins(std::iter::once(0));
+        assert_eq!(mapper.apply(input, &[]).contacts, input.touchpad.slots);
+        let frames = mapper.plugin_inputs();
+        assert!(frames[0].frame.controls.buttons.is_empty());
+        assert!(frames[1].frame.raw.touchpad.is_some());
+        mapper.set_plugin_registry(registry.clone());
+        assert_eq!(mapper.apply(input, &[]).contacts[0].is_none(), split);
+        mapper.set_plugin_registry(Arc::default());
         assert_eq!(mapper.apply(input, &[]).contacts, input.touchpad.slots);
     }
 }

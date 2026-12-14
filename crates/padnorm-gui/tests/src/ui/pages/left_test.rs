@@ -235,6 +235,13 @@ fn debug_previews_follow_connections() {
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
     assert!(sidebar.previews().map(input_name).is_sorted());
+    for (id, name) in [
+        ("nintendo_switch_pro", "Nintendo Switch Pro"),
+        ("nintendo_switch_2_pro", "Nintendo Switch 2 Pro"),
+    ] {
+        sidebar.update(Message::Select(Selection::Preview(id)));
+        assert_eq!(sidebar.selected_model().map(input_name), Some(name));
+    }
 
     let dualsense = padnorm_core::mapping::gamepad::models::find("dualsense").unwrap();
     sidebar.update(Message::Select(Selection::Preview(dualsense.id)));

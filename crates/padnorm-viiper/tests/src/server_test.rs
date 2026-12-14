@@ -23,11 +23,11 @@ fn listener_lifecycle() -> io::Result<()> {
     // 仅在进程内创建总线和虚拟设备，禁止挂接本机 USB/IP 驱动。
     let mut previous: Option<Endpoint> = None;
     for kind in OutputKind::ALL {
-        let server = unsafe { UsbIpServer::load(library_path, None)? };
-        let endpoint = Endpoint::attach(server, kind, false)?;
+        let (endpoint, port, bus) = Endpoint::loopback(kind)?;
         assert_eq!(endpoint.kind(), kind);
         assert_eq!(endpoint.feedback().motors, [0; 2]);
         let server = &endpoint.server;
+        assert_eq!((port, bus), (server.port, server.bus));
         assert_ne!(server.port, 0);
         if let Some(old) = previous.take() {
             assert!(Arc::ptr_eq(&server.library, &old.server.library));
@@ -48,6 +48,10 @@ fn listener_lifecycle() -> io::Result<()> {
         const ID_OFFSET: usize = 256 + 32 + 3 * 4;
         let mut descriptor = [0; ID_OFFSET + 4];
         stream.read_exact(&mut descriptor)?;
+        assert_eq!(
+            descriptor[256..288].split(|&b| b == 0).next().unwrap(),
+            format!("{bus}-1").as_bytes()
+        );
         let (vendor, product) = kind.usb_id();
         assert_eq!(
             &descriptor[ID_OFFSET..],

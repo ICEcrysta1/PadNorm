@@ -7,7 +7,7 @@ pub(crate) mod keyboard_mouse;
 #[path = "PlayStation Series/mod.rs"]
 mod playstation;
 #[path = "Nintendo Switch 2/mod.rs"]
-mod switch;
+mod nintendo_switch;
 #[path = "System/mod.rs"]
 pub(crate) mod system;
 #[path = "Xbox Series/mod.rs"]

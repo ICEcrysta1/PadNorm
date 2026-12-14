@@ -750,6 +750,16 @@ impl Runtime {
         }
     }
 
+    /// 保留注册信息但已经失败或停止的实例不能继续占用控件。
+    pub(crate) fn detached(&self) -> impl Iterator<Item = usize> {
+        self.workers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, worker)| {
+                (worker.is_none() && self.sessions[index].is_some()).then_some(index)
+            })
+    }
+
     pub(crate) fn outputs(&self) -> &[OutputFrame] {
         &self.outputs
     }

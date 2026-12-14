@@ -503,7 +503,7 @@ impl Sidebar {
 }
 
 pub(super) fn input_name(model: &DeviceDefinition) -> &'static str {
-    if model.id == padnorm_core::mapping::gamepad::models::STANDARD.id {
+    if model.id == padnorm_core::mapping::gamepad::models::STANDARD_GAMEPAD.id {
         message::device_standard_gamepad()
     } else {
         model.name

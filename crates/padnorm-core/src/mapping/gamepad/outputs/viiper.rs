@@ -16,13 +16,11 @@ pub(in crate::mapping::gamepad) fn open(
     output: &Output,
 ) -> io::Result<Endpoint> {
     let output = output.clone();
-    // 只加载应用和测试随构建部署的 VIIPER 运行库。
-    unsafe {
-        Endpoint::open(library, kind, move |port, bus| {
-            cancel_reconnect(&output, port, bus)
-        })
-    }
-    .map_err(device_error)
+    padnorm_platform::attach_usbip(kind, || {
+        let cleanup = move |port, bus| cancel_reconnect(&output, port, bus);
+        // 只加载应用随构建部署的 VIIPER 运行库。
+        unsafe { Endpoint::open(library, kind, cleanup) }.map_err(device_error)
+    })
 }
 
 pub(in crate::mapping::gamepad) fn device_error(error: io::Error) -> io::Error {

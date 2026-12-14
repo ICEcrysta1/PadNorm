@@ -30,7 +30,7 @@ fn expected_triggers(button: GamepadButton) -> [u8; 2] {
 }
 
 #[test]
-fn switch_pro_targets_match_each_native_button_bit() {
+fn nintendo_switch_2_pro_targets_match_each_native_button_bit() {
     use GamepadButton::*;
     let buttons = [
         (South, 0),
@@ -56,11 +56,11 @@ fn switch_pro_targets_match_each_native_button_bit() {
         (RightPaddle1, 18),
     ];
     assert_eq!(
-        OutputKind::Switch2Pro.output_buttons(),
+        OutputKind::NintendoSwitch2Pro.output_buttons(),
         buttons.map(|(button, _)| button)
     );
     for (button, bit) in buttons {
-        let report = switch::DeviceState::from_mapped(&single_button(button));
+        let report = nintendo_switch_pro::DeviceState::from_mapped(&single_button(button));
         assert_eq!(report.buttons, 1 << bit, "{button}");
     }
 }
@@ -176,7 +176,7 @@ fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
     let mut output = GamepadOutput::default();
     let mut stick = output.stick(Axis::LeftStick);
     assert_eq!(
-        switch::DeviceState::from_mapped(&output).sticks,
+        nintendo_switch_pro::DeviceState::from_mapped(&output).sticks,
         [[2048; 2]; 2]
     );
     // 同一段微小行程：8 位仍处于中心，12 位移动 1 个刻度，16 位移动 16 个刻度。
@@ -201,13 +201,13 @@ fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
     assert_eq!(ds4.sticks, ds.sticks);
     assert_eq!(ds4.buttons, 0x0800);
     assert_eq!(ds4.triggers, [23, 91]);
-    let ns = switch::DeviceState::from_mapped(&output);
-    assert_eq!(ns.sticks[0], [2049, 2047]);
-    assert_eq!(ns.buttons, 0x20);
+    let nintendo_switch_2_pro = nintendo_switch_pro::DeviceState::from_mapped(&output);
+    assert_eq!(nintendo_switch_2_pro.sticks[0], [2049, 2047]);
+    assert_eq!(nintendo_switch_2_pro.buttons, 0x20);
     stick.position = [-1.0, 1.0];
     output.axes[Axis::LeftStick] = AxisOutput::Stick(stick);
     assert_eq!(
-        switch::DeviceState::from_mapped(&output).sticks[0],
+        nintendo_switch_pro::DeviceState::from_mapped(&output).sticks[0],
         [0, 4095]
     );
     assert_eq!(
@@ -249,10 +249,10 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
     assert_eq!(ds4.dpad, 9);
     assert_eq!(ds4.contacts[0].y, 471);
     assert_eq!(ds4.gyro[0], 16);
-    let ns = switch::DeviceState::from_mapped(&output);
-    assert_eq!(std::mem::size_of_val(&ns), 24);
-    assert_eq!(ns.buttons, 0xb0a01);
-    assert_eq!(ns.accel, [0, 0, 4096]);
+    let nintendo_switch_2_pro = nintendo_switch_pro::DeviceState::from_mapped(&output);
+    assert_eq!(std::mem::size_of_val(&nintendo_switch_2_pro), 24);
+    assert_eq!(nintendo_switch_2_pro.buttons, 0xb0a01);
+    assert_eq!(nintendo_switch_2_pro.accel, [0, 0, 4096]);
 }
 
 #[test]
@@ -313,7 +313,7 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
     }
     assert_eq!(xbox::OutputReport::from_mapped(&output).buttons, 0xf);
     assert_eq!(
-        switch::DeviceState::from_mapped(&output).buttons & 0xf00,
+        nintendo_switch_pro::DeviceState::from_mapped(&output).buttons & 0xf00,
         0xf00
     );
     assert_eq!(dualsense::Ds4State::from_mapped(&output).dpad, 0xf);
@@ -367,17 +367,17 @@ fn partial_feedback_updates_preserve_other_channels() {
     send([0, 4, 0], 0);
     assert_eq!(target.latest().motors, [13, 7]);
     assert_eq!(target.latest().color, Some([0; 3]));
-    let mut packet = switch::OutputState {
+    let mut packet = nintendo_switch_pro::OutputState {
         flags: 1,
         ..Default::default()
     };
     packet.left[..6].copy_from_slice(&[0x50, 0, 0x34, 0x02, 0, 0x45]);
-    unsafe { switch::feedback(handle, packet) };
+    unsafe { nintendo_switch_pro::feedback(handle, packet) };
     assert_eq!(target.latest().motors, [0x45, 0x23]);
     unsafe {
-        switch::feedback(
+        nintendo_switch_pro::feedback(
             handle,
-            switch::OutputState {
+            nintendo_switch_pro::OutputState {
                 flags: 1,
                 ..Default::default()
             },

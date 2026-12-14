@@ -1,4 +1,4 @@
-//! Switch 2 Pro 的 12 位摇杆、数字扳机、体感和震动反馈。
+//! Nintendo Switch 2 Pro 的 12 位摇杆、数字扳机、体感和震动反馈。
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
@@ -53,7 +53,11 @@ impl DeviceState {
             [x, -z, y].map(|value| (value * f32::from(i16::MAX) / range).round() as i16)
         };
         Self {
-            buttons: crate::encode_buttons(OutputKind::Switch2Pro.output_buttons(), output, mask),
+            buttons: crate::encode_buttons(
+                OutputKind::NintendoSwitch2Pro.output_buttons(),
+                output,
+                mask,
+            ),
             sticks: [Axis::LeftStick, Axis::RightStick]
                 .map(|axis| encode_position(output.stick(axis))),
             accel: motion(output.accel, 8.0 * 9.80665),

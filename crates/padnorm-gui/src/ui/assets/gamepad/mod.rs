@@ -14,12 +14,12 @@ pub(crate) const DUALSENSE_EDGE: (&[u8], &str) = (
     include_str!("PlayStation Series/dualsense_edge.yaml"),
 );
 pub(crate) const DUALSHOCK_4: (&[u8], &str) = (
-    include_bytes!("PlayStation Series/dualshock4.svg"),
-    include_str!("PlayStation Series/dualshock4.yaml"),
+    include_bytes!("PlayStation Series/dualshock_4.svg"),
+    include_str!("PlayStation Series/dualshock_4.yaml"),
 );
-pub(crate) const SWITCH_2_PRO: (&[u8], &str) = (
-    include_bytes!("Nintendo Switch/Nintendo Switch 2 Pro.svg"),
-    include_str!("Nintendo Switch/switch_2_pro.yaml"),
+pub(crate) const NINTENDO_SWITCH_2_PRO: (&[u8], &str) = (
+    include_bytes!("Nintendo Switch/nintendo_switch_2_pro.svg"),
+    include_str!("Nintendo Switch/nintendo_switch_2_pro.yaml"),
 );
 pub(crate) const XBOX_360: (&[u8], &str) = (
     include_bytes!("Xbox Series/xbox_series_s.svg"),

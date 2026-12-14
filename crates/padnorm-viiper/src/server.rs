@@ -101,7 +101,7 @@ pub(super) struct UsbIpServer {
     library: Arc<Library>,
     pub(super) handle: usize,
     pub(super) bus: u32,
-    port: u16,
+    pub(super) port: u16,
     cancel_reconnect: Option<Box<dyn Fn(u16, u32) + Send + Sync>>,
     create_bus: unsafe extern "C" fn(usize, *mut u32) -> u8,
     remove_bus: unsafe extern "C" fn(usize, u32) -> u8,

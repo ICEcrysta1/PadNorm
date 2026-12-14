@@ -14,7 +14,7 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 ## 功能
 
 - **可视化映射**：在手柄示意图中选择控件，编辑按键目标及摇杆、扳机参数。
-- **多种输出**：可以为每套配置选择 DualSense、DualSense Edge、DualShock 4、Xbox 360 或 Switch 2 Pro 虚拟手柄，也可映射键盘按键、鼠标按钮和滚轮。
+- **多种输出**：可以为每套配置选择 DualSense、DualSense Edge、DualShock 4、Xbox 360 或 Nintendo Switch 2 Pro 虚拟手柄，也可映射键盘按键、鼠标按钮和滚轮。
 - **四层配置**：通过 Shift 切换映射层，并可设置切层后是否继续传递触发输入。
 - **摇杆与扳机调整**：支持死区、响应曲线，摇杆另支持灵敏度、Y 轴反转与圆形边界。
 - **触摸板映射**：SDL 报告触摸板的设备（包括 DualSense 系列和 DualShock 4）支持整板或左右分区的轻触与按压映射。
@@ -43,7 +43,8 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 | PS4 | DualShock 4 | DualShock 4 |
 | Xbox 360 | Xbox 360 | Xbox 360 |
 | Xbox One | Xbox One | Xbox 360 |
-| Switch Pro | Switch Pro | Switch 2 Pro |
+| Nintendo Switch Pro，具备 C、GL、GR | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
+| 其他 Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
 | D-input 等其他标准映射 | Standard Gamepad | Xbox 360 |
 
 Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄。重枚举后无法确认隔离或恢复实体输入时，PadNorm 会回滚接管。

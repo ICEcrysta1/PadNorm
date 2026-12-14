@@ -6,7 +6,7 @@
 use super::icons::GamepadVisuals;
 use crate::assets::navigation;
 
-pub(super) const SWITCH_2_PRO: GamepadVisuals = GamepadVisuals {
+pub(super) const NINTENDO_SWITCH_2_PRO: GamepadVisuals = GamepadVisuals {
     south: include_str!("Vector/switch_button_b.svg"),
     east: include_str!("Vector/switch_button_a.svg"),
     west: include_str!("Vector/switch_button_y.svg"),

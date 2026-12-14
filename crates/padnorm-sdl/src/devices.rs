@@ -570,15 +570,30 @@ fn resolve(api: &Api, discovery: &dyn Discovery, id: SDL_JoystickID) -> Interfac
     discovery.resolve(&path)
 }
 
-fn identify_model(kind: SDL_GamepadType, edge_buttons: bool) -> &'static DeviceDefinition {
+fn identify_model(
+    kind: SDL_GamepadType,
+    has: impl Fn(SDL_GamepadButton) -> bool,
+) -> &'static DeviceDefinition {
     match kind {
-        SDL_GAMEPAD_TYPE_PS5 if edge_buttons => &models::DUALSENSE_EDGE,
+        SDL_GAMEPAD_TYPE_PS5
+            if has(SDL_GAMEPAD_BUTTON_LEFT_PADDLE2) && has(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2) =>
+        {
+            &models::DUALSENSE_EDGE
+        }
         SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE,
         SDL_GAMEPAD_TYPE_PS4 => &models::DUALSHOCK_4,
         SDL_GAMEPAD_TYPE_XBOX360 => &models::XBOX_360,
         SDL_GAMEPAD_TYPE_XBOXONE => &models::XBOX_ONE,
-        SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO => &models::SWITCH_PRO,
-        _ => &models::STANDARD,
+        // SDL 将两代 Pro 归为同一类型，二代映射额外提供 C、GL 和 GR。
+        SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO
+            if has(SDL_GAMEPAD_BUTTON_MISC2)
+                && has(SDL_GAMEPAD_BUTTON_LEFT_PADDLE1)
+                && has(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1) =>
+        {
+            &models::NINTENDO_SWITCH_2_PRO
+        }
+        SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO => &models::NINTENDO_SWITCH_PRO,
+        _ => &models::STANDARD_GAMEPAD,
     }
 }
 
@@ -637,13 +652,8 @@ impl Pad {
     fn layout(api: &Api, handle: NonNull<SDL_Gamepad>) -> (&'static DeviceDefinition, PowerSource) {
         let handle = handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
-        let edge_buttons = kind == SDL_GAMEPAD_TYPE_PS5
-            && unsafe {
-                (api.has_button)(handle, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2)
-                    && (api.has_button)(handle, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2)
-            };
         (
-            identify_model(kind, edge_buttons),
+            identify_model(kind, |button| unsafe { (api.has_button)(handle, button) }),
             PowerSource::from_kind(kind),
         )
     }
@@ -665,7 +675,12 @@ impl Pad {
         self.read_connection(api);
         self.power_percent = -1;
         self.power_state = unsafe { (api.power_info)(handle, &mut self.power_percent) };
-        self.sample = Default::default();
+        let touchpads = unsafe { (api.touchpads)(handle) };
+        // 同一连接重载 SDL 映射时，保留仍在接触的槽位和最近按压区域。
+        let previous = std::mem::take(&mut self.sample);
+        if touchpads > 0 {
+            self.sample.touchpad = previous.touchpad;
+        }
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
             if let Some(button) = input::button(sdl)
@@ -682,8 +697,9 @@ impl Pad {
                 input::set_axis(&mut self.sample, axis, unsafe { (api.axis)(handle, axis) });
             }
         }
-        self.contacts.clear();
-        let touchpads = unsafe { (api.touchpads)(handle) };
+        self.contacts.retain(|&(pad, finger), _| {
+            pad < touchpads && finger < unsafe { (api.fingers)(handle, pad) }
+        });
         self.info.capabilities = self.sample.capabilities(touchpads > 0);
         for touchpad in 0..touchpads {
             for finger in 0..unsafe { (api.fingers)(handle, touchpad) } {
@@ -701,6 +717,8 @@ impl Pad {
                 };
                 if read && down {
                     self.set_contact((touchpad, finger), x, y);
+                } else {
+                    self.contacts.remove(&(touchpad, finger));
                 }
             }
         }

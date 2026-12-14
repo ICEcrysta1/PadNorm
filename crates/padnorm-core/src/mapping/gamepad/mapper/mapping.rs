@@ -154,7 +154,7 @@ impl Default for MappingState {
 
 pub(crate) struct Mapper {
     pub(super) state: MappingState,
-    pub(super) last_input: Option<RawInput>,
+    pub(super) last_input: RawInput,
     touchpad_split: bool,
     pub(super) output: Output,
     pub(super) profiles: [Layer; LAYER_COUNT],
@@ -175,7 +175,7 @@ impl Mapper {
             profiles: profile.layers,
             capabilities,
             state: MappingState::default(),
-            last_input: None,
+            last_input: RawInput::default(),
             touchpad_split,
             output: Output::new(registry),
             bindings: Default::default(),
@@ -237,10 +237,8 @@ impl Mapper {
         if changed {
             self.invalidate_layer_plugins(0..LAYER_COUNT);
         }
-        if let Some(input) = self.last_input {
-            self.state.shifts.previous = self.prepare(&input);
-            self.state.layers[0].reset(&self.state.shifts.previous[0]);
-        }
+        self.state.shifts.previous = self.prepare();
+        self.state.layers[0].reset(&self.state.shifts.previous[0]);
     }
 
     #[cfg(padnorm_desktop)]
@@ -250,8 +248,10 @@ impl Mapper {
         }
     }
 
-    fn prepare(&mut self, input: &RawInput) -> [PressTable<bool>; LAYER_COUNT] {
-        let physical = input.press_states(self.capabilities, self.touchpad_split);
+    fn prepare(&mut self) -> [PressTable<bool>; LAYER_COUNT] {
+        let physical = self
+            .last_input
+            .press_states(self.capabilities, self.touchpad_split);
         std::array::from_fn(|index| {
             self.state.layers[index].prepare(&self.profiles[index], &physical)
         })
@@ -262,22 +262,16 @@ impl Mapper {
         input: RawInput,
         contributions: &[OutputFrame],
     ) -> GamepadOutput {
-        self.apply_at(input, self.state.started.elapsed(), contributions)
+        self.last_input = input;
+        self.reapply(contributions)
     }
 
-    pub(crate) fn reapply(&mut self, contributions: &[OutputFrame]) -> Option<GamepadOutput> {
-        let input = self.last_input?;
-        Some(self.apply_at(input, self.state.started.elapsed(), contributions))
+    pub(crate) fn reapply(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
+        self.apply_at(self.state.started.elapsed(), contributions)
     }
 
-    fn apply_at(
-        &mut self,
-        input: RawInput,
-        now: Duration,
-        contributions: &[OutputFrame],
-    ) -> GamepadOutput {
-        self.last_input = Some(input);
-        let sources = self.prepare(&input);
+    fn apply_at(&mut self, now: Duration, contributions: &[OutputFrame]) -> GamepadOutput {
+        let sources = self.prepare();
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
         self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
@@ -289,18 +283,19 @@ impl Mapper {
             self.state.plugin_owners = PluginOwners::default();
             self.state.layers[layer].reset(&baseline[layer]);
         }
-        self.state.layers[layer].process(&self.bindings[layer], &self.state.consumed, &input, now);
+        self.state.layers[layer].process(
+            &self.bindings[layer],
+            &self.state.consumed,
+            &self.last_input,
+            now,
+        );
         // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
         self.remix(if switched { &[] } else { contributions })
     }
 
     /// 异步插件结果只重做归并，不重复执行切换或连发。
     pub(crate) fn remix(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
-        #[expect(
-            clippy::expect_used,
-            reason = "归并只在完成至少一次实体映射后执行，并沿用缓存的输入"
-        )]
-        let input = self.last_input.as_ref().expect("映射前已收到输入");
+        let input = &self.last_input;
         let active_layer = self.state.shifts.layer;
         let profile = &self.profiles[active_layer];
         let bindings = &self.bindings[active_layer];

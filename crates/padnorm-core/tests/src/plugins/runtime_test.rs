@@ -1288,6 +1288,7 @@ fn background_native_hang_and_script_errors_revoke_cached_outputs() {
     let process = ProcessExit::observe(pid).unwrap();
     wait(&mut runtime, |runtime| runtime.workers[0].is_none());
     assert!(process.wait(Duration::from_secs(1)).unwrap());
+    assert!(runtime.detached().eq([0]));
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
     assert!(
         runtime

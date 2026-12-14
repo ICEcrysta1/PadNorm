@@ -206,7 +206,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         page.draft
     );
     // 同样默认输出 Xbox 360 的通用输入可单独绑定背键，切回 Xbox 时配置不变。
-    let standard = &padnorm_core::mapping::gamepad::models::STANDARD;
+    let standard = &padnorm_core::mapping::gamepad::models::STANDARD_GAMEPAD;
     let generic = default_snapshot(&directory, standard);
     let mut generic_page = Page::new(&generic, Output::new(|_| {}));
     generic_page.set_capabilities(Some(device.input_capabilities()));
@@ -303,7 +303,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         let mut page = Page::new(&touchpad, Output::new(|_| {}));
         drop(page.update(Message::OutputModel(Some(kind)), &touchpad, &registry));
         let expected = match kind {
-            OutputKind::Xbox360 | OutputKind::Switch2Pro => south,
+            OutputKind::Xbox360 | OutputKind::NintendoSwitch2Pro => south,
             _ => GamepadButton::Touchpad,
         };
         for action in TouchpadAction::ALL {
