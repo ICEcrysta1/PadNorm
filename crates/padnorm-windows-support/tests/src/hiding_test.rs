@@ -1,16 +1,23 @@
 use super::*;
 
 #[test]
-fn only_xusb_takes_the_slot_before_reopening_input() {
+fn only_non_bluetooth_xinput_takes_the_slot_before_reopening_input() {
+    use Connection::Wired;
+    use Connection::Wireless;
+
     let xusb = r"\\?\USB#fixture#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}";
+    let bluetooth = r"\\?\HID#fixture#{ec87f1e3-c13b-4100-b5f7-8b84d54260cb}";
     let hid = r"\\?\HID#fixture#{guid}";
-    for (id, wireless, expected) in [
-        (xusb, false, Transport::Xusb),
-        (xusb, true, Transport::Xusb),
-        (hid, false, Transport::Usb),
-        (hid, true, Transport::Wireless),
+    for (id, is_bluetooth, connection, expected) in [
+        (xusb, false, None, Transport::Xusb),
+        (xusb, false, Some(Wired), Transport::Xusb),
+        (xusb, false, Some(Wireless), Transport::Xusb),
+        (bluetooth, true, Some(Wireless), Transport::Wireless),
+        (bluetooth, true, Some(Wired), Transport::Wireless),
+        (hid, false, Some(Wired), Transport::Usb),
+        (hid, false, Some(Wireless), Transport::Wireless),
     ] {
-        let transport = Transport::from_interface(id, wireless);
+        let transport = Transport::from_interface(id, is_bluetooth, connection);
         assert_eq!(transport, expected);
         assert_eq!(transport.output_first(OutputKind::Xbox360), id == xusb);
         assert!(!transport.output_first(OutputKind::DualSense));

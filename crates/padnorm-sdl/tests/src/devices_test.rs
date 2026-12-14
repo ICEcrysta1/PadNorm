@@ -646,7 +646,7 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
         (SDL_GAMEPAD_TYPE_PS5, true, "dualsense_edge", DualSenseEdge),
         (SDL_GAMEPAD_TYPE_XBOX360, false, "xbox_360", Xbox360),
-        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_one", Xbox360),
+        (SDL_GAMEPAD_TYPE_XBOXONE, true, "xbox_one_s", Xbox360),
         (
             SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
             false,

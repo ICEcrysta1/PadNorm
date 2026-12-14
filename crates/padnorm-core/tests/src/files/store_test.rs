@@ -86,7 +86,7 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
             "new-controller".into(),
             RememberedDevice {
                 name: "8BitDo Pro 2".into(),
-                model: "xbox_one".into(),
+                model: "xbox_one_s".into(),
                 targets: vec!["HID\\new".into()],
             },
         );
@@ -120,7 +120,7 @@ fn remembered_mapping_survives_preferences_and_settings_recreation() {
     })
     .unwrap();
     assert_eq!(refreshed.mapped, saved.controller_state.mapped);
-    assert_eq!(refreshed.mapped["new-controller"].model, "xbox_one");
+    assert_eq!(refreshed.mapped["new-controller"].model, "xbox_one_s");
     assert_eq!(refreshed.hidden_devices, state.hidden_devices);
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();

@@ -600,7 +600,7 @@ fn identify_model(
         SDL_GAMEPAD_TYPE_PS3 | SDL_GAMEPAD_TYPE_PS5 => &models::DUALSENSE,
         SDL_GAMEPAD_TYPE_PS4 => &models::DUALSHOCK_4,
         SDL_GAMEPAD_TYPE_XBOX360 => &models::XBOX_360,
-        SDL_GAMEPAD_TYPE_XBOXONE => &models::XBOX_ONE,
+        SDL_GAMEPAD_TYPE_XBOXONE => &models::XBOX_ONE_S,
         // SDL 将两代 Pro 归为同一类型，二代映射额外提供 C、GL 和 GR。
         SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO
             if has(SDL_GAMEPAD_BUTTON_MISC2)
