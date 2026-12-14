@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };
     (plugin_configuration) => { "插件配置" };
-    (plugin_config_connect_hint) => { "连接并选择手柄后可设置按钮" };
+    (plugin_config_connect_hint) => { "选择手柄后可设置按钮" };
+    (plugin_config_no_button) => { "未选择" };
     (plugin_config_unsupported_button) => { "当前手柄不支持已配置按钮" };
     (plugin_details) => { "插件详情" };
     (plugin_select_hint) => { "选择一个插件查看详情" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "插件配置必须是插件目录内独立文件的相对路径" };
     (err_plugin_duplicate_field) => { "插件配置字段 ID 重复：{}" };
     (err_plugin_slider) => { "插件滑块范围、步长或当前值无效：{}" };
-    (err_plugin_physical_control) => { "插件配置只允许实体手柄按钮或扳机：{}" };
+    (err_plugin_physical_control) => { "插件配置只允许手柄按钮、扳机或触摸板动作：{}" };
     (err_plugin_invalid_guid) => { "插件 GUID 格式无效：{guid:?}" };
     (err_plugin_invalid_id) => { "插件及控件 ID 不能为空或包含首尾空白：{id:?}" };
     (err_plugin_empty_name) => { "插件及控件名称不能为空" };

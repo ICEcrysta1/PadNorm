@@ -292,12 +292,11 @@ impl MainPage {
         device: Option<&'static DeviceDefinition>,
         connected: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
     ) -> Task<Message> {
-        self.plugin.select_device(connected);
-        self.mapping.select(
-            device,
-            connected.map(|device| device.info.capabilities),
-            &self.catalog,
-        );
+        let capabilities = device.map(|model| {
+            connected.map_or_else(|| model.input_capabilities(), |pad| pad.info.capabilities)
+        });
+        self.plugin.device = device.zip(capabilities);
+        self.mapping.select(device, capabilities, &self.catalog);
         self.catalog.select(device).map(Message::Catalog)
     }
 

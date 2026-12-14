@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };
     (plugin_configuration) => { "플러그인 설정" };
-    (plugin_config_connect_hint) => { "컨트롤러를 연결하고 선택하면 버튼을 설정할 수 있습니다" };
+    (plugin_config_connect_hint) => { "버튼을 설정하려면 컨트롤러를 선택하세요" };
+    (plugin_config_no_button) => { "선택 안 함" };
     (plugin_config_unsupported_button) => { "현재 컨트롤러는 설정된 버튼을 지원하지 않습니다" };
     (plugin_details) => { "플러그인 상세 정보" };
     (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "플러그인 설정은 플러그인 디렉터리 내부의 별도 파일에 대한 상대 경로여야 합니다" };
     (err_plugin_duplicate_field) => { "중복된 플러그인 설정 필드 ID: {}" };
     (err_plugin_slider) => { "플러그인 슬라이더 범위, 간격 또는 값이 잘못되었습니다: {}" };
-    (err_plugin_physical_control) => { "플러그인 설정에는 실제 컨트롤러 버튼이나 트리거만 지정할 수 있습니다: {}" };
+    (err_plugin_physical_control) => { "플러그인 설정에는 컨트롤러 버튼, 트리거 또는 터치패드 동작만 지정할 수 있습니다: {}" };
     (err_plugin_invalid_guid) => { "잘못된 플러그인 GUID: {guid:?}" };
     (err_plugin_invalid_id) => { "플러그인 및 컨트롤 ID는 비어 있거나 앞뒤에 공백이 있으면 안 됩니다: {id:?}" };
     (err_plugin_empty_name) => { "플러그인 및 컨트롤 이름은 비워 둘 수 없습니다" };

@@ -18,7 +18,6 @@ use crate::TouchpadSide;
 use crate::Touchpads;
 use crate::models::InputCapabilities;
 use crate::models::TouchpadCapability;
-use crate::models::ordinary_buttons;
 
 /// 实体控件集合编译期固定，用定长数组承载；None 表示设备不支持该控件。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -117,10 +116,12 @@ impl From<&RawInput> for InputState {
             accel: raw.accel,
             ..Self::default()
         };
-        for source in ordinary_buttons(GamepadButton::ALL, &raw.touchpad_capabilities()) {
-            if let (Control::Button(button), Some(value)) = (source.control(), raw.control(source))
-            {
-                state.buttons.insert(button, value);
+        let capabilities = raw.capabilities();
+        for source in capabilities.press_sources() {
+            if let Control::Button(button) = source.control() {
+                state
+                    .buttons
+                    .insert(button, raw.press_state(source, &capabilities));
             }
         }
         state.axes.extend(
@@ -169,37 +170,39 @@ impl RawInput {
         })
     }
 
+    /// 原始动作独立于映射分区，插件读取半区无需改动用户的整板映射。
+    fn press_state(&self, source: PressSource, capabilities: &InputCapabilities) -> ButtonState {
+        let PressSource::Touchpad(region, action) = source else {
+            return self.control(source.output_button()).unwrap_or_default();
+        };
+        let pad = &self.touchpads[region.pad];
+        let click = self
+            .touchpad_press(capabilities.touchpad(region.pad))
+            .unwrap_or(false);
+        let in_region = region.side == TouchpadSide::Whole || pad.recent[region.side.index()];
+        let pressed = in_region
+            && match action {
+                TouchpadAction::Touch => !click && pad.contacts.iter().any(Option::is_some),
+                TouchpadAction::Press => click,
+            };
+        ButtonState {
+            pressed,
+            value: if pressed { 255 } else { 0 },
+        }
+    }
+
     pub fn press_states(
         &self,
         capabilities: InputCapabilities,
         split: Touchpads<bool>,
     ) -> PressTable<ButtonState> {
         PressTable::from_fn(|source| {
-            if !capabilities.supports(source) {
-                return ButtonState::default();
-            }
-            let PressSource::Touchpad(region, action) = source else {
-                return self.control(source.output_button()).unwrap_or_default();
-            };
-            if !region.is_active(split) {
-                return ButtonState::default();
-            }
-            let pad = &self.touchpads[region.pad];
-            let click = self
-                .touchpad_press(capabilities.touchpad(region.pad))
-                .unwrap_or(false);
-            let whole = region.side == TouchpadSide::Whole;
-            let pressed = match action {
-                TouchpadAction::Touch => {
-                    !click
-                        && pad.contacts.iter().any(Option::is_some)
-                        && (whole || pad.recent[region.side.index()])
-                }
-                TouchpadAction::Press => click && (whole || pad.recent[region.side.index()]),
-            };
-            ButtonState {
-                pressed,
-                value: if pressed { 255 } else { 0 },
+            if !capabilities.supports(source)
+                || matches!(source, PressSource::Touchpad(region, _) if !region.is_active(split))
+            {
+                ButtonState::default()
+            } else {
+                self.press_state(source, &capabilities)
             }
         })
     }

@@ -281,6 +281,36 @@ fn dual_input() -> RawInput {
 }
 
 #[test]
+fn plugin_button_options_match_the_raw_frame_and_follow_each_pads_press_history() {
+    use padnorm_plugin_api::Button;
+    use padnorm_plugin_api::Control;
+    use padnorm_plugin_api::InputState;
+
+    let mut input = dual_input();
+    set_button(&mut input, GamepadButton::Misc2, 255);
+    let raw = InputState::from(&input);
+    let options = input.capabilities().press_sources().collect::<Vec<_>>();
+    assert_eq!(options.len(), 12);
+    assert_eq!(raw.buttons.len(), options.len());
+    for source in options {
+        let Control::Button(id) = source.control() else {
+            unreachable!()
+        };
+        assert_eq!(serde_json::to_value(&id).unwrap(), source.key());
+        assert!(raw.buttons.contains_key(&id));
+    }
+    assert!(raw.buttons[&Button::TouchpadFirstLeftTouch].pressed);
+    assert!(raw.buttons[&Button::TouchpadFirstWholeTouch].pressed);
+    assert!(!raw.buttons[&Button::TouchpadFirstRightTouch].pressed);
+    assert!(!raw.buttons[&Button::TouchpadSecondLeftTouch].pressed);
+    assert_eq!(raw.buttons[&Button::TouchpadSecondWholePress].value, 255);
+    input.touchpads.second.update([None; 2]);
+    assert!(InputState::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
+    set_button(&mut input, GamepadButton::Misc2, 0);
+    assert!(!InputState::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
+}
+
+#[test]
 fn dual_touch_and_press_are_independent_across_all_splits() {
     use GamepadButton::*;
     use padnorm_gamepad::models::STEAM_CONTROLLER;

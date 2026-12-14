@@ -326,7 +326,15 @@ fn repair_preserves_all_bindings_and_plugin_overrides() {
                     plugin: "00000000-0000-4000-8000-000000000099".into(),
                     id: "action".into(),
                 },
-                values: [("speed".into(), ConfigValue::Slider(42.0))].into(),
+                values: [
+                    ("speed".into(), ConfigValue::Slider(42.0)),
+                    (
+                        "activation".into(),
+                        serde_saphyr::from_str("{button: touchpad_second_left_touch}").unwrap(),
+                    ),
+                    ("cleared".into(), ConfigValue::Button(None)),
+                ]
+                .into(),
             },
         );
     }

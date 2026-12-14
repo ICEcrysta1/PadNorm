@@ -4,7 +4,7 @@
 ---@alias PadNorm.ResetReason "session" | "input_changed"
 ---@alias PadNorm.LocalizedText table<string, string>
 
---- 实体按钮或扳机选择。未选择时，LuaJIT 收到的空值不是表。
+--- 普通按钮和触摸板动作使用 button，扳机使用 axis。未选择时先用 type(v) == "table" 判断。
 ---@alias PadNorm.ConfigValue boolean | number | { button: string } | { axis: "left_trigger" | "right_trigger" } | userdata
 ---@alias PadNorm.Config table<string, PadNorm.ConfigValue?>
 
@@ -81,6 +81,18 @@
 ---@field right_paddle1? PadNorm.ButtonState
 ---@field left_paddle2? PadNorm.ButtonState
 ---@field right_paddle2? PadNorm.ButtonState
+---@field touchpad_first_whole_touch? PadNorm.ButtonState
+---@field touchpad_first_whole_press? PadNorm.ButtonState
+---@field touchpad_first_left_touch? PadNorm.ButtonState
+---@field touchpad_first_left_press? PadNorm.ButtonState
+---@field touchpad_first_right_touch? PadNorm.ButtonState
+---@field touchpad_first_right_press? PadNorm.ButtonState
+---@field touchpad_second_whole_touch? PadNorm.ButtonState
+---@field touchpad_second_whole_press? PadNorm.ButtonState
+---@field touchpad_second_left_touch? PadNorm.ButtonState
+---@field touchpad_second_left_press? PadNorm.ButtonState
+---@field touchpad_second_right_touch? PadNorm.ButtonState
+---@field touchpad_second_right_press? PadNorm.ButtonState
 
 ---@class PadNorm.RawStick: PadNorm.StickInput
 ---@field kind "stick"

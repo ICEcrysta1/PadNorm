@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen" };
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen" };
     (plugin_configuration) => { "Plugin-Einstellungen" };
-    (plugin_config_connect_hint) => { "Für Tastenbelegung Controller verbinden und wählen" };
+    (plugin_config_connect_hint) => { "Controller für die Tastenauswahl wählen" };
+    (plugin_config_no_button) => { "Keine Auswahl" };
     (plugin_config_unsupported_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_details) => { "Plugin-Details" };
     (plugin_select_hint) => { "Plugin für Details auswählen" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
     (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };
     (err_plugin_slider) => { "Ungültiger Bereich, Schritt oder Wert des Plugin-Schiebereglers: {}" };
-    (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur physische Controller-Tasten oder Trigger: {}" };
+    (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur Controller-Tasten, Trigger oder Touchpad-Aktionen: {}" };
     (err_plugin_invalid_guid) => { "Ungültige Plugin-GUID: {guid:?}" };
     (err_plugin_invalid_id) => { "Plugin- und Steuerelement-IDs müssen ausgefüllt sein und dürfen keine äußeren Leerzeichen enthalten: {id:?}" };
     (err_plugin_empty_name) => { "Plugin- und Steuerelementnamen dürfen nicht leer sein" };

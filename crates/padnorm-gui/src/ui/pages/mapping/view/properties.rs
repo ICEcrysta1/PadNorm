@@ -287,11 +287,8 @@ pub(super) fn view<'a>(
                 message::ui_trigger()
             }
             PluginSlot::Axis(_) => "",
-            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Touch)) => {
-                message::mapping_touch()
-            }
-            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Press)) => {
-                message::mapping_press()
+            PluginSlot::Button(PressSource::Touchpad(_, action)) => {
+                super::icons::touchpad_action_label(action)
             }
             PluginSlot::Button(_) => message::mapping_press_mapping(),
         };
@@ -394,10 +391,7 @@ fn touchpad_fields<'a>(
         if !editor.capabilities.supports(source) {
             continue;
         }
-        let label = match action {
-            TouchpadAction::Touch => message::mapping_touch(),
-            TouchpadAction::Press => message::mapping_press(),
-        };
+        let label = super::icons::touchpad_action_label(action);
         let binding = editor.profile.binding(source).cloned();
         let is_mapped = binding.is_some();
         let mut behavior = column![control_layout::field(

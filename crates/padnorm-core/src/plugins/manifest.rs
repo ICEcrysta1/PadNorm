@@ -121,7 +121,7 @@ pub(super) fn validate_configuration(
             }
             ConfigControl::Button {
                 value: Some(control),
-            } if !control.is_physical_button_or_trigger() => {
+            } if !control.is_press_source() => {
                 return Err(invalid(message::err_plugin_physical_control(&field.id)));
             }
             _ => {}

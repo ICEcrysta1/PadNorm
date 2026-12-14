@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "Load failed. See details" };
     (plugin_runtime_failed) => { "Runtime error. See details" };
     (plugin_configuration) => { "Plugin Settings" };
-    (plugin_config_connect_hint) => { "Connect and select a controller to configure buttons" };
+    (plugin_config_connect_hint) => { "Select a controller to configure buttons" };
+    (plugin_config_no_button) => { "None" };
     (plugin_config_unsupported_button) => { "This controller does not support the configured button" };
     (plugin_details) => { "Plugin Details" };
     (plugin_select_hint) => { "Select a plugin for details" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "Plugin configuration must be a relative path to a separate file inside the plugin directory" };
     (err_plugin_duplicate_field) => { "Duplicate plugin configuration field ID: {}" };
     (err_plugin_slider) => { "Invalid plugin slider range, step, or value: {}" };
-    (err_plugin_physical_control) => { "Plugin configuration only accepts physical controller buttons or triggers: {}" };
+    (err_plugin_physical_control) => { "Plugin configuration only accepts controller buttons, triggers or touchpad actions: {}" };
     (err_plugin_invalid_guid) => { "Invalid plugin GUID: {guid:?}" };
     (err_plugin_invalid_id) => { "Plugin and control IDs must be nonempty without surrounding whitespace: {id:?}" };
     (err_plugin_empty_name) => { "Plugin and control names must not be empty" };

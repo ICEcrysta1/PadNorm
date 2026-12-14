@@ -35,17 +35,6 @@ const STEAM_TOUCHPADS: &[TouchpadCapability] = &[
     },
 ];
 
-/// 已归属物理板的按压不再作为普通按键进入映射或插件。
-pub(crate) fn ordinary_buttons(
-    buttons: impl IntoIterator<Item = GamepadButton>,
-    touchpads: &[TouchpadCapability],
-) -> impl Iterator<Item = GamepadButton> {
-    let presses = TouchpadId::ALL.map(|id| touchpads.get(id as usize).and_then(|pad| pad.press));
-    buttons
-        .into_iter()
-        .filter(move |button| !presses.contains(&Some(*button)))
-}
-
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct InputCapabilities {
@@ -66,8 +55,12 @@ impl InputCapabilities {
             }),
             ..Self::default()
         };
-        for button in ordinary_buttons(buttons, touchpads) {
+        for button in buttons {
             capabilities.buttons[button.into()] = true;
+        }
+        // 归属物理板的按压键仅作为触摸板动作提供。
+        for button in touchpads.iter().filter_map(|pad| pad.press) {
+            capabilities.buttons[button.into()] = false;
         }
         for axis in axes {
             capabilities.axes[axis] = true;
@@ -75,10 +68,8 @@ impl InputCapabilities {
         capabilities
     }
 
-    pub fn buttons(self) -> impl Iterator<Item = GamepadButton> {
-        GamepadButton::ALL
-            .into_iter()
-            .filter(move |&button| self.supports(button.into()))
+    pub fn press_sources(self) -> impl Iterator<Item = PressSource> {
+        PressSource::all().filter(move |&source| self.supports(source))
     }
 
     pub fn supports(&self, source: PressSource) -> bool {

@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
-    (plugin_config_connect_hint) => { "連接並選擇控制器後可設定按鈕" };
+    (plugin_config_connect_hint) => { "選擇控制器後可設定按鈕" };
+    (plugin_config_no_button) => { "未選擇" };
     (plugin_config_unsupported_button) => { "目前控制器不支援已設定的按鈕" };
     (plugin_details) => { "外掛詳情" };
     (plugin_select_hint) => { "選擇一個外掛查看詳情" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
     (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };
     (err_plugin_slider) => { "外掛滑桿範圍、刻度或目前值無效：{}" };
-    (err_plugin_physical_control) => { "外掛設定只允許實體控制器按鈕或扳機：{}" };
+    (err_plugin_physical_control) => { "外掛設定只允許控制器按鈕、扳機或觸控板動作：{}" };
     (err_plugin_invalid_guid) => { "外掛 GUID 格式無效：{guid:?}" };
     (err_plugin_invalid_id) => { "外掛及控制項 ID 不能為空或包含首尾空白：{id:?}" };
     (err_plugin_empty_name) => { "外掛及控制項名稱不能為空" };

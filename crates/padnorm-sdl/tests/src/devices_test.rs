@@ -502,6 +502,15 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             press.is_none()
         );
         let raw = padnorm_plugin_api::InputState::from(&pad.sample);
+        assert!(
+            raw.buttons
+                .contains_key(&padnorm_plugin_api::Button::TouchpadFirstWholeTouch)
+        );
+        assert_eq!(
+            raw.buttons
+                .contains_key(&padnorm_plugin_api::Button::TouchpadFirstRightPress),
+            press.is_some()
+        );
         assert_eq!(
             raw.buttons
                 .contains_key(&padnorm_plugin_api::Button::Touchpad),

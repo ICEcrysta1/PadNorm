@@ -7,6 +7,7 @@ use padnorm_core::mapping::KeyboardKey;
 use padnorm_core::mapping::MouseAction;
 use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
+use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadId;
 use padnorm_core::mapping::TouchpadRegion;
 use padnorm_core::mapping::TouchpadSide;
@@ -48,8 +49,15 @@ pub(super) fn touchpad_label(
     }
 }
 
+pub(in crate::ui::pages) fn touchpad_action_label(action: TouchpadAction) -> &'static str {
+    match action {
+        TouchpadAction::Touch => message::mapping_touch(),
+        TouchpadAction::Press => message::mapping_press(),
+    }
+}
+
 impl Selection {
-    pub(super) fn label(
+    pub(in crate::ui::pages) fn label(
         self,
         device: &DeviceDefinition,
         capabilities: InputCapabilities,
@@ -62,7 +70,11 @@ impl Selection {
         }
     }
 
-    pub(super) fn icon(self, palette: Palette, device: &DeviceDefinition) -> svg::Handle {
+    pub(in crate::ui::pages) fn icon(
+        self,
+        palette: Palette,
+        device: &DeviceDefinition,
+    ) -> svg::Handle {
         let icons = visuals(device);
         let source = match self {
             Self::Button(button) => icons.button(button),

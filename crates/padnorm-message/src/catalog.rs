@@ -209,6 +209,7 @@ macro_rules! catalog {
                 plugin_runtime_failed,
                 plugin_configuration,
                 plugin_config_connect_hint,
+                plugin_config_no_button,
                 plugin_config_unsupported_button,
                 plugin_details,
                 plugin_select_hint,

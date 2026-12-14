@@ -1049,6 +1049,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
     let (mut registry, directory) = fixture(
         "binding-config-shape",
         r#"
+        local activation
         local function verify(input)
             assert(input.binding_config == nil)
             assert(input.raw.buttons.south.config == nil)
@@ -1057,6 +1058,8 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
             local trigger = input.controls.triggers.trigger
             assert(action.config.enabled == true and action.binding_source == 'button_south')
             assert(aim.binding_source == 'right_stick')
+            assert(input.raw.buttons[activation.button].pressed)
+            assert(input.raw.buttons[aim.config.activation.button].value == 255)
             if trigger.pressed then
                 assert(trigger.config.strength == 50 and trigger.binding_source == 'left_trigger')
             else
@@ -1068,6 +1071,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
                 assert(host.config.enabled == true and host.config.gain == nil)
                 assert(host.config.threshold == 25.5)
                 assert(type(host.config.selected) == 'table' and host.config.selected.button == 'south')
+                activation = host.config.activation
                 assert(type(host.config.unbound) == 'userdata')
             end,
             reset = verify,
@@ -1096,6 +1100,7 @@ fields:
   - {id: enabled, name: {en: Enabled}, type: toggle, value: true}
   - {id: threshold, name: {en: Threshold}, type: slider, min: 0, max: 100, step: 1, value: 25.5}
   - {id: selected, name: {en: Selected}, type: button, value: {button: south}}
+  - {id: activation, name: {en: Activation}, type: button, value: {button: touchpad_first_whole_touch}}
   - {id: unbound, name: {en: Unbound}, type: button, value: null}
 "#,
         )
@@ -1111,6 +1116,18 @@ fields:
         .raw
         .buttons
         .insert(Button::South, ButtonState::default());
+    for button in [
+        Button::TouchpadFirstWholeTouch,
+        Button::TouchpadSecondRightPress,
+    ] {
+        input.raw.buttons.insert(
+            button,
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
+    }
     input.controls.buttons.insert("action".into(), pressed);
     input.controls.sticks.insert(
         "aim".into(),
@@ -1131,7 +1148,14 @@ fields:
             "aim".into(),
             BindingConfig {
                 source: "right_stick".into(),
-                values: [("gain".into(), ConfigValue::Slider(50.0))].into(),
+                values: [
+                    ("gain".into(), ConfigValue::Slider(50.0)),
+                    (
+                        "activation".into(),
+                        serde_saphyr::from_str("{button: touchpad_second_right_press}").unwrap(),
+                    ),
+                ]
+                .into(),
             },
         ),
         (

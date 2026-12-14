@@ -23,6 +23,15 @@ pub(in crate::ui) enum Selection {
     RightStick,
 }
 
+impl From<PressSource> for Selection {
+    fn from(source: PressSource) -> Self {
+        match source {
+            PressSource::Button(button) => Self::Button(button),
+            PressSource::Touchpad(region, _) => Self::Touchpad(region),
+        }
+    }
+}
+
 impl Selection {
     pub(super) fn all() -> impl Iterator<Item = Self> {
         GamepadButton::ALL

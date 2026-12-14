@@ -53,6 +53,18 @@ pub enum Button {
     RightPaddle1,
     LeftPaddle2,
     RightPaddle2,
+    TouchpadFirstWholeTouch,
+    TouchpadFirstWholePress,
+    TouchpadFirstLeftTouch,
+    TouchpadFirstLeftPress,
+    TouchpadFirstRightTouch,
+    TouchpadFirstRightPress,
+    TouchpadSecondWholeTouch,
+    TouchpadSecondWholePress,
+    TouchpadSecondLeftTouch,
+    TouchpadSecondLeftPress,
+    TouchpadSecondRightTouch,
+    TouchpadSecondRightPress,
 }
 
 /// 轴值的类型，由控件身份决定。
@@ -138,8 +150,8 @@ pub enum Control {
 }
 
 impl Control {
-    /// 判断该控件能否作为配置中的实体按钮或扳机选择。
-    pub fn is_physical_button_or_trigger(&self) -> bool {
+    /// 只有提供按下状态的输入可用于按钮配置。
+    pub fn is_press_source(&self) -> bool {
         match self {
             Self::Button(_) => true,
             Self::Axis(axis) => axis.kind() == AxisKind::Trigger,
@@ -413,9 +425,7 @@ impl ConfigControl {
                 ConfigValue::Slider(value),
             ) if (*min..=*max).contains(value) => *current = *value,
             (Self::Button { value: current }, ConfigValue::Button(value))
-                if value
-                    .as_ref()
-                    .is_none_or(Control::is_physical_button_or_trigger) =>
+                if value.as_ref().is_none_or(Control::is_press_source) =>
             {
                 current.clone_from(value);
             }

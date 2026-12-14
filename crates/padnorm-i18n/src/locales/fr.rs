@@ -239,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
     (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };
     (plugin_configuration) => { "Paramètres du plugin" };
-    (plugin_config_connect_hint) => { "Connectez et sélectionnez une manette pour configurer les boutons" };
+    (plugin_config_connect_hint) => { "Sélectionnez une manette pour configurer les boutons" };
+    (plugin_config_no_button) => { "Aucune sélection" };
     (plugin_config_unsupported_button) => { "Cette manette ne prend pas en charge le bouton configuré" };
     (plugin_details) => { "Détails du plugin" };
     (plugin_select_hint) => { "Choisir un plugin pour ses détails" };
@@ -412,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "La configuration doit désigner un fichier distinct par un chemin relatif interne au plugin" };
     (err_plugin_duplicate_field) => { "ID de champ de configuration en double : {}" };
     (err_plugin_slider) => { "Plage, pas ou valeur du curseur de plugin invalide : {}" };
-    (err_plugin_physical_control) => { "La configuration n'accepte que les boutons ou gâchettes physiques : {}" };
+    (err_plugin_physical_control) => { "La configuration accepte uniquement les boutons, les gâchettes et les actions du pavé tactile de la manette : {}" };
     (err_plugin_invalid_guid) => { "GUID de plugin invalide : {guid:?}" };
     (err_plugin_invalid_id) => { "Les ID de plugin et de commande doivent être renseignés sans espaces autour : {id:?}" };
     (err_plugin_empty_name) => { "Les noms de plugin et de commande ne doivent pas être vides" };

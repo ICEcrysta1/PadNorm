@@ -30,7 +30,7 @@ macro_rules! gamepad_buttons {
                 }
             }
 
-            pub fn control(self) -> Control {
+            fn control(self) -> Control {
                 match self { $(Self::$button => Control::$kind($kind::$button)),+ }
             }
         }
@@ -216,6 +216,31 @@ impl PressSource {
                 action.name()
             ),
         }
+    }
+
+    /// 配置表单和原始帧共用同一组插件控件 ID。
+    pub fn control(self) -> Control {
+        use Button::*;
+        use TouchpadAction::*;
+        use TouchpadId::*;
+        use TouchpadSide::*;
+        let Self::Touchpad(region, action) = self else {
+            return self.output_button().control();
+        };
+        Control::Button(match (region.pad, region.side, action) {
+            (First, Whole, Touch) => TouchpadFirstWholeTouch,
+            (First, Whole, Press) => TouchpadFirstWholePress,
+            (First, Left, Touch) => TouchpadFirstLeftTouch,
+            (First, Left, Press) => TouchpadFirstLeftPress,
+            (First, Right, Touch) => TouchpadFirstRightTouch,
+            (First, Right, Press) => TouchpadFirstRightPress,
+            (Second, Whole, Touch) => TouchpadSecondWholeTouch,
+            (Second, Whole, Press) => TouchpadSecondWholePress,
+            (Second, Left, Touch) => TouchpadSecondLeftTouch,
+            (Second, Left, Press) => TouchpadSecondLeftPress,
+            (Second, Right, Touch) => TouchpadSecondRightTouch,
+            (Second, Right, Press) => TouchpadSecondRightPress,
+        })
     }
 
     pub fn output_button(self) -> GamepadButton {
