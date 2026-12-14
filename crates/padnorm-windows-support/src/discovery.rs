@@ -10,6 +10,7 @@ use std::ptr::null_mut;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Discovery;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
@@ -65,6 +66,7 @@ use windows_sys::core::GUID;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
+const HID_INTERFACE: GUID = GUID::from_u128(0x4d1e55b2_f16f_11cf_88cb_001111000030);
 const XUSB_INTERFACE: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
 
 #[derive(Debug)]
@@ -265,16 +267,25 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
     } else {
         path
     };
-    let Ok(instance) = interface_instance(path) else {
+    let Some((node, arrival)) = interface_node(path) else {
         return Interface::Unknown;
     };
+    classify_interface(path, node, arrival)
+}
+
+fn interface_node(path: &str) -> Option<(u32, u64)> {
+    let instance = interface_instance(path).ok()?;
     let mut node = 0;
     if unsafe { CM_Locate_DevNodeW(&mut node, wide(&instance).as_ptr(), 0) } != CR_SUCCESS {
-        return Interface::Unknown;
+        return None;
     }
     let arrival = device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
         .map(u64::from_le_bytes)
         .unwrap_or(0);
+    Some((node, arrival))
+}
+
+fn classify_interface(path: &str, mut node: u32, arrival: u64) -> Interface {
     let mut hardware_bus = false;
     let mut bluetooth = false;
     let mut usb_device_node = None;
@@ -326,6 +337,29 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
         }
         node = parent;
     }
+}
+
+/// 仅匹配 VIIPER 对应型号的虚拟接口，同一路径重新枚举时到达时间会变化。
+pub(crate) fn virtual_outputs(
+    kind: OutputKind,
+) -> io::Result<std::collections::BTreeSet<(String, u64)>> {
+    let interface = if kind == OutputKind::Xbox360 {
+        XUSB_INTERFACE
+    } else {
+        HID_INTERFACE
+    };
+    let (vendor, product) = kind.usb_id();
+    let identity = format!("VID_{vendor:04X}&PID_{product:04X}");
+    Ok(interfaces(&interface, None)?
+        .into_iter()
+        .map(|path| path.to_ascii_uppercase())
+        .filter(|path| path.contains(&identity))
+        .filter_map(|path| {
+            let (node, arrival) = interface_node(&path)?;
+            matches!(classify_interface(&path, node, arrival), Interface::Virtual)
+                .then_some((path, arrival))
+        })
+        .collect())
 }
 
 pub(crate) fn wide(value: &str) -> Vec<u16> {
@@ -451,7 +485,7 @@ fn xinput_path(slot: u8) -> Option<String> {
     matching.next().is_none().then_some(path)
 }
 
-fn xusb_slot(path: &str) -> Option<u8> {
+pub(crate) fn xusb_slot(path: &str) -> Option<u8> {
     // xusb22 的 IOCTL_XUSB_GET_LED_STATE 只读取玩家编号，不接管输入或反馈。
     const GET_LED_STATE: u32 = 0x8000_e008;
     let path = wide(path);

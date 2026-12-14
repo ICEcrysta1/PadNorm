@@ -500,7 +500,7 @@ macro_rules! message {
     (err_device_disconnected) => { "所选实体 {} 已断开" };
     (err_device_identity) => { "实体手柄标识无效" };
     (err_device_xbox_capacity) => { "没有可用容量启动虚拟 Xbox 手柄" };
-    (err_device_xbox_ready_timeout) => { "等待虚拟 Xbox 手柄就绪超时" };
+    (err_device_output_ready_timeout) => { "等待虚拟手柄就绪超时" };
     (err_device_feedback_lock) => { "手柄反馈锁已损坏" };
 
     // 诊断：键盘与鼠标输出。

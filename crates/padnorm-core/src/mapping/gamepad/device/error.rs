@@ -31,7 +31,7 @@ impl ToText for DeviceError {
             },
             Self::Output(error) => match error {
                 OutputError::CapacityExhausted => message::err_device_xbox_capacity(),
-                OutputError::ReadyTimeout => message::err_device_xbox_ready_timeout(),
+                OutputError::ReadyTimeout => message::err_device_output_ready_timeout(),
             },
             Self::PluginReaperPanicked => message::err_plugin_reaper_panicked(),
             Self::Viiper(error) => match error {

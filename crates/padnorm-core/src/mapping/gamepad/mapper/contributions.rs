@@ -8,7 +8,6 @@ use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
-use padnorm_plugin_api::TouchpadContact;
 use padnorm_plugin_api::TriggerContribution;
 
 use super::mapping::Mapper;
@@ -21,7 +20,6 @@ use crate::mapping::gamepad::AxisKind;
 use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::Target;
-use crate::mapping::gamepad::TouchpadSide;
 use crate::mapping::gamepad::controls::axes::AxisTable;
 use crate::mapping::keyboard::State as KeyboardState;
 use crate::mapping::mouse::State as MouseState;
@@ -210,7 +208,7 @@ pub(super) struct PluginBinding {
 
 #[derive(Default)]
 pub(super) struct LayerPlugins {
-    buttons: PressTable<Option<PluginBinding>>,
+    pub(super) buttons: PressTable<Option<PluginBinding>>,
     axes: AxisTable<Option<(PluginBinding, Arc<AxisConfig>)>>,
 }
 
@@ -312,13 +310,10 @@ impl Mapper {
             clippy::expect_used,
             reason = "只有已完成实体采样与映射的会话才构建插件输入"
         )]
-        let physical = self.last_input.as_ref().expect("插件输入前已收到实体状态");
-        let raw = physical.raw;
-        let [left_touch, right_touch] = physical.touchpad.contacts();
+        let raw = self.last_input.as_ref().expect("插件输入前已收到实体状态");
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用和纯主题插件只占索引，不构建动态数据或触发其他会话重复收帧。
         let mut raw_state = None;
-        let mut touch_owners = vec![None; self.output.modes.len()];
         let mut frames: Vec<_> = registry
             .manifests()
             .iter()
@@ -332,7 +327,6 @@ impl Mapper {
                 let mut frame = InputFrameData {
                     raw: raw_state.clone(),
                     controls: Default::default(),
-                    touchpad: None,
                     binding_config: BTreeMap::new(),
                 };
                 frame.controls.buttons.extend(
@@ -359,20 +353,6 @@ impl Mapper {
                     .insert(target.key().id.clone(), *state);
             }
         }
-        let select_touch =
-            |input: &mut PluginInput, touch_owner: &mut Option<_>, (since, source)| {
-                if let PressSource::Touchpad(side, _) = source
-                    && let Some([x, y]) = match side {
-                        TouchpadSide::Left => left_touch,
-                        TouchpadSide::Right => right_touch,
-                        TouchpadSide::Whole => left_touch.or(right_touch),
-                    }
-                    && touch_owner.is_none_or(|owner| (since, source) < owner)
-                {
-                    *touch_owner = Some((since, source));
-                    input.frame.touchpad = Some(TouchpadContact { x, y });
-                }
-            };
         self.state.plugin_owners.report += 1;
         let mut button_owners = BTreeMap::new();
         for source in PressSource::all() {
@@ -384,14 +364,6 @@ impl Mapper {
             if let (Some((target, state, _)), Some(since)) = (state, held)
                 && let Some(binding) = &bindings.buttons[source]
             {
-                // 无局部配置时，逻辑按钮合并所有有效来源，触点也按这些来源选取。
-                if binding.config.is_none() {
-                    select_touch(
-                        &mut frames[binding.plugin],
-                        &mut touch_owners[binding.plugin],
-                        (since, source),
-                    );
-                }
                 let candidate = (since, source, *state, binding);
                 let owner = button_owners.entry(target).or_insert(candidate);
                 if (since, source) < (owner.0, owner.1) {
@@ -400,13 +372,12 @@ impl Mapper {
             }
         }
         self.output.button_owners.clear();
-        for (target, (since, source, state, binding)) in button_owners {
+        for (target, (_, source, state, binding)) in button_owners {
             let input = &mut frames[binding.plugin];
             input
                 .sources
                 .insert(binding.control_id.clone(), binding.source.clone());
             if let Some(config) = &binding.config {
-                select_touch(input, &mut touch_owners[binding.plugin], (since, source));
                 input
                     .frame
                     .binding_config

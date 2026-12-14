@@ -456,6 +456,12 @@ pub struct BindingConfig {
 pub struct InputState {
     pub buttons: std::collections::BTreeMap<Button, ButtonState>,
     pub axes: std::collections::BTreeMap<Axis, AxisInput>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touchpad: Option<TouchpadState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gyro: Option<[f32; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accel: Option<[f32; 3]>,
 }
 
 /// 按本插件声明 ID 分组的逻辑控件数据。
@@ -473,8 +479,20 @@ pub type Controls = ControlState<StickInput, ButtonState>;
 /// 触摸板当前触点在整板上的归一化坐标，原点在左上角。
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TouchpadContact {
+    /// 一次接触期间保持不变，换指时可据此重建运动基线。
+    pub id: u32,
     pub x: f32,
     pub y: f32,
+}
+
+/// 整板和各半区按设备触点顺序取首个触点。
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TouchpadState {
+    pub whole: TouchpadContact,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<TouchpadContact>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right: Option<TouchpadContact>,
 }
 
 /// 插件输入的共同结构，宿主可共享原始输入和已解析的绑定数据。
@@ -483,9 +501,6 @@ pub struct TouchpadContact {
 pub struct InputFrameData<R, C> {
     pub raw: R,
     pub controls: Controls,
-    /// 本插件当前有效触摸板绑定提供的单个触点。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub touchpad: Option<TouchpadContact>,
     /// 管道携带选中绑定；Lua 将其挂到对应控件的 `config` 与 `binding_source`。
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub binding_config: std::collections::BTreeMap<String, C>,
@@ -496,7 +511,6 @@ impl<R: Default, C> Default for InputFrameData<R, C> {
         Self {
             raw: R::default(),
             controls: Controls::default(),
-            touchpad: None,
             binding_config: std::collections::BTreeMap::new(),
         }
     }

@@ -1,4 +1,4 @@
-//! Windows XInput 槽位与 USB/IP 重连清理。
+//! Windows 虚拟手柄就绪确认、XInput 槽位与 USB/IP 重连清理。
 
 use std::io;
 use std::path::PathBuf;
@@ -12,6 +12,7 @@ use padnorm_gamepad::models::OutputKind;
 use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 
+use crate::discovery;
 use crate::process::background;
 
 // LOAD_LIBRARY_SEARCH_SYSTEM32，限制到系统目录加载 XInput。
@@ -42,8 +43,9 @@ impl XInputSlot {
             }))
     }
 
-    fn ready(&self) -> bool {
+    fn ready(&self, path: &str) -> bool {
         Self::status(self.capabilities, self.index) == 0
+            && discovery::xusb_slot(path) == Some(self.index as u8)
     }
 
     fn status(capabilities: Capabilities, index: u32) -> u32 {
@@ -52,17 +54,24 @@ impl XInputSlot {
     }
 }
 
-/// 只有 Xbox 输出需要预留槽位，挂接成功后才能恢复实体。
+/// 五种输出都要等新虚拟接口出现，Xbox 还要确认该接口占用了预期槽位。
 pub(crate) fn attach<T>(kind: OutputKind, attach: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-    if kind != OutputKind::Xbox360 {
-        return attach();
-    }
-    let slot =
-        XInputSlot::available()?.ok_or_else(|| io::Error::other(OutputError::CapacityExhausted))?;
+    let slot = if kind == OutputKind::Xbox360 {
+        Some(
+            XInputSlot::available()?
+                .ok_or_else(|| io::Error::other(OutputError::CapacityExhausted))?,
+        )
+    } else {
+        None
+    };
+    let previous = discovery::virtual_outputs(kind)?;
     let output = attach()?;
-    // 会话恢复实体前，等待虚拟输出占用挂接前探测到的槽位。
+    // 超时或枚举失败时直接释放本次挂接的端点，由会话执行原有回退。
     wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
-        Ok(slot.ready().then_some(()))
+        let ready = discovery::virtual_outputs(kind)?
+            .difference(&previous)
+            .any(|(path, _)| slot.as_ref().is_none_or(|slot| slot.ready(path)));
+        Ok(ready.then_some(()))
     })?
     .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, OutputError::ReadyTimeout))?;
     Ok(output)

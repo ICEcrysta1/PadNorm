@@ -2,6 +2,27 @@ use padnorm_gamepad::discovery::Connection;
 
 use super::*;
 
+#[test]
+fn feedback_retries_failures_and_only_renews_active_rumble() {
+    let mut channel = FeedbackChannel::default();
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let skip = || panic!("反馈未到重试或续期时间");
+    channel.update(1, start, None, || Err(io::ErrorKind::NotConnected.into()));
+    channel.update(1, at(99), None, skip);
+    channel.update(1, at(100), None, || Ok(()));
+    channel.update(1, at(3000), None, skip);
+    let renew = Some(Duration::from_secs(2));
+    channel.update(2, at(3000), renew, || Ok(()));
+    channel.update(2, at(4999), renew, skip);
+    channel.update(2, at(5000), renew, || {
+        Err(io::ErrorKind::NotConnected.into())
+    });
+    assert_eq!(channel.next, Some(at(5100)));
+    channel.update(0, at(5001), None, || Err(io::ErrorKind::Unsupported.into()));
+    channel.update(0, at(6000), None, skip);
+}
+
 fn device(id: &str) -> DeviceInfo {
     DeviceInfo {
         id: id.into(),

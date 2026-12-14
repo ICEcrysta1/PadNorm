@@ -64,14 +64,14 @@ impl FeedbackTarget {
         }
     }
 
-    pub(super) fn update(device: usize, update: impl FnOnce(&mut Feedback)) {
+    pub(super) fn update(device: usize, motors: Option<[u8; 2]>, color: Option<[u8; 3]>) {
         if let Ok(targets) = FEEDBACK.lock()
             && let Some(state) = targets.get(&device)
         {
-            let mut value = Self::read(state);
-            update(&mut value);
-            let [left, right] = value.motors;
-            let [red, green, blue] = value.color.unwrap_or_default();
+            let previous = Self::read(state);
+            let [left, right] = motors.unwrap_or(previous.motors);
+            let color = color.or(previous.color);
+            let [red, green, blue] = color.unwrap_or_default();
             state.store(
                 u64::from_le_bytes([
                     left,
@@ -79,7 +79,7 @@ impl FeedbackTarget {
                     red,
                     green,
                     blue,
-                    u8::from(value.color.is_some()),
+                    u8::from(color.is_some()),
                     0,
                     0,
                 ]),

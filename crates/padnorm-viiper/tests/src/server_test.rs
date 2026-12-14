@@ -44,6 +44,16 @@ fn listener_lifecycle() -> io::Result<()> {
         let mut response = [0; 12];
         stream.read_exact(&mut response)?;
         assert_eq!(response, [1, 0x11, 0, 5, 0, 0, 0, 0, 0, 0, 0, 1]);
+        // USB/IP 设备项的路径、总线 ID 和三个 u32 后依次为大端 VID、PID。
+        const ID_OFFSET: usize = 256 + 32 + 3 * 4;
+        let mut descriptor = [0; ID_OFFSET + 4];
+        stream.read_exact(&mut descriptor)?;
+        let (vendor, product) = kind.usb_id();
+        assert_eq!(
+            &descriptor[ID_OFFSET..],
+            &[vendor.to_be_bytes(), product.to_be_bytes()].concat(),
+            "{kind:?}"
+        );
         previous = Some(endpoint);
     }
     drop(previous);

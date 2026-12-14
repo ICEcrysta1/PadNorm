@@ -500,7 +500,7 @@ macro_rules! message {
     (err_device_disconnected) => { "Selected physical device {} is disconnected" };
     (err_device_identity) => { "Invalid physical controller identity" };
     (err_device_xbox_capacity) => { "No capacity for an additional virtual Xbox controller" };
-    (err_device_xbox_ready_timeout) => { "Timed out waiting for the virtual Xbox controller to be ready" };
+    (err_device_output_ready_timeout) => { "Timed out waiting for the virtual controller to be ready" };
     (err_device_feedback_lock) => { "The gamepad feedback lock is poisoned" };
 
     // 诊断：键盘与鼠标输出。

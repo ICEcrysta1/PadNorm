@@ -8,7 +8,7 @@ use std::time::Instant;
 use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::discovery::RememberedDevice;
-use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::isolation::Hooks;
 use padnorm_gamepad::models::InputCapabilities;
 use padnorm_gamepad::models::OutputKind;
@@ -31,14 +31,39 @@ pub struct Gamepads {
 struct Active {
     device: DeviceInfo,
     lease: hiding::HidingLease,
-    motors: [u8; 2],
-    color: Option<[u8; 3]>,
-    next_rumble: Option<Instant>,
+    motors: FeedbackChannel<[u8; 2]>,
+    color: FeedbackChannel<Option<[u8; 3]>>,
+}
+
+#[derive(Default)]
+struct FeedbackChannel<T> {
+    requested: T,
+    next: Option<Instant>,
+}
+
+impl<T: Copy + Eq> FeedbackChannel<T> {
+    fn update(
+        &mut self,
+        value: T,
+        now: Instant,
+        refresh: Option<Duration>,
+        send: impl FnOnce() -> io::Result<()>,
+    ) {
+        if self.requested == value && self.next.is_none_or(|next| now < next) {
+            return;
+        }
+        self.requested = value;
+        self.next = match send() {
+            Ok(()) => refresh.map(|delay| now + delay),
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
+            Err(_) => Some(now + Duration::from_millis(100)),
+        };
+    }
 }
 
 pub struct Attached<T> {
     pub device: DeviceInfo,
-    pub sample: Sample,
+    pub sample: RawInput,
     pub output: T,
 }
 
@@ -102,7 +127,7 @@ impl Gamepads {
     }
 
     /// 同一路径重新到达或切换布局都属于新连接，不能继续向旧会话投递事件。
-    pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, Sample)) -> Changes {
+    pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, RawInput)) -> Changes {
         // 先发布平台已确认的实体，自动接管完成或放弃后再由 SDL 发布完整清单。
         #[cfg(target_os = "windows")]
         if let Some(device) = self.startup.take() {
@@ -188,9 +213,8 @@ impl Gamepads {
         self.active = Some(Active {
             device: attached.device.clone(),
             lease,
-            motors: [0; 2],
-            color: None,
-            next_rumble: None,
+            motors: Default::default(),
+            color: Default::default(),
         });
         Ok(attached)
     }
@@ -242,30 +266,22 @@ impl Gamepads {
         };
         let id = &active.device.id;
         let now = Instant::now();
-        if motors != active.motors || active.next_rumble.is_some_and(|next| now >= next) {
-            let [left, right] = motors;
-            active.next_rumble = if self.source.rumble(id, left, right) {
-                (motors != [0; 2]).then_some(now + Duration::from_secs(2))
-            } else {
-                // 手柄刚重连时可能尚未关联震动端点。
-                Some(now + Duration::from_millis(100))
-            };
-            active.motors = motors;
-        }
-        if let Some(color) = color
-            && Some(color) != active.color
-        {
-            self.source.set_led(id, color);
-            active.color = Some(color);
+        let refresh = (motors != [0; 2]).then_some(Duration::from_secs(2));
+        active
+            .motors
+            .update(motors, now, refresh, || self.source.rumble(id, motors));
+        if let Some(rgb) = color {
+            active
+                .color
+                .update(color, now, None, || self.source.set_led(id, rgb));
         }
     }
 
     pub fn stop_feedback(&mut self) {
         if let Some(active) = self.active.as_mut() {
-            self.source.rumble(&active.device.id, 0, 0);
-            active.motors = [0; 2];
-            active.color = None;
-            active.next_rumble = None;
+            let _ = self.source.rumble(&active.device.id, [0; 2]);
+            active.motors = Default::default();
+            active.color = Default::default();
         }
     }
 

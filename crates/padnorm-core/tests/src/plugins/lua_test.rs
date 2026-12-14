@@ -39,6 +39,7 @@ fn lua_print_uses_the_session_output() {
 #[test]
 fn touchpad_contact_is_optional_in_transported_lua_input() {
     use padnorm_plugin_api::TouchpadContact;
+    use padnorm_plugin_api::TouchpadState;
 
     let directory =
         std::env::temp_dir().join(format!("padnorm-lua-touchpad-{}", std::process::id()));
@@ -48,17 +49,39 @@ fn touchpad_contact_is_optional_in_transported_lua_input() {
         &entry,
         r#"
             return { process = function(input)
-                local point = input.touchpad
-                if point == nil then return {} end
+                local pad = input.raw.touchpad
+                if not pad then
+                    assert(input.raw.gyro == nil and input.raw.accel == nil)
+                    return {}
+                end
+                local point = pad.left
+                assert(pad.right == nil and pad.whole.id == point.id and point.id == 7)
+                assert(input.raw.gyro[2] == -2 and input.raw.accel[3] == 3)
                 return { sticks = { probe = { position = { point.x, point.y } } } }
             end }
         "#,
     )
     .unwrap();
     let mut session = Session::load(&directory, &Output::discard()).unwrap();
-    for point in [Some(TouchpadContact { x: 0.25, y: 0.75 }), None] {
+    for point in [
+        Some(TouchpadContact {
+            id: 7,
+            x: 0.25,
+            y: 0.75,
+        }),
+        None,
+    ] {
         let mut input = PluginInput::default();
-        input.frame.touchpad = point;
+        if let Some(whole) = point {
+            let raw = std::sync::Arc::make_mut(&mut input.frame.raw);
+            raw.touchpad = Some(TouchpadState {
+                whole,
+                left: point,
+                right: None,
+            });
+            raw.gyro = Some([0.0, -2.0, 0.0]);
+            raw.accel = Some([0.0, 0.0, 3.0]);
+        }
         let input = serde_json::from_slice(&serde_json::to_vec(&input).unwrap()).unwrap();
         let output = session.process(&input, 0).unwrap();
         assert_eq!(

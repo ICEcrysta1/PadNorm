@@ -500,7 +500,7 @@ macro_rules! message {
     (err_device_disconnected) => { "Das ausgewählte physische Gerät {} ist getrennt" };
     (err_device_identity) => { "Ungültige Kennung des physischen Controllers" };
     (err_device_xbox_capacity) => { "Kein Platz für einen weiteren virtuellen Xbox-Controller verfügbar" };
-    (err_device_xbox_ready_timeout) => { "Zeitüberschreitung beim Warten auf die Bereitschaft des virtuellen Xbox-Controllers" };
+    (err_device_output_ready_timeout) => { "Zeitüberschreitung beim Warten auf die Bereitschaft des virtuellen Controllers" };
     (err_device_feedback_lock) => { "Controller-Rückmeldesperre ist beschädigt" };
 
     // 诊断：键盘与鼠标输出。

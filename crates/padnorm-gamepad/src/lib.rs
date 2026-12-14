@@ -28,7 +28,9 @@ pub use inputs::decode_i16;
 pub struct GamepadOutput {
     pub buttons: PressTable<ButtonState>,
     pub axes: AxisTable<AxisOutput>,
-    pub suppress_touch: [bool; 2],
+    pub contacts: [Option<[f32; 2]>; 2],
+    pub gyro: [f32; 3],
+    pub accel: [f32; 3],
 }
 
 const NEUTRAL_STICK: StickOutput = StickOutput {
@@ -47,7 +49,9 @@ impl Default for GamepadOutput {
                     AxisOutput::Trigger(ButtonState::default())
                 }
             }),
-            suppress_touch: [false; 2],
+            contacts: [None; 2],
+            gyro: [0.0; 3],
+            accel: [0.0; 3],
         }
     }
 }

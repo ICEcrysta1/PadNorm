@@ -18,9 +18,10 @@ use std::time::Instant;
 use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::Connection;
 use padnorm_gamepad::discovery::DeviceInfo;
-use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models;
 use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_plugin_api::TouchpadContact;
 use sdl3_sys::events::*;
 use sdl3_sys::gamepad::*;
 use sdl3_sys::hints::*;
@@ -192,7 +193,7 @@ impl Gamepads {
             .map(|pad| (pad.info.id.as_str(), pad.battery()))
     }
 
-    pub fn sample(&self, id: &str) -> Option<&Sample> {
+    pub fn sample(&self, id: &str) -> Option<&RawInput> {
         self.pad(id).map(|pad| &pad.sample)
     }
 
@@ -226,25 +227,58 @@ impl Gamepads {
         })
     }
 
-    pub fn rumble(&self, id: &str, left: u8, right: u8) -> bool {
-        let Some(pad) = self.pad(id) else {
-            return false;
-        };
+    pub fn rumble(&self, id: &str, [left, right]: [u8; 2]) -> io::Result<()> {
         let duration = if left == 0 && right == 0 { 0 } else { 5000 };
-        unsafe {
-            (self.api.rumble)(
-                pad.handle.as_ptr(),
-                u16::from(left) * 257,
-                u16::from(right) * 257,
-                duration,
-            )
-        }
+        self.feedback(
+            id,
+            &[SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN],
+            |handle| unsafe {
+                (self.api.rumble)(
+                    handle,
+                    u16::from(left) * 257,
+                    u16::from(right) * 257,
+                    duration,
+                )
+            },
+        )
     }
 
-    pub fn set_led(&self, id: &str, [red, green, blue]: [u8; 3]) {
-        if let Some(pad) = self.pad(id) {
-            unsafe { (self.api.led)(pad.handle.as_ptr(), red, green, blue) };
+    pub fn set_led(&self, id: &str, [red, green, blue]: [u8; 3]) -> io::Result<()> {
+        self.feedback(
+            id,
+            &[
+                SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN,
+                SDL_PROP_GAMEPAD_CAP_MONO_LED_BOOLEAN,
+            ],
+            |handle| unsafe { (self.api.led)(handle, red, green, blue) },
+        )
+    }
+
+    fn feedback(
+        &self,
+        id: &str,
+        capabilities: &[*const std::ffi::c_char],
+        send: impl FnOnce(*mut SDL_Gamepad) -> bool,
+    ) -> io::Result<()> {
+        let handle = self
+            .pad(id)
+            .ok_or(io::ErrorKind::NotConnected)?
+            .handle
+            .as_ptr();
+        if send(handle) {
+            return Ok(());
         }
+        // 仅失败时查询当前句柄的能力，避免把重连期间的暂时失败视为不支持。
+        let error = self.api.error();
+        let properties = unsafe { (self.api.properties)(handle) };
+        if properties.0 != 0
+            && !capabilities
+                .iter()
+                .any(|&key| unsafe { (self.api.boolean)(properties, key, false) })
+        {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
+        Err(error)
     }
 
     pub fn discovery_error(&self) -> Option<&str> {
@@ -342,13 +376,14 @@ impl Gamepads {
                 connection,
                 capabilities: Default::default(),
             },
-            sample: Sample::default(),
+            sample: RawInput::default(),
             update_count: 0,
             last_input_timestamp: 0,
             power_state: SDL_POWERSTATE_UNKNOWN,
             power_percent: -1,
             power,
             contacts: BTreeMap::new(),
+            next_contact: 0,
         };
         for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
             if unsafe { (self.api.has_sensor)(handle.as_ptr(), sensor) } {
@@ -380,7 +415,7 @@ impl Gamepads {
         self.scan()
     }
 
-    pub fn poll(&mut self, mut on_input: impl FnMut(&DeviceInfo, &Sample)) -> io::Result<()> {
+    pub fn poll(&mut self, mut on_input: impl FnMut(&DeviceInfo, &RawInput)) -> io::Result<()> {
         // 重新初始化若遇到系统临时错误，下一轮继续恢复设备事件泵。
         self.open_gamepads()?;
         unsafe { (self.api.pump_events)() };
@@ -422,7 +457,11 @@ impl Gamepads {
         }
     }
 
-    fn handle_event(&mut self, event: &SDL_Event, on_input: &mut impl FnMut(&DeviceInfo, &Sample)) {
+    fn handle_event(
+        &mut self,
+        event: &SDL_Event,
+        on_input: &mut impl FnMut(&DeviceInfo, &RawInput),
+    ) {
         let kind = SDL_EventType(unsafe { event.r#type });
         match kind {
             SDL_EVENT_GAMEPAD_ADDED => self.connect(unsafe { event.gdevice.which }),
@@ -464,7 +503,7 @@ impl Gamepads {
                         input::button(SDL_GamepadButton(i32::from(button.button)))
                     && pad.info.capabilities.supports(control.into())
                 {
-                    input::set_button(&mut pad.sample.input, control, button.down);
+                    input::set_button(&mut pad.sample, control, button.down);
                     on_input(&pad.info, &pad.sample);
                 }
             }
@@ -472,7 +511,7 @@ impl Gamepads {
                 let axis = unsafe { event.gaxis };
                 if let Some(pad) = self.pads.get_mut(&axis.which.0) {
                     input::set_axis(
-                        &mut pad.sample.input,
+                        &mut pad.sample,
                         SDL_GamepadAxis(i32::from(axis.axis)),
                         axis.value,
                     );
@@ -488,7 +527,7 @@ impl Gamepads {
                     if kind == SDL_EVENT_GAMEPAD_TOUCHPAD_UP {
                         pad.contacts.remove(&contact);
                     } else {
-                        pad.contacts.insert(contact, [touch.x, touch.y]);
+                        pad.set_contact(contact, touch.x, touch.y);
                     }
                     pad.update_touch();
                     on_input(&pad.info, &pad.sample);
@@ -498,8 +537,8 @@ impl Gamepads {
                 let event = unsafe { event.gsensor };
                 if let Some(pad) = self.pads.get_mut(&event.which.0) {
                     match SDL_SensorType(event.sensor) {
-                        SDL_SENSOR_GYRO => pad.sample.gyro = event.data,
-                        SDL_SENSOR_ACCEL => pad.sample.accel = event.data,
+                        SDL_SENSOR_GYRO => pad.sample.gyro = Some(event.data),
+                        SDL_SENSOR_ACCEL => pad.sample.accel = Some(event.data),
                         _ => return,
                     }
                     // SDL 会过滤未变化的按键和轴；只统计连续传感器报告，同一报告只计一次。
@@ -561,13 +600,14 @@ impl PowerSource {
 struct Pad {
     handle: NonNull<SDL_Gamepad>,
     info: DeviceInfo,
-    sample: Sample,
+    sample: RawInput,
     update_count: u32,
     last_input_timestamp: u64,
     power: PowerSource,
     power_state: SDL_PowerState,
     power_percent: i32,
-    contacts: BTreeMap<(i32, i32), [f32; 2]>,
+    contacts: BTreeMap<(i32, i32), TouchpadContact>,
+    next_contact: u32,
 }
 
 impl Pad {
@@ -625,13 +665,13 @@ impl Pad {
         self.read_connection(api);
         self.power_percent = -1;
         self.power_state = unsafe { (api.power_info)(handle, &mut self.power_percent) };
-        self.sample.input = Default::default();
+        self.sample = Default::default();
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
             if let Some(button) = input::button(sdl)
                 && unsafe { (api.has_button)(handle, sdl) }
             {
-                input::set_button(&mut self.sample.input, button, unsafe {
+                input::set_button(&mut self.sample, button, unsafe {
                     (api.button)(handle, sdl)
                 });
             }
@@ -639,14 +679,12 @@ impl Pad {
         for index in 0..SDL_GAMEPAD_AXIS_COUNT.0 {
             let axis = SDL_GamepadAxis(index);
             if unsafe { (api.has_axis)(handle, axis) } {
-                input::set_axis(&mut self.sample.input, axis, unsafe {
-                    (api.axis)(handle, axis)
-                });
+                input::set_axis(&mut self.sample, axis, unsafe { (api.axis)(handle, axis) });
             }
         }
         self.contacts.clear();
         let touchpads = unsafe { (api.touchpads)(handle) };
-        self.info.capabilities = self.sample.input.raw.capabilities(touchpads > 0);
+        self.info.capabilities = self.sample.capabilities(touchpads > 0);
         for touchpad in 0..touchpads {
             for finger in 0..unsafe { (api.fingers)(handle, touchpad) } {
                 let (mut down, mut x, mut y) = (false, 0.0, 0.0);
@@ -662,24 +700,37 @@ impl Pad {
                     )
                 };
                 if read && down {
-                    self.contacts.insert((touchpad, finger), [x, y]);
+                    self.set_contact((touchpad, finger), x, y);
                 }
             }
         }
         self.update_touch();
-        for (sensor, values) in [
+        for (sensor, target) in [
             (SDL_SENSOR_GYRO, &mut self.sample.gyro),
             (SDL_SENSOR_ACCEL, &mut self.sample.accel),
         ] {
-            unsafe { (api.sensor)(handle, sensor, values.as_mut_ptr(), 3) };
+            let mut values = [0.0; 3];
+            if unsafe { (api.sensor)(handle, sensor, values.as_mut_ptr(), 3) } {
+                *target = Some(values);
+            }
         }
+    }
+
+    fn set_contact(&mut self, slot: (i32, i32), x: f32, y: f32) {
+        let contact = self.contacts.entry(slot).or_insert_with(|| {
+            self.next_contact = self.next_contact.wrapping_add(1);
+            TouchpadContact {
+                id: self.next_contact,
+                x,
+                y,
+            }
+        });
+        [contact.x, contact.y] = [x, y];
     }
 
     fn update_touch(&mut self) {
         self.sample
-            .input
             .touchpad
-            .update(self.contacts.values().copied());
-        self.sample.contacts = [0, 1].map(|finger| self.contacts.get(&(0, finger)).copied());
+            .update(self.contacts.iter().map(|(&key, &point)| (key, point)));
     }
 }

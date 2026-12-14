@@ -6,7 +6,6 @@ use std::time::Duration;
 use std::time::Instant;
 
 use padnorm_gamepad::GamepadOutput;
-use padnorm_gamepad::inputs::Input;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::InputCapabilities;
 use padnorm_plugin_api::AxisOutput;
@@ -155,14 +154,12 @@ impl Default for MappingState {
 
 pub(crate) struct Mapper {
     pub(super) state: MappingState,
-    pub(super) last_input: Option<Input>,
+    pub(super) last_input: Option<RawInput>,
     touchpad_split: bool,
     pub(super) output: Output,
     pub(super) profiles: [Layer; LAYER_COUNT],
     pub(super) capabilities: InputCapabilities,
-    /// 绑定与直通判定预先解析，逐帧共享。
     pub(super) bindings: [PressTable<Option<ButtonBinding>>; LAYER_COUNT],
-    identity: [bool; LAYER_COUNT],
     /// 插件绑定的身份、来源、曲线与局部配置随配置或注册表快照预计算。
     pub(super) plugin_bindings: [LayerPlugins; LAYER_COUNT],
 }
@@ -182,7 +179,6 @@ impl Mapper {
             touchpad_split,
             output: Output::new(registry),
             bindings: Default::default(),
-            identity: Default::default(),
             plugin_bindings: Default::default(),
         };
         mapper.prepare_bindings();
@@ -203,33 +199,12 @@ impl Mapper {
                     {
                         None
                     }
-                    PressSource::Touchpad(side, _) if !side.is_active(split) => {
-                        // 整板模式仍允许半区插件独立接收触点。
-                        binding
-                            .filter(|binding| {
-                                side != TouchpadSide::Whole
-                                    && matches!(binding.target, Target::Plugin { .. })
-                            })
-                            .cloned()
-                    }
+                    PressSource::Touchpad(side, _) if !side.is_active(split) => None,
                     PressSource::Touchpad(_, TouchpadAction::Press) if binding.is_none() => {
                         Some(ButtonBinding::identity(GamepadButton::Touchpad))
                     }
                     _ => binding.cloned(),
                 }
-            })
-        });
-        // 只按当前设备生效的绑定判断直通，忽略已离线的来源。
-        self.identity = std::array::from_fn(|index| {
-            PressSource::all().all(|source| {
-                self.bindings[index][source]
-                    .as_ref()
-                    .is_none_or(|binding| match source {
-                        PressSource::Button(button) => {
-                            binding.target == button.into() && !binding.toggle && !binding.turbo
-                        }
-                        PressSource::Touchpad(..) => self.profiles[index].binding(source).is_none(),
-                    })
             })
         });
         self.prepare_plugin_bindings();
@@ -275,14 +250,18 @@ impl Mapper {
         }
     }
 
-    fn prepare(&mut self, input: &Input) -> [PressTable<bool>; LAYER_COUNT] {
+    fn prepare(&mut self, input: &RawInput) -> [PressTable<bool>; LAYER_COUNT] {
         let physical = input.press_states(self.capabilities, self.touchpad_split);
         std::array::from_fn(|index| {
             self.state.layers[index].prepare(&self.profiles[index], &physical)
         })
     }
 
-    pub(crate) fn apply(&mut self, input: Input, contributions: &[OutputFrame]) -> GamepadOutput {
+    pub(crate) fn apply(
+        &mut self,
+        input: RawInput,
+        contributions: &[OutputFrame],
+    ) -> GamepadOutput {
         self.apply_at(input, self.state.started.elapsed(), contributions)
     }
 
@@ -293,7 +272,7 @@ impl Mapper {
 
     fn apply_at(
         &mut self,
-        input: Input,
+        input: RawInput,
         now: Duration,
         contributions: &[OutputFrame],
     ) -> GamepadOutput {
@@ -302,16 +281,6 @@ impl Mapper {
         let previous = self.state.shifts.layer;
         let baseline = self.state.shifts.previous;
         self.state.consumed = self.state.shifts.update(&sources, &self.bindings);
-        if !self.touchpad_split {
-            // 整板 Shift 捕获的动作也不能从同一次输入进入半区插件。
-            for action in TouchpadAction::ALL {
-                if self.state.consumed[PressSource::Touchpad(TouchpadSide::Whole, action)] {
-                    for half in TouchpadSide::HALVES {
-                        self.state.consumed[PressSource::Touchpad(half, action)] = true;
-                    }
-                }
-            }
-        }
         let layer = self.state.shifts.layer;
         let switched = previous != layer;
         if switched {
@@ -320,12 +289,7 @@ impl Mapper {
             self.state.plugin_owners = PluginOwners::default();
             self.state.layers[layer].reset(&baseline[layer]);
         }
-        self.state.layers[layer].process(
-            &self.bindings[layer],
-            &self.state.consumed,
-            &input.raw,
-            now,
-        );
+        self.state.layers[layer].process(&self.bindings[layer], &self.state.consumed, &input, now);
         // 切层当帧撤销旧层贡献；新层结果由后续归并从运行时取得。
         self.remix(if switched { &[] } else { contributions })
     }
@@ -398,7 +362,6 @@ impl Mapper {
             AxisConfig::Stick(config) => {
                 let (state, contribution) = if self.capabilities.has_axis(axis) {
                     let state = input
-                        .raw
                         .control(axis)
                         .and_then(AxisInput::stick)
                         .unwrap_or_default();
@@ -417,7 +380,6 @@ impl Mapper {
                 let source = button.into();
                 if !self.state.consumed[source] && self.capabilities.has_axis(axis) {
                     output.triggers[axis] = input
-                        .raw
                         .control(axis)
                         .and_then(AxisInput::trigger)
                         .unwrap_or_default();
@@ -443,36 +405,31 @@ impl Mapper {
             }
         });
 
-        // 直通时保留实体的方向组合；参与映射时，相反方向互相抵消。
-        let identity = !PressSource::all().any(|source| self.state.consumed[source])
-            && self.identity[active_layer];
-        if !identity {
-            for [a, b] in [
-                [GamepadButton::DpadUp, GamepadButton::DpadDown],
-                [GamepadButton::DpadLeft, GamepadButton::DpadRight],
-            ] {
-                if output.buttons[a.into()].pressed && output.buttons[b.into()].pressed {
-                    output.buttons[a.into()] = ButtonState::default();
-                    output.buttons[b.into()] = ButtonState::default();
-                }
-            }
-        }
-
-        let touch_mapped = |side| {
+        let pass_touch = |[x, _]: &[f32; 2]| {
+            let side = if self.touchpad_split {
+                TouchpadSide::half_at(*x)
+            } else {
+                TouchpadSide::Whole
+            };
             let source = PressSource::Touchpad(side, TouchpadAction::Touch);
-            self.state.consumed[source] || bindings[source].is_some()
+            // 按压与轻触互斥，只有当前有效的轻触映射可以占用坐标。
+            if !layer.prepared[source].pressed {
+                return true;
+            }
+            let mapped = match bindings[source].as_ref().map(|binding| &binding.target) {
+                Some(Target::Plugin { .. }) => {
+                    self.plugin_bindings[active_layer].buttons[source].is_some()
+                }
+                target => target.is_some(),
+            };
+            !self.state.consumed[source] && !mapped
         };
-        let whole_mapped = touch_mapped(TouchpadSide::Whole);
-        let clicked = input
-            .raw
-            .control(GamepadButton::Touchpad)
-            .unwrap_or_default()
-            .pressed;
         GamepadOutput {
             buttons: output.buttons,
             axes,
-            suppress_touch: TouchpadSide::HALVES
-                .map(|half| !clicked && (whole_mapped || touch_mapped(half))),
+            contacts: input.touchpad.slots.map(|slot| slot.filter(pass_touch)),
+            gyro: input.gyro.unwrap_or_default(),
+            accel: input.accel.unwrap_or_default(),
         }
     }
 

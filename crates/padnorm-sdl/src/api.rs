@@ -11,6 +11,7 @@ use sdl3_sys::hints::*;
 use sdl3_sys::init::*;
 use sdl3_sys::joystick::*;
 use sdl3_sys::power::*;
+use sdl3_sys::properties::*;
 use sdl3_sys::sensor::*;
 macro_rules! sdl_api {
     ($api:ident { $($field:ident: $symbol:ident($($arg:ty),*) $(-> $result:ty)?;)* }) => {
@@ -45,6 +46,8 @@ sdl_api! { Api {
     open: SDL_OpenGamepad(SDL_JoystickID) -> *mut SDL_Gamepad;
     close: SDL_CloseGamepad(*mut SDL_Gamepad);
     path: SDL_GetGamepadPathForID(SDL_JoystickID) -> *const c_char;
+    properties: SDL_GetGamepadProperties(*mut SDL_Gamepad) -> SDL_PropertiesID;
+    boolean: SDL_GetBooleanProperty(SDL_PropertiesID, *const c_char, bool) -> bool;
     rumble: SDL_RumbleGamepad(*mut SDL_Gamepad, u16, u16, u32) -> bool;
     led: SDL_SetGamepadLED(*mut SDL_Gamepad, u8, u8, u8) -> bool;
     name: SDL_GetGamepadName(*mut SDL_Gamepad) -> *const c_char;

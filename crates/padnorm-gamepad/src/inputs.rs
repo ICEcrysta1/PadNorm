@@ -5,6 +5,8 @@ use padnorm_plugin_api::AxisInput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::Control;
 use padnorm_plugin_api::InputState;
+use padnorm_plugin_api::TouchpadContact;
+use padnorm_plugin_api::TouchpadState;
 
 use crate::AxisTable;
 use crate::GamepadButton;
@@ -19,6 +21,9 @@ use crate::models::InputCapabilities;
 pub struct RawInput {
     buttons: PressTable<Option<ButtonState>>,
     axes: AxisTable<Option<AxisInput>>,
+    pub touchpad: Touchpad,
+    pub gyro: Option<[f32; 3]>,
+    pub accel: Option<[f32; 3]>,
 }
 
 impl RawInput {
@@ -89,9 +94,14 @@ impl InputKey for GamepadButton {
 }
 
 /// 插件边界仍使用映射表快照；不支持的控件不出现在表中。
-impl From<RawInput> for InputState {
-    fn from(raw: RawInput) -> Self {
-        let mut state = Self::default();
+impl From<&RawInput> for InputState {
+    fn from(raw: &RawInput) -> Self {
+        let mut state = Self {
+            touchpad: raw.touchpad.current,
+            gyro: raw.gyro,
+            accel: raw.accel,
+            ..Self::default()
+        };
         for button in GamepadButton::ALL {
             if let (Control::Button(button), Some(value)) = (button.control(), raw.control(button))
             {
@@ -107,39 +117,49 @@ impl From<RawInput> for InputState {
     }
 }
 
-/// 实体输入与触摸分区只在读入时生成一次，插件共享同一份原始控件快照。
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Input {
-    pub raw: RawInput,
-    pub touchpad: Touchpad,
-}
-
 /// 按实体连接保留触点位置，按压时即使已抬指也能定位最近一次触摸。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Touchpad {
-    contacts: [Option<[f32; 2]>; 2],
+    /// 虚拟手柄沿用第一块触摸板的原生槽位，同一半区可以有两个触点。
+    pub slots: [Option<[f32; 2]>; 2],
+    current: Option<TouchpadState>,
     recent: [bool; 2],
 }
 
 impl Touchpad {
-    /// 按设备触点索引顺序读入，左右半区各取首个触点。
-    pub fn update(&mut self, positions: impl IntoIterator<Item = [f32; 2]>) {
-        self.contacts = [None; 2];
-        for position in positions {
-            self.contacts[TouchpadSide::half_at(position[0]).index()].get_or_insert(position);
+    /// 从同一份按触摸板、手指索引排序的采样生成原生槽位和分区视图。
+    pub fn update(&mut self, contacts: impl IntoIterator<Item = ((i32, i32), TouchpadContact)>) {
+        self.slots = [None; 2];
+        self.current = None;
+        for ((pad, finger), contact) in contacts {
+            if pad == 0
+                && let Some(slot) = self.slots.get_mut(finger as usize)
+            {
+                *slot = Some([contact.x, contact.y]);
+            }
+            let current = self.current.get_or_insert(TouchpadState {
+                whole: contact,
+                left: None,
+                right: None,
+            });
+            if TouchpadSide::half_at(contact.x) == TouchpadSide::Left {
+                current.left.get_or_insert(contact);
+            } else {
+                current.right.get_or_insert(contact);
+            }
         }
-        let touched = self.contacts.map(|contact| contact.is_some());
-        if touched.contains(&true) {
-            self.recent = touched;
+        if self.current.is_some() {
+            self.recent = self.touched();
         }
     }
 
-    pub fn contacts(&self) -> [Option<[f32; 2]>; 2] {
-        self.contacts
+    fn touched(&self) -> [bool; 2] {
+        self.current
+            .map_or([false; 2], |pad| [pad.left.is_some(), pad.right.is_some()])
     }
 }
 
-impl Input {
+impl RawInput {
     /// 同一份采样可供分区和整板映射使用，读取不会推进触点状态。
     pub fn press_states(
         &self,
@@ -147,11 +167,10 @@ impl Input {
         split: bool,
     ) -> PressTable<ButtonState> {
         let click = self
-            .raw
             .control(GamepadButton::Touchpad)
             .unwrap_or_default()
             .pressed;
-        let touched = self.touchpad.contacts.map(|contact| contact.is_some());
+        let touched = self.touchpad.touched();
         let pressed = self.touchpad.recent;
         PressTable::from_fn(|source| {
             if !capabilities.supports(source) {
@@ -162,7 +181,7 @@ impl Input {
                     split && click && !pressed.contains(&true)
                 }
                 PressSource::Button(button) => {
-                    return self.raw.control(button).unwrap_or_default();
+                    return self.control(button).unwrap_or_default();
                 }
                 PressSource::Touchpad(TouchpadSide::Whole, TouchpadAction::Touch) => {
                     !split && !click && touched.contains(&true)
@@ -171,10 +190,10 @@ impl Input {
                     !split && click
                 }
                 PressSource::Touchpad(side, TouchpadAction::Touch) => {
-                    !click && touched[side.index()]
+                    split && !click && touched[side.index()]
                 }
                 PressSource::Touchpad(side, TouchpadAction::Press) => {
-                    click && pressed[side.index()]
+                    split && click && pressed[side.index()]
                 }
             };
             ButtonState {
@@ -183,14 +202,6 @@ impl Input {
             }
         })
     }
-}
-
-#[derive(Clone, Copy, Default)]
-pub struct Sample {
-    pub input: Input,
-    pub contacts: [Option<[f32; 2]>; 2],
-    pub gyro: [f32; 3],
-    pub accel: [f32; 3],
 }
 
 /// SDL 摇杆与 Xbox 360 报告使用相同的非对称有符号轴范围。

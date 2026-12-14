@@ -7,7 +7,6 @@ use std::ptr::null_mut;
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
-use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 
 mod dualsense;
@@ -76,6 +75,7 @@ impl Endpoint {
         use OutputKind::*;
         server.start()?;
         let mut device = 0;
+        let (vendor, product) = kind.usb_id();
         // 禁用创建时的自动挂接，避免主机在反馈回调就绪前发出首个输出报告。
         let (protocol, remove, created) = unsafe {
             let create_hid = |name: &[u8], device: &mut usize| -> io::Result<u8> {
@@ -85,8 +85,8 @@ impl Endpoint {
                     device,
                     server.bus,
                     0,
-                    0,
-                    0,
+                    vendor,
+                    product,
                     null_mut(),
                 ))
             };
@@ -118,7 +118,15 @@ impl Endpoint {
                     (
                         Protocol::Xbox360(server.symbol(b"SetXbox360DeviceState\0")?),
                         server.symbol(b"RemoveXbox360\0")?,
-                        create(server.handle, &mut device, server.bus, 0, 0x045e, 0x028e, 1),
+                        create(
+                            server.handle,
+                            &mut device,
+                            server.bus,
+                            0,
+                            vendor,
+                            product,
+                            1,
+                        ),
                     )
                 }
             }
@@ -164,7 +172,7 @@ impl Endpoint {
         if registered == 0 {
             return Err(io::Error::other(Error::Feedback(kind)));
         }
-        endpoint.submit(&GamepadOutput::default(), &Sample::default())?;
+        endpoint.submit(&GamepadOutput::default())?;
         // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
         let publish: unsafe extern "C" fn(usize, u8) -> u8 =
             unsafe { server.symbol(b"PublishUSBDevice\0")? };
@@ -184,24 +192,22 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    pub fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
+    pub fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
         let submitted = unsafe {
             match self.protocol {
                 Protocol::DualSense(send) => send(
                     self.device,
-                    dualsense::from_mapped(self.kind.output_buttons(), output, sample),
+                    dualsense::from_mapped(self.kind.output_buttons(), output),
                 ),
-                Protocol::DualShock4(send) => send(
-                    self.device,
-                    dualsense::Ds4State::from_mapped(output, sample),
-                ),
+                Protocol::DualShock4(send) => {
+                    send(self.device, dualsense::Ds4State::from_mapped(output))
+                }
                 Protocol::Xbox360(send) => {
                     send(self.device, xbox::OutputReport::from_mapped(output))
                 }
-                Protocol::Switch2Pro(send) => send(
-                    self.device,
-                    switch::DeviceState::from_mapped(output, sample),
-                ),
+                Protocol::Switch2Pro(send) => {
+                    send(self.device, switch::DeviceState::from_mapped(output))
+                }
             }
         };
         if submitted == 0 {

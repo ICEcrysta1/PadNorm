@@ -102,6 +102,17 @@ impl OutputKind {
         }
     }
 
+    /// 注册虚拟设备和确认系统枚举时使用相同的 USB 身份。
+    pub const fn usb_id(self) -> (u16, u16) {
+        match self {
+            Self::DualSense => (0x054c, 0x0ce6),
+            Self::DualSenseEdge => (0x054c, 0x0df2),
+            Self::DualShock4 => (0x054c, 0x09cc),
+            Self::Switch2Pro => (0x057e, 0x2069),
+            Self::Xbox360 => (0x045e, 0x028e),
+        }
+    }
+
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
         match self {
             Self::DualSense => DUALSENSE_BUTTONS,
@@ -195,6 +206,7 @@ const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
 const DUALSHOCK_4_BUTTONS: &[GamepadButton] = buttons!(Touchpad);
 const XBOX_360_BUTTONS: &[GamepadButton] = buttons!();
 const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!();
+const SWITCH_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1);
 const SWITCH_2_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
 const STANDARD_BUTTONS: &[GamepadButton] = buttons!(LeftPaddle1, RightPaddle1);
 
@@ -231,7 +243,7 @@ pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
 pub static SWITCH_PRO: DeviceDefinition = DeviceDefinition {
     id: "switch_pro",
     name: "Switch Pro",
-    input_buttons: SWITCH_2_PRO_BUTTONS,
+    input_buttons: SWITCH_PRO_BUTTONS,
     default_output: OutputKind::Switch2Pro,
 };
 pub static STANDARD: DeviceDefinition = DeviceDefinition {
