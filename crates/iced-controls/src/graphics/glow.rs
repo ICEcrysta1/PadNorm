@@ -14,7 +14,7 @@ pub(super) const OUTER_BLUR_RADII: [usize; 3] = [17, 18, 18];
 /// 外发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
 pub(super) const OUTER_GLOW_OPACITY: f32 = 0.4;
 /// 内发光三次盒式模糊的半径；调大会增加向选区内部扩散的宽度。
-pub(super) const INNER_BLUR_RADII: [usize; 3] = [11, 11, 12];
+pub(super) const INNER_BLUR_RADII: [usize; 3] = [14, 14, 15];
 /// 内发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
 const INNER_GLOW_OPACITY: f32 = 0.6;
 /// 指数曲线末端的剩余亮度比例，须大于 0 且小于 1；越小，亮度越集中于轮廓。

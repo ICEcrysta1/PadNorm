@@ -487,20 +487,39 @@ impl SvgGeometry {
                     } else {
                         tiny_skia::BlendMode::SourceOver
                     };
-                    let (origin, patch) = shape.raster_highlight(
-                        width / self.bounds.width,
-                        raster.2,
-                        tiny_skia::PixmapRef::from_bytes(pixels, *w, *h)?,
-                        colors,
-                        blend,
-                    )?;
+                    let artwork = tiny_skia::PixmapRef::from_bytes(pixels, *w, *h)?;
+                    let render = |colors| {
+                        let (origin, patch) = shape.raster_highlight(
+                            width / self.bounds.width,
+                            raster.2,
+                            artwork,
+                            colors,
+                            blend,
+                        )?;
+                        Some((
+                            origin,
+                            rgba_handle(patch.width(), patch.height(), patch.take()),
+                        ))
+                    };
+                    // 缓存有光和无光的选区，呼吸时只改变内发光，底色和描边保持不变。
+                    let (origin, lit) = render(colors)?;
+                    let unlit = if colors.glow.a > 0.0 {
+                        render(HighlightColors {
+                            glow: Color::TRANSPARENT,
+                            ..colors
+                        })?
+                        .1
+                    } else {
+                        lit.clone()
+                    };
                     textures.highlights.push_front(SelectedTexture {
                         base: image.id(),
                         shape: shape.clone(),
                         colors,
                         patch: HighlightPatch {
                             origin,
-                            image: rgba_handle(patch.width(), patch.height(), patch.take()),
+                            image: lit,
+                            unlit,
                         },
                     });
                     textures.highlights.truncate(2 * RESIDENT_SIZES);
@@ -784,7 +803,11 @@ impl SvgShape {
         for path in &self.paths {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
         }
-        let mut glow = render_inner_glow(&mask, colors.background, colors.glow);
+        let mut glow = if colors.glow.a > 0.0 {
+            render_inner_glow(&mask, colors.background, colors.glow)
+        } else {
+            tiny_skia::Pixmap::new(mask.width(), mask.height())?
+        };
         if colors.fill.a > 0.0 {
             let mut paint = tiny_skia::Paint {
                 blend_mode: tiny_skia::BlendMode::DestinationOver,
