@@ -15,6 +15,7 @@ use padnorm_plugin_api::OutputFrame;
 use super::contributions::LayerPlugins;
 use super::contributions::Output;
 use super::contributions::PluginOwners;
+use super::contributions::merge_button;
 use crate::mapping::gamepad::Axis;
 use crate::mapping::gamepad::AxisConfig;
 use crate::mapping::gamepad::AxisInput;
@@ -233,7 +234,6 @@ impl Mapper {
             ..MappingState::default()
         };
         self.output.prepare();
-        self.output.button_owners.clear();
         if changed {
             self.invalidate_layer_plugins(0..LAYER_COUNT);
         }
@@ -279,7 +279,6 @@ impl Mapper {
         let switched = previous != layer;
         if switched {
             self.invalidate_layer_plugins([previous, layer]);
-            self.output.button_owners.clear();
             self.state.plugin_owners = PluginOwners::default();
             self.state.layers[layer].reset(&baseline[layer]);
         }
@@ -293,12 +292,25 @@ impl Mapper {
         self.remix(if switched { &[] } else { contributions })
     }
 
+    /// 插件读取当前层已经过连发和切换处理的状态，按住期间的脉冲间隔仍保留归属。
+    pub(super) fn plugin_button_input(&self, source: PressSource) -> (ButtonState, bool) {
+        let index = self.state.shifts.layer;
+        let layer = &self.state.layers[index];
+        let state = layer.states[source];
+        let held = !self.state.consumed[source]
+            && self.bindings[index][source]
+                .as_ref()
+                .is_some_and(|binding| layer.behavior[source].held(binding) || state.value != 0);
+        (state, held)
+    }
+
     /// 异步插件结果只重做归并，不重复执行切换或连发。
     pub(crate) fn remix(&mut self, contributions: &[OutputFrame]) -> GamepadOutput {
         let input = &self.last_input;
         let active_layer = self.state.shifts.layer;
         let profile = &self.profiles[active_layer];
         let bindings = &self.bindings[active_layer];
+        let plugins = &self.plugin_bindings[active_layer];
         let layer = &mut self.state.layers[active_layer];
         let output = &mut self.output;
         output.prepare();
@@ -317,40 +329,41 @@ impl Mapper {
             else {
                 continue;
             };
-            let mut state = layer.states[source];
+            let state = layer.states[source];
             let button = source.output_button();
-            let (target, contribution) = if let Target::Plugin { plugin } = &binding.target {
-                output.record_plugin_button(
-                    source,
-                    plugin.clone(),
-                    state,
-                    layer.behavior[source].held(binding),
-                );
-                if matches!(source, PressSource::Touchpad(_, TouchpadAction::Touch)) {
-                    // 轻触提供插件输入，只有插件显式贡献才会产生按键输出。
-                    state = ButtonState::default();
+            let gamepad = match binding.target {
+                Target::Keyboard { keyboard } if state.pressed => {
+                    output.keyboard.press(keyboard);
+                    continue;
                 }
-                (
-                    button.into(),
-                    output.plugin_button(plugin, source, contributions),
-                )
-            } else {
-                (binding.target.clone(), ButtonState::default())
+                Target::Mouse { mouse } if state.pressed => {
+                    output.mouse.press(mouse);
+                    continue;
+                }
+                Target::Keyboard { .. } | Target::Mouse { .. } | Target::System { .. } => continue,
+                Target::Gamepad { gamepad } => gamepad,
+                Target::Plugin { .. } => {
+                    if let Some(contribution) = plugins.button_contribution(
+                        source,
+                        &self.state.plugin_owners,
+                        contributions,
+                    ) {
+                        merge_button(&mut output.buttons[button.into()], contribution);
+                    }
+                    // 轻触只提交插件输入，按键输出必须来自插件的显式贡献。
+                    if matches!(source, PressSource::Touchpad(_, TouchpadAction::Touch)) {
+                        continue;
+                    }
+                    button
+                }
             };
-            let state =
-                if let Some(trigger) = button.trigger_axis().filter(|_| target == button.into()) {
-                    layer.triggers[trigger].direct = Some(state);
-                    ButtonState::default()
-                } else {
-                    state
-                };
-            output.merge(
-                target,
-                ButtonState {
-                    pressed: state.pressed || contribution.pressed,
-                    value: state.value.max(contribution.value),
-                },
-            );
+            if gamepad == button
+                && let Some(axis) = button.trigger_axis()
+            {
+                layer.triggers[axis].direct = Some(state);
+            } else {
+                merge_button(&mut output.buttons[gamepad.into()], state);
+            }
         }
 
         let axes = AxisTable::from_fn(|axis| match profile.axis(axis) {
@@ -360,7 +373,12 @@ impl Mapper {
                         .control(axis)
                         .and_then(AxisInput::stick)
                         .unwrap_or_default();
-                    (state, output.stick_contribution(config, contributions))
+                    (
+                        state,
+                        plugins
+                            .stick_contribution(axis, contributions)
+                            .unwrap_or_default(),
+                    )
                 } else {
                     Default::default()
                 };
@@ -380,7 +398,7 @@ impl Mapper {
                         .unwrap_or_default();
                     let mut mapped = trigger.direct.unwrap_or_default();
                     if let Some(contribution) =
-                        output.trigger_contribution(axis, config, contributions)
+                        plugins.trigger_contribution(axis, output.triggers[axis], contributions)
                     {
                         // 其他映射来源已经校准，只处理本轴的原始行程与贡献。
                         let base = trigger
@@ -394,7 +412,7 @@ impl Mapper {
                         trigger.output = processor;
                         mapped.pressed |= contribution.pressed;
                     }
-                    output.merge(button.into(), mapped);
+                    merge_button(&mut output.buttons[source], mapped);
                 }
                 AxisOutput::Trigger(std::mem::take(&mut output.buttons[source]))
             }
@@ -412,9 +430,7 @@ impl Mapper {
                 return true;
             }
             let mapped = match bindings[source].as_ref().map(|binding| &binding.target) {
-                Some(Target::Plugin { .. }) => {
-                    self.plugin_bindings[active_layer].buttons[source].is_some()
-                }
+                Some(Target::Plugin { .. }) => plugins.buttons[source].is_some(),
                 target => target.is_some(),
             };
             !self.state.consumed[source] && !mapped

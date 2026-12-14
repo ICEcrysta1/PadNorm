@@ -57,7 +57,7 @@ impl Active {
         let received = next.is_some();
         self.plugins
             .poll((!received).then_some(INPUT_POLL_INTERVAL));
-        self.mapping.detach_plugins(self.plugins.detached());
+        self.mapping.detach_plugins(self.plugins.take_detached());
         let started = Instant::now();
         let mut mapped = if let Some(sample) = next {
             self.mapping.apply(sample, self.plugins.outputs())
@@ -65,13 +65,14 @@ impl Active {
             self.mapping.reapply(self.plugins.outputs())
         };
         let invalidated = self.mapping.take_invalidated_plugins();
-        if !invalidated.is_empty() {
-            self.plugins.invalidate_outputs(&invalidated);
-            mapped = self.mapping.remix(self.plugins.outputs());
-        }
+        self.plugins.invalidate_outputs(&invalidated);
         let frames = self.mapping.plugin_inputs();
-        if self.plugins.submit_input(frames, received) {
-            self.mapping.detach_plugins(self.plugins.detached());
+        let changed = self.plugins.submit_input(frames, received);
+        if changed {
+            self.mapping.detach_plugins(self.plugins.take_detached());
+        }
+        // 切层失效和输入提交引起的贡献变化合在同一次归并中处理。
+        if changed || !invalidated.is_empty() {
             mapped = self.mapping.remix(self.plugins.outputs());
         }
         // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。

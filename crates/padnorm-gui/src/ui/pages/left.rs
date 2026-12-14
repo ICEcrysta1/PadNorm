@@ -152,11 +152,14 @@ impl Sidebar {
         &mut self,
         updates: impl Iterator<Item = DeviceUpdate>,
     ) -> bool {
-        let selected_model = self.selected_model();
+        let mut preview = None;
         let mut inventory_changed = false;
         for update in updates {
             match update {
                 DeviceUpdate::Inventory(devices) => {
+                    if !inventory_changed && self.debug {
+                        preview = self.selected_model();
+                    }
                     self.devices = devices;
                     inventory_changed = true;
                 }
@@ -177,8 +180,14 @@ impl Sidebar {
         if !inventory_changed {
             return false;
         }
+        // 先排列卡片，选区失效时才能回退到实际显示的第一台设备。
+        self.devices.sort_by_cached_key(|device| {
+            (
+                DEVICES.iter().position(|&model| model == device.info.model),
+                connected_device_name(&device.info.name).to_lowercase(),
+            )
+        });
         // 重枚举后保留同一实体，选区和卡片都使用最新清单的路径拼写。
-        let preview = selected_model.filter(|_| self.debug);
         self.selected = self
             .selected_device()
             .or_else(|| {
@@ -188,13 +197,6 @@ impl Sidebar {
             .map(Selection::device)
             .or_else(|| preview.map(|model| Selection::Preview(model.id)))
             .or_else(|| self.devices.first().map(Selection::device));
-        // 排序不改变已有选区，同型号的多台设备按卡片名称排列。
-        self.devices.sort_by_cached_key(|device| {
-            (
-                DEVICES.iter().position(|&model| model == device.info.model),
-                connected_device_name(&device.info.name).to_lowercase(),
-            )
-        });
         true
     }
 

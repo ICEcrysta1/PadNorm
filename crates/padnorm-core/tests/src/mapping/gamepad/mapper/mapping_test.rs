@@ -566,7 +566,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         );
         set_button(&mut input, GamepadButton::LeftTrigger, 50);
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
-        mapper.apply(input, &[]);
+        let native = mapper.apply(input, &[]);
         let frames = mapper.plugin_inputs();
         assert_eq!(frames.len(), 1);
         assert!(!frames[0].frame.controls.buttons["action"].pressed);
@@ -603,6 +603,8 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         assert_eq!(mapped.button(GamepadButton::LeftTrigger).value, 50);
         assert!((mapped.stick(Axis::RightStick).position[0] - 1.0 / 3.0).abs() < 1e-12);
         assert_eq!(mapped.button(GamepadButton::RightTrigger).value, 136);
+        mapper.detach_plugins(std::iter::once(0));
+        assert!(mapper.remix(&contributions) == native);
     }
 }
 
@@ -1182,7 +1184,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
             let input = face_buttons(pressed);
             let output = mapper.apply(input, &[]);
             assert_eq!(
-                mapper.output.plugins[&plugin],
+                mapper.plugin_inputs()[0].frame.controls.buttons["action"],
                 ButtonState {
                     pressed: expected,
                     value: if expected { 255 } else { 0 }
@@ -1193,7 +1195,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
             }
         }
         mapper.replace(Profile::default());
-        assert!(mapper.output.plugins.is_empty());
+        assert!(mapper.plugin_inputs()[0].sources.is_empty());
     }
 }
 
@@ -1337,6 +1339,14 @@ fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
         layer.binding_mut(GamepadButton::South).unwrap().target = target.clone();
         layer.touchpad.left.touch = Some(ButtonBinding::identity(target));
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
+        let mut contributions = [OutputFrame::default(), OutputFrame::default()];
+        contributions[index].buttons.insert(
+            "action".into(),
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
         for (button, contact) in [
             (true, None),
             (true, touch),
@@ -1377,6 +1387,12 @@ fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
                     .get("action")
                     .map(|config| config.source.as_str()),
                 source
+            );
+            let mixed = mapper.remix(&contributions);
+            assert_eq!(mixed.button(GamepadButton::South).pressed, !local || button);
+            assert_eq!(
+                mixed.button(GamepadButton::Touchpad).pressed,
+                !local || (!button && contact.is_some())
             );
         }
     }

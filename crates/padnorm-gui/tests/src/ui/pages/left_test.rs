@@ -158,9 +158,9 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
-                device("1", "edge One Wireless Controller", edge),
                 device("3", "8BitDo Pro 2", xbox),
                 device("2", "Edge One SE control", edge),
+                device("1", "edge One Wireless Controller", edge),
             ]),
             DeviceUpdate::Session {
                 id: "1".into(),

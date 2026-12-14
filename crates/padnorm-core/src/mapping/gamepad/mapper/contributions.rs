@@ -8,6 +8,7 @@ use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
+use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::TriggerContribution;
 
 use super::mapping::Mapper;
@@ -34,9 +35,6 @@ pub(super) struct Output {
     modes: Vec<BindingMode>,
     pub(super) keyboard: KeyboardState,
     pub(super) mouse: MouseState,
-    pub(super) plugins: BTreeMap<crate::plugins::ButtonTarget, ButtonState>,
-    plugin_sources: PressTable<Option<(crate::plugins::ButtonTarget, ButtonState, bool)>>,
-    pub(super) button_owners: BTreeMap<crate::plugins::ButtonTarget, PressSource>,
     pub(super) triggers: AxisTable<ButtonState>,
     pub(super) buttons: PressTable<ButtonState>,
 }
@@ -71,116 +69,28 @@ impl Output {
             registry,
             keyboard: KeyboardState::default(),
             mouse: MouseState::default(),
-            plugins: BTreeMap::new(),
-            plugin_sources: PressTable::default(),
-            button_owners: BTreeMap::new(),
             triggers: AxisTable::default(),
             buttons: PressTable::default(),
         }
     }
+
     pub(super) fn prepare(&mut self) {
         self.keyboard = KeyboardState::default();
         self.mouse = MouseState::default();
-        self.plugins.clear();
-        self.plugin_sources = PressTable::default();
         self.triggers = AxisTable::default();
         self.buttons = PressTable::default();
     }
+}
 
-    pub(super) fn record_plugin_button(
-        &mut self,
-        source: PressSource,
-        target: crate::plugins::ButtonTarget,
-        state: ButtonState,
-        held: bool,
-    ) {
-        self.plugin_sources[source] = Some((target.clone(), state, held || state.value != 0));
-        self.merge(Target::Plugin { plugin: target }, state);
-    }
-
-    pub(super) fn plugin_button(
-        &self,
-        target: &crate::plugins::ButtonTarget,
-        source: PressSource,
-        contributions: &[OutputFrame],
-    ) -> ButtonState {
-        let Some(plugin) = target.plugin(&self.registry) else {
-            return ButtonState::default();
-        };
-        if self.modes[plugin] == BindingMode::Local
-            && self.button_owners.get(target) != Some(&source)
-        {
-            return ButtonState::default();
-        }
-        contributions
-            .get(plugin)
-            .and_then(|output| output.buttons.get(&target.key().id))
-            .copied()
-            .unwrap_or_default()
-    }
-
-    pub(super) fn stick_contribution(
-        &self,
-        config: &StickConfig,
-        contributions: &[OutputFrame],
-    ) -> padnorm_plugin_api::StickContribution {
-        config
-            .plugin
-            .as_ref()
-            .and_then(|target| {
-                let plugin = target.plugin(&self.registry)?;
-                contributions
-                    .get(plugin)?
-                    .sticks
-                    .get(&target.key().id)
-                    .copied()
-            })
-            .unwrap_or_default()
-    }
-
-    pub(super) fn trigger_contribution(
-        &self,
-        axis: Axis,
-        config: &TriggerConfig,
-        contributions: &[OutputFrame],
-    ) -> Option<TriggerContribution> {
-        config.plugin.as_ref().and_then(|target| {
-            let plugin = target.plugin(&self.registry)?;
-            if self.modes[plugin] == BindingMode::Local {
-                let ButtonState { value, pressed } = self.triggers[axis];
-                if !pressed && value == 0 {
-                    return None;
-                }
-            }
-            contributions
-                .get(plugin)?
-                .triggers
-                .get(&target.key().id)
-                .copied()
-        })
-    }
-
-    pub(super) fn merge(&mut self, target: Target, state: ButtonState) {
-        match target {
-            Target::Keyboard { keyboard } if state.pressed => self.keyboard.press(keyboard),
-            Target::Mouse { mouse } if state.pressed => self.mouse.press(mouse),
-            Target::Plugin { plugin } => {
-                let target = self.plugins.entry(plugin).or_default();
-                target.pressed |= state.pressed;
-                target.value = target.value.max(state.value);
-            }
-            Target::Keyboard { .. } | Target::Mouse { .. } | Target::System { .. } => {}
-            Target::Gamepad { gamepad } => {
-                let target = &mut self.buttons[gamepad.into()];
-                target.pressed |= state.pressed;
-                target.value = target.value.max(state.value);
-            }
-        }
-    }
+/// 按下状态与行程彼此独立，合并普通按键时分别取并集和最大值。
+pub(super) fn merge_button(target: &mut ButtonState, state: ButtonState) {
+    target.pressed |= state.pressed;
+    target.value = target.value.max(state.value);
 }
 
 #[derive(Default)]
 pub(super) struct PluginOwners {
+    local: PressTable<bool>,
     held_since: PressTable<Option<u64>>,
     report: u64,
 }
@@ -209,7 +119,58 @@ pub(super) struct PluginBinding {
 #[derive(Default)]
 pub(super) struct LayerPlugins {
     pub(super) buttons: PressTable<Option<PluginBinding>>,
+    /// 同一逻辑按键的来源只在绑定变化时分组。
+    button_groups: Vec<Vec<PressSource>>,
     axes: AxisTable<Option<(PluginBinding, Arc<AxisConfig>)>>,
+}
+
+impl LayerPlugins {
+    pub(super) fn button_contribution(
+        &self,
+        source: PressSource,
+        owners: &PluginOwners,
+        contributions: &[OutputFrame],
+    ) -> Option<ButtonState> {
+        let binding = self.buttons[source].as_ref()?;
+        if binding.config.is_some() && !owners.local[source] {
+            return None;
+        }
+        contributions
+            .get(binding.plugin)?
+            .buttons
+            .get(&binding.control_id)
+            .copied()
+    }
+
+    pub(super) fn stick_contribution(
+        &self,
+        axis: Axis,
+        contributions: &[OutputFrame],
+    ) -> Option<StickContribution> {
+        let (binding, _) = self.axes[axis].as_ref()?;
+        contributions
+            .get(binding.plugin)?
+            .sticks
+            .get(&binding.control_id)
+            .copied()
+    }
+
+    pub(super) fn trigger_contribution(
+        &self,
+        axis: Axis,
+        state: ButtonState,
+        contributions: &[OutputFrame],
+    ) -> Option<TriggerContribution> {
+        let (binding, _) = self.axes[axis].as_ref()?;
+        if binding.config.is_some() && !state.pressed && state.value == 0 {
+            return None;
+        }
+        contributions
+            .get(binding.plugin)?
+            .triggers
+            .get(&binding.control_id)
+            .copied()
+    }
 }
 
 impl Mapper {
@@ -232,14 +193,14 @@ impl Mapper {
     }
 
     pub(super) fn prepare_plugin_bindings(&mut self) {
-        let registry = self.output.registry.clone();
+        let registry = &self.output.registry;
         for (layer, profile) in self.profiles.iter().enumerate() {
             let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| {
                 let config = match self.output.modes[plugin] {
                     BindingMode::Inactive => return None,
                     BindingMode::Shared => None,
                     BindingMode::Local => {
-                        Some(Arc::new(profile.binding_config(slot, key, &registry)))
+                        Some(Arc::new(profile.binding_config(slot, key, registry)))
                     }
                 };
                 Some(PluginBinding {
@@ -249,18 +210,22 @@ impl Mapper {
                     control_id: key.id.clone(),
                 })
             };
+            let mut groups = BTreeMap::<_, Vec<_>>::new();
             self.plugin_bindings[layer] = LayerPlugins {
                 buttons: PressTable::from_fn(|source| {
                     let Target::Plugin { plugin } = &self.bindings[layer][source].as_ref()?.target
                     else {
                         return None;
                     };
-                    entry(
+                    let binding = entry(
                         PluginSlot::Button(source),
-                        plugin.plugin(&registry)?,
+                        plugin.plugin(registry)?,
                         plugin.key(),
-                    )
+                    )?;
+                    groups.entry(plugin).or_default().push(source);
+                    Some(binding)
                 }),
+                button_groups: groups.into_values().collect(),
                 axes: AxisTable::from_fn(|axis| {
                     if !self.capabilities.has_axis(axis) {
                         return None;
@@ -269,7 +234,7 @@ impl Mapper {
                         AxisConfig::Stick(config) => {
                             let target = config.plugin.as_ref()?;
                             (
-                                target.plugin(&registry)?,
+                                target.plugin(registry)?,
                                 target.key(),
                                 AxisConfig::Stick(StickConfig {
                                     plugin: None,
@@ -280,7 +245,7 @@ impl Mapper {
                         AxisConfig::Trigger(config) => {
                             let target = config.plugin.as_ref()?;
                             (
-                                target.plugin(&registry)?,
+                                target.plugin(registry)?,
                                 target.key(),
                                 AxisConfig::Trigger(TriggerConfig {
                                     plugin: None,
@@ -292,6 +257,13 @@ impl Mapper {
                     Some((entry(PluginSlot::Axis(axis), plugin, key)?, Arc::new(curve)))
                 }),
             };
+        }
+        let active = &self.plugin_bindings[self.state.shifts.layer];
+        for source in PressSource::all() {
+            if active.buttons[source].is_none() {
+                self.state.plugin_owners.held_since[source] = None;
+                self.state.plugin_owners.local[source] = false;
+            }
         }
     }
 
@@ -317,7 +289,7 @@ impl Mapper {
 
     pub(crate) fn plugin_inputs(&mut self) -> Vec<PluginInput> {
         use padnorm_plugin_api::InputFrameData;
-        let registry = self.output.registry.clone();
+        let registry = &self.output.registry;
         let raw = &self.last_input;
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
         // 停用和纯主题插件只占索引，不构建动态数据或触发其他会话重复收帧。
@@ -350,37 +322,38 @@ impl Mapper {
                 }
             })
             .collect();
-        for (target, state) in &self.output.plugins {
-            if let Some(plugin) = target.plugin(&registry)
-                && self.output.modes[plugin] == BindingMode::Shared
-            {
-                frames[plugin]
-                    .frame
-                    .controls
-                    .buttons
-                    .insert(target.key().id.clone(), *state);
-            }
+        if raw_state.is_none() {
+            return frames;
         }
         self.state.plugin_owners.report += 1;
-        let mut button_owners = BTreeMap::new();
-        for source in PressSource::all() {
-            let state = self.output.plugin_sources[source].as_ref();
-            let held = self
-                .state
-                .plugin_owners
-                .held_since(source, state.is_some_and(|(_, _, held)| *held));
-            if let (Some((target, state, _)), Some(since)) = (state, held)
-                && let Some(binding) = &bindings.buttons[source]
-            {
-                let candidate = (since, source, *state, binding);
-                let owner = button_owners.entry(target).or_insert(candidate);
-                if (since, source) < (owner.0, owner.1) {
-                    *owner = candidate;
+        self.state.plugin_owners.local = PressTable::default();
+        for sources in &bindings.button_groups {
+            let mut owner = None;
+            for &source in sources {
+                let Some(binding) = &bindings.buttons[source] else {
+                    continue;
+                };
+                let (state, held) = self.plugin_button_input(source);
+                if binding.config.is_none()
+                    && let Some(target) = frames[binding.plugin]
+                        .frame
+                        .controls
+                        .buttons
+                        .get_mut(&binding.control_id)
+                {
+                    merge_button(target, state);
+                }
+                // 共享按键也要报告最早按住的来源，交接时由运行时复位插件。
+                if let Some(since) = self.state.plugin_owners.held_since(source, held)
+                    && owner
+                        .is_none_or(|(first, previous, _, _)| (since, source) < (first, previous))
+                {
+                    owner = Some((since, source, state, binding));
                 }
             }
-        }
-        self.output.button_owners.clear();
-        for (target, (_, source, state, binding)) in button_owners {
+            let Some((_, source, state, binding)) = owner else {
+                continue;
+            };
             let input = &mut frames[binding.plugin];
             input
                 .sources
@@ -390,12 +363,10 @@ impl Mapper {
                     .frame
                     .binding_config
                     .insert(binding.control_id.clone(), config.clone());
-                input
-                    .frame
-                    .controls
-                    .buttons
-                    .insert(binding.control_id.clone(), state);
-                self.output.button_owners.insert(target.clone(), source);
+                if let Some(target) = input.frame.controls.buttons.get_mut(&binding.control_id) {
+                    *target = state;
+                }
+                self.state.plugin_owners.local[source] = true;
             }
         }
 
