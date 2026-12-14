@@ -28,8 +28,8 @@ pub(super) const STEAM_CONTROLLER: GamepadVisuals = GamepadVisuals {
     guide: include_str!("Vector/steamdeck_button_guide.svg"),
     misc1: include_str!("Vector/steamdeck_button_quickaccess.svg"),
     misc2: navigation::GAMEPAD,
-    misc3: include_str!("Vector/steamdeck_stick_top_l.svg"),
-    misc4: include_str!("Vector/steamdeck_stick_top_r.svg"),
+    misc3: include_str!("Vector/steamdeck_stick_l_press.svg"),
+    misc4: include_str!("Vector/steamdeck_stick_r_press.svg"),
     misc5: include_str!("Vector/controller_steamdeck.svg"),
     misc6: include_str!("Vector/controller_steamdeck.svg"),
     touchpads: &[

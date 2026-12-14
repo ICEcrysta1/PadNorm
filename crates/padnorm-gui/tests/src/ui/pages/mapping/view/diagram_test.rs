@@ -893,17 +893,17 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
 
 #[test]
 fn external_controls_route_around_face_buttons_without_changing_x_departure() {
-    for device in DEVICES {
-        let builtin = Builtin::load(device, Touchpads::default()).unwrap();
+    for (device, split) in layouts() {
+        let builtin = Builtin::load(device, split).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
-            let face_bounds = layout
+            let mut faces = layout
                 .targets
                 .iter()
                 .filter(|target| target.selection.is_face_button())
-                .map(|target| target.source.bounds())
-                .reduce(|bounds, other| bounds.union(&other))
-                .unwrap();
+                .map(|target| target.source)
+                .collect::<Vec<_>>();
+            faces.push(face_center_hull(&layout.targets).unwrap());
             for (target, route) in layout.targets.iter().zip(&layout.routes) {
                 assert!(
                     route.len() >= 2,
@@ -921,7 +921,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                     assert!(
                         route
                             .windows(2)
-                            .all(|pair| !Obstacle::Rectangle(face_bounds).hits(pair[0], pair[1])),
+                            .all(|pair| faces.iter().all(|face| !face.hits(pair[0], pair[1]))),
                         "{} at {size:?}: 外部引线穿过四主键区域 {route:?}",
                         target.selection.label(device,device.input_capabilities())
                     );
@@ -1174,9 +1174,9 @@ fn resizing_keeps_the_same_routes_during_drag_and_when_textures_arrive() {
 }
 
 #[test]
-fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
-    for device in DEVICES.iter().filter(|device| device.touchpads.len() == 1) {
-        let builtin = Builtin::load(device, Touchpads::default()).unwrap();
+fn stick_and_press_leaders_overlap_as_they_leave_the_outline() {
+    for (device, split) in layouts().filter(|(device, _)| !device.touchpads.is_empty()) {
+        let builtin = Builtin::load(device, split).unwrap();
         for size in SIZES {
             let layout = builtin.routed_layout(size);
             let route = |selection| {
@@ -1193,6 +1193,17 @@ fn dualsense_stick_and_press_leaders_overlap_as_they_leave_the_outline() {
             ] {
                 let stick = route(axis);
                 let press = route(Selection::Button(button));
+                if device == &models::STEAM_CONTROLLER {
+                    for points in [stick, press] {
+                        let [from, bend, join, end] = points.as_slice() else {
+                            panic!("{size:?} {axis:?} 应仅有两个转折：{points:?}");
+                        };
+                        assert_eq!(from.y, bend.y);
+                        assert_eq!(join.y, end.y);
+                        assert!(((join.x - bend.x).abs() - (join.y - bend.y).abs()).abs() < 0.001);
+                    }
+                    assert_eq!(stick[1], press[1]);
+                }
                 let [start, next] = *stick.first_chunk::<2>().unwrap();
                 let direction = (next - start) / start.distance(next);
                 let [press_start, press_next] = *press.first_chunk::<2>().unwrap();
