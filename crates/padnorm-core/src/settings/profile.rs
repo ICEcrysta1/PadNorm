@@ -292,12 +292,14 @@ impl Profile {
         };
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
             for (index, (layer, layer_value)) in profile.layers.iter_mut().zip(layers).enumerate() {
+                let recover_binding = |value: &Value| {
+                    let binding = ButtonBinding::deserialize(value).ok()?;
+                    validate_binding(&binding, index).is_ok().then_some(binding)
+                };
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
                     for (name, binding_value) in buttons {
                         if let Some(button) = GamepadButton::from_name(name)
-                            && let Ok(binding) =
-                                serde_json::from_value::<ButtonBinding>(binding_value.clone())
-                            && binding.validate().is_ok()
+                            && let Some(binding) = recover_binding(binding_value)
                         {
                             layer.buttons.insert(button, binding);
                         }
@@ -323,10 +325,7 @@ impl Profile {
                             if let Some(value) = board
                                 .get(side.name())
                                 .and_then(|region| region.get(action.name()))
-                                && let Ok(binding) =
-                                    serde_json::from_value::<ButtonBinding>(value.clone())
-                                && binding.validate().is_ok()
-                                && !matches!(binding.target, Target::System { system } if system.layer() == index)
+                                && let Some(binding) = recover_binding(value)
                             {
                                 layer.set_touchpad_binding(id.region(side), action, Some(binding));
                             }
@@ -397,15 +396,7 @@ impl Profile {
                     .into_iter()
                     .flat_map(|id| layer.touchpads[id].bindings()),
             ) {
-                binding.validate()?;
-                if let Target::System { system } = binding.target
-                    && system.layer() == index
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        message::err_mapping_self_shift(&index, &system),
-                    ));
-                }
+                validate_binding(binding, index)?;
             }
         }
         Ok(())
@@ -437,6 +428,19 @@ impl Profile {
     pub fn to_yaml(&self) -> io::Result<String> {
         serde_saphyr::to_string(self).map_err(io::Error::other)
     }
+}
+
+fn validate_binding(binding: &ButtonBinding, index: usize) -> io::Result<()> {
+    binding.validate()?;
+    if let Target::System { system } = binding.target
+        && system.layer() == index
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            message::err_mapping_self_shift(&index, &system),
+        ));
+    }
+    Ok(())
 }
 
 /// 仅在合并破坏同组约束时退回合法草稿，其他修改单位不受影响。

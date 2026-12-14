@@ -420,10 +420,10 @@ impl Mapper {
             if self.capabilities.touchpad(id).fingers == 0 {
                 return None;
             }
-            Some(input.touchpads[id].positions().map(|slot| {
-                slot.filter(|[x, _]| {
+            Some(input.touchpads[id].contacts.map(|slot| {
+                slot.filter(|contact| {
                     let side = if self.touchpad_split[id] {
-                        TouchpadSide::half_at(*x)
+                        TouchpadSide::half_at(contact.x)
                     } else {
                         TouchpadSide::Whole
                     };

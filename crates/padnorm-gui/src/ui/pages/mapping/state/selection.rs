@@ -29,7 +29,11 @@ impl Selection {
             .into_iter()
             .map(Self::Button)
             .chain([Self::LeftStick, Self::RightStick])
-            .chain(TouchpadId::ALL.into_iter().flat_map(|id| TouchpadSide::ALL.map(|side| Self::Touchpad(id.region(side)))))
+            .chain(
+                TouchpadId::ALL
+                    .into_iter()
+                    .flat_map(|id| TouchpadSide::ALL.map(|side| Self::Touchpad(id.region(side)))),
+            )
     }
 
     pub(in crate::ui::pages::mapping) fn available(

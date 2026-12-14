@@ -46,7 +46,7 @@ crates/
     │   ├── lib.rs                   虚拟端点与 VIIPER C ABI 分派，注册反馈并提交中立帧后发布设备，按协议编码提交映射帧及释放设备
     │   ├── server.rs                定位并复用运行库、绑定 USB/IP 端口、分配总线、按设备合并各协议的分通道反馈及退出清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
-    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈，单板保留触点槽，双板分别映射左右半幅
+    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈，单板保留原生槽，双板映射左右半幅并按接触顺序补空槽
     │   ├── nintendo_switch_pro.rs   Nintendo Switch Pro 系列的编码与反馈，当前输出为 Nintendo Switch 2 Pro
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误

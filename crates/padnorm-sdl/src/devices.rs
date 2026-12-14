@@ -728,8 +728,10 @@ impl Pad {
                 .model
                 .touchpads
                 .get(id as usize)
-                .and_then(|pad| pad.press)
-                .or_else(|| (id == TouchpadId::First).then_some(GamepadButton::Touchpad))
+                .map_or_else(
+                    || (touchpads == 1).then_some(GamepadButton::Touchpad),
+                    |pad| pad.press,
+                )
                 .filter(|&button| self.sample.control(button).is_some());
             let capability = TouchpadCapability { fingers, press };
             let old = &previous.touchpads[id];

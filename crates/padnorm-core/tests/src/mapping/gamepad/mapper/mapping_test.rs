@@ -52,7 +52,7 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
     for kind in OutputKind::ALL {
         profile.output = Some(kind);
         #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
-        let (endpoint, _, _) = padnorm_viiper::Endpoint::loopback(kind).unwrap();
+        let (mut endpoint, _, _) = padnorm_viiper::Endpoint::loopback(kind).unwrap();
         for device in DEVICES {
             let mut physical = input;
             let capabilities = device.input_capabilities();
@@ -80,10 +80,7 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
                 device.id
             );
             for id in capabilities.touchpads() {
-                assert_eq!(
-                    output.touchpads[id],
-                    Some(physical.touchpads[id].positions())
-                );
+                assert_eq!(output.touchpads[id], Some(physical.touchpads[id].contacts));
             }
             assert_eq!(Some(output.gyro), physical.gyro);
             assert_eq!(Some(output.accel), physical.accel);
@@ -91,7 +88,7 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
             #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
             {
                 assert_eq!(profile.output_kind(device), endpoint.kind());
-                endpoint.submit(&output).unwrap();
+                assert!(endpoint.submit(&output).unwrap());
             }
         }
     }
@@ -410,10 +407,7 @@ fn dual_pad_shift_and_async_results_do_not_replay_toggle_or_turbo() {
         mapper.detach_plugins(std::iter::once(0));
         let out = mapper.remix(&[contribution]);
         assert!(!out.button(Touchpad).pressed);
-        assert_eq!(
-            out.touchpads.second,
-            Some(input.touchpads.second.positions())
-        );
+        assert_eq!(out.touchpads.second, Some(input.touchpads.second.contacts));
     }
 }
 
@@ -449,7 +443,10 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
         profile.touchpad_split.first = true;
         mapper.replace(profile.clone());
         let output = mapper.apply(input, &[]);
-        assert_eq!(output.touchpads.first.unwrap(), [None, Some([0.8, 0.4])]);
+        assert_eq!(
+            output.touchpads.first.unwrap(),
+            [None, input.touchpads.first.contacts[1]]
+        );
         assert!(output.button(West).pressed && !output.button(South).pressed);
         profile.layers[0]
             .touchpads
@@ -1477,7 +1474,7 @@ fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
                 if split && !click {
                     [None; 2]
                 } else {
-                    input.touchpads.first.positions()
+                    input.touchpads.first.contacts
                 }
             );
         }
@@ -1485,7 +1482,7 @@ fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
         mapper.detach_plugins(std::iter::once(0));
         assert_eq!(
             mapper.apply(input, &[]).touchpads.first.unwrap(),
-            input.touchpads.first.positions()
+            input.touchpads.first.contacts
         );
         let frames = mapper.plugin_inputs();
         assert!(frames[0].frame.controls.buttons.is_empty());
@@ -1498,7 +1495,7 @@ fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
         mapper.set_plugin_registry(Arc::default());
         assert_eq!(
             mapper.apply(input, &[]).touchpads.first.unwrap(),
-            input.touchpads.first.positions()
+            input.touchpads.first.contacts
         );
     }
 }

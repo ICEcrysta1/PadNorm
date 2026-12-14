@@ -18,6 +18,7 @@ use crate::TouchpadSide;
 use crate::Touchpads;
 use crate::models::InputCapabilities;
 use crate::models::TouchpadCapability;
+use crate::models::ordinary_buttons;
 
 /// 实体控件集合编译期固定，用定长数组承载；None 表示设备不支持该控件。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -30,6 +31,10 @@ pub struct RawInput {
 }
 
 impl RawInput {
+    fn touchpad_capabilities(&self) -> [TouchpadCapability; 2] {
+        TouchpadId::ALL.map(|id| self.touchpads[id].capability)
+    }
+
     pub fn capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
             GamepadButton::ALL
@@ -38,7 +43,7 @@ impl RawInput {
             Axis::ALL
                 .into_iter()
                 .filter(|&axis| self.control(axis).is_some()),
-            &TouchpadId::ALL.map(|id| self.touchpads[id].capability),
+            &self.touchpad_capabilities(),
         )
     }
 
@@ -104,10 +109,7 @@ impl From<&RawInput> for InputState {
                 let pad = &raw.touchpads[id];
                 (pad.capability.fingers > 0).then(|| TouchpadState {
                     fingers: pad.capability.fingers,
-                    pressed: pad
-                        .capability
-                        .press
-                        .map(|button| raw.control(button).is_some_and(|v| v.pressed)),
+                    pressed: raw.touchpad_press(pad.capability),
                     contacts: pad.contacts,
                 })
             }),
@@ -115,11 +117,8 @@ impl From<&RawInput> for InputState {
             accel: raw.accel,
             ..Self::default()
         };
-        for source in GamepadButton::ALL {
+        for source in ordinary_buttons(GamepadButton::ALL, &raw.touchpad_capabilities()) {
             if let (Control::Button(button), Some(value)) = (source.control(), raw.control(source))
-                && !TouchpadId::ALL
-                    .into_iter()
-                    .any(|id| raw.touchpads[id].capability.press == Some(source))
             {
                 state.buttons.insert(button, value);
             }
@@ -151,25 +150,21 @@ impl Touchpad {
             }
         }
     }
-
-    pub fn positions(&self) -> [Option<[f32; 2]>; 2] {
-        self.contacts
-            .map(|slot| slot.map(|contact| [contact.x, contact.y]))
-    }
 }
 
 impl RawInput {
-    fn pressed(&self, pad: TouchpadCapability) -> bool {
+    fn touchpad_press(&self, pad: TouchpadCapability) -> Option<bool> {
         pad.press
-            .and_then(|button| self.control(button))
-            .is_some_and(|state| state.pressed)
+            .map(|button| self.control(button).is_some_and(|state| state.pressed))
     }
 
     /// 分区尚无位置历史时，只让相应物理板的原生点击直通。
     pub fn unlocated_press(&self, capabilities: InputCapabilities, split: Touchpads<bool>) -> bool {
         capabilities.touchpads().any(|id| {
             split[id]
-                && self.pressed(capabilities.touchpad(id))
+                && self
+                    .touchpad_press(capabilities.touchpad(id))
+                    .unwrap_or(false)
                 && !self.touchpads[id].recent.contains(&true)
         })
     }
@@ -190,7 +185,9 @@ impl RawInput {
                 return ButtonState::default();
             }
             let pad = &self.touchpads[region.pad];
-            let click = self.pressed(capabilities.touchpad(region.pad));
+            let click = self
+                .touchpad_press(capabilities.touchpad(region.pad))
+                .unwrap_or(false);
             let whole = region.side == TouchpadSide::Whole;
             let pressed = match action {
                 TouchpadAction::Touch => {

@@ -45,10 +45,22 @@ fn layers_roundtrip_and_reject_self_shift() {
             profile.layers[layer].binding_mut(source).unwrap().target = source.into();
         }
     }
-    profile.layers[1].touchpads.first.left.touch = Some(ButtonBinding::identity(Target::System {
+    profile.layers[1]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    let expected = profile.clone();
+    let invalid = ButtonBinding::identity(Target::System {
         system: SystemButton::Shift1,
-    }));
+    });
+    profile.layers[1].touchpads.first.left.touch = Some(invalid.clone());
     assert!(profile.validate().is_err());
+    profile.layers[1]
+        .buttons
+        .insert(GamepadButton::South, invalid);
+    let yaml = profile.to_yaml().unwrap();
+    assert!(Profile::parse(&yaml).is_err());
+    assert_eq!(Profile::repair(&yaml).unwrap(), expected);
     for yaml in [
         "{system: shift4}",
         "{system: shift1, keyboard: w}",

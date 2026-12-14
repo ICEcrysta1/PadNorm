@@ -30,8 +30,8 @@ type Listen<T> = unsafe extern "C" fn(usize, T) -> u8;
 
 // 函数指针与 C 报告布局一一对应，加载后每帧直接调用。
 enum Protocol {
-    DualSense(Submit<dualsense::DeviceState>),
-    DualShock4(Submit<dualsense::Ds4State>),
+    DualSense(Submit<dualsense::DeviceState>, dualsense::Encoder),
+    DualShock4(Submit<dualsense::Ds4State>, dualsense::Encoder),
     Xbox360(Submit<xbox::OutputReport>),
     NintendoSwitch2Pro(Submit<nintendo_switch_pro::DeviceState>),
 }
@@ -108,7 +108,10 @@ impl Endpoint {
             };
             match kind {
                 DualSense | DualSenseEdge => (
-                    Protocol::DualSense(server.symbol(b"SetDualSenseDeviceState\0")?),
+                    Protocol::DualSense(
+                        server.symbol(b"SetDualSenseDeviceState\0")?,
+                        dualsense::Encoder::default(),
+                    ),
                     server.symbol(b"RemoveDualSense\0")?,
                     create_hid(
                         if kind == DualSense {
@@ -120,7 +123,10 @@ impl Endpoint {
                     )?,
                 ),
                 DualShock4 => (
-                    Protocol::DualShock4(server.symbol(b"SetDS4DeviceState\0")?),
+                    Protocol::DualShock4(
+                        server.symbol(b"SetDS4DeviceState\0")?,
+                        dualsense::Encoder::default(),
+                    ),
                     server.symbol(b"RemoveDS4\0")?,
                     create_hid(b"CreateDS4\0", &mut device)?,
                 ),
@@ -163,12 +169,12 @@ impl Endpoint {
         let server = &endpoint.server;
         let registered = unsafe {
             match endpoint.protocol {
-                Protocol::DualSense(_) => server
+                Protocol::DualSense(..) => server
                     .symbol::<Listen<dualsense::Callback>>(b"SetDualSenseOutputCallback\0")?(
                     device,
                     dualsense::feedback,
                 ),
-                Protocol::DualShock4(_) => server
+                Protocol::DualShock4(..) => server
                     .symbol::<Listen<dualsense::Ds4Callback>>(b"SetDS4OutputCallback\0")?(
                     device,
                     dualsense::ds4_feedback,
@@ -190,6 +196,7 @@ impl Endpoint {
         }
         endpoint.submit(&GamepadOutput::default())?;
         // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
+        let server = &endpoint.server;
         let publish: unsafe extern "C" fn(usize, u8) -> u8 =
             unsafe { server.symbol(b"PublishUSBDevice\0")? };
         if unsafe { publish(device, u8::from(local)) } == 0 {
@@ -209,29 +216,38 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    pub fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
-        let submitted = unsafe {
-            match self.protocol {
-                Protocol::DualSense(send) => send(
-                    self.device,
-                    dualsense::from_mapped(self.kind.output_buttons(), output),
+    /// 返回本帧是否已完整提交。协议需要先释放旧触点时，下一轮仍须提交最新帧。
+    pub fn submit(&mut self, output: &GamepadOutput) -> io::Result<bool> {
+        let (submitted, complete) = unsafe {
+            match &mut self.protocol {
+                Protocol::DualSense(send, encoder) => (
+                    send(
+                        self.device,
+                        encoder.dualsense(self.kind.output_buttons(), output),
+                    ),
+                    !encoder.pending_contacts,
                 ),
-                Protocol::DualShock4(send) => {
-                    send(self.device, dualsense::Ds4State::from_mapped(output))
-                }
-                Protocol::Xbox360(send) => {
-                    send(self.device, xbox::OutputReport::from_mapped(output))
-                }
-                Protocol::NintendoSwitch2Pro(send) => send(
-                    self.device,
-                    nintendo_switch_pro::DeviceState::from_mapped(output),
+                Protocol::DualShock4(send, encoder) => (
+                    send(self.device, encoder.dualshock4(output)),
+                    !encoder.pending_contacts,
+                ),
+                Protocol::Xbox360(send) => (
+                    send(self.device, xbox::OutputReport::from_mapped(output)),
+                    true,
+                ),
+                Protocol::NintendoSwitch2Pro(send) => (
+                    send(
+                        self.device,
+                        nintendo_switch_pro::DeviceState::from_mapped(output),
+                    ),
+                    true,
                 ),
             }
         };
         if submitted == 0 {
             return Err(io::Error::other(Error::Submit(self.kind)));
         }
-        Ok(())
+        Ok(complete)
     }
 }
 

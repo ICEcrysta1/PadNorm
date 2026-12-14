@@ -64,10 +64,20 @@ fn common_button_names_and_family_keycaps() {
     for (model, south, guide) in [
         (DualSenseEdge, gamepad_button_cross(), gamepad_button_ps()),
         (Xbox360, gamepad_button_a(), gamepad_button_xbox()),
-        (NintendoSwitch2Pro, gamepad_button_b(), gamepad_button_home()),
+        (
+            NintendoSwitch2Pro,
+            gamepad_button_b(),
+            gamepad_button_home(),
+        ),
     ] {
-        assert_eq!(button_label(LeftShoulder, model.model()), gamepad_left_shoulder());
-        assert_eq!(button_label(LeftTrigger, model.model()), gamepad_left_trigger());
+        assert_eq!(
+            button_label(LeftShoulder, model.model()),
+            gamepad_left_shoulder()
+        );
+        assert_eq!(
+            button_label(LeftTrigger, model.model()),
+            gamepad_left_trigger()
+        );
         assert_eq!(button_label(South, model.model()), south);
         assert_eq!(button_label(Guide, model.model()), guide);
     }
@@ -264,9 +274,13 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             asset!("PlayStation Series/Vector/playstation5_elite_fn_r"),
         ),
     ] {
-        let Icon::Svg(icon) =
-            target_icon(palette, &button.into(), output, &models::STANDARD_GAMEPAD, &icons)
-        else {
+        let Icon::Svg(icon) = target_icon(
+            palette,
+            &button.into(),
+            output,
+            &models::STANDARD_GAMEPAD,
+            &icons,
+        ) else {
             panic!("手柄目标使用内置 SVG 图标");
         };
         assert_eq!(icon.id(), expected_id(expected), "{output:?} {button:?}");
@@ -304,17 +318,23 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             asset!("Nintendo Switch 2/Vector/switch_stick_top_r"),
         ),
         (
-            Selection::Touchpad(padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Left)),
+            Selection::Touchpad(
+                padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Left),
+            ),
             DualShock4,
             asset!("PlayStation Series/Vector/playstation4_touchpad_press_left"),
         ),
         (
-            Selection::Touchpad(padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Right)),
+            Selection::Touchpad(
+                padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Right),
+            ),
             DualShock4,
             asset!("PlayStation Series/Vector/playstation4_touchpad_press_right"),
         ),
         (
-            Selection::Touchpad(padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Whole)),
+            Selection::Touchpad(
+                padnorm_core::mapping::TouchpadId::First.region(TouchpadSide::Whole),
+            ),
             DualSense,
             asset!("PlayStation Series/Vector/playstation5_touchpad_press"),
         ),
@@ -411,7 +431,11 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     .iter()
                     .filter(|target| matches!(target.selection, Selection::Touchpad(_)))
                     .count(),
-                device.input_capabilities().touchpads().map(|id|1 + usize::from(touchpad_split[id])).sum::<usize>(),
+                device
+                    .input_capabilities()
+                    .touchpads()
+                    .map(|id| 1 + usize::from(touchpad_split[id]))
+                    .sum::<usize>(),
             );
             let offset = Vector::new(
                 (size.width - presentation.size.width) / 2.0,
@@ -750,7 +774,8 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                     .prepare(theme::controller_style(palette), size.width, Some(shape))
                     .unwrap();
                 let padding = 2.0 * image.display_padding(size.width);
-                let bounds = Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
+                let bounds =
+                    Rectangle::with_size(Size::new(size.width + padding, size.height + padding));
                 let mut view: Element<'_, Message> = image.view(size);
                 let mut tree = Tree::new(&view);
                 let node = view.as_widget_mut().layout(
@@ -826,7 +851,10 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             );
             for button in [Misc2, LeftPaddle1, RightPaddle1] {
                 assert_eq!(
-                    builtin.controls.iter().any(|control| control.selection == Selection::Button(button)),
+                    builtin
+                        .controls
+                        .iter()
+                        .any(|control| control.selection == Selection::Button(button)),
                     second_generation
                 );
             }
@@ -908,13 +936,14 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                 assert!(
                     route.len() >= 2,
                     "{} at {size:?}",
-                    target.selection.label(device,device.input_capabilities())
+                    target.selection.label(device, device.input_capabilities())
                 );
                 if let Some(bounds) = layout.logo {
                     let logo = Obstacle::Rectangle(bounds);
                     assert!(
                         route.windows(2).all(|pair| !logo.hits(pair[0], pair[1])),
-                        "{} {size:?}: 引线穿过型号标记 {route:?}", device.name
+                        "{} {size:?}: 引线穿过型号标记 {route:?}",
+                        device.name
                     );
                 }
                 if !target.selection.is_face_button() {
@@ -923,7 +952,7 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                             .windows(2)
                             .all(|pair| faces.iter().all(|face| !face.hits(pair[0], pair[1]))),
                         "{} at {size:?}: 外部引线穿过四主键区域 {route:?}",
-                        target.selection.label(device,device.input_capabilities())
+                        target.selection.label(device, device.input_capabilities())
                     );
                 }
                 if device.touchpads.is_empty()
@@ -943,7 +972,14 @@ fn playstation_back_and_start_routes_clear_the_touchpad() {
         .filter(|device| device.touchpads.len() == 1)
         .flat_map(|device| [(device, false), (device, true)])
     {
-        let builtin = Builtin::load(device, Touchpads{first:split,..Default::default()}).unwrap();
+        let builtin = Builtin::load(
+            device,
+            Touchpads {
+                first: split,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         for size in SIZES
             .into_iter()
             .chain([Size::new(864.0, 535.2), Size::new(922.0, 570.0)])
@@ -1297,14 +1333,25 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
         (Selection::RightStick, false, true),
     ] {
         if ready {
-            let request = Request::for_view(size, selected, palette, Touchpads{first:split,..Default::default()});
+            let request = Request::for_view(
+                size,
+                selected,
+                palette,
+                Touchpads {
+                    first: split,
+                    ..Default::default()
+                },
+            );
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             diagram.frame = Some(frame);
         }
         let mut view = diagram.view(
             palette,
             selected,
-            Touchpads{first:split,..Default::default()},
+            Touchpads {
+                first: split,
+                ..Default::default()
+            },
             &draft,
             &changed,
             device.input_capabilities(),
@@ -1585,7 +1632,7 @@ fn all_controls_keep_a_route_when_resized() {
                         && p.y >= 0.0
                         && p.y <= size.height),
                     "{} at {size:?}: {route:?}",
-                    target.selection.label(device,device.input_capabilities())
+                    target.selection.label(device, device.input_capabilities())
                 );
                 if route.len() >= 2 {
                     assert_button_arrival(target, route);
@@ -1597,7 +1644,7 @@ fn all_controls_keep_a_route_when_resized() {
                             || delta.y.abs() < 0.001
                             || (delta.x.abs() - delta.y.abs()).abs() < 0.001,
                         "{} at {size:?}: {route:?}",
-                        target.selection.label(device,device.input_capabilities())
+                        target.selection.label(device, device.input_capabilities())
                     );
                 }
             }
@@ -1890,7 +1937,11 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
         (&models::NINTENDO_SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
-        (&models::NINTENDO_SWITCH_2_PRO, [425.0, 161.0], [425.0, 173.0]),
+        (
+            &models::NINTENDO_SWITCH_2_PRO,
+            [425.0, 161.0],
+            [425.0, 173.0],
+        ),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
         (&models::DUALSHOCK_4, [396.265, 175.46], [396.265, 182.8]),
         (
@@ -1900,10 +1951,7 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
         ),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
-        for (id, right) in [
-            ("left_shoulder", false),
-            ("right_shoulder", true),
-        ] {
+        for (id, right) in [("left_shoulder", false), ("right_shoulder", true)] {
             let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
             let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);
             let inside = point(anchor);

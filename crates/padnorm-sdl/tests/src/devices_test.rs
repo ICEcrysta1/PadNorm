@@ -277,12 +277,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
-    assert_eq!(
-        sample.touchpads.first.positions(),
-        [None, Some([0.75, 0.25])]
-    );
     let raw = padnorm_plugin_api::InputState::from(sample);
     let first = raw.touchpads[0].unwrap().contacts[1].unwrap();
+    assert_eq!(sample.touchpads.first.contacts, [None, Some(first)]);
     assert_eq!([first.x, first.y], [0.75, 0.25]);
     assert_eq!(raw.gyro, Some(gyro));
     assert_eq!(raw.accel, Some(accel));
@@ -342,7 +339,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     let both = current(&sdl);
     assert_eq!(both.contacts[1].unwrap().id, first.id);
     assert_eq!(both.contacts[0].unwrap().x, 0.125);
-    assert_ne!(both.contacts[0].unwrap().id, first.id);
+    assert!(both.contacts[0].unwrap().id > first.id);
     let remap = SDL_Event {
         gdevice: SDL_GamepadDeviceEvent {
             r#type: SDL_EVENT_GAMEPAD_REMAPPED,
@@ -354,20 +351,15 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(current(&sdl), both);
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(current(&sdl).contacts[1].unwrap().x, 0.25);
-    assert_eq!(current(&sdl).contacts[0], both.contacts[0]);
-    assert_eq!(
-        sdl.pads[&id.0].sample.touchpads.first.positions(),
-        [Some([0.125, 0.5]), Some([0.25, 0.75])]
-    );
+    let moved = TouchpadContact {
+        x: 0.25,
+        y: 0.75,
+        ..first
+    };
+    assert_eq!(current(&sdl).contacts, [both.contacts[0], Some(moved)]);
     assert!(unsafe { touch(joystick, 0, 0, false, 0.125, 0.5, 0.0) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(current(&sdl).contacts[1].unwrap().id, first.id);
-    assert_eq!(current(&sdl).contacts[0], None);
-    assert_eq!(
-        sdl.pads[&id.0].sample.touchpads.first.positions(),
-        [None, Some([0.25, 0.75])]
-    );
+    assert_eq!(current(&sdl).contacts, [None, Some(moved)]);
     assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
     assert_ne!(
@@ -487,10 +479,38 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_ne!(id.0, 0);
     sdl.poll(|_, _| {}).unwrap();
     assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
+    // 单板未知型号可以使用 SDL 点击键，明确声明仅轻触时不能覆盖该声明。
+    static TOUCH_ONLY: DeviceDefinition = DeviceDefinition {
+        touchpads: &[TouchpadCapability {
+            fingers: 2,
+            press: None,
+        }],
+        ..models::STANDARD_GAMEPAD
+    };
+    let pad = sdl.pads.get_mut(&id.0).unwrap();
+    for (model, press) in [
+        (&models::STANDARD_GAMEPAD, Some(GamepadButton::Touchpad)),
+        (&TOUCH_ONLY, None),
+    ] {
+        pad.info.model = model;
+        pad.read_state(&sdl.api);
+        assert_eq!(pad.sample.touchpads.first.capability.press, press);
+        assert_eq!(
+            pad.info
+                .capabilities
+                .supports(GamepadButton::Touchpad.into()),
+            press.is_none()
+        );
+        let raw = padnorm_plugin_api::InputState::from(&pad.sample);
+        assert_eq!(
+            raw.buttons
+                .contains_key(&padnorm_plugin_api::Button::Touchpad),
+            press.is_none()
+        );
+    }
     // 保留连接 ID 时，重新映射事件也必须按当前控件能力重新识别。
-    let info = &mut sdl.pads.get_mut(&id.0).unwrap().info;
-    info.model = &models::XBOX_360;
-    info.name = "Test Edge".into();
+    pad.info.model = &models::XBOX_360;
+    pad.info.name = "Test Edge".into();
     let remapped = SDL_Event {
         gdevice: SDL_GamepadDeviceEvent {
             r#type: SDL_EVENT_GAMEPAD_REMAPPED,

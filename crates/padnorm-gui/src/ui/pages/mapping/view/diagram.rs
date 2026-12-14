@@ -712,7 +712,11 @@ impl Diagram {
                     );
                     content.push(pin(hit).position(image_position).into());
                 }
-                let stick_model = if output == self.device.default_output {self.device} else {output.model()};
+                let stick_model = if output == self.device.default_output {
+                    self.device
+                } else {
+                    output.model()
+                };
                 for target in targets {
                     let icon = match target.selection {
                         Selection::Button(source) => {
@@ -721,7 +725,9 @@ impl Diagram {
                                 draft.binding(source).expect("映射草稿包含图中的按钮绑定");
                             target_icon(palette, &binding.target, output, self.device, icons)
                         }
-                        Selection::Touchpad(_) => target.selection.icon(palette, self.device).into(),
+                        Selection::Touchpad(_) => {
+                            target.selection.icon(palette, self.device).into()
+                        }
                         _ => target.selection.icon(palette, stick_model).into(),
                     };
                     let control = button::mapping(
@@ -794,7 +800,9 @@ fn route_obstacles(
         })
         .collect();
     // 主键自身可以向外出线，其他引线不能穿过四个键心围成的区域。
-    if !target.selection.is_face_button() && let Some(hull) = face_hull {
+    if !target.selection.is_face_button()
+        && let Some(hull) = face_hull
+    {
         obstacles.push(hull);
     }
     if let Some(bounds) = logo {

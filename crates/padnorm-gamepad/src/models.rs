@@ -35,6 +35,17 @@ const STEAM_TOUCHPADS: &[TouchpadCapability] = &[
     },
 ];
 
+/// 已归属物理板的按压不再作为普通按键进入映射或插件。
+pub(crate) fn ordinary_buttons(
+    buttons: impl IntoIterator<Item = GamepadButton>,
+    touchpads: &[TouchpadCapability],
+) -> impl Iterator<Item = GamepadButton> {
+    let presses = TouchpadId::ALL.map(|id| touchpads.get(id as usize).and_then(|pad| pad.press));
+    buttons
+        .into_iter()
+        .filter(move |button| !presses.contains(&Some(*button)))
+}
+
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct InputCapabilities {
@@ -55,13 +66,8 @@ impl InputCapabilities {
             }),
             ..Self::default()
         };
-        for button in buttons {
+        for button in ordinary_buttons(buttons, touchpads) {
             capabilities.buttons[button.into()] = true;
-        }
-        for pad in TouchpadId::ALL {
-            if let Some(button) = capabilities.touchpads[pad].press {
-                capabilities.buttons[button.into()] = false;
-            }
         }
         for axis in axes {
             capabilities.axes[axis] = true;
@@ -155,13 +161,7 @@ impl OutputKind {
     }
 
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
-        match self {
-            Self::DualSense => DUALSENSE_BUTTONS,
-            Self::DualSenseEdge => DUALSENSE_EDGE_BUTTONS,
-            Self::Xbox360 => XBOX_360_BUTTONS,
-            Self::DualShock4 => DUALSHOCK_4_BUTTONS,
-            Self::NintendoSwitch2Pro => NINTENDO_SWITCH_2_PRO_BUTTONS,
-        }
+        self.model().input_buttons
     }
 
     pub fn supports_button(self, button: GamepadButton) -> bool {

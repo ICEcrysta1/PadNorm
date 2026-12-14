@@ -295,15 +295,20 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .find(|(label, _)| label == name)
                     .map(|(_, bounds)| bounds)
             };
-            let toggles: Vec<_> = text.0.iter().filter(|(name,_)| name == message::other_configuration_touchpad_split()).map(|(_,bounds)|bounds).collect();
-            assert_eq!(toggles.len(),device.touchpads.len());
+            let toggles: Vec<_> = text
+                .0
+                .iter()
+                .filter(|(name, _)| name == message::other_configuration_touchpad_split())
+                .map(|(_, bounds)| bounds)
+                .collect();
+            assert_eq!(toggles.len(), device.touchpads.len());
             let trigger = find(message::other_configuration_adaptive_triggers())
                 .expect("其他配置应显示自适应扳机分类");
             let mut bottom = row.y + row.height;
-            for (index,toggle) in toggles.iter().enumerate() {
-                let name = match (toggles.len(),index) {
-                    (1,_) => message::gamepad_touchpad(),
-                    (_,0) => message::gamepad_left_touchpad(),
+            for (index, toggle) in toggles.iter().enumerate() {
+                let name = match (toggles.len(), index) {
+                    (1, _) => message::gamepad_touchpad(),
+                    (_, 0) => message::gamepad_left_touchpad(),
                     _ => message::gamepad_right_touchpad(),
                 };
                 let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
@@ -404,23 +409,23 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let snapshot = default_snapshot(&directory, device);
         let (commands, _) = mpsc::channel();
         let mut other_config = pages::main::MainPage::new(
-        directory.clone(),
-        commands,
-        padnorm_platform::wait::Wake::new().unwrap(),
-        &settings,
-        &GuiSettings::default(),
-        Arc::default(),
-        &output,
-    );
-    drop(other_config.select(Some(device), None));
-    drop(
-        other_config.update(pages::main::Message::Catalog(catalog::Message::Synced(
-            device.id,
-            0,
-            std::time::Instant::now(),
-            std::sync::Arc::new(snapshot),
-        ))),
-    );
+            directory.clone(),
+            commands,
+            padnorm_platform::wait::Wake::new().unwrap(),
+            &settings,
+            &GuiSettings::default(),
+            Arc::default(),
+            &output,
+        );
+        drop(other_config.select(Some(device), None));
+        drop(
+            other_config.update(pages::main::Message::Catalog(catalog::Message::Synced(
+                device.id,
+                0,
+                std::time::Instant::now(),
+                std::sync::Arc::new(snapshot),
+            ))),
+        );
         drop(other_config.navigate(pages::main::Page::OtherConfig));
         (device, other_config)
     });
@@ -506,7 +511,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             merged,
         );
-        for (model,page) in &other_configs {check_device(page.view(), &mut renderer, merged, model);}
+        for (model, page) in &other_configs {
+            check_device(page.view(), &mut renderer, merged, model);
+        }
         for size in [
             merged,
             Size::new(800.0, 800.0),
@@ -525,7 +532,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         for selection in [
             Selection::LeftStick,
             Selection::Button(padnorm_core::mapping::GamepadButton::LeftTrigger),
-            Selection::Touchpad(padnorm_core::mapping::TouchpadId::First.region(padnorm_core::mapping::TouchpadSide::Whole)),
+            Selection::Touchpad(
+                padnorm_core::mapping::TouchpadId::First
+                    .region(padnorm_core::mapping::TouchpadSide::Whole),
+            ),
         ] {
             drop(properties.update(
                 pages::mapping::Message::Select(selection),
@@ -795,7 +805,10 @@ fn startup_reveals_only_after_the_prepared_layout_is_redrawn() {
     );
     assert_eq!(
         titlebar
-            .update(palette, titlebar::Message::Prepared(id, Some((32.0, 145.0))))
+            .update(
+                palette,
+                titlebar::Message::Prepared(id, Some((32.0, 145.0)))
+            )
             .unwrap()
             .units(),
         0,
@@ -891,7 +904,8 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
     let gui = GuiSettings::parse_at(
         &gui_path,
         "theme: {plugin: colors, id: dark}\nfont: Example\nwindow: {height: 900}\n",
-    ).unwrap();
+    )
+    .unwrap();
     assert_eq!(gui.theme, None);
     assert_eq!(gui.font.as_deref(), Some("Example"));
     assert_eq!(gui.window.height, 900.0);

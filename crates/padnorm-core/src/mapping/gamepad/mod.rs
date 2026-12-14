@@ -17,7 +17,6 @@ pub use controls::axes::StickConfig;
 pub use controls::axes::TriggerConfig;
 pub use controls::axes::TriggerOutput;
 pub use controls::buttons::ButtonBinding;
-pub use controls::touchpad::TouchpadConfig;
 pub use controls::touchpad::TouchpadRegionConfig;
 #[cfg(padnorm_desktop)]
 pub use device::Command;

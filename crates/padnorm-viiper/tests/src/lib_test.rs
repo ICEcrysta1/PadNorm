@@ -2,8 +2,19 @@ use padnorm_gamepad::GamepadButton;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
+use padnorm_plugin_api::TouchpadContact;
 
+use super::dualsense::Encoder;
 use super::*;
+
+fn contact(id: u32, x: f32) -> Option<TouchpadContact> {
+    Some(TouchpadContact {
+        id,
+        x,
+        y: 0.5,
+        pressure: 1.0,
+    })
+}
 
 // 每次只按一个键，避免组合掩码掩盖按键互换。
 fn single_button(button: GamepadButton) -> GamepadOutput {
@@ -155,10 +166,10 @@ fn playstation_targets_match_each_native_button_dpad_and_trigger() {
             );
             let output = single_button(button);
             let actual = if kind == DualShock4 {
-                let report = dualsense::Ds4State::from_mapped(&output);
+                let report = Encoder::default().dualshock4(&output);
                 (u32::from(report.buttons), report.dpad, report.triggers)
             } else {
-                let report = dualsense::from_mapped(kind.output_buttons(), &output);
+                let report = Encoder::default().dualsense(kind.output_buttons(), &output);
                 (report.buttons, report.dpad, report.triggers)
             };
             let (mask, dpad) = expected.unwrap_or_default();
@@ -193,11 +204,11 @@ fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
     let xbox = xbox::OutputReport::from_mapped(&output);
     assert_eq!(xbox.left_stick, [16, -16]);
     assert_eq!([xbox.left_trigger, xbox.right_trigger], [23, 91]);
-    let ds = dualsense::from_mapped(OutputKind::DualSense.output_buttons(), &output);
+    let ds = Encoder::default().dualsense(OutputKind::DualSense.output_buttons(), &output);
     assert_eq!(ds.sticks, [0; 4]);
     assert_eq!(ds.buttons, 0x0800);
     assert_eq!(ds.triggers, [23, 91]);
-    let ds4 = dualsense::Ds4State::from_mapped(&output);
+    let ds4 = Encoder::default().dualshock4(&output);
     assert_eq!(ds4.sticks, ds.sticks);
     assert_eq!(ds4.buttons, 0x0800);
     assert_eq!(ds4.triggers, [23, 91]);
@@ -215,7 +226,7 @@ fn stick_resolution_and_trigger_travel_follow_the_virtual_protocol() {
         [i16::MIN, i16::MAX]
     );
     assert_eq!(
-        dualsense::Ds4State::from_mapped(&output).sticks,
+        Encoder::default().dualshock4(&output).sticks,
         [-128, -128, 0, 0]
     );
 }
@@ -237,16 +248,16 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
     }
     let output = GamepadOutput {
         touchpads: padnorm_gamepad::Touchpads {
-            first: Some([Some([0.25, 0.5]), None]),
+            first: Some([contact(1, 0.25), None]),
             ..Default::default()
         },
         gyro: [1_f32.to_radians(), 0.0, 0.0],
         accel: [0.0, 9.80665, 0.0],
         ..output
     };
-    let ds = dualsense::from_mapped(OutputKind::DualSense.output_buttons(), &output);
+    let ds = Encoder::default().dualsense(OutputKind::DualSense.output_buttons(), &output);
     assert_eq!(ds.buttons, 0x70020);
-    let ds4 = dualsense::Ds4State::from_mapped(&output);
+    let ds4 = Encoder::default().dualshock4(&output);
     assert_eq!(std::mem::size_of_val(&ds4), 34);
     assert_eq!(ds4.buttons, 0x23);
     assert_eq!(ds4.dpad, 9);
@@ -307,7 +318,7 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
     assert_eq!(offset_of!(DeviceState, gyro), 24);
     let mut output = GamepadOutput {
         touchpads: padnorm_gamepad::Touchpads {
-            first: Some([None, Some([0.75, 0.5])]),
+            first: Some([None, contact(1, 0.75)]),
             ..Default::default()
         },
         gyro: [std::f32::consts::PI, 0.0, 0.0],
@@ -322,8 +333,8 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
         nintendo_switch_pro::DeviceState::from_mapped(&output).buttons & 0xf00,
         0xf00
     );
-    assert_eq!(dualsense::Ds4State::from_mapped(&output).dpad, 0xf);
-    let encode = |kind: OutputKind| dualsense::from_mapped(kind.output_buttons(), &output);
+    assert_eq!(Encoder::default().dualshock4(&output).dpad, 0xf);
+    let encode = |kind: OutputKind| Encoder::default().dualsense(kind.output_buttons(), &output);
     let state = encode(OutputKind::DualSense);
     assert_eq!(state.buttons, 0);
     assert_eq!(encode(OutputKind::DualSenseEdge).buttons, 0x400000);
@@ -345,23 +356,25 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
 }
 
 #[test]
-fn dual_touchpads_share_width_but_never_exchange_slots() {
+fn dual_touchpads_use_opposite_halves_and_prefer_separate_slots() {
     use OutputKind::*;
     use padnorm_gamepad::Touchpads;
     for (left, right) in [(true, true), (false, true), (true, false), (false, false)] {
         let mut output = GamepadOutput {
             touchpads: Touchpads {
-                first: Some([left.then_some([0.5, 0.5]), None]),
-                second: Some([right.then_some([0.5, 0.5]), None]),
+                first: Some([contact(1, 0.5).filter(|_| left), None]),
+                second: Some([contact(2, 0.5).filter(|_| right), None]),
             },
             ..Default::default()
         };
         output.buttons[GamepadButton::South.into()].pressed = true;
         for kind in [DualSense, DualSenseEdge, DualShock4] {
             let contacts = if kind == DualShock4 {
-                dualsense::Ds4State::from_mapped(&output).contacts
+                Encoder::default().dualshock4(&output).contacts
             } else {
-                dualsense::from_mapped(kind.output_buttons(), &output).contacts
+                Encoder::default()
+                    .dualsense(kind.output_buttons(), &output)
+                    .contacts
             };
             for (contact, (active, x)) in contacts.into_iter().zip([(left, 480), (right, 1440)]) {
                 assert_eq!(contact.active, u8::from(active));
@@ -383,6 +396,44 @@ fn dual_touchpads_share_width_but_never_exchange_slots() {
             nintendo_switch_pro::DeviceState::from_mapped(&output).buttons,
             0
         );
+    }
+}
+
+#[test]
+fn dual_touchpads_keep_active_slots_and_admit_oldest_waiting_contact() {
+    for kind in [
+        OutputKind::DualShock4,
+        OutputKind::DualSense,
+        OutputKind::DualSenseEdge,
+    ] {
+        let mut encoder = Encoder::default();
+        let mut frame = |first, second, pending| {
+            let output = GamepadOutput {
+                touchpads: padnorm_gamepad::Touchpads {
+                    first: Some(first),
+                    second: Some(second),
+                },
+                ..Default::default()
+            };
+            let contacts = if kind == OutputKind::DualShock4 {
+                encoder.dualshock4(&output).contacts
+            } else {
+                encoder.dualsense(kind.output_buttons(), &output).contacts
+            };
+            assert_eq!(encoder.pending_contacts, pending);
+            contacts.map(|c| (c.active != 0).then_some(c.x))
+        };
+        // 右板两指先到，原生槽的顺序与接触顺序相反，后续编号跨过回绕点。
+        let right = [contact(u32::MAX, 0.25), contact(u32::MAX - 1, 0.5)];
+        let left = [contact(1, 0.25), contact(0, 0.75)];
+        assert_eq!(frame(left, right, false), [Some(1200), Some(1440)]);
+        let moved = [contact(u32::MAX, 0.5), None];
+        assert_eq!(frame(left, moved, true), [Some(1440), None]);
+        assert_eq!(frame(left, moved, false), [Some(1440), Some(720)]);
+        assert_eq!(frame(left, [None; 2], true), [None, Some(720)]);
+        assert_eq!(frame(left, [None; 2], false), [Some(240), Some(720)]);
+        assert_eq!(frame([None, left[1]], [None; 2], false), [None, Some(720)]);
+        assert_eq!(frame([None; 2], [None; 2], false), [None; 2]);
     }
 }
 

@@ -564,15 +564,29 @@ impl SvgGeometry {
         if width > MAX_TEXTURE_DIMENSION || height > MAX_TEXTURE_DIMENSION {
             return Err(SvgError::HitRegion);
         }
-        let mut mask = tiny_skia::Mask::new(width, height).ok_or(SvgError::HitRegion)?;
+        let mut fill_mask = tiny_skia::Mask::new(width, height).ok_or(SvgError::HitRegion)?;
         let transform =
             tiny_skia::Transform::from_row(2.0, 0.0, 0.0, 2.0, -bounds.x * 2.0, -bounds.y * 2.0);
         for path in &paths {
-            mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, transform);
+            fill_mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, transform);
         }
-        // 保留未扩张的形状供引线贴合描边；点击区域继续向外扩张。
-        let fill_mask = mask.clone();
-        for path in &paths {
+        let mut shape = SvgShape {
+            paths,
+            nested: Vec::new(),
+            bounds,
+            mask: tiny_skia::Mask::new(width, height).ok_or(SvgError::HitRegion)?,
+            fill_mask,
+            half,
+        };
+        // 先借用命中蒙版检查嵌套轮廓，再从原始填充区域扩张命中范围。
+        if self.line_art {
+            shape.collect_nested(self.tree.root(), transform);
+        }
+        shape
+            .mask
+            .data_mut()
+            .copy_from_slice(shape.fill_mask.data());
+        for path in &shape.paths {
             if let Some(outline) = path.stroke(
                 &tiny_skia::Stroke {
                     width: 3.0,
@@ -580,19 +594,10 @@ impl SvgGeometry {
                 },
                 2.0,
             ) {
-                mask.fill_path(&outline, tiny_skia::FillRule::Winding, true, transform);
+                shape
+                    .mask
+                    .fill_path(&outline, tiny_skia::FillRule::Winding, true, transform);
             }
-        }
-        let mut shape = SvgShape {
-            paths,
-            nested: Vec::new(),
-            bounds,
-            mask,
-            fill_mask,
-            half,
-        };
-        if self.line_art {
-            shape.collect_nested(self.tree.root(), transform);
         }
         Ok(Some(Arc::new(shape)))
     }
@@ -691,7 +696,7 @@ impl SvgShape {
                     let Some(inner) = path.data().clone().transform(path.abs_transform()) else {
                         continue;
                     };
-                    let mut coverage = self.fill_mask.clone();
+                    let coverage = &mut self.mask;
                     coverage.clear();
                     coverage.fill_path(&inner, tiny_skia::FillRule::EvenOdd, true, transform);
                     if coverage

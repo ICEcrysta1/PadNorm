@@ -34,7 +34,7 @@ impl std::ops::IndexMut<TouchpadAction> for TouchpadRegionConfig {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub struct TouchpadConfig {
+pub(crate) struct TouchpadConfig {
     #[serde(default)]
     pub(crate) left: TouchpadRegionConfig,
     #[serde(default)]
@@ -44,7 +44,7 @@ pub struct TouchpadConfig {
 }
 
 impl TouchpadConfig {
-    pub fn region(&self, side: TouchpadSide) -> &TouchpadRegionConfig {
+    pub(crate) fn region(&self, side: TouchpadSide) -> &TouchpadRegionConfig {
         match side {
             TouchpadSide::Left => &self.left,
             TouchpadSide::Right => &self.right,

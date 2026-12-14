@@ -89,9 +89,9 @@ impl Session {
         Ok((attached.sample, attached.device.capabilities, failed))
     }
 
-    pub(super) fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
+    pub(super) fn submit(&mut self, output: &GamepadOutput) -> io::Result<bool> {
         self.endpoint
-            .as_ref()
+            .as_mut()
             .ok_or(io::ErrorKind::NotConnected)?
             .submit(output)
             .map_err(outputs::device_error)
@@ -106,9 +106,10 @@ impl Session {
 
     fn retire_output(&mut self) -> io::Result<()> {
         // 取走旧端点，中立帧提交失败也会立即释放。
-        self.endpoint.take().map_or(Ok(()), |endpoint| {
+        self.endpoint.take().map_or(Ok(()), |mut endpoint| {
             endpoint
                 .submit(&GamepadOutput::default())
+                .map(drop)
                 .map_err(outputs::device_error)
         })
     }

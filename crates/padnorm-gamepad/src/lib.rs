@@ -8,6 +8,7 @@ use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickOutput;
+use padnorm_plugin_api::TouchpadContact;
 
 mod controls;
 pub mod discovery;
@@ -32,7 +33,7 @@ pub struct GamepadOutput {
     pub buttons: PressTable<ButtonState>,
     pub axes: AxisTable<AxisOutput>,
     /// 仍按物理板和原生槽排列，映射占用的触点置空，输出端决定虚拟板路由。
-    pub touchpads: Touchpads<Option<[Option<[f32; 2]>; 2]>>,
+    pub touchpads: Touchpads<Option<[Option<TouchpadContact>; 2]>>,
     pub gyro: [f32; 3],
     pub accel: [f32; 3],
 }

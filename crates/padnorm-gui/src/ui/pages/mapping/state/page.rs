@@ -358,9 +358,7 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
         return true;
     }
     match selection {
-        Selection::Touchpad(region) => {
-            profile.touchpad(region) != saved.touchpad(region)
-        }
+        Selection::Touchpad(region) => profile.touchpad(region) != saved.touchpad(region),
         Selection::Button(button) => profile.binding(button) != saved.binding(button),
         Selection::LeftStick | Selection::RightStick => false,
     }

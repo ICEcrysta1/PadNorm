@@ -558,7 +558,11 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             Editor {
                 device,
                 output: device.default_output,
-                capabilities: InputCapabilities::new(GamepadButton::ALL, Axis::ALL, padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS),
+                capabilities: InputCapabilities::new(
+                    GamepadButton::ALL,
+                    Axis::ALL,
+                    padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS,
+                ),
                 touchpad_split: Default::default(),
                 selection,
                 profile: &profile,
