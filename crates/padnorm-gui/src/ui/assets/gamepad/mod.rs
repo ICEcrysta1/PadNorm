@@ -17,11 +17,15 @@ pub(crate) const DUALSHOCK_4: (&[u8], &str) = (
     include_bytes!("PlayStation Series/dualshock_4.svg"),
     include_str!("PlayStation Series/dualshock_4.yaml"),
 );
+pub(crate) const NINTENDO_SWITCH_PRO: (&[u8], &str) = (
+    include_bytes!("Nintendo Switch/nintendo_switch_pro.svg"),
+    include_str!("Nintendo Switch/nintendo_switch_pro.yaml"),
+);
 pub(crate) const NINTENDO_SWITCH_2_PRO: (&[u8], &str) = (
     include_bytes!("Nintendo Switch/nintendo_switch_2_pro.svg"),
     include_str!("Nintendo Switch/nintendo_switch_2_pro.yaml"),
 );
-pub(crate) const XBOX_360: (&[u8], &str) = (
+pub(crate) const XBOX_SERIES_S: (&[u8], &str) = (
     include_bytes!("Xbox Series/xbox_series_s.svg"),
-    include_str!("Xbox Series/xbox_360.yaml"),
+    include_str!("Xbox Series/xbox_series_s.yaml"),
 );

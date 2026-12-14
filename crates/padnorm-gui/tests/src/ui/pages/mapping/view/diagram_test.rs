@@ -1,4 +1,3 @@
-use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
@@ -770,7 +769,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for device in DEVICES {
         let builtin = Builtin::load(device, false).unwrap();
-        if device.default_output == OutputKind::NintendoSwitch2Pro {
+        if *device == &models::NINTENDO_SWITCH_PRO || *device == &models::NINTENDO_SWITCH_2_PRO {
             use GamepadButton::*;
 
             let mut top: Vec<_> = builtin
@@ -781,10 +780,18 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
             top.sort_by(|a, b| a.button.x.total_cmp(&b.button.x));
             let expected = [Back, Misc1, Guide, Start].map(Selection::Button);
             assert!(top.iter().map(|control| control.selection).eq(expected));
+            let second_generation = *device == &models::NINTENDO_SWITCH_2_PRO;
+            assert!(builtin.logo.is_some(), "{} 缺少引线避让标记", device.name);
+            assert_eq!(
+                builtin.geometry.shape(&["misc2".into()], None).is_ok(),
+                second_generation,
+                "{} 底图上的 C 键与型号不符",
+                device.name
+            );
             for button in [Misc2, LeftPaddle1, RightPaddle1] {
                 assert_eq!(
                     builtin.controls.iter().any(|control| control.selection == Selection::Button(button)),
-                    *device == &models::NINTENDO_SWITCH_2_PRO
+                    second_generation
                 );
             }
         }
@@ -847,11 +854,11 @@ fn external_controls_route_around_face_buttons_without_changing_x_departure() {
                     "{} at {size:?}",
                     target.selection.label(device)
                 );
-                if device.default_output == OutputKind::NintendoSwitch2Pro {
-                    let logo = Obstacle::Rectangle(layout.logo.unwrap());
+                if let Some(bounds) = layout.logo {
+                    let logo = Obstacle::Rectangle(bounds);
                     assert!(
                         route.windows(2).all(|pair| !logo.hits(pair[0], pair[1])),
-                        "{size:?}: 引线穿过 NS2 标记 {route:?}"
+                        "{} {size:?}: 引线穿过型号标记 {route:?}", device.name
                     );
                 }
                 if !target.selection.is_face_button() {
@@ -1643,7 +1650,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (784.619, 324.693, false, 2.0),
         (825.119, 278.693, true, 2.0),
     ];
-    let nintendo_switch_2_pro = [
+    let nintendo_switch_pro = [
         (716.0, 293.177, true, 2.0),  // Y 的竖线
         (822.0, 290.177, false, 2.0), // A 的横线
         (761.5, 337.177, true, 2.0),  // B 的竖线
@@ -1654,7 +1661,8 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::DUALSENSE_EDGE, &playstation(817.349)),
         (&models::DUALSHOCK_4, &playstation(808.0)),
         (&models::XBOX_360, &xbox),
-        (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_2_pro),
+        (&models::NINTENDO_SWITCH_PRO, &nintendo_switch_pro[..3]),
+        (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_pro),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1766,6 +1774,7 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
         (&models::NINTENDO_SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
+        (&models::NINTENDO_SWITCH_2_PRO, [425.0, 161.0], [425.0, 173.0]),
         (&models::DUALSENSE, [381.141, 172.060], [382.25, 180.75]),
         (&models::DUALSHOCK_4, [396.265, 175.46], [396.265, 182.8]),
         (
@@ -1776,8 +1785,8 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
         for (id, right) in [
-            ("left_shoulder_region", false),
-            ("right_shoulder_region", true),
+            ("left_shoulder", false),
+            ("right_shoulder", true),
         ] {
             let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
             let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);
@@ -1804,22 +1813,22 @@ fn xbox_dpad_highlights_the_four_keycap_outlines() {
     let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
     let directions = [
         (
-            "xbox_dpad_up",
+            "dpad_up",
             [505.0, 354.0],
             [[505.0, 372.503], [505.0, 339.0]],
         ),
         (
-            "xbox_dpad_right",
+            "dpad_right",
             [540.0, 389.09],
             [[521.587, 389.09], [555.1, 389.09]],
         ),
         (
-            "xbox_dpad_down",
+            "dpad_down",
             [505.0, 424.0],
             [[505.0, 405.678], [505.0, 439.2]],
         ),
         (
-            "xbox_dpad_left",
+            "dpad_left",
             [470.0, 389.09],
             [[488.413, 389.09], [454.9, 389.09]],
         ),

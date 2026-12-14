@@ -1,0 +1,84 @@
+# 与 Nintendo Switch 2 Pro 使用同一画幅和公共按键坐标。
+logo: model_logo
+layout:
+  top: [back, misc1, guide, start]
+  left:
+    - left_trigger
+    - left_shoulder
+    - left_stick
+    - left_stick_press
+    - dpad_up
+    - dpad_left
+    - dpad_down
+    - dpad_right
+  right:
+    - right_trigger
+    - right_shoulder
+    - north
+    - east
+    - south
+    - west
+    - right_stick
+    - right_stick_press
+  bottom: []
+controls:
+  - control: left_trigger
+    anchor: [426, 94]
+    hit_size: [86, 86]
+  - control: left_shoulder
+    anchor: [425, 161]
+    hit_size: [110, 38]
+  - control: back
+    anchor: [521, 236.677]
+    hit_size: [29.5, 29.5]
+  - control: left_stick
+    anchor: [423, 287.677]
+    hit_size: [101.092, 101.092]
+  - control: left_stick_press
+    anchor: [423, 287.677]
+    hit_size: [101.092, 101.092]
+  - control: dpad_up
+    anchor: [505, 348.427]
+    hit_size: [30, 32.5]
+  - control: dpad_left
+    anchor: [473.75, 379.677]
+    hit_size: [32.5, 30]
+  - control: dpad_down
+    anchor: [505, 410.927]
+    hit_size: [30, 32.5]
+  - control: dpad_right
+    anchor: [536.25, 379.677]
+    hit_size: [32.5, 30]
+  - control: right_trigger
+    anchor: [774, 94]
+    hit_size: [86, 86]
+  - control: right_shoulder
+    anchor: [775, 161]
+    hit_size: [110, 38]
+  - control: start
+    anchor: [679, 236.677]
+    hit_size: [29.5, 29.5]
+  - control: north
+    anchor: [769, 241.177]
+    hit_size: [48, 48]
+  - control: east
+    anchor: [822, 286.177]
+    hit_size: [48, 48]
+  - control: south
+    anchor: [769, 331.177]
+    hit_size: [48, 48]
+  - control: west
+    anchor: [716, 286.177]
+    hit_size: [48, 48]
+  - control: right_stick
+    anchor: [679, 379.677]
+    hit_size: [101.092, 101.092]
+  - control: right_stick_press
+    anchor: [679, 379.677]
+    hit_size: [101.092, 101.092]
+  - control: misc1
+    anchor: [560, 286.677]
+    hit_size: [25.982, 25.982]
+  - control: guide
+    anchor: [639.458, 286.379]
+    hit_size: [34, 34]

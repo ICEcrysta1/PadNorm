@@ -50,6 +50,7 @@ use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -87,10 +88,19 @@ struct Control {
     control: String,
     anchor: Option<[f32; 2]>,
     hit_size: Option<[f32; 2]>,
-    shape_ids: Vec<String>,
+    /// 默认按控件名查找同名轮廓。触摸板分区共用轮廓，背键没有正面轮廓。
+    shape_ids: Option<Vec<String>>,
     half: Option<HorizontalHalf>,
     #[serde(default = "enabled")]
     interactive: bool,
+}
+
+impl Control {
+    fn shape_ids(&self) -> &[String] {
+        self.shape_ids
+            .as_deref()
+            .unwrap_or_else(|| std::slice::from_ref(&self.control))
+    }
 }
 
 fn enabled() -> bool {
@@ -128,12 +138,18 @@ struct Builtin {
 }
 
 fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
-    match device.default_output {
-        OutputKind::DualSense => gamepad::DUALSENSE,
-        OutputKind::DualSenseEdge => gamepad::DUALSENSE_EDGE,
-        OutputKind::DualShock4 => gamepad::DUALSHOCK_4,
-        OutputKind::Xbox360 => gamepad::XBOX_360,
-        OutputKind::NintendoSwitch2Pro => gamepad::NINTENDO_SWITCH_2_PRO,
+    if device == &models::DUALSENSE {
+        gamepad::DUALSENSE
+    } else if device == &models::DUALSENSE_EDGE {
+        gamepad::DUALSENSE_EDGE
+    } else if device == &models::DUALSHOCK_4 {
+        gamepad::DUALSHOCK_4
+    } else if device == &models::NINTENDO_SWITCH_PRO {
+        gamepad::NINTENDO_SWITCH_PRO
+    } else if device == &models::NINTENDO_SWITCH_2_PRO {
+        gamepad::NINTENDO_SWITCH_2_PRO
+    } else {
+        gamepad::XBOX_SERIES_S
     }
 }
 
@@ -161,13 +177,13 @@ impl Builtin {
             if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
             }
-            if (control.interactive || control.half.is_some()) && control.shape_ids.is_empty() {
+            if (control.interactive || control.half.is_some()) && control.shape_ids().is_empty() {
                 return Err(io::Error::other(message::err_ui_layout_outline()));
             }
             let explicit_bounds = control.anchor.is_some() && control.hit_size.is_some();
             let shape_bounds = control.anchor.is_none()
                 && control.hit_size.is_none()
-                && !control.shape_ids.is_empty();
+                && !control.shape_ids().is_empty();
             if !explicit_bounds && !shape_bounds {
                 return Err(io::Error::other(message::err_ui_layout_anchor()));
             }
@@ -186,7 +202,7 @@ impl Builtin {
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
                 let shape = geometry
-                    .shape(&definition.shape_ids, definition.half)
+                    .shape(definition.shape_ids(), definition.half)
                     .map_err(svg_error)?;
                 Ok(PlacedControl {
                     definition,

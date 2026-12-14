@@ -81,9 +81,9 @@ crates/padnorm-core/src/mapping/
 
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
-│   ├── Nintendo Switch/              Nintendo Switch Pro 和 Nintendo Switch 2 Pro 共用轮廓及选区，二代包含 C 键、背键与引线避让标记
+│   ├── Nintendo Switch/              Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的 SVG 与同名 YAML，画幅和共用控件对齐，二代另有 C、GL、GR
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
-└── pages/mapping/view/diagram.rs     按输入型号的默认输出类型选择手柄轮廓与布局
+└── pages/mapping/view/diagram.rs     按实体输入型号选择手柄轮廓与布局，默认用控件名匹配 SVG 选区
 ```
 
 只允许修改目录树

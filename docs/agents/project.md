@@ -377,11 +377,11 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 八种输入类型共用的五套轮廓和映射布局
+│   │   │   ├── gamepad/                 八种输入类型使用的六套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 共用轮廓，按型号显示 C 键和背键
+│   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的轮廓与布局，二代另有 C 键和背键
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
-│   │   │   │   └── Xbox Series/         Xbox 和通用手柄共用的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox 360、Xbox One 和通用手柄共用的 Xbox Series S 轮廓及同名布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文

@@ -1,6 +1,6 @@
-# 坐标与 nintendo_switch_2_pro.svg 一致，四个面键按物理方位排列。
+# 与 Nintendo Switch Pro 使用同一画幅和公共按键坐标。
 # GL、GR 的连接点对齐下方按钮中心，引线垂直接到机身下沿。
-logo: switch_logo
+logo: model_logo
 layout:
   top: [back, misc1, guide, start]
   left:
@@ -26,75 +26,57 @@ controls:
   - control: left_trigger
     anchor: [426, 94]
     hit_size: [86, 86]
-    shape_ids: [_扳机_左]
   - control: left_shoulder
     anchor: [425, 161]
     hit_size: [110, 38]
-    shape_ids: [left_shoulder_region]
   - control: back
     anchor: [521, 236.677]
     hit_size: [29.5, 29.5]
-    shape_ids: [switch_button_minus]
   - control: left_stick
     anchor: [423, 287.677]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆本体]
   - control: left_stick_press
     anchor: [423, 287.677]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆_底座]
   - control: dpad_up
     anchor: [505, 348.427]
     hit_size: [30, 32.5]
-    shape_ids: [switch_dpad_up]
   - control: dpad_left
     anchor: [473.75, 379.677]
     hit_size: [32.5, 30]
-    shape_ids: [switch_dpad_left]
   - control: dpad_down
     anchor: [505, 410.927]
     hit_size: [30, 32.5]
-    shape_ids: [switch_dpad_down]
   - control: dpad_right
     anchor: [536.25, 379.677]
     hit_size: [32.5, 30]
-    shape_ids: [switch_dpad_right]
   - control: right_trigger
     anchor: [774, 94]
     hit_size: [86, 86]
-    shape_ids: [_扳机_右]
   - control: right_shoulder
     anchor: [775, 161]
     hit_size: [110, 38]
-    shape_ids: [right_shoulder_region]
   - control: start
     anchor: [679, 236.677]
     hit_size: [29.5, 29.5]
-    shape_ids: [switch_button_plus]
   - control: north
     anchor: [769, 241.177]
     hit_size: [48, 48]
-    shape_ids: [switch_button_x]
   - control: east
     anchor: [822, 286.177]
     hit_size: [48, 48]
-    shape_ids: [switch_button_a]
   - control: south
     anchor: [769, 331.177]
     hit_size: [48, 48]
-    shape_ids: [switch_button_b]
   - control: west
     anchor: [716, 286.177]
     hit_size: [48, 48]
-    shape_ids: [switch_button_y]
   - control: right_stick
     anchor: [679, 379.677]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆本体-2]
   - control: right_stick_press
     anchor: [679, 379.677]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆_底座-2]
   - control: left_paddle1
     anchor: [522.3805, 475.512]
     hit_size: [24, 30]
@@ -103,15 +85,12 @@ controls:
   - control: misc1
     anchor: [560, 286.677]
     hit_size: [25.982, 25.982]
-    shape_ids: [switch_button_capture]
   - control: misc2
     anchor: [600, 429.677]
     hit_size: [25.982, 25.982]
-    shape_ids: [switch_button_c]
   - control: guide
     anchor: [639.458, 286.379]
     hit_size: [34, 34]
-    shape_ids: [switch_button_home]
   - control: right_paddle1
     anchor: [677.73083, 475.512]
     hit_size: [24, 30]
