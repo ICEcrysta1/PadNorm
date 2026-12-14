@@ -103,7 +103,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(pad.info.capabilities.has_axis(Axis::LeftStick));
     assert!(pad.info.capabilities.has_axis(Axis::RightTrigger));
     assert!(!pad.info.capabilities.supports(PressSource::Touchpad(
-        TouchpadSide::Left,
+        TouchpadId::First.region(TouchpadSide::Left),
         TouchpadAction::Touch
     )));
     let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
@@ -122,7 +122,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     });
     sdl.handle_event(&pressed(SDL_GAMEPAD_BUTTON_MISC6), &mut |_, _| {});
     let raw = padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample);
-    assert!(raw.touchpad.is_none() && raw.gyro.is_none() && raw.accel.is_none());
+    assert!(raw.touchpads == [None; 2] && raw.gyro.is_none() && raw.accel.is_none());
     assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::East));
     assert!(raw.buttons[&padnorm_plugin_api::Button::Misc6].pressed);
 
@@ -277,9 +277,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
-    assert_eq!(sample.touchpad.slots, [None, Some([0.75, 0.25])]);
+    assert_eq!(
+        sample.touchpads.first.positions(),
+        [None, Some([0.75, 0.25])]
+    );
     let raw = padnorm_plugin_api::InputState::from(sample);
-    let first = raw.touchpad.unwrap().whole;
+    let first = raw.touchpads[0].unwrap().contacts[1].unwrap();
     assert_eq!([first.x, first.y], [0.75, 0.25]);
     assert_eq!(raw.gyro, Some(gyro));
     assert_eq!(raw.accel, Some(accel));
@@ -334,14 +337,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let current = |sdl: &Gamepads| {
-        padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample)
-            .touchpad
-            .unwrap()
+        padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample).touchpads[0].unwrap()
     };
     let both = current(&sdl);
-    assert_eq!(both.right.unwrap().id, first.id);
-    assert_eq!(both.whole, both.left.unwrap());
-    assert_ne!(both.whole.id, first.id);
+    assert_eq!(both.contacts[1].unwrap().id, first.id);
+    assert_eq!(both.contacts[0].unwrap().x, 0.125);
+    assert_ne!(both.contacts[0].unwrap().id, first.id);
     let remap = SDL_Event {
         gdevice: SDL_GamepadDeviceEvent {
             r#type: SDL_EVENT_GAMEPAD_REMAPPED,
@@ -353,23 +354,26 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert_eq!(current(&sdl), both);
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(current(&sdl).right, None);
-    assert_eq!(current(&sdl).left, both.left);
+    assert_eq!(current(&sdl).contacts[1].unwrap().x, 0.25);
+    assert_eq!(current(&sdl).contacts[0], both.contacts[0]);
     assert_eq!(
-        sdl.pads[&id.0].sample.touchpad.slots,
+        sdl.pads[&id.0].sample.touchpads.first.positions(),
         [Some([0.125, 0.5]), Some([0.25, 0.75])]
     );
     assert!(unsafe { touch(joystick, 0, 0, false, 0.125, 0.5, 0.0) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(current(&sdl).whole.id, first.id);
-    assert_eq!(current(&sdl).left.unwrap().x, 0.25);
+    assert_eq!(current(&sdl).contacts[1].unwrap().id, first.id);
+    assert_eq!(current(&sdl).contacts[0], None);
     assert_eq!(
-        sdl.pads[&id.0].sample.touchpad.slots,
+        sdl.pads[&id.0].sample.touchpads.first.positions(),
         [None, Some([0.25, 0.75])]
     );
     assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_ne!(current(&sdl).whole.id, both.whole.id);
+    assert_ne!(
+        current(&sdl).contacts[0].unwrap().id,
+        both.contacts[0].unwrap().id
+    );
 
     // 保持相同的传感器读值，新事件仍然传递给映射。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
@@ -500,11 +504,106 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     });
     assert_eq!(sdl.pads[&id.0].info.model.id, "dualsense_edge");
     assert!(unsafe { detach(id) });
+    sdl.poll(|_, _| {}).unwrap();
+
+    // 同一设备重新接入时，第二块板的槽位和按压历史从空状态开始。
+    let boards = [SDL_VirtualJoystickTouchpadDesc {
+        nfingers: 1,
+        ..Default::default()
+    }; 2];
+    let dual = SDL_VirtualJoystickDesc {
+        vendor_id: 0x28de,
+        product_id: 0x1302,
+        name: c"PadNorm Test Steam Controller".as_ptr(),
+        ntouchpads: 2,
+        touchpads: boards.as_ptr(),
+        ..descriptor
+    };
+    for _ in 0..2 {
+        let id = unsafe { attach(&dual) };
+        assert_ne!(id.0, 0);
+        sdl.poll(|_, _| {}).unwrap();
+        let pad = &sdl.pads[&id.0];
+        let joystick = unsafe { get_joystick(pad.handle.as_ptr()) };
+        let caps = pad.info.capabilities;
+        assert_eq!(caps.touchpads().count(), 2);
+        assert_eq!(pad.info.model.id, "steam_controller");
+        assert!(!caps.supports(GamepadButton::Misc2.into()));
+        for board in TouchpadId::ALL {
+            assert_eq!(pad.sample.touchpads[board].contacts, [None; 2]);
+            assert!(unsafe { touch(joystick, board as i32, 0, true, 0.25, 0.75, 0.5) });
+        }
+        sdl.poll(|_, _| {}).unwrap();
+        let before = sdl.pads[&id.0].sample.touchpads;
+        assert_ne!(
+            before.first.contacts[0].unwrap().id,
+            before.second.contacts[0].unwrap().id
+        );
+        assert!(unsafe { touch(joystick, 1, 0, true, 0.25, 0.75, 0.875) });
+        assert!(unsafe { touch(joystick, 0, 0, false, 0.25, 0.75, 0.0) });
+        sdl.poll(|_, _| {}).unwrap();
+        let after = sdl.pads[&id.0].sample.touchpads;
+        assert_eq!(after.first.contacts, [None; 2]);
+        let right = after.second.contacts[0].unwrap();
+        assert_eq!(right.pressure, 0.875);
+        assert_eq!(right.id, before.second.contacts[0].unwrap().id);
+        let remap = SDL_Event {
+            gdevice: SDL_GamepadDeviceEvent {
+                r#type: SDL_EVENT_GAMEPAD_REMAPPED,
+                which: id,
+                ..Default::default()
+            },
+        };
+        sdl.handle_event(&remap, &mut |_, _| {});
+        assert_eq!(sdl.pads[&id.0].sample.touchpads, after);
+        for (button, expected) in [
+            (SDL_GAMEPAD_BUTTON_MISC2, [false, true]),
+            (SDL_GAMEPAD_BUTTON_TOUCHPAD, [true, true]),
+        ] {
+            assert!(unsafe { set_button(joystick, button.0, true) });
+            sdl.poll(|_, _| {}).unwrap();
+            let sample = &sdl.pads[&id.0].sample;
+            let raw = padnorm_plugin_api::InputState::from(sample);
+            assert_eq!(raw.touchpads.map(|p| p.unwrap().pressed.unwrap()), expected);
+            assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::Misc2));
+            assert!(
+                !raw.buttons
+                    .contains_key(&padnorm_plugin_api::Button::Touchpad)
+            );
+            let states = sample.press_states(
+                caps,
+                padnorm_gamepad::Touchpads {
+                    first: true,
+                    second: true,
+                },
+            );
+            assert_eq!(
+                TouchpadId::ALL.map(|id| states
+                    [PressSource::Touchpad(id.region(TouchpadSide::Left), TouchpadAction::Press)]
+                .pressed),
+                expected
+            );
+        }
+        assert!(unsafe { detach(id) });
+        sdl.poll(|_, _| {}).unwrap();
+        assert!(!sdl.pads.contains_key(&id.0));
+    }
 }
 
 #[test]
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     use OutputKind::*;
+    for pid in 0x1302..=0x1305 {
+        let model = identify_model(SDL_GAMEPAD_TYPE_STEAM, (0x28de, pid), |_| true);
+        assert_eq!(model, &models::STEAM_CONTROLLER);
+        assert_eq!(model.default_output, Xbox360);
+    }
+    for usb in [(0x28de, 0x1102), (0x28de, 0x1205), (0x045e, 0x1302)] {
+        assert_eq!(
+            identify_model(SDL_GAMEPAD_TYPE_STEAM, usb, |_| true),
+            &models::STANDARD_GAMEPAD
+        );
+    }
     for (kind, extra_buttons, id, output) in [
         (
             SDL_GAMEPAD_TYPE_STANDARD,
@@ -532,7 +631,7 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
             NintendoSwitch2Pro,
         ),
     ] {
-        let model = identify_model(kind, |_| extra_buttons);
+        let model = identify_model(kind, (0, 0), |_| extra_buttons);
         assert_eq!(model.id, id);
         assert_eq!(models::find(id), Some(model));
         assert_eq!(model.default_output, output);

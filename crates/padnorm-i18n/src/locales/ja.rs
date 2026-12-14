@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "タッチパッド" };
     (gamepad_touchpad_left) => { "タッチパッド左側" };
     (gamepad_touchpad_right) => { "タッチパッド右側" };
+    (gamepad_left_touchpad) => { "左タッチパッド" };
+    (gamepad_left_touchpad_left) => { "左タッチパッド・左半分" };
+    (gamepad_left_touchpad_right) => { "左タッチパッド・右半分" };
+    (gamepad_right_touchpad) => { "右タッチパッド" };
+    (gamepad_right_touchpad_left) => { "右タッチパッド・左半分" };
+    (gamepad_right_touchpad_right) => { "右タッチパッド・右半分" };
+    (gamepad_quick_access) => { "クイックアクセス" };
+    (gamepad_left_stick_touch) => { "左スティックのタッチ" };
+    (gamepad_right_stick_touch) => { "右スティックのタッチ" };
+    (gamepad_left_grip_touch) => { "左グリップのタッチ" };
+    (gamepad_right_grip_touch) => { "右グリップのタッチ" };
     (gamepad_touchpad_press) => { "タッチパッドボタン" };
     (gamepad_left_paddle1) => { "左背面ボタン 1" };
     (gamepad_right_paddle1) => { "右背面ボタン 1" };

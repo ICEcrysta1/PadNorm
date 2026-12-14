@@ -236,7 +236,10 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
         output.buttons[button.into()].pressed = true;
     }
     let output = GamepadOutput {
-        contacts: [Some([0.25, 0.5]), None],
+        touchpads: padnorm_gamepad::Touchpads {
+            first: Some([Some([0.25, 0.5]), None]),
+            ..Default::default()
+        },
         gyro: [1_f32.to_radians(), 0.0, 0.0],
         accel: [0.0, 9.80665, 0.0],
         ..output
@@ -303,7 +306,10 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
     assert_eq!(offset_of!(DeviceState, contacts), 12);
     assert_eq!(offset_of!(DeviceState, gyro), 24);
     let mut output = GamepadOutput {
-        contacts: [None, Some([0.75, 0.5])],
+        touchpads: padnorm_gamepad::Touchpads {
+            first: Some([None, Some([0.75, 0.5])]),
+            ..Default::default()
+        },
         gyro: [std::f32::consts::PI, 0.0, 0.0],
         accel: [0.0, 9.80665, -9.80665],
         ..Default::default()
@@ -336,6 +342,48 @@ fn protocols_preserve_directions_and_playstation_keeps_native_contact_slots() {
     );
     assert_eq!(state.gyro, [2949, 0, 0]);
     assert_eq!(state.accel, [0, 8192, -8192]);
+}
+
+#[test]
+fn dual_touchpads_share_width_but_never_exchange_slots() {
+    use OutputKind::*;
+    use padnorm_gamepad::Touchpads;
+    for (left, right) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut output = GamepadOutput {
+            touchpads: Touchpads {
+                first: Some([left.then_some([0.5, 0.5]), None]),
+                second: Some([right.then_some([0.5, 0.5]), None]),
+            },
+            ..Default::default()
+        };
+        output.buttons[GamepadButton::South.into()].pressed = true;
+        for kind in [DualSense, DualSenseEdge, DualShock4] {
+            let contacts = if kind == DualShock4 {
+                dualsense::Ds4State::from_mapped(&output).contacts
+            } else {
+                dualsense::from_mapped(kind.output_buttons(), &output).contacts
+            };
+            for (contact, (active, x)) in contacts.into_iter().zip([(left, 480), (right, 1440)]) {
+                assert_eq!(contact.active, u8::from(active));
+                assert_eq!(contact.x, if active { x } else { 0 });
+                assert_eq!(
+                    contact.y,
+                    if !active {
+                        0
+                    } else if kind == DualShock4 {
+                        471
+                    } else {
+                        535
+                    }
+                );
+            }
+        }
+        assert_ne!(xbox::OutputReport::from_mapped(&output).buttons, 0);
+        assert_ne!(
+            nintendo_switch_pro::DeviceState::from_mapped(&output).buttons,
+            0
+        );
+    }
 }
 
 #[test]

@@ -51,6 +51,8 @@ sdl_api! { Api {
     rumble: SDL_RumbleGamepad(*mut SDL_Gamepad, u16, u16, u32) -> bool;
     led: SDL_SetGamepadLED(*mut SDL_Gamepad, u8, u8, u8) -> bool;
     name: SDL_GetGamepadName(*mut SDL_Gamepad) -> *const c_char;
+    vendor: SDL_GetGamepadVendor(*mut SDL_Gamepad) -> u16;
+    product: SDL_GetGamepadProduct(*mut SDL_Gamepad) -> u16;
     kind: SDL_GetGamepadType(*mut SDL_Gamepad) -> SDL_GamepadType;
     connection: SDL_GetGamepadConnectionState(*mut SDL_Gamepad) -> SDL_JoystickConnectionState;
     power_info: SDL_GetGamepadPowerInfo(*mut SDL_Gamepad, *mut i32) -> SDL_PowerState;

@@ -16,7 +16,7 @@ fn turbo_jitter_roundtrips_for_all_layers_and_touch_regions() {
         }
         for side in TouchpadSide::ALL {
             for action in TouchpadAction::ALL {
-                layer.touchpad.region_mut(side)[action] = Some(ButtonBinding {
+                layer.touchpads.first.region_mut(side)[action] = Some(ButtonBinding {
                     turbo_jitter_ms: 10,
                     ..base.clone()
                 });
@@ -45,7 +45,7 @@ fn layers_roundtrip_and_reject_self_shift() {
             profile.layers[layer].binding_mut(source).unwrap().target = source.into();
         }
     }
-    profile.layers[1].touchpad.left.touch = Some(ButtonBinding::identity(Target::System {
+    profile.layers[1].touchpads.first.left.touch = Some(ButtonBinding::identity(Target::System {
         system: SystemButton::Shift1,
     }));
     assert!(profile.validate().is_err());
@@ -134,7 +134,7 @@ fn default_profile_serializes_complete_layers_without_device() {
     let yaml = profile.to_yaml().unwrap();
     let data: serde_json::Value = serde_saphyr::from_str(&yaml).unwrap();
     assert!(data.get("device").is_none());
-    assert_eq!(data["touchpad_split"], false);
+    assert_eq!(data["touchpad_split"]["first"], false);
     for (index, layer) in profile.layers.iter().enumerate() {
         let saved = &data["layers"][index];
         for button in GamepadButton::ALL {
@@ -152,7 +152,7 @@ fn default_profile_serializes_complete_layers_without_device() {
             assert!(saved["axes"][axis.name()].is_object());
         }
         for side in TouchpadSide::ALL {
-            assert!(saved["touchpad"][side.name()].is_object());
+            assert!(saved["touchpads"]["first"][side.name()].is_object());
         }
     }
 }
@@ -272,7 +272,10 @@ fn repair_preserves_all_bindings_and_plugin_overrides() {
         serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
             .unwrap();
     let mut original = Profile {
-        touchpad_split: true,
+        touchpad_split: padnorm_gamepad::Touchpads {
+            first: true,
+            ..Default::default()
+        },
         ..Profile::default()
     };
     for (index, layer) in original.layers.iter_mut().enumerate() {
@@ -300,8 +303,10 @@ fn repair_preserves_all_bindings_and_plugin_overrides() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .quick_trigger = true;
-        layer.touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::Touchpad));
-        layer.touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
+        layer.touchpads.first.left.touch = Some(ButtonBinding::identity(GamepadButton::Touchpad));
+        layer.touchpads.second.right.press = Some(ButtonBinding::identity(GamepadButton::Misc4));
+        layer.touchpads.first.whole.press =
+            Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
         layer.plugin_config_mut().insert(
             crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
             PluginOverride {
@@ -341,7 +346,7 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
         .invert_y = true;
-    let touchpad = &mut profile.layers[0].touchpad;
+    let touchpad = &mut profile.layers[0].touchpads.first;
     let touch = Some(ButtonBinding::identity(Target::Keyboard {
         keyboard: crate::mapping::keyboard::Key::N,
     }));
@@ -388,7 +393,7 @@ fn loading_discards_unknown_nested_fields_but_rejects_invalid_known_values() {
         .replacen("gamepad: south", "gamepad: south\n        unknown_target: true", 1)
         .replacen("\n  axes:\n", "\n  axes:\n    unknown_axis: {kind: stick}\n", 1)
         .replacen("      curve_parameters:\n", "      curve_parameters:\n        unknown_curve: true\n", 1)
-        .replacen("    left:\n      touch:", "    left:\n      unknown_region: true\n      touch:", 1);
+        .replacen("      left:\n        touch:", "      left:\n        unknown_region: true\n        touch:", 1);
     for marker in [
         "unknown_root",
         "unknown_layer",
@@ -428,7 +433,8 @@ fn loading_preserves_control_id_scalar_strings() {
     layer.binding_mut(GamepadButton::South).unwrap().target = Target::Plugin {
         plugin: button.clone(),
     };
-    layer.touchpad.left.touch = Some(ButtonBinding::identity(Target::Plugin { plugin: button }));
+    layer.touchpads.first.left.touch =
+        Some(ButtonBinding::identity(Target::Plugin { plugin: button }));
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
@@ -533,7 +539,7 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
         PluginSlot::Button(GamepadButton::Misc2.into()),
         crate::settings::profile::PluginSlot::Button(GamepadButton::LeftPaddle1.into()),
         PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
-            TouchpadSide::Left,
+            TouchpadId::First.region(TouchpadSide::Left),
             TouchpadAction::Touch,
         )),
     ] {
@@ -559,14 +565,14 @@ fn touchpad_button_and_regions_are_independent() {
     let mut profile = Profile::default();
     let layer = &mut profile.layers[0];
     layer.binding_mut(GamepadButton::Touchpad).unwrap().target = GamepadButton::South.into();
-    layer.touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::North));
-    layer.touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
+    layer.touchpads.first.whole.press = Some(ButtonBinding::identity(GamepadButton::North));
+    layer.touchpads.first.left.touch = Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
     profile.validate().unwrap();
     let yaml = profile.to_yaml().unwrap();
     assert_eq!(Profile::parse(&yaml).unwrap(), profile);
     assert_eq!(Profile::repair(&yaml).unwrap(), profile);
 
-    profile.layers[0].touchpad.left.touch = Some(ButtonBinding {
+    profile.layers[0].touchpads.first.left.touch = Some(ButtonBinding {
         turbo_interval_ms: 1,
         ..ButtonBinding::identity(GamepadButton::South)
     });
@@ -575,28 +581,35 @@ fn touchpad_button_and_regions_are_independent() {
 
 #[test]
 fn touchpad_mode_defaults_to_whole_and_merges_independently_of_regions() {
-    let yaml = "layers:\n  - touchpad:\n      left: {press: {target: {gamepad: south}}}\n      right: {}\n  - {}\n  - {}\n  - {}\n";
+    let yaml = "layers:\n  - touchpads:\n      first:\n        left: {press: {target: {gamepad: south}}}\n        right: {}\n  - {}\n  - {}\n  - {}\n";
     let mut base = Profile::parse(yaml).unwrap();
-    assert!(!base.touchpad_split);
+    assert!(!base.touchpad_split.first);
     assert_eq!(
-        base.layers[0].touchpad.left.press,
+        base.layers[0].touchpads.first.left.press,
         Some(ButtonBinding::identity(GamepadButton::South))
     );
     assert_eq!(Profile::repair(yaml).unwrap(), base);
-    base.touchpad_split = true;
+    base.touchpad_split.first = true;
 
     let mut ours = base.clone();
-    ours.touchpad_split = false;
-    ours.layers[0].touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::North));
+    ours.touchpad_split.first = false;
+    ours.layers[0].touchpads.first.whole.press =
+        Some(ButtonBinding::identity(GamepadButton::North));
     let mut theirs = base.clone();
-    theirs.layers[0].touchpad.right.press = Some(ButtonBinding::identity(GamepadButton::East));
+    theirs.layers[0].touchpads.first.right.press =
+        Some(ButtonBinding::identity(GamepadButton::East));
+    theirs.touchpad_split.second = true;
+    theirs.layers[0].touchpads.second.left.touch =
+        Some(ButtonBinding::identity(GamepadButton::West));
     let merged = Profile::merge_three_way(&base, &ours, &theirs);
-    assert!(!merged.touchpad_split);
+    assert!(!merged.touchpad_split.first);
     let mut expected = ours;
-    expected.layers[0].touchpad.right = theirs.layers[0].touchpad.right.clone();
+    expected.layers[0].touchpads.first.right = theirs.layers[0].touchpads.first.right.clone();
+    expected.touchpad_split.second = true;
+    expected.layers[0].touchpads.second = theirs.layers[0].touchpads.second.clone();
     assert_eq!(merged, expected);
     let yaml = merged.to_yaml().unwrap();
-    assert!(yaml.contains("touchpad_split: false"));
+    assert!(yaml.contains("touchpad_split:\n  first: false"));
     assert_eq!(Profile::parse(&yaml).unwrap(), merged);
     assert_eq!(Profile::repair(&yaml).unwrap(), merged);
 }
@@ -608,7 +621,7 @@ fn fixed_external_yaml_parses_to_independent_expected_profile() {
     use crate::mapping::mouse::Action;
 
     let yaml = r#"# 外部手动编辑样本
-touchpad_split: true
+touchpad_split: {first: true}
 layers:
   - buttons:
       south: {target: {plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}}}
@@ -617,9 +630,10 @@ layers:
     axes:
       left_stick: {kind: stick, invert_y: on, plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: no}}
       left_trigger: {kind: trigger, plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 0x10}}
-    touchpad:
-      left: {touch: {target: {keyboard: n}}, press: {target: {gamepad: south}}}
-      right: {touch: null, press: {target: {mouse: left}}}
+    touchpads:
+      first:
+        left: {touch: {target: {keyboard: n}}, press: {target: {gamepad: south}}}
+        right: {touch: null, press: {target: {mouse: left}}}
     plugin_config:
       button_south: {target: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}, values: {speed: 42, enabled: yes}}
   - buttons:
@@ -637,7 +651,10 @@ layers:
         serde_saphyr::from_str("{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: '0x10'}")
             .unwrap();
     let mut expected = Profile {
-        touchpad_split: true,
+        touchpad_split: padnorm_gamepad::Touchpads {
+            first: true,
+            ..Default::default()
+        },
         ..Profile::default()
     };
     let layer = &mut expected.layers[0];
@@ -658,7 +675,7 @@ layers:
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
         .plugin = Some(trigger);
-    let touchpad = &mut layer.touchpad;
+    let touchpad = &mut layer.touchpads.first;
     touchpad.left.touch = Some(ButtonBinding::identity(Target::Keyboard {
         keyboard: Key::N,
     }));
@@ -964,7 +981,7 @@ fn merge_three_way_preserves_independent_curve_edits() {
 #[test]
 fn merge_three_way_resolves_constrained_button_and_axis_fields() {
     let mut base = Profile::default();
-    base.layers[0].touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::South));
+    base.layers[0].touchpads.first.left.touch = Some(ButtonBinding::identity(GamepadButton::South));
     let mut draft = base.clone();
     let mut disk = base.clone();
     let shift = Target::System {
@@ -980,7 +997,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
     ours.binding_mut(GamepadButton::East)
         .unwrap()
         .turbo_jitter_ms = 50;
-    ours.touchpad.left.touch.as_mut().unwrap().target = shift;
+    ours.touchpads.first.left.touch.as_mut().unwrap().target = shift;
     ours.edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
         .inner_deadzone = 70.0;
@@ -1001,7 +1018,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
         .unwrap()
         .turbo_interval_ms = 20;
     theirs.binding_mut(GamepadButton::North).unwrap().toggle = true;
-    theirs.touchpad.left.touch.as_mut().unwrap().turbo = true;
+    theirs.touchpads.first.left.touch.as_mut().unwrap().turbo = true;
     theirs
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
@@ -1037,7 +1054,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
         assert_eq!(merged.binding(button), ours.binding(button));
     }
     assert!(merged.binding(GamepadButton::North).unwrap().toggle);
-    assert_eq!(merged.touchpad, ours.touchpad);
+    assert_eq!(merged.touchpads.first, ours.touchpads.first);
     let stick = merged
         .axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick();
@@ -1358,7 +1375,7 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
     let mut base = Profile::default();
     let layer = &mut base.layers[0];
     layer.binding_mut(GamepadButton::South).unwrap().target = button.clone();
-    layer.touchpad.left.touch = Some(ButtonBinding::identity(button));
+    layer.touchpads.first.left.touch = Some(ButtonBinding::identity(button));
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
@@ -1370,7 +1387,7 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
     let slots = [
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()),
         PluginSlot::Button(crate::mapping::gamepad::PressSource::Touchpad(
-            TouchpadSide::Left,
+            TouchpadId::First.region(TouchpadSide::Left),
             TouchpadAction::Touch,
         )),
         PluginSlot::Axis(crate::mapping::gamepad::Axis::LeftStick),

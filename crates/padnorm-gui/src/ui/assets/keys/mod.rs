@@ -4,10 +4,12 @@ mod icons;
 
 #[path = "Keyboard & Mouse/mod.rs"]
 pub(crate) mod keyboard_mouse;
-#[path = "PlayStation Series/mod.rs"]
-mod playstation;
 #[path = "Nintendo Switch 2/mod.rs"]
 mod nintendo_switch;
+#[path = "PlayStation Series/mod.rs"]
+mod playstation;
+#[path = "Steam Controller/mod.rs"]
+mod steam;
 #[path = "System/mod.rs"]
 pub(crate) mod system;
 #[path = "Xbox Series/mod.rs"]

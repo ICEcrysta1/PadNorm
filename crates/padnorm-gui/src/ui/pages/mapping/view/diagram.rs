@@ -50,6 +50,7 @@ use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::Touchpads;
 use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
@@ -61,7 +62,6 @@ use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
-use super::icons::button_model;
 use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
@@ -148,13 +148,18 @@ fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
         gamepad::NINTENDO_SWITCH_PRO
     } else if device == &models::NINTENDO_SWITCH_2_PRO {
         gamepad::NINTENDO_SWITCH_2_PRO
+    } else if device == &models::STEAM_CONTROLLER {
+        gamepad::STEAM_CONTROLLER
     } else {
         gamepad::XBOX_SERIES_S
     }
 }
 
 impl Builtin {
-    fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
+    fn load(
+        device: &'static DeviceDefinition,
+        touchpad_split: Touchpads<bool>,
+    ) -> io::Result<Self> {
         let (svg, layout) = controller_art(device);
         let Definition {
             logo,
@@ -283,7 +288,7 @@ pub(in crate::ui::pages::mapping) struct Diagram {
 pub(in crate::ui) struct Request {
     size: Size,
     selection: Selection,
-    touchpad_split: bool,
+    touchpad_split: Touchpads<bool>,
     theme: theme::Palette,
 }
 
@@ -292,7 +297,7 @@ impl Request {
         size: Size,
         selection: Selection,
         theme: theme::Palette,
-        touchpad_split: bool,
+        touchpad_split: Touchpads<bool>,
     ) -> Self {
         Self {
             size,
@@ -633,7 +638,7 @@ impl Diagram {
         &'a self,
         palette: Palette,
         selected: Selection,
-        touchpad_split: bool,
+        touchpad_split: Touchpads<bool>,
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
@@ -706,6 +711,7 @@ impl Diagram {
                     );
                     content.push(pin(hit).position(image_position).into());
                 }
+                let stick_model = if output == self.device.default_output {self.device} else {output.model()};
                 for target in targets {
                     let icon = match target.selection {
                         Selection::Button(source) => {
@@ -714,11 +720,8 @@ impl Diagram {
                                 draft.binding(source).expect("映射草稿包含图中的按钮绑定");
                             target_icon(palette, &binding.target, output, self.device, icons)
                         }
-                        Selection::Touchpad(_) => {
-                            let model = button_model(GamepadButton::Touchpad, output, self.device);
-                            target.selection.icon(palette, model).into()
-                        }
-                        _ => target.selection.icon(palette, output).into(),
+                        Selection::Touchpad(_) => target.selection.icon(palette, self.device).into(),
+                        _ => target.selection.icon(palette, stick_model).into(),
                     };
                     let control = button::mapping(
                         palette,

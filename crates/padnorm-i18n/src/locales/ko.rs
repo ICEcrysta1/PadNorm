@@ -31,7 +31,7 @@ macro_rules! message {
     (other_configuration_output_mode) => { "출력 모드" };
     (other_configuration_output_mode_hint) => { "매핑에 사용할 가상 컨트롤러 모델을 선택합니다" };
     (other_configuration_default_output) => { "기본값" };
-    (other_configuration_touchpad_split) => { "터치패드를 두 슬롯으로 분할" };
+    (other_configuration_touchpad_split) => { "터치패드를 좌우로 분할" };
     (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "터치패드" };
     (gamepad_touchpad_left) => { "터치패드 왼쪽" };
     (gamepad_touchpad_right) => { "터치패드 오른쪽" };
+    (gamepad_left_touchpad) => { "왼쪽 터치패드" };
+    (gamepad_left_touchpad_left) => { "왼쪽 터치패드 · 왼쪽 영역" };
+    (gamepad_left_touchpad_right) => { "왼쪽 터치패드 · 오른쪽 영역" };
+    (gamepad_right_touchpad) => { "오른쪽 터치패드" };
+    (gamepad_right_touchpad_left) => { "오른쪽 터치패드 · 왼쪽 영역" };
+    (gamepad_right_touchpad_right) => { "오른쪽 터치패드 · 오른쪽 영역" };
+    (gamepad_quick_access) => { "빠른 액세스" };
+    (gamepad_left_stick_touch) => { "왼쪽 스틱 터치" };
+    (gamepad_right_stick_touch) => { "오른쪽 스틱 터치" };
+    (gamepad_left_grip_touch) => { "왼쪽 그립 터치" };
+    (gamepad_right_grip_touch) => { "오른쪽 그립 터치" };
     (gamepad_touchpad_press) => { "터치패드 버튼" };
     (gamepad_left_paddle1) => { "왼쪽 후면 버튼 1" };
     (gamepad_right_paddle1) => { "오른쪽 후면 버튼 1" };

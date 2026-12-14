@@ -456,8 +456,7 @@ pub struct BindingConfig {
 pub struct InputState {
     pub buttons: std::collections::BTreeMap<Button, ButtonState>,
     pub axes: std::collections::BTreeMap<Axis, AxisInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub touchpad: Option<TouchpadState>,
+    pub touchpads: [Option<TouchpadState>; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gyro: Option<[f32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -483,16 +482,17 @@ pub struct TouchpadContact {
     pub id: u32,
     pub x: f32,
     pub y: f32,
+    /// 后端原样上报的压力，部分设备仅有接触时的固定值。
+    pub pressure: f32,
 }
 
-/// 整板和各半区按设备触点顺序取首个触点。
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+/// 支持但未接触的板仍存在。槽位不随其他手指抬起而重排。
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TouchpadState {
-    pub whole: TouchpadContact,
+    pub fingers: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub left: Option<TouchpadContact>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub right: Option<TouchpadContact>,
+    pub pressed: Option<bool>,
+    pub contacts: [Option<TouchpadContact>; 2],
 }
 
 /// 插件输入的共同结构，宿主可共享原始输入和已解析的绑定数据。

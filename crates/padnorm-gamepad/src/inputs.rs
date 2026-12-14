@@ -13,21 +13,24 @@ use crate::GamepadButton;
 use crate::PressSource;
 use crate::PressTable;
 use crate::TouchpadAction;
+use crate::TouchpadId;
 use crate::TouchpadSide;
+use crate::Touchpads;
 use crate::models::InputCapabilities;
+use crate::models::TouchpadCapability;
 
 /// 实体控件集合编译期固定，用定长数组承载；None 表示设备不支持该控件。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RawInput {
     buttons: PressTable<Option<ButtonState>>,
     axes: AxisTable<Option<AxisInput>>,
-    pub touchpad: Touchpad,
+    pub touchpads: Touchpads<Touchpad>,
     pub gyro: Option<[f32; 3]>,
     pub accel: Option<[f32; 3]>,
 }
 
 impl RawInput {
-    pub fn capabilities(&self, touchpad: bool) -> InputCapabilities {
+    pub fn capabilities(&self) -> InputCapabilities {
         InputCapabilities::new(
             GamepadButton::ALL
                 .into_iter()
@@ -35,7 +38,7 @@ impl RawInput {
             Axis::ALL
                 .into_iter()
                 .filter(|&axis| self.control(axis).is_some()),
-            touchpad,
+            &TouchpadId::ALL.map(|id| self.touchpads[id].capability),
         )
     }
 
@@ -97,13 +100,26 @@ impl InputKey for GamepadButton {
 impl From<&RawInput> for InputState {
     fn from(raw: &RawInput) -> Self {
         let mut state = Self {
-            touchpad: raw.touchpad.current,
+            touchpads: TouchpadId::ALL.map(|id| {
+                let pad = &raw.touchpads[id];
+                (pad.capability.fingers > 0).then(|| TouchpadState {
+                    fingers: pad.capability.fingers,
+                    pressed: pad
+                        .capability
+                        .press
+                        .map(|button| raw.control(button).is_some_and(|v| v.pressed)),
+                    contacts: pad.contacts,
+                })
+            }),
             gyro: raw.gyro,
             accel: raw.accel,
             ..Self::default()
         };
-        for button in GamepadButton::ALL {
-            if let (Control::Button(button), Some(value)) = (button.control(), raw.control(button))
+        for source in GamepadButton::ALL {
+            if let (Control::Button(button), Some(value)) = (source.control(), raw.control(source))
+                && !TouchpadId::ALL
+                    .into_iter()
+                    .any(|id| raw.touchpads[id].capability.press == Some(source))
             {
                 state.buttons.insert(button, value);
             }
@@ -117,84 +133,72 @@ impl From<&RawInput> for InputState {
     }
 }
 
-/// 按实体连接保留触点位置，按压时即使已抬指也能定位最近一次触摸。
+/// 每块物理板按原生手指槽保存触点。全部抬起后保留最后一次有效区域。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Touchpad {
-    /// 虚拟手柄沿用第一块触摸板的原生槽位，同一半区可以有两个触点。
-    pub slots: [Option<[f32; 2]>; 2],
-    current: Option<TouchpadState>,
+    pub capability: TouchpadCapability,
+    pub contacts: [Option<TouchpadContact>; 2],
     recent: [bool; 2],
 }
 
 impl Touchpad {
-    /// 从同一份按触摸板、手指索引排序的采样生成原生槽位和分区视图。
-    pub fn update(&mut self, contacts: impl IntoIterator<Item = ((i32, i32), TouchpadContact)>) {
-        self.slots = [None; 2];
-        self.current = None;
-        for ((pad, finger), contact) in contacts {
-            if pad == 0
-                && let Some(slot) = self.slots.get_mut(finger as usize)
-            {
-                *slot = Some([contact.x, contact.y]);
+    pub fn update(&mut self, contacts: [Option<TouchpadContact>; 2]) {
+        self.contacts = contacts;
+        if self.contacts.iter().any(Option::is_some) {
+            self.recent = [false; 2];
+            for contact in self.contacts.iter().flatten() {
+                self.recent[TouchpadSide::half_at(contact.x).index()] = true;
             }
-            let current = self.current.get_or_insert(TouchpadState {
-                whole: contact,
-                left: None,
-                right: None,
-            });
-            if TouchpadSide::half_at(contact.x) == TouchpadSide::Left {
-                current.left.get_or_insert(contact);
-            } else {
-                current.right.get_or_insert(contact);
-            }
-        }
-        if self.current.is_some() {
-            self.recent = self.touched();
         }
     }
 
-    fn touched(&self) -> [bool; 2] {
-        self.current
-            .map_or([false; 2], |pad| [pad.left.is_some(), pad.right.is_some()])
+    pub fn positions(&self) -> [Option<[f32; 2]>; 2] {
+        self.contacts
+            .map(|slot| slot.map(|contact| [contact.x, contact.y]))
     }
 }
 
 impl RawInput {
-    /// 同一份采样可供分区和整板映射使用，读取不会推进触点状态。
+    fn pressed(&self, pad: TouchpadCapability) -> bool {
+        pad.press
+            .and_then(|button| self.control(button))
+            .is_some_and(|state| state.pressed)
+    }
+
+    /// 分区尚无位置历史时，只让相应物理板的原生点击直通。
+    pub fn unlocated_press(&self, capabilities: InputCapabilities, split: Touchpads<bool>) -> bool {
+        capabilities.touchpads().any(|id| {
+            split[id]
+                && self.pressed(capabilities.touchpad(id))
+                && !self.touchpads[id].recent.contains(&true)
+        })
+    }
+
     pub fn press_states(
         &self,
         capabilities: InputCapabilities,
-        split: bool,
+        split: Touchpads<bool>,
     ) -> PressTable<ButtonState> {
-        let click = self
-            .control(GamepadButton::Touchpad)
-            .unwrap_or_default()
-            .pressed;
-        let touched = self.touchpad.touched();
-        let pressed = self.touchpad.recent;
         PressTable::from_fn(|source| {
             if !capabilities.supports(source) {
                 return ButtonState::default();
             }
-            let pressed = match source {
-                PressSource::Button(GamepadButton::Touchpad) if capabilities.has_touchpad() => {
-                    split && click && !pressed.contains(&true)
+            let PressSource::Touchpad(region, action) = source else {
+                return self.control(source.output_button()).unwrap_or_default();
+            };
+            if !region.is_active(split) {
+                return ButtonState::default();
+            }
+            let pad = &self.touchpads[region.pad];
+            let click = self.pressed(capabilities.touchpad(region.pad));
+            let whole = region.side == TouchpadSide::Whole;
+            let pressed = match action {
+                TouchpadAction::Touch => {
+                    !click
+                        && pad.contacts.iter().any(Option::is_some)
+                        && (whole || pad.recent[region.side.index()])
                 }
-                PressSource::Button(button) => {
-                    return self.control(button).unwrap_or_default();
-                }
-                PressSource::Touchpad(TouchpadSide::Whole, TouchpadAction::Touch) => {
-                    !split && !click && touched.contains(&true)
-                }
-                PressSource::Touchpad(TouchpadSide::Whole, TouchpadAction::Press) => {
-                    !split && click
-                }
-                PressSource::Touchpad(side, TouchpadAction::Touch) => {
-                    split && !click && touched[side.index()]
-                }
-                PressSource::Touchpad(side, TouchpadAction::Press) => {
-                    split && click && pressed[side.index()]
-                }
+                TouchpadAction::Press => click && (whole || pad.recent[region.side.index()]),
             };
             ButtonState {
                 pressed,

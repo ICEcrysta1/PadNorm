@@ -97,7 +97,7 @@
 ---@class PadNorm.RawInput
 ---@field buttons PadNorm.RawButtons
 ---@field axes PadNorm.RawAxes
----@field touchpad? PadNorm.TouchpadState 无当前触点时为 nil。
+---@field touchpads table<integer, PadNorm.TouchpadState> 物理板从 1 开始，不支持的索引为 nil。
 ---@field gyro? number[] 三轴角速度，单位 rad/s。
 ---@field accel? number[] 三轴加速度，单位 m/s²。
 
@@ -115,12 +115,13 @@
 ---@field triggers table<string, PadNorm.LogicalButton?>
 
 ---@class PadNorm.TouchpadState
----@field whole PadNorm.TouchpadContact 整板首个触点。
----@field left? PadNorm.TouchpadContact 左半区首个触点。
----@field right? PadNorm.TouchpadContact 右半区首个触点。
+---@field fingers integer 原生手指槽位数量。
+---@field pressed? boolean 当前按压状态，不支持按压时为 nil。
+---@field contacts table<integer, PadNorm.TouchpadContact> 按原生槽位 1..fingers 索引，空槽为 nil。
 
 ---@class PadNorm.TouchpadContact
 ---@field id integer 在一次接触期间不变。
+---@field pressure number SDL 报告值，部分设备只报告接触。
 ---@field x number 整板归一化坐标，向右为正，范围 0..1。
 ---@field y number 整板归一化坐标，向下为正，范围 0..1。
 

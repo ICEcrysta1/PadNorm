@@ -8,18 +8,18 @@
 crates/
 ├── padnorm-gamepad/src/
 │   ├── lib.rs                       与平台无关的手柄数据类型、含触点和体感的统一映射输出帧和虚拟输出错误
-│   ├── controls.rs                  按 SDL 控件身份统一声明按键、配置名称和插件控件，定义轴、触摸动作、采样与输出共用的半区判定和定长控件表
+│   ├── controls.rs                  按 SDL 控件身份统一声明按键、配置名称和插件控件，定义轴、物理触摸板、分区、动作、半区判定和定长控件表
 │   ├── discovery.rs                 实体身份、连接、电量、设备信息和成功接管的输入类型记录
-│   ├── inputs.rs                    控件采样、按触点能力区分普通按压与触摸板分区、由触点快照派生原生槽位、分区和最近触摸位置、体感采样及轴归一化
+│   ├── inputs.rs                    控件采样、按物理板保存触点身份、压力和区域历史，分离原生按压与普通按钮、体感采样及轴归一化
 │   ├── isolation.rs                 平台隔离与宿主设置、诊断和清理的约定
-│   └── models.rs                    输入类型与离线布局、在线输入能力、采样与预览共用的扳机阈值、默认虚拟输出、USB 身份、输出协议能力及新建映射的默认目标
+│   └── models.rs                    输入类型与离线布局、在线输入能力、各板槽数与按压来源、采样与预览共用的扳机阈值、默认虚拟输出、USB 身份、输出协议能力及新建映射的默认目标
 ├── padnorm-sdl/
 │   ├── build.rs                     部署对应平台的 SDL3 运行库与许可
 │   ├── scripts/prepare_sdl.py       校验 SDL3 归档、准备平台运行库及许可
 │   ├── src/
 │   │   ├── lib.rs                   平台实体身份和产品名称解析接口、动态库错误
 │   │   ├── api.rs                   SDL3 动态符号绑定
-│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型选择输入配置、刷新控件能力、触点和传感器、按当前连接解释原始电量读数、转发反馈并区分能力缺失和临时失败
+│   │   ├── devices.rs               按需初始化手柄子系统、泵送有序事件、热插拔和重开、身份复核、按 SDL 类型和 USB 身份识别设备、按板与手指槽更新触点、重载时保留有效身份和位置历史、刷新控件能力和传感器、按当前连接解释原始电量读数、转发反馈并区分能力缺失和临时失败
 │   │   └── input.rs                 SDL 按键、摇杆及扳机转换为统一输入
 │   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器及连接方式变化时的电量显示
 ├── padnorm-platform/src/
@@ -46,7 +46,7 @@ crates/
     │   ├── lib.rs                   虚拟端点与 VIIPER C ABI 分派，注册反馈并提交中立帧后发布设备，按协议编码提交映射帧及释放设备
     │   ├── server.rs                定位并复用运行库、绑定 USB/IP 端口、分配总线、按设备合并各协议的分通道反馈及退出清理
     │   ├── quantization.rs          按各协议摇杆位宽量化并校验圆形边界
-    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈
+    │   ├── dualsense.rs             DualSense、Edge、DualShock 4 编码与反馈，单板保留触点槽，双板分别映射左右半幅
     │   ├── nintendo_switch_pro.rs   Nintendo Switch Pro 系列的编码与反馈，当前输出为 Nintendo Switch 2 Pro
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误
@@ -67,7 +67,7 @@ crates/padnorm-core/src/mapping/gamepad/
 │   └── hiding.rs                     持久隔离设置、已记忆设备与结构化诊断
 ├── mapper/
 │   ├── mod.rs                        手柄映射模块声明与导出
-│   ├── mapping.rs                    按实时输入能力启用绑定、配置热替换及输入基线恢复、逐帧映射与抽象输出、按活动区域决定触点直通并合并体感
+│   ├── mapping.rs                    按实时输入能力启用绑定、配置热替换及输入基线恢复、逐帧映射与抽象输出、按各板活动区域决定触点直通并合并体感
 │   └── contributions.rs              插件输入帧、按键归属、停止或失败时撤销绑定、原始触点与体感共享及异步贡献
 ├── target.rs                         映射目标与虚拟输出协议支持判断
 └── outputs/
@@ -82,6 +82,7 @@ crates/padnorm-core/src/mapping/
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
 │   ├── Nintendo Switch/              Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的 SVG 与同名 YAML，画幅和共用控件对齐，二代另有 C、GL、GR
+│   ├── Steam Controller/             Steam Controller 轮廓 SVG 与同名 YAML，含双触摸板选区和背键引线
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML
 └── pages/mapping/view/diagram.rs     按实体输入型号选择手柄轮廓与布局，默认用控件名匹配 SVG 选区
 ```

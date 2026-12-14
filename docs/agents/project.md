@@ -115,7 +115,7 @@ PadNorm/
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含原始触点与体感的输入帧及输出帧
+│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含多板原始触点、压力、按压及体感的输入帧及输出帧
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 ├── scripts/                            本地工具脚本
 │   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径
@@ -197,7 +197,7 @@ crates/padnorm-core/
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、预设曲线强度、控制点编辑排序及限斜率三次插值、摇杆与扳机处理、插件贡献和响应预览
 │   │   │   │   ├── buttons.rs          按键绑定与校验、连发、切换及输入基线复位
 │   │   │   │   ├── parameter.rs        数值参数的范围及写回规则
-│   │   │   │   └── touchpad.rs         触摸板整板及左右分区的轻触和按压配置
+│   │   │   │   └── touchpad.rs         单块物理板整板及左右分区的轻触和按压配置
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与隔离设置
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
@@ -342,7 +342,7 @@ crates/padnorm-gui/
 │   │   │       └── view/
 │   │   │           ├── mod.rs          映射视图模块声明与导出
 │   │   │           ├── layout.rs       按钮映射和其他配置共用的响应式工具栏与当前配置栏，映射空状态与属性栏入口
-│   │   │           ├── other_config.rs 当前映射草稿的输出模式、触摸板双槽开关与自适应扳机分类占位
+│   │   │           ├── other_config.rs 当前映射草稿的输出模式、每块物理触摸板独立的分区开关与自适应扳机分类占位
 │   │   │           ├── diagram.rs      按型号加载手柄轮廓与布局，组装命中选区、引线及标志避让区域、分档纹理、映射目标图标及结构化 SVG 错误
 │   │   │           ├── positions.rs    按 YAML 四侧控件组排列固定尺寸按钮
 │   │   │           ├── properties.rs   实体控件属性及布局外按键与触摸板区域选择、按输出能力选择手柄目标及扳机模式、按采样阈值预览曲线、映射参数与局部插件配置
@@ -377,10 +377,11 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 八种输入类型使用的六套轮廓和映射布局
+│   │   │   ├── gamepad/                 手柄轮廓与映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
 │   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的轮廓与布局，二代另有 C 键和背键
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
+│   │   │   │   ├── Steam Controller/    Steam Controller 轮廓与布局
 │   │   │   │   └── Xbox Series/         Xbox 360、Xbox One 和通用手柄共用的 Xbox Series S 轮廓及同名布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
@@ -389,6 +390,7 @@ crates/padnorm-gui/
 │   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Nintendo Switch 2 Pro 按键和摇杆图标
 │   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
+│   │   │   │   ├── Steam Controller/    mod.rs 使用 Steam Deck 素材声明按键、双触摸板、握把与摇杆图标
 │   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标
 │   │   │   └── status/                 状态与提示图标
 │   │   │       ├── mod.rs                嵌入状态图标

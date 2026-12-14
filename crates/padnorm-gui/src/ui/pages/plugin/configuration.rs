@@ -117,11 +117,11 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                                 },
                             )
                         }),
-                        |button| button_label(*button, device.default_output).to_owned(),
+                        |button| button_label(*button, device).to_owned(),
                         move |button| {
                             iced_controls::graphics::Icon::from(button_icon(
                                 button,
-                                device.default_output,
+                                device,
                                 palette.mapping_icon_foreground,
                             ))
                         },

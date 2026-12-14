@@ -76,7 +76,20 @@ fn encode(
         u8::from(up) | (u8::from(down) << 1) | (u8::from(left) << 2) | (u8::from(right) << 3);
     let [[lx, ly], [rx, ry]] =
         [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
-    let contacts = output.contacts.map(|contact| {
+    // PS 单板保留原生槽。两块物理板各占半宽及一个固定槽，逻辑分区不改变坐标。
+    let slots = if output.touchpads.second.is_some() {
+        let pads = [output.touchpads.first, output.touchpads.second];
+        std::array::from_fn(|index| {
+            let pad = pads[index];
+            pad?.into_iter()
+                .flatten()
+                .next()
+                .map(|[x, y]| [(index as f32 + x) * 0.5, y])
+        })
+    } else {
+        output.touchpads.first.unwrap_or_default()
+    };
+    let contacts = slots.map(|contact| {
         contact.map_or_else(Contact::default, |[x, y]| Contact {
             x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
             y: (y.clamp(0.0, 1.0) * height).round() as u16,

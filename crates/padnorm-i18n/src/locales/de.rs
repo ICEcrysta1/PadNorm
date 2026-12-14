@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "Touchpad" };
     (gamepad_touchpad_left) => { "Touchpad links" };
     (gamepad_touchpad_right) => { "Touchpad rechts" };
+    (gamepad_left_touchpad) => { "Linkes Touchpad" };
+    (gamepad_left_touchpad_left) => { "Linkes Touchpad · links" };
+    (gamepad_left_touchpad_right) => { "Linkes Touchpad · rechts" };
+    (gamepad_right_touchpad) => { "Rechtes Touchpad" };
+    (gamepad_right_touchpad_left) => { "Rechtes Touchpad · links" };
+    (gamepad_right_touchpad_right) => { "Rechtes Touchpad · rechts" };
+    (gamepad_quick_access) => { "Schnellzugriff" };
+    (gamepad_left_stick_touch) => { "Linken Stick berühren" };
+    (gamepad_right_stick_touch) => { "Rechten Stick berühren" };
+    (gamepad_left_grip_touch) => { "Linken Griff berühren" };
+    (gamepad_right_grip_touch) => { "Rechten Griff berühren" };
     (gamepad_touchpad_press) => { "Touchpad-Taste" };
     (gamepad_left_paddle1) => { "Linke Rückseitentaste 1" };
     (gamepad_right_paddle1) => { "Rechte Rückseitentaste 1" };

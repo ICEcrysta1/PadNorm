@@ -31,7 +31,7 @@ macro_rules! message {
     (other_configuration_output_mode) => { "输出模式" };
     (other_configuration_output_mode_hint) => { "选择映射使用的虚拟手柄型号" };
     (other_configuration_default_output) => { "默认" };
-    (other_configuration_touchpad_split) => { "开启触摸板双槽" };
+    (other_configuration_touchpad_split) => { "左右分区" };
     (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "触摸板" };
     (gamepad_touchpad_left) => { "触摸板左区" };
     (gamepad_touchpad_right) => { "触摸板右区" };
+    (gamepad_left_touchpad) => { "左触摸板" };
+    (gamepad_left_touchpad_left) => { "左触摸板 · 左半区" };
+    (gamepad_left_touchpad_right) => { "左触摸板 · 右半区" };
+    (gamepad_right_touchpad) => { "右触摸板" };
+    (gamepad_right_touchpad_left) => { "右触摸板 · 左半区" };
+    (gamepad_right_touchpad_right) => { "右触摸板 · 右半区" };
+    (gamepad_quick_access) => { "快速访问" };
+    (gamepad_left_stick_touch) => { "左摇杆触摸" };
+    (gamepad_right_stick_touch) => { "右摇杆触摸" };
+    (gamepad_left_grip_touch) => { "左握把触摸" };
+    (gamepad_right_grip_touch) => { "右握把触摸" };
     (gamepad_touchpad_press) => { "触摸板按键" };
     (gamepad_left_paddle1) => { "左背键 1" };
     (gamepad_right_paddle1) => { "右背键 1" };

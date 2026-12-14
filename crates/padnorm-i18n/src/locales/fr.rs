@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "Pavé tactile" };
     (gamepad_touchpad_left) => { "Pavé tactile gauche" };
     (gamepad_touchpad_right) => { "Pavé tactile droit" };
+    (gamepad_left_touchpad) => { "Pavé tactile gauche" };
+    (gamepad_left_touchpad_left) => { "Pavé gauche · zone gauche" };
+    (gamepad_left_touchpad_right) => { "Pavé gauche · zone droite" };
+    (gamepad_right_touchpad) => { "Pavé tactile droit" };
+    (gamepad_right_touchpad_left) => { "Pavé droit · zone gauche" };
+    (gamepad_right_touchpad_right) => { "Pavé droit · zone droite" };
+    (gamepad_quick_access) => { "Accès rapide" };
+    (gamepad_left_stick_touch) => { "Contact du stick gauche" };
+    (gamepad_right_stick_touch) => { "Contact du stick droit" };
+    (gamepad_left_grip_touch) => { "Contact de la poignée gauche" };
+    (gamepad_right_grip_touch) => { "Contact de la poignée droite" };
     (gamepad_touchpad_press) => { "Touche pavé tactile" };
     (gamepad_left_paddle1) => { "Palette gauche 1" };
     (gamepad_right_paddle1) => { "Palette droite 1" };

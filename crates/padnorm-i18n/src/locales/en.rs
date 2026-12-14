@@ -31,7 +31,7 @@ macro_rules! message {
     (other_configuration_output_mode) => { "Output Mode" };
     (other_configuration_output_mode_hint) => { "Choose the virtual controller model used for mapping" };
     (other_configuration_default_output) => { "Default" };
-    (other_configuration_touchpad_split) => { "Split Touchpad into Two Slots" };
+    (other_configuration_touchpad_split) => { "Split Touchpad into Halves" };
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "Touchpad" };
     (gamepad_touchpad_left) => { "Left Touchpad Zone" };
     (gamepad_touchpad_right) => { "Right Touchpad Zone" };
+    (gamepad_left_touchpad) => { "Left Touchpad" };
+    (gamepad_left_touchpad_left) => { "Left Touchpad · Left Half" };
+    (gamepad_left_touchpad_right) => { "Left Touchpad · Right Half" };
+    (gamepad_right_touchpad) => { "Right Touchpad" };
+    (gamepad_right_touchpad_left) => { "Right Touchpad · Left Half" };
+    (gamepad_right_touchpad_right) => { "Right Touchpad · Right Half" };
+    (gamepad_quick_access) => { "Quick Access" };
+    (gamepad_left_stick_touch) => { "Left Stick Touch" };
+    (gamepad_right_stick_touch) => { "Right Stick Touch" };
+    (gamepad_left_grip_touch) => { "Left Grip Touch" };
+    (gamepad_right_grip_touch) => { "Right Grip Touch" };
     (gamepad_touchpad_press) => { "Touchpad Button" };
     (gamepad_left_paddle1) => { "Left Paddle 1" };
     (gamepad_right_paddle1) => { "Right Paddle 1" };

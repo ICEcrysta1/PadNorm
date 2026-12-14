@@ -7,8 +7,11 @@ use padnorm_core::mapping::KeyboardKey;
 use padnorm_core::mapping::MouseAction;
 use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
+use padnorm_core::mapping::TouchpadId;
+use padnorm_core::mapping::TouchpadRegion;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
@@ -22,23 +25,48 @@ use crate::assets::keys::visuals;
 use crate::assets::navigation;
 use crate::ui::theme::Palette;
 
+pub(super) fn touchpad_label(
+    region: TouchpadRegion,
+    capabilities: InputCapabilities,
+) -> &'static str {
+    use TouchpadId::First;
+    use TouchpadId::Second;
+    use TouchpadSide::Left;
+    use TouchpadSide::Right;
+    use TouchpadSide::Whole;
+    let dual = capabilities.touchpads().count() > 1;
+    match (dual, region.pad, region.side) {
+        (false, _, Whole) => message::gamepad_touchpad(),
+        (false, _, Left) => message::gamepad_touchpad_left(),
+        (false, _, Right) => message::gamepad_touchpad_right(),
+        (true, First, Whole) => message::gamepad_left_touchpad(),
+        (true, First, Left) => message::gamepad_left_touchpad_left(),
+        (true, First, Right) => message::gamepad_left_touchpad_right(),
+        (true, Second, Whole) => message::gamepad_right_touchpad(),
+        (true, Second, Left) => message::gamepad_right_touchpad_left(),
+        (true, Second, Right) => message::gamepad_right_touchpad_right(),
+    }
+}
+
 impl Selection {
-    pub(super) fn label(self, device: &DeviceDefinition) -> &'static str {
+    pub(super) fn label(
+        self,
+        device: &DeviceDefinition,
+        capabilities: InputCapabilities,
+    ) -> &'static str {
         match self {
-            Self::Button(button) => button_label(button, device.default_output),
-            Self::Touchpad(TouchpadSide::Whole) => message::gamepad_touchpad(),
-            Self::Touchpad(TouchpadSide::Left) => message::gamepad_touchpad_left(),
-            Self::Touchpad(TouchpadSide::Right) => message::gamepad_touchpad_right(),
+            Self::Button(button) => button_label(button, device),
+            Self::Touchpad(region) => touchpad_label(region, capabilities),
             Self::LeftStick => message::gamepad_left_stick(),
             Self::RightStick => message::gamepad_right_stick(),
         }
     }
 
-    pub(super) fn icon(self, palette: Palette, output: OutputKind) -> svg::Handle {
-        let icons = visuals(output);
+    pub(super) fn icon(self, palette: Palette, device: &DeviceDefinition) -> svg::Handle {
+        let icons = visuals(device);
         let source = match self {
             Self::Button(button) => icons.button(button),
-            Self::Touchpad(side) => icons.touchpad(side),
+            Self::Touchpad(region) => icons.touchpad(region),
             Self::LeftStick => icons.left_stick,
             Self::RightStick => icons.right_stick,
         };
@@ -51,11 +79,11 @@ pub(super) fn button_model(
     button: GamepadButton,
     output: OutputKind,
     device: &DeviceDefinition,
-) -> OutputKind {
-    if output.supports_button(button) {
-        output
+) -> &DeviceDefinition {
+    if output.supports_button(button) && output != device.default_output {
+        output.model()
     } else {
-        device.default_output
+        device
     }
 }
 

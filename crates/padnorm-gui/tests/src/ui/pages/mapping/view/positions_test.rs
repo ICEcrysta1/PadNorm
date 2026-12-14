@@ -56,14 +56,19 @@ fn group_order_sets_positions_in_selection_order() {
 #[test]
 fn touchpad_modes_use_the_same_top_button_pitch() {
     for (split, slots) in [
-        (false, &["back", "touchpad_whole", "start"][..]),
+        (false, &["back", "touchpad_first_whole", "start"][..]),
         (
             true,
-            &["back", "touchpad_left", "touchpad_right", "start"][..],
+            &[
+                "back",
+                "touchpad_first_left",
+                "touchpad_first_right",
+                "start",
+            ][..],
         ),
     ] {
         let groups: Groups = serde_saphyr::from_str(
-            "top: [back, touchpad_whole, touchpad_left, touchpad_right, start]\nleft: []\nright: []\nbottom: []\n",
+            "top: [back, touchpad_first_whole, touchpad_first_left, touchpad_first_right, start]\nleft: []\nright: []\nbottom: []\n",
         )
         .unwrap();
         let selections: Vec<_> = slots
@@ -71,7 +76,12 @@ fn touchpad_modes_use_the_same_top_button_pitch() {
             .map(|id| Selection::parse(id).unwrap())
             .collect();
         let positions = groups
-            .positions(&selections, |item| item.is_active(split))
+            .positions(&selections, |item| {
+                item.is_active(padnorm_core::mapping::Touchpads {
+                    first: split,
+                    ..Default::default()
+                })
+            })
             .unwrap();
         assert_eq!(positions.len(), slots.len());
         assert!(

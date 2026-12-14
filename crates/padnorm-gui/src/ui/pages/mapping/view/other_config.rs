@@ -8,6 +8,7 @@ use iced_controls::layout::container;
 use iced_controls::select;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
+use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
@@ -83,22 +84,24 @@ pub(in crate::ui::pages) fn view<'a>(
         ))
         .width(200),
     )];
-    if let Some((page, _)) = selected.filter(|(page, _)| page.capabilities.has_touchpad()) {
-        let split = page.draft.touchpad_split;
-        categories = categories.push(category(
-            palette,
-            message::gamepad_touchpad(),
-            message::other_configuration_touchpad_split(),
-            message::other_configuration_touchpad_split_hint(),
-            toggle::view(
+    if let Some((page, _)) = selected {
+        for id in page.capabilities.touchpads() {
+            let split = page.draft.touchpad_split[id];
+            categories = categories.push(category(
                 palette,
-                split,
-                Some(WorkspaceMessage::ButtonMapping(
-                    page.device.id,
-                    Message::TouchpadSplit(!split),
-                )),
-            ),
-        ));
+                super::icons::touchpad_label(id.region(TouchpadSide::Whole), page.capabilities),
+                message::other_configuration_touchpad_split(),
+                message::other_configuration_touchpad_split_hint(),
+                toggle::view(
+                    palette,
+                    split,
+                    Some(WorkspaceMessage::ButtonMapping(
+                        page.device.id,
+                        Message::TouchpadSplit(id, !split),
+                    )),
+                ),
+            ));
+        }
     }
     let categories = categories
         .push(control_text::caption(

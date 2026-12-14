@@ -313,7 +313,10 @@ impl Session {
     }
 
     fn input_table(&self, input: &PluginInput) -> mlua::Result<Table> {
-        let frame: Table = self.lua.unpack(self.lua.to_value(&input.frame)?)?;
+        let frame: Table = self.lua.unpack(self.lua.to_value_with(
+            &input.frame,
+            mlua::serde::SerializeOptions::new().serialize_none_to_null(false),
+        )?)?;
         let controls: Table = frame.raw_get("controls")?;
         let groups = [
             controls.raw_get::<Table>("buttons")?,

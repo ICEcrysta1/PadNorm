@@ -26,6 +26,7 @@ use crate::mapping::gamepad::PressTable;
 use crate::mapping::gamepad::Target;
 use crate::mapping::gamepad::TouchpadAction;
 use crate::mapping::gamepad::TouchpadSide;
+use crate::mapping::gamepad::Touchpads;
 use crate::mapping::gamepad::controls::axes;
 use crate::mapping::gamepad::controls::axes::AxisTable;
 use crate::mapping::gamepad::controls::buttons::ButtonBehavior;
@@ -156,7 +157,7 @@ impl Default for MappingState {
 pub(crate) struct Mapper {
     pub(super) state: MappingState,
     pub(super) last_input: RawInput,
-    touchpad_split: bool,
+    touchpad_split: Touchpads<bool>,
     pub(super) output: Output,
     pub(super) profiles: [Layer; LAYER_COUNT],
     pub(super) capabilities: InputCapabilities,
@@ -195,12 +196,7 @@ impl Mapper {
                 }
                 let binding = layer.binding(source);
                 match source {
-                    PressSource::Button(GamepadButton::Touchpad)
-                        if self.capabilities.has_touchpad() =>
-                    {
-                        None
-                    }
-                    PressSource::Touchpad(side, _) if !side.is_active(split) => None,
+                    PressSource::Touchpad(region, _) if !region.is_active(split) => None,
                     PressSource::Touchpad(_, TouchpadAction::Press) if binding.is_none() => {
                         Some(ButtonBinding::identity(GamepadButton::Touchpad))
                     }
@@ -213,6 +209,7 @@ impl Mapper {
 
     pub(crate) fn set_input_capabilities(&mut self, capabilities: InputCapabilities) {
         if self.capabilities != capabilities {
+            self.invalidate_layer_plugins([self.state.shifts.layer]);
             self.capabilities = capabilities;
             self.prepare_bindings();
             self.invalidate_layer_plugins([self.state.shifts.layer]);
@@ -314,10 +311,11 @@ impl Mapper {
         let layer = &mut self.state.layers[active_layer];
         let output = &mut self.output;
         output.prepare();
-        if self.capabilities.has_touchpad() {
-            // 仅分区按压无法定位时保留原键，直通不占用普通按键的绑定和切层状态。
-            let click = GamepadButton::Touchpad.into();
-            output.buttons[click] = layer.prepared[click];
+        if input.unlocated_press(self.capabilities, self.touchpad_split) {
+            output.buttons[GamepadButton::Touchpad.into()] = ButtonState {
+                pressed: true,
+                value: 255,
+            };
         }
         for axis in Axis::ALL {
             layer.triggers[axis].direct = None;
@@ -418,27 +416,34 @@ impl Mapper {
             }
         });
 
-        let pass_touch = |[x, _]: &[f32; 2]| {
-            let side = if self.touchpad_split {
-                TouchpadSide::half_at(*x)
-            } else {
-                TouchpadSide::Whole
-            };
-            let source = PressSource::Touchpad(side, TouchpadAction::Touch);
-            // 按压与轻触互斥，只有当前有效的轻触映射可以占用坐标。
-            if !layer.prepared[source].pressed {
-                return true;
+        let touchpads = Touchpads::from_fn(|id| {
+            if self.capabilities.touchpad(id).fingers == 0 {
+                return None;
             }
-            let mapped = match bindings[source].as_ref().map(|binding| &binding.target) {
-                Some(Target::Plugin { .. }) => plugins.buttons[source].is_some(),
-                target => target.is_some(),
-            };
-            !self.state.consumed[source] && !mapped
-        };
+            Some(input.touchpads[id].positions().map(|slot| {
+                slot.filter(|[x, _]| {
+                    let side = if self.touchpad_split[id] {
+                        TouchpadSide::half_at(*x)
+                    } else {
+                        TouchpadSide::Whole
+                    };
+                    let source = PressSource::Touchpad(id.region(side), TouchpadAction::Touch);
+                    // 按压与轻触互斥，只有当前有效的轻触映射可以占用坐标。
+                    if !layer.prepared[source].pressed {
+                        return true;
+                    }
+                    let mapped = match bindings[source].as_ref().map(|binding| &binding.target) {
+                        Some(Target::Plugin { .. }) => plugins.buttons[source].is_some(),
+                        target => target.is_some(),
+                    };
+                    !self.state.consumed[source] && !mapped
+                })
+            }))
+        });
         GamepadOutput {
             buttons: output.buttons,
             axes,
-            contacts: input.touchpad.slots.map(|slot| slot.filter(pass_touch)),
+            touchpads,
             gyro: input.gyro.unwrap_or_default(),
             accel: input.accel.unwrap_or_default(),
         }

@@ -45,6 +45,8 @@ use crate::style::Theme;
 
 /// SVG 四周容纳外发光的留白，单位为逻辑像素。
 pub(super) const IMAGE_PADDING: f32 = 42.0;
+/// 命中蒙版四周的留白，单位为 SVG 坐标。
+const HIT_PADDING: f32 = 3.0;
 /// 选中轮廓的局部视口留白，单位为界面逻辑像素，需覆盖描边和抗锯齿边缘。
 const OUTLINE_PADDING: f32 = 3.0;
 /// 单色线稿及选中轮廓的描边宽度，单位为逻辑像素。
@@ -175,13 +177,57 @@ impl HighlightColors {
     }
 }
 
+/// 分区沿 SVG 元素的局部 X 轴判定；投影后的包围盒只用来缩小光栅化范围。
+struct HalfClip {
+    side: HorizontalHalf,
+    local: tiny_skia::Rect,
+    to_svg: tiny_skia::Transform,
+    to_local: tiny_skia::Transform,
+}
+
+impl HalfClip {
+    fn middle(&self) -> f32 {
+        self.local.x() + self.local.width() * 0.5
+    }
+
+    fn contains(&self, point: Point) -> bool {
+        let mut local = tiny_skia::Point::from_xy(point.x, point.y);
+        self.to_local.map_point(&mut local);
+        match self.side {
+            HorizontalHalf::Left => local.x < self.middle(),
+            HorizontalHalf::Right => local.x >= self.middle(),
+        }
+    }
+
+    /// 把画布留白换算到元素的两条轴上，只扩展外缘，分区中线固定。
+    fn rect(&self, padding: f32) -> Option<tiny_skia::Rect> {
+        let t = self.to_local;
+        let local = self
+            .local
+            .outset(padding * t.sx.hypot(t.kx), padding * t.ky.hypot(t.sy))?;
+        let (left, right) = match self.side {
+            HorizontalHalf::Left => (local.left(), self.middle()),
+            HorizontalHalf::Right => (self.middle(), local.right()),
+        };
+        tiny_skia::Rect::from_ltrb(left, local.top(), right, local.bottom())
+    }
+
+    fn bounds(&self, padding: f32) -> Option<Rectangle> {
+        let rect = self.rect(padding)?.transform(self.to_svg)?;
+        Some(Rectangle::new(
+            Point::new(rect.x(), rect.y()),
+            Size::new(rect.width(), rect.height()),
+        ))
+    }
+}
+
 /// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
 pub struct SvgShape {
     paths: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
     fill_mask: tiny_skia::Mask,
-    half: Option<HorizontalHalf>,
+    half: Option<HalfClip>,
 }
 
 #[derive(Clone)]
@@ -440,11 +486,15 @@ impl SvgGeometry {
             return Ok(None);
         }
         let mut paths = Vec::new();
+        let mut element = None;
         for id in ids {
             let node = self
                 .tree
                 .node_by_id(id)
                 .ok_or_else(|| SvgError::MissingElement(id.clone()))?;
+            if ids.len() == 1 {
+                element = Some(node);
+            }
             collect_paths(node, &mut paths)?;
         }
         let first = paths.first().ok_or(SvgError::MissingPath)?.bounds();
@@ -459,20 +509,32 @@ impl SvgGeometry {
                 Size::new(rect.width(), rect.height()),
             ));
         }
-        let middle = bounds.center_x();
-        bounds = Rectangle::new(
-            Point::new(bounds.x.floor() - 3.0, bounds.y.floor() - 3.0),
-            Size::new(bounds.width.ceil() + 6.0, bounds.height.ceil() + 6.0),
-        );
-        // 从实际矢量轮廓中线分区；局部视口与命中蒙版使用同一裁剪范围。
-        match half {
-            Some(HorizontalHalf::Left) => bounds.width = middle - bounds.x,
-            Some(HorizontalHalf::Right) => {
-                bounds.width -= middle - bounds.x;
-                bounds.x = middle;
-            }
-            None => {}
-        }
+        let half = if let Some(side) = half {
+            // 单个元素沿自身坐标切分，多个独立元素共用画布坐标。
+            let (to_svg, local) = match element {
+                Some(node) => (node.abs_transform(), node.bounding_box()),
+                None => (
+                    tiny_skia::Transform::identity(),
+                    tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
+                        .ok_or(SvgError::HitRegion)?,
+                ),
+            };
+            let clip = HalfClip {
+                side,
+                local,
+                to_svg,
+                to_local: to_svg.invert().ok_or(SvgError::InvalidTransform)?,
+            };
+            bounds = clip.bounds(HIT_PADDING).ok_or(SvgError::HitRegion)?;
+            Some(clip)
+        } else {
+            bounds = Rectangle::new(
+                Point::new(bounds.x.floor(), bounds.y.floor()),
+                Size::new(bounds.width.ceil(), bounds.height.ceil()),
+            )
+            .expand(HIT_PADDING);
+            None
+        };
         let width = (bounds.width * 2.0).ceil() as u32;
         let height = (bounds.height * 2.0).ceil() as u32;
         if width > MAX_TEXTURE_DIMENSION || height > MAX_TEXTURE_DIMENSION {
@@ -662,18 +724,17 @@ impl SvgShape {
         for path in &self.paths {
             glow.stroke_path(path, &paint, &stroke, local, None);
         }
-        if self.half.is_some() {
+        if let Some(half) = &self.half {
             #[expect(clippy::expect_used, reason = "分区裁剪复用已构建遮罩的宽高")]
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height())
                 .expect("分区裁剪遮罩复用已校验的高亮遮罩尺寸");
-            #[expect(clippy::expect_used, reason = "半区裁剪范围已从原轮廓得到")]
-            let rect = tiny_skia::Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height)
-                .expect("选区边界必须形成有效的裁剪矩形");
             clip.fill_path(
-                &tiny_skia::PathBuilder::from_rect(rect),
+                &tiny_skia::PathBuilder::from_rect(
+                    half.rect(HIT_PADDING + OUTLINE_PADDING / scale)?,
+                ),
                 tiny_skia::FillRule::Winding,
                 true,
-                local,
+                local.pre_concat(half.to_svg),
             );
             glow.apply_mask(&clip);
         }
@@ -686,17 +747,10 @@ impl SvgShape {
 
     pub fn display_bounds(&self, scale: f32) -> Rectangle {
         let padding = OUTLINE_PADDING / scale;
-        let mut bounds = self.bounds.expand(padding);
-        // 半区的中线裁剪保持不动，只在外侧扩展描边留白。
-        match self.half {
-            Some(HorizontalHalf::Left) => bounds.width -= padding,
-            Some(HorizontalHalf::Right) => {
-                bounds.x += padding;
-                bounds.width -= padding;
-            }
-            None => {}
-        }
-        bounds
+        self.half
+            .as_ref()
+            .and_then(|half| half.bounds(HIT_PADDING + padding))
+            .unwrap_or_else(|| self.bounds.expand(padding))
     }
 
     pub fn contains(&self, point: Point) -> bool {
@@ -712,6 +766,7 @@ impl SvgShape {
         if !self.bounds.contains(point)
             || point.x >= self.bounds.x + self.bounds.width
             || point.y >= self.bounds.y + self.bounds.height
+            || self.half.as_ref().is_some_and(|half| !half.contains(point))
         {
             return 0;
         }

@@ -725,9 +725,10 @@ layers:
   - buttons:
       south: {target: {keyboard: n}, turbo: yes}
       east: {target: {plugin: {plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: 1e3}}}
-    touchpad:
-      left: {touch: {target: {keyboard: y}}}
-      right: {}
+    touchpads:
+      first:
+        left: {touch: {target: {keyboard: y}}}
+        right: {}
   - {}
   - {}
   - {}
@@ -1220,7 +1221,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
     load_active(&root, &settings, device).unwrap();
     let snapshot = Snapshot::read(&root, device).unwrap();
     let mut profile = snapshot.profile.clone();
-    profile.touchpad_split = true;
+    profile.touchpad_split.second = true;
     let plugin: crate::plugins::ButtonTarget =
         serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: action}")
             .unwrap();
@@ -1240,8 +1241,13 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
             .quick_trigger = true;
-        layer.touchpad.left.touch = Some(ButtonBinding::identity(GamepadButton::North));
-        layer.touchpad.whole.press = Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
+        layer.touchpads.first.left.touch = Some(ButtonBinding::identity(GamepadButton::North));
+        layer.touchpads.second.right.touch = Some(ButtonBinding::identity(Target::Plugin {
+            plugin: plugin.clone(),
+        }));
+        layer.touchpads.second.left.press = Some(ButtonBinding::identity(GamepadButton::East));
+        layer.touchpads.first.whole.press =
+            Some(ButtonBinding::identity(GamepadButton::LeftPaddle2));
         layer.plugin_config_mut().insert(
             crate::settings::profile::PluginSlot::Button(GamepadButton::Misc6.into()).key(),
             PluginOverride {

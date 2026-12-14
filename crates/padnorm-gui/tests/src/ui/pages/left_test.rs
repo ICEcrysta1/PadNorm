@@ -244,6 +244,7 @@ fn debug_previews_follow_connections() {
         "nintendo_switch_2_pro",
         "xbox_360",
         "xbox_one",
+        "steam_controller",
         "standard_gamepad",
     ]));
     for (id, name) in [

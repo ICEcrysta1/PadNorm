@@ -4,9 +4,9 @@
 layout:
   top:
     - back
-    - touchpad_whole
-    - touchpad_left
-    - touchpad_right
+    - touchpad_first_whole
+    - touchpad_first_left
+    - touchpad_first_right
     - start
   left:
     - left_trigger
@@ -84,12 +84,12 @@ controls:
   - control: right_stick_press
     anchor: [712, 386.277]
     hit_size: [101, 101]
-  - control: touchpad_whole
+  - control: touchpad_first_whole
     shape_ids: [touchpad_region]
-  - control: touchpad_left
+  - control: touchpad_first_left
     shape_ids: [touchpad_region]
     half: left
-  - control: touchpad_right
+  - control: touchpad_first_right
     shape_ids: [touchpad_region]
     half: right
   - control: guide

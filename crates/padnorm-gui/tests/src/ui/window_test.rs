@@ -55,7 +55,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
     }
 
-    fn check<Message>(mut view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
+    use padnorm_core::mapping::gamepad::models;
+
+    fn check<Message>(view: Element<'_, Message>, renderer: &mut Renderer, size: Size) {
+        check_device(view, renderer, size, &models::DUALSENSE);
+    }
+
+    fn check_device<Message>(
+        mut view: Element<'_, Message>,
+        renderer: &mut Renderer,
+        size: Size,
+        device: &models::DeviceDefinition,
+    ) {
         let mut tree = widget::Tree::new(&view);
         let node =
             view.as_widget_mut()
@@ -114,8 +125,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert!(plugin_headers[1].y >= viewport.y);
             assert!(plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height);
         }
-        let default_output =
-            padnorm_i18n::display::detail(message::other_configuration_default_output(), "DualSense");
+        let default_output = padnorm_i18n::display::detail(
+            message::other_configuration_default_output(),
+            device.default_output.name(),
+        );
         let labels = [
             message::ui_reload(),
             message::ui_save_apply(),
@@ -282,14 +295,21 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .find(|(label, _)| label == name)
                     .map(|(_, bounds)| bounds)
             };
-            let touchpad = find(message::gamepad_touchpad()).expect("其他配置应显示触摸板分类");
-            let toggle = find(message::other_configuration_touchpad_split())
-                .expect("触摸板分类应显示双槽开关");
+            let toggles: Vec<_> = text.0.iter().filter(|(name,_)| name == message::other_configuration_touchpad_split()).map(|(_,bounds)|bounds).collect();
+            assert_eq!(toggles.len(),device.touchpads.len());
             let trigger = find(message::other_configuration_adaptive_triggers())
                 .expect("其他配置应显示自适应扳机分类");
-            assert!(
-                row.y + row.height < touchpad.y && touchpad.y < toggle.y && toggle.y < trigger.y
-            );
+            let mut bottom = row.y + row.height;
+            for (index,toggle) in toggles.iter().enumerate() {
+                let name = match (toggles.len(),index) {
+                    (1,_) => message::gamepad_touchpad(),
+                    (_,0) => message::gamepad_left_touchpad(),
+                    _ => message::gamepad_right_touchpad(),
+                };
+                let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
+                assert!(bottom < touchpad.y && touchpad.y < toggle.y && toggle.y < trigger.y);
+                bottom = toggle.y + toggle.height;
+            }
         }
         let mut checked = 0;
         for (label, bounds) in text.0 {
@@ -380,8 +400,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let output = Output::new(|_| {});
     let mapping = pages::mapping::Page::new(&snapshot, output.clone());
     let profiles = catalog::Catalog::new_test(directory.clone());
-    let (commands, _) = mpsc::channel();
-    let mut other_config = pages::main::MainPage::new(
+    let other_configs = [device, &models::STEAM_CONTROLLER, &models::XBOX_360].map(|device| {
+        let snapshot = default_snapshot(&directory, device);
+        let (commands, _) = mpsc::channel();
+        let mut other_config = pages::main::MainPage::new(
         directory.clone(),
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
@@ -396,10 +418,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             device.id,
             0,
             std::time::Instant::now(),
-            std::sync::Arc::new(snapshot.clone()),
+            std::sync::Arc::new(snapshot),
         ))),
     );
-    drop(other_config.navigate(pages::main::Page::OtherConfig));
+        drop(other_config.navigate(pages::main::Page::OtherConfig));
+        (device, other_config)
+    });
     // 保存后基线即当前快照，视图与初始一致。
     let saved = mapping.clone();
     let mut dirty = mapping.clone();
@@ -482,7 +506,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &mut renderer,
             merged,
         );
-        check(other_config.view(), &mut renderer, merged);
+        for (model,page) in &other_configs {check_device(page.view(), &mut renderer, merged, model);}
         for size in [
             merged,
             Size::new(800.0, 800.0),
@@ -501,7 +525,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         for selection in [
             Selection::LeftStick,
             Selection::Button(padnorm_core::mapping::GamepadButton::LeftTrigger),
-            Selection::Touchpad(padnorm_core::mapping::TouchpadSide::Whole),
+            Selection::Touchpad(padnorm_core::mapping::TouchpadId::First.region(padnorm_core::mapping::TouchpadSide::Whole)),
         ] {
             drop(properties.update(
                 pages::mapping::Message::Select(selection),

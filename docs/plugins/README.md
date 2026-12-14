@@ -251,7 +251,7 @@ return {
 | `input.raw` | 类别 | 曲线处理前的实体输入。 |
 | `input.raw.buttons` | 实体按钮 ID | 按钮状态。 |
 | `input.raw.axes` | `left_stick`、`right_stick`、`left_trigger`、`right_trigger` | 与 Rust API 的 `Axis` 及宿主配置使用同一身份。 |
-| `input.raw.touchpad` | `whole`、`left`、`right` | 当前整板和各半区的首个触点。无触点时为 `nil`，空半区也为 `nil`。 |
+| `input.raw.touchpads` | 物理板索引，从 1 开始 | 不支持的板为 `nil`。每块板有 `fingers` 个手指槽、`contacts` 表及可选的 `pressed` 按压状态。 |
 | `input.raw.gyro` | `[1..3]` | 实体 X、Y、Z 三轴角速度，单位 rad/s。无数据时为 `nil`。 |
 | `input.raw.accel` | `[1..3]` | 实体 X、Y、Z 三轴加速度，单位 m/s²。无数据时为 `nil`。 |
 | `input.controls` | 类别 | 当前映射层绑定给插件的控件。 |
@@ -270,14 +270,21 @@ return {
 
 插件直接从 `input.raw` 读取实体输入。只处理摇杆的插件只需声明和绑定摇杆，可在摇杆的局部配置中选择触摸区域。多个插件可以同时读取相同的实体输入，读取不会占用触摸板。启用的整板或半区映射决定逻辑按钮与触点直通，Shift 消费、点击和切层都不会改写原始触点。
 
-触点包含 `id`、`x` 和 `y`。坐标以整板左上角为原点，向右、向下递增，范围均为 `0..1`。中线 `x = 0.5` 属于右半区。各区域按触摸板和手指索引取首个触点。同一触点跨过中线时保持相同的 `id`。计算速度或加速度时，抬指、换指或切换区域都应重新采样。
+PlayStation 的单板使用索引 1。Steam Controller 的左、右板依次使用索引 1、2。逻辑切半不改变物理板索引和坐标。各板无接触时仍有 `contacts` 表，空槽为 `nil`。按 `1..fingers` 访问，避免 `ipairs` 在空槽提前结束。支持按压时 `pressed` 为布尔值，否则为 `nil`。已归属触摸板的按压不会重复出现在 `buttons` 中。
+
+每个触点的 `x`、`y` 以本板左上角为原点，向右、向下递增，范围均为 `0..1`。中线 `x = 0.5` 属于右半区。`pressure` 保留 SDL 报告值，部分设备接触时恒为 1，不能据此判断硬件支持连续压力。`id` 在同次接触中保持稳定。计算速度或加速度时，抬指、换指、换板或切换区域都应重新采样。触摸板绑定的来源名包含物理板、分区和动作，例如 `touchpad_second_left_touch`。
 
 ```lua
-local pad = input.raw.touchpad
-local contact = pad and pad.whole
-if contact then
-    local id, x, y = contact.id, contact.x, contact.y
-    -- 使用当前触点坐标。
+-- region 取 -1、0、1，依次为左半区、整板、右半区。
+local function first_contact(input, index, region)
+    local pad = input.raw.touchpads[index]
+    if not pad then return nil end
+    for slot = 1, pad.fingers do
+        local point = pad.contacts[slot]
+        if point and (region == 0 or (point.x < 0.5) == (region < 0)) then
+            return point
+        end
+    end
 end
 ```
 
@@ -290,7 +297,7 @@ Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curve
 | 肩键及摇杆按压 | `left_shoulder`、`right_shoulder`、`left_stick`、`right_stick` |
 | 系统键 | `back`、`start`、`guide` |
 | 扩展键 | `misc1`、`misc2`、`misc3`、`misc4`、`misc5`、`misc6` |
-| 触摸板按压 | `touchpad` |
+| 独立触摸板按钮（没有对应触点板时） | `touchpad` |
 | 背键 | `left_paddle1`、`right_paddle1`、`left_paddle2`、`right_paddle2` |
 
 | 绑定规则 | 行为 |
