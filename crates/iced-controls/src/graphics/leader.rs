@@ -8,7 +8,8 @@ use crate::layout::Rectangle;
 use crate::layout::Size;
 use crate::layout::Vector;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Side {
     Left,
     Right,
@@ -26,7 +27,7 @@ impl Side {
         }
     }
 
-    fn world(self, point: Point) -> Point {
+    pub(super) fn world(self, point: Point) -> Point {
         match self {
             Self::Right => point,
             Self::Left => Point::new(-point.x, point.y),

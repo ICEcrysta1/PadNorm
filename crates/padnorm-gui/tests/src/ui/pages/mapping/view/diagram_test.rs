@@ -1,3 +1,4 @@
+use iced_controls::graphics::HorizontalHalf;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::super::icons::button_model;
@@ -1829,8 +1830,12 @@ fn tilted_touchpad_halves_share_the_svg_axis_for_hits_and_highlights() {
         ("left_touchpad_outline", 465.0, 1.0),
         ("right_touchpad_outline", 735.0, -1.0),
     ] {
-        let [left, right] = [HorizontalHalf::Left, HorizontalHalf::Right]
-            .map(|half| geometry.shape(&[id.into()], Some(half)).unwrap().unwrap());
+        let [left, right] = [HorizontalHalf::Left, HorizontalHalf::Right].map(|half| {
+            geometry
+                .shape(&[id.into()], Some(SvgRegion::Half(half)))
+                .unwrap()
+                .unwrap()
+        });
         let center = Point::new(cx, 445.677);
         assert!(
             !left.contains(center) && right.contains(center),
@@ -1900,7 +1905,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
             (HorizontalHalf::Right, 650.0, 550.0),
         ] {
             let shape = geometry
-                .shape(&["touchpad_region".into()], Some(half))
+                .shape(&["touchpad_region".into()], Some(SvgRegion::Half(half)))
                 .unwrap()
                 .unwrap();
             assert!(shape.contains(Point::new(x, 200.0)));
@@ -1973,60 +1978,107 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
 }
 
 #[test]
-fn xbox_dpad_highlights_the_four_keycap_outlines() {
-    let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
-    let directions = [
-        (
-            "dpad_up",
-            [505.0, 354.0],
-            [[505.0, 372.503], [505.0, 339.0]],
-        ),
-        (
-            "dpad_right",
-            [540.0, 389.09],
-            [[521.587, 389.09], [555.1, 389.09]],
-        ),
-        (
-            "dpad_down",
-            [505.0, 424.0],
-            [[505.0, 405.678], [505.0, 439.2]],
-        ),
-        (
-            "dpad_left",
-            [470.0, 389.09],
-            [[488.413, 389.09], [454.9, 389.09]],
-        ),
-    ];
-    for (id, inside, edges) in directions {
-        let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
+fn joined_dpads_share_a_seamless_center_and_keep_their_outer_edges() {
+    use GamepadButton::DpadDown;
+    use GamepadButton::DpadLeft;
+    use GamepadButton::DpadRight;
+    use GamepadButton::DpadUp;
+
+    let style = theme::controller_style(Palette::default());
+    for (device, center, radius) in [
+        (&models::NINTENDO_SWITCH_PRO, [505.0, 379.677], 47.5),
+        (&models::NINTENDO_SWITCH_2_PRO, [505.0, 379.677], 47.5),
+        (&models::XBOX_360, [505.0, 389.09], 50.1),
+        (&models::STEAM_CONTROLLER, [385.22, 263.016], 51.98),
+    ] {
+        let builtin = Builtin::load(device, Touchpads::default()).unwrap();
+        let geometry = &builtin.geometry;
+        let center = Point::from(center);
+        let directions = [
+            (DpadUp, Vector::new(0.0, -1.0)),
+            (DpadRight, Vector::new(1.0, 0.0)),
+            (DpadDown, Vector::new(0.0, 1.0)),
+            (DpadLeft, Vector::new(-1.0, 0.0)),
+        ];
+        let shapes = directions.map(|(button, _)| {
+            builtin
+                .controls
+                .iter()
+                .find(|c| c.selection == Selection::Button(button))
+                .unwrap()
+                .shape
+                .as_ref()
+                .unwrap()
+        });
+        // 中心、两条对角线及其两侧都只能选中一个方向。
+        for x in -15..=15 {
+            for y in -15..=15 {
+                let point = center + Vector::new(x as f32, y as f32);
+                assert_eq!(
+                    shapes.iter().filter(|s| s.contains(point)).count(),
+                    1,
+                    "{} {point:?}",
+                    device.id
+                );
+            }
+        }
         let width = geometry.bounds.width;
-        let style = theme::controller_style(Palette::default());
-        let image = geometry.prepare(style, width, Some(&shape)).unwrap();
-        assert!(shape.contains_fill(Point::from(inside)));
-        for edge in edges.map(Point::from) {
-            let (before, after) = sample(&image, &geometry, edge, width);
-            assert_ne!(before, after, "{id} 的边缘缺少高亮描边：{edge:?}");
-            let inward = edge + (Point::from(inside) - edge) * 0.25;
-            let (base, lit) = sample(&image, &geometry, inward, width);
-            assert_ne!(base, lit, "{id} 描边内侧应有内发光");
-        }
-        for (other, center, _) in directions {
-            assert_eq!(shape.contains(Point::from(center)), id == other);
-        }
-        // 中央、对角和整圆外缘之间的空隙不属于任一方向键帽。
-        for outside in [
-            [505.0, 389.09],
-            [475.0, 360.0],
-            [535.0, 360.0],
-            [475.0, 419.0],
-            [535.0, 419.0],
-            [452.0, 389.09],
-        ]
-        .map(Point::from)
-        {
-            let (before, after) = sample(&image, &geometry, outside, width);
-            assert!(!shape.contains(outside), "{id}: {outside:?}");
-            assert_eq!(before, after, "{id}: {outside:?}");
+        let outline = geometry
+            .shape(&["dpad_outline".into()], None)
+            .unwrap()
+            .unwrap();
+        let whole = geometry.prepare(style, width, Some(&outline)).unwrap();
+        for (shape, (button, axis)) in shapes.into_iter().zip(directions) {
+            let image = geometry.prepare(style, width, Some(shape)).unwrap();
+            let pixels = |p| sample(&image, geometry, p, width);
+            for (other, direction) in directions {
+                // 避开键帽上的方向箭头，检查中心和外臂的底色。
+                for distance in [6.0, 24.0] {
+                    let point = center + direction * distance;
+                    assert_eq!(shape.contains(point), button == other);
+                    assert_eq!(shape.contains_fill(point), button == other);
+                    let (before, after) = pixels(point);
+                    assert_eq!(
+                        before != after,
+                        button == other,
+                        "{} {button:?} {point:?}",
+                        device.id
+                    );
+                }
+                // 原井字线和隐形分界都不能出现在底图上。
+                for distance in [15.0, 16.5] {
+                    assert_eq!(pixels(center + direction * distance).0[3], 0);
+                }
+            }
+            let diagonal = center + axis * 5.0 + Vector::new(axis.y, -axis.x) * 5.0;
+            let (before, after) = pixels(diagonal);
+            assert_eq!(before[3], 0);
+            assert!(
+                after[3] <= sample(&whole, geometry, diagonal, width).1[3],
+                "{} {button:?} 分界处不应叠加描边或内发光 {after:?}",
+                device.id
+            );
+            for distance in [radius, radius - 5.0] {
+                let (before, after) = pixels(center + axis * distance);
+                assert_ne!(
+                    before, after,
+                    "{} {button:?} 外缘缺少描边或内发光",
+                    device.id
+                );
+            }
+            // 键帽外的对角空隙和外圈仍不可选。
+            for offset in [
+                Vector::new(-30.0, -30.0),
+                Vector::new(30.0, -30.0),
+                Vector::new(-30.0, 30.0),
+                Vector::new(30.0, 30.0),
+                axis * (radius + 3.0),
+            ] {
+                let point = center + offset;
+                assert!(!shape.contains(point));
+                let (before, after) = pixels(point);
+                assert_eq!(before, after);
+            }
         }
     }
 }

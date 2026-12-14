@@ -39,5 +39,6 @@ pub use svg::HorizontalHalf;
 pub use svg::SvgError;
 pub use svg::SvgGeometry;
 pub use svg::SvgImage;
+pub use svg::SvgRegion;
 pub use svg::SvgShape;
 pub use svg::SvgStyle;

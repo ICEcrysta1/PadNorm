@@ -80,7 +80,7 @@ crates/padnorm-core/src/mapping/
 └── injection.rs                      键鼠共用的边沿同步和结构化输出错误
 
 crates/padnorm-gui/src/ui/
-├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML
+├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML，触摸板半区与一体式十字键四向选区共用轮廓裁剪
 │   ├── Nintendo Switch/              Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的 SVG 与同名 YAML，画幅和共用控件对齐，二代另有 C、GL、GR
 │   ├── Steam Controller/             Steam Controller 轮廓 SVG 与同名 YAML，含双触摸板选区和背键引线
 │   └── mod.rs                        按型号配对嵌入轮廓 SVG 和布局 YAML

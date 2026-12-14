@@ -946,11 +946,14 @@ fn horizontal_halves_clip_highlights_and_hits_at_the_transformed_shape_middle() 
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g transform="translate(20.25 30)"><path id="pad" fill-rule="evenodd" d="M0 0H100V100H70V40H30V100H0Z M10 10H20V20H10Z"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     let left = geometry
-        .shape(&["pad".into()], Some(HorizontalHalf::Left))
+        .shape(&["pad".into()], Some(SvgRegion::Half(HorizontalHalf::Left)))
         .unwrap()
         .unwrap();
     let right = geometry
-        .shape(&["pad".into()], Some(HorizontalHalf::Right))
+        .shape(
+            &["pad".into()],
+            Some(SvgRegion::Half(HorizontalHalf::Right)),
+        )
         .unwrap()
         .unwrap();
     assert_eq!(left.bounds().x + left.bounds().width, 70.25);

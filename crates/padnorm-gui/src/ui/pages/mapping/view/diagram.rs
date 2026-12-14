@@ -10,10 +10,10 @@ use std::sync::OnceLock;
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::graphics::HorizontalHalf;
 use iced_controls::graphics::SvgError;
 use iced_controls::graphics::SvgGeometry;
 use iced_controls::graphics::SvgImage;
+use iced_controls::graphics::SvgRegion;
 use iced_controls::graphics::SvgShape;
 use iced_controls::graphics::leader;
 use iced_controls::graphics::leader::Obstacle;
@@ -88,9 +88,10 @@ struct Control {
     control: String,
     anchor: Option<[f32; 2]>,
     hit_size: Option<[f32; 2]>,
-    /// 默认按控件名查找同名轮廓。触摸板分区共用轮廓，背键没有正面轮廓。
+    /// 默认按控件名查找同名轮廓。分区共用完整轮廓，背键没有正面轮廓。
     shape_ids: Option<Vec<String>>,
-    half: Option<HorizontalHalf>,
+    #[serde(flatten)]
+    region: Option<SvgRegion>,
     #[serde(default = "enabled")]
     interactive: bool,
 }
@@ -182,7 +183,7 @@ impl Builtin {
             if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
             }
-            if (control.interactive || control.half.is_some()) && control.shape_ids().is_empty() {
+            if (control.interactive || control.region.is_some()) && control.shape_ids().is_empty() {
                 return Err(io::Error::other(message::err_ui_layout_outline()));
             }
             let explicit_bounds = control.anchor.is_some() && control.hit_size.is_some();
@@ -207,7 +208,7 @@ impl Builtin {
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
                 let shape = geometry
-                    .shape(definition.shape_ids(), definition.half)
+                    .shape(definition.shape_ids(), definition.region)
                     .map_err(svg_error)?;
                 Ok(PlacedControl {
                     definition,
@@ -1198,7 +1199,7 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<T
     reason = "布局解析已校验 SVG 轮廓或显式连接点和命中范围"
 )]
 fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f32; 2]) {
-    if let (Some(anchor), Some(hit_size), None) = (control.anchor, control.hit_size, control.half) {
+    if let (Some(anchor), Some(hit_size)) = (control.anchor, control.hit_size) {
         return (anchor, hit_size);
     }
     let bounds = shape.expect("自动计算范围的控件必须有 SVG 轮廓").bounds();
