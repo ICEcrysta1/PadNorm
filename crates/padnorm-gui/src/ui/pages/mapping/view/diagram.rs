@@ -10,10 +10,10 @@ use std::sync::OnceLock;
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::graphics::HorizontalHalf;
 use iced_controls::graphics::SvgError;
 use iced_controls::graphics::SvgGeometry;
 use iced_controls::graphics::SvgImage;
+use iced_controls::graphics::SvgRegion;
 use iced_controls::graphics::SvgShape;
 use iced_controls::graphics::leader;
 use iced_controls::graphics::leader::Obstacle;
@@ -50,6 +50,7 @@ use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::Touchpads;
 use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
@@ -61,7 +62,6 @@ use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
-use super::icons::button_model;
 use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
@@ -88,9 +88,10 @@ struct Control {
     control: String,
     anchor: Option<[f32; 2]>,
     hit_size: Option<[f32; 2]>,
-    /// 默认按控件名查找同名轮廓。触摸板分区共用轮廓，背键没有正面轮廓。
+    /// 默认按控件名查找同名轮廓。分区共用完整轮廓，背键没有正面轮廓。
     shape_ids: Option<Vec<String>>,
-    half: Option<HorizontalHalf>,
+    #[serde(flatten)]
+    region: Option<SvgRegion>,
     #[serde(default = "enabled")]
     interactive: bool,
 }
@@ -148,13 +149,18 @@ fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
         gamepad::NINTENDO_SWITCH_PRO
     } else if device == &models::NINTENDO_SWITCH_2_PRO {
         gamepad::NINTENDO_SWITCH_2_PRO
+    } else if device == &models::STEAM_CONTROLLER {
+        gamepad::STEAM_CONTROLLER
     } else {
         gamepad::XBOX_SERIES_S
     }
 }
 
 impl Builtin {
-    fn load(device: &'static DeviceDefinition, touchpad_split: bool) -> io::Result<Self> {
+    fn load(
+        device: &'static DeviceDefinition,
+        touchpad_split: Touchpads<bool>,
+    ) -> io::Result<Self> {
         let (svg, layout) = controller_art(device);
         let Definition {
             logo,
@@ -177,7 +183,7 @@ impl Builtin {
             if selections.contains(&selection) {
                 return Err(io::Error::other(message::err_ui_layout_duplicate()));
             }
-            if (control.interactive || control.half.is_some()) && control.shape_ids().is_empty() {
+            if (control.interactive || control.region.is_some()) && control.shape_ids().is_empty() {
                 return Err(io::Error::other(message::err_ui_layout_outline()));
             }
             let explicit_bounds = control.anchor.is_some() && control.hit_size.is_some();
@@ -202,7 +208,7 @@ impl Builtin {
             .zip(positions)
             .map(|((definition, selection), (side, button))| {
                 let shape = geometry
-                    .shape(definition.shape_ids(), definition.half)
+                    .shape(definition.shape_ids(), definition.region)
                     .map_err(svg_error)?;
                 Ok(PlacedControl {
                     definition,
@@ -283,7 +289,7 @@ pub(in crate::ui::pages::mapping) struct Diagram {
 pub(in crate::ui) struct Request {
     size: Size,
     selection: Selection,
-    touchpad_split: bool,
+    touchpad_split: Touchpads<bool>,
     theme: theme::Palette,
 }
 
@@ -292,7 +298,7 @@ impl Request {
         size: Size,
         selection: Selection,
         theme: theme::Palette,
-        touchpad_split: bool,
+        touchpad_split: Touchpads<bool>,
     ) -> Self {
         Self {
             size,
@@ -501,6 +507,7 @@ impl Layout {
             target.face_radius = target.face_radius.map(|radius| radius * scale);
             target.source = match target.source {
                 Obstacle::Rectangle(bounds) => Obstacle::Rectangle(rect(bounds)),
+                Obstacle::ConvexHull(vertices) => Obstacle::ConvexHull(vertices.map(point)),
                 Obstacle::Circle { center, radius } => Obstacle::Circle {
                     center: point(center),
                     radius: radius * scale,
@@ -522,7 +529,7 @@ impl Layout {
         let logo = self.logo.map(rect);
         // 已绕行的引线按投影后的按钮与其他引线检查能否缩短。
         if self.routes.iter().any(|route| route.len() > 4) {
-            let faces = face_bounds(&targets);
+            let faces = face_center_hull(&targets);
             for (index, target) in targets.iter().enumerate() {
                 if self.routes[index].len() <= 4 || routes[index].len() <= 4 {
                     continue;
@@ -633,7 +640,7 @@ impl Diagram {
         &'a self,
         palette: Palette,
         selected: Selection,
-        touchpad_split: bool,
+        touchpad_split: Touchpads<bool>,
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
@@ -706,6 +713,11 @@ impl Diagram {
                     );
                     content.push(pin(hit).position(image_position).into());
                 }
+                let stick_model = if output == self.device.default_output {
+                    self.device
+                } else {
+                    output.model()
+                };
                 for target in targets {
                     let icon = match target.selection {
                         Selection::Button(source) => {
@@ -715,10 +727,9 @@ impl Diagram {
                             target_icon(palette, &binding.target, output, self.device, icons)
                         }
                         Selection::Touchpad(_) => {
-                            let model = button_model(GamepadButton::Touchpad, output, self.device);
-                            target.selection.icon(palette, model).into()
+                            target.selection.icon(palette, self.device).into()
                         }
-                        _ => target.selection.icon(palette, output).into(),
+                        _ => target.selection.icon(palette, stick_model).into(),
                     };
                     let control = button::mapping(
                         palette,
@@ -752,45 +763,48 @@ impl Diagram {
 
 const HIGHLIGHTED_LEADER_HALF_WIDTH: f32 = 1.0;
 
-fn face_bounds(targets: &[Target]) -> Option<Rectangle> {
-    targets
+fn face_center_hull(targets: &[Target]) -> Option<Obstacle> {
+    let mut centers = targets
         .iter()
         .filter(|target| target.selection.is_face_button())
-        .map(|target| target.source.bounds())
-        .reduce(|bounds, other| bounds.union(&other))
+        .map(|target| target.anchor);
+    let mut points = [Point::ORIGIN; 4];
+    for point in &mut points {
+        *point = centers.next()?;
+    }
+    Some(Obstacle::ConvexHull(points))
 }
 
 fn route_obstacles(
     target: &Target,
     targets: &[Target],
-    face_bounds: Option<Rectangle>,
+    face_hull: Option<Obstacle>,
     logo: Option<Rectangle>,
 ) -> Vec<Obstacle> {
-    let face_button = target.selection.is_face_button();
     let mut obstacles: Vec<_> = targets
         .iter()
         .flat_map(|other| {
             let same_source = other.anchor.distance(target.anchor) < 0.1;
             let mut source = other.source;
-            // 相邻主键需要避开高亮引线的整个线宽，不能只按中心线相切。
-            if face_button
-                && other.selection.is_face_button()
+            // 为高亮引线留出半个线宽，避免描边压到主键。
+            if other.selection.is_face_button()
                 && let Obstacle::Circle { radius, .. } = &mut source
             {
                 *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
             }
             [
-                (!same_source && (face_button || !other.selection.is_face_button()))
-                    .then_some(source),
+                (!same_source).then_some(source),
                 (other.selection != target.selection).then_some(Obstacle::Rectangle(other.button)),
             ]
             .into_iter()
             .flatten()
         })
         .collect();
-    // 给四主键外框保留少量间隙，避免缩放时贴边的线路因坐标舍入进入区域。
-    if !face_button && let Some(bounds) = face_bounds {
-        obstacles.push(Obstacle::Rectangle(bounds.expand(0.25)));
+    // 主键自身可以向外出线，其他引线不能穿过四个键心围成的区域。
+    if !target.selection.is_face_button()
+        && let Some(hull) = face_hull
+    {
+        obstacles.push(hull);
     }
     if let Some(bounds) = logo {
         obstacles.push(Obstacle::Rectangle(bounds));
@@ -803,7 +817,7 @@ fn route_layout(builtin: &Builtin) -> Layout {
     let size = CANVAS;
     let (image, logo, targets) = reference_geometry(builtin);
     let Size { width, height } = size;
-    let faces = face_bounds(&targets);
+    let faces = face_center_hull(&targets);
     let mut routes: Vec<Vec<Point>> = Vec::with_capacity(targets.len());
     for target in &targets {
         let end = target.link_end();
@@ -1185,7 +1199,7 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<T
     reason = "布局解析已校验 SVG 轮廓或显式连接点和命中范围"
 )]
 fn source_geometry(control: &Control, shape: Option<&SvgShape>) -> ([f32; 2], [f32; 2]) {
-    if let (Some(anchor), Some(hit_size), None) = (control.anchor, control.hit_size, control.half) {
+    if let (Some(anchor), Some(hit_size)) = (control.anchor, control.hit_size) {
         return (anchor, hit_size);
     }
     let bounds = shape.expect("自动计算范围的控件必须有 SVG 轮廓").bounds();

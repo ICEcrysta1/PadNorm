@@ -17,7 +17,7 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 - **多种输出**：可以为每套配置选择 DualSense、DualSense Edge、DualShock 4、Xbox 360 或 Nintendo Switch 2 Pro 虚拟手柄，也可映射键盘按键、鼠标按钮和滚轮。
 - **四层配置**：通过 Shift 切换映射层，并可设置切层后是否继续传递触发输入。
 - **摇杆与扳机调整**：支持死区、响应曲线，摇杆另支持灵敏度、Y 轴反转与圆形边界。
-- **触摸板映射**：SDL 报告触摸板的设备（包括 DualSense 系列和 DualShock 4）支持整板或左右分区的轻触与按压映射。
+- **触摸板映射**：每块物理触摸板都能单独选择整板或左右分区，分别设置轻触和按压映射。按压需要设备提供对应的按键。
 - **LuaJIT 插件**：支持按钮、摇杆、扳机和界面主题，可从本地安装，或通过在线仓库安装与更新。
 - **多语言界面**：支持简体中文、繁体中文、英语、日语、韩语、法语和德语。
 
@@ -45,7 +45,12 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 | Xbox One | Xbox One | Xbox 360 |
 | Nintendo Switch Pro，具备 C、GL、GR | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
 | 其他 Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
+| Steam，Valve VID `28DE`、PID `1302` 至 `1305` | Steam Controller (2026) | Xbox 360 |
 | D-input 等其他标准映射 | Standard Gamepad | Xbox 360 |
+
+Steam Controller (2026) 的双板输入已通过 SDL 虚拟设备测试，实际连接方式和压力读数仍待实机验证。
+
+向 PlayStation 虚拟手柄转发触点时，单板保留原生槽位和整板坐标，双板分别映射到左、右半幅。逻辑分区只影响映射和触点占用。两个虚拟槽按接触先后分配，已有触点保持原槽。换指时先报告抬起，再由等待最久的未占用触点补上。
 
 Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄。重枚举后无法确认隔离或恢复实体输入时，PadNorm 会回滚接管。
 

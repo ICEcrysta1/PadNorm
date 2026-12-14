@@ -30,7 +30,7 @@ macro_rules! gamepad_buttons {
                 }
             }
 
-            pub fn control(self) -> Control {
+            fn control(self) -> Control {
                 match self { $(Self::$button => Control::$kind($kind::$button)),+ }
             }
         }
@@ -90,17 +90,87 @@ impl GamepadButton {
     }
 }
 
+/// 按后端的物理板顺序编号。编号与板内左右分区互相独立。
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum TouchpadId {
+    First,
+    Second,
+}
+
+impl TouchpadId {
+    pub const ALL: [Self; 2] = [Self::First, Self::Second];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::First => "first",
+            Self::Second => "second",
+        }
+    }
+
+    pub const fn region(self, side: TouchpadSide) -> TouchpadRegion {
+        TouchpadRegion { pad: self, side }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct TouchpadRegion {
+    pub pad: TouchpadId,
+    pub side: TouchpadSide,
+}
+
+impl TouchpadRegion {
+    pub fn is_active(self, split: Touchpads<bool>) -> bool {
+        self.side.is_active(split[self.pad])
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Touchpads<T: Default> {
+    pub first: T,
+    pub second: T,
+}
+
+impl<T: Default> Touchpads<T> {
+    pub fn from_fn(mut build: impl FnMut(TouchpadId) -> T) -> Self {
+        Self {
+            first: build(TouchpadId::First),
+            second: build(TouchpadId::Second),
+        }
+    }
+}
+
+impl<T: Default> std::ops::Index<TouchpadId> for Touchpads<T> {
+    type Output = T;
+
+    fn index(&self, pad: TouchpadId) -> &T {
+        match pad {
+            TouchpadId::First => &self.first,
+            TouchpadId::Second => &self.second,
+        }
+    }
+}
+
+impl<T: Default> std::ops::IndexMut<TouchpadId> for Touchpads<T> {
+    fn index_mut(&mut self, pad: TouchpadId) -> &mut T {
+        match pad {
+            TouchpadId::First => &mut self.first,
+            TouchpadId::Second => &mut self.second,
+        }
+    }
+}
+
 /// 可触发按键行为的来源。触摸板动作和实体按键通过这一个身份查找绑定。
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum PressSource {
     Button(GamepadButton),
-    Touchpad(TouchpadSide, TouchpadAction),
+    Touchpad(TouchpadRegion, TouchpadAction),
 }
 
 impl PressSource {
     const TOUCHPAD_ACTIONS: usize = TouchpadAction::ALL.len();
-    pub const COUNT: usize =
-        GamepadButton::COUNT + TouchpadSide::ALL.len() * Self::TOUCHPAD_ACTIONS;
+    pub const COUNT: usize = GamepadButton::COUNT
+        + TouchpadId::ALL.len() * TouchpadSide::ALL.len() * Self::TOUCHPAD_ACTIONS;
 
     pub fn all() -> impl Iterator<Item = Self> {
         (0..Self::COUNT).map(Self::from_slot)
@@ -111,8 +181,11 @@ impl PressSource {
             return Self::Button(button);
         }
         let index = index - GamepadButton::COUNT;
+        let region = index / Self::TOUCHPAD_ACTIONS;
+        let pad = TouchpadId::ALL[region / TouchpadSide::ALL.len()];
+        let side = TouchpadSide::ALL[region % TouchpadSide::ALL.len()];
         Self::Touchpad(
-            TouchpadSide::ALL[index / Self::TOUCHPAD_ACTIONS],
+            pad.region(side),
             TouchpadAction::ALL[index % Self::TOUCHPAD_ACTIONS],
         )
     }
@@ -124,8 +197,11 @@ impl PressSource {
     fn slot(self) -> usize {
         match self {
             Self::Button(button) => button.index(),
-            Self::Touchpad(side, action) => {
-                GamepadButton::COUNT + side.index() * Self::TOUCHPAD_ACTIONS + action.index()
+            Self::Touchpad(region, action) => {
+                GamepadButton::COUNT
+                    + (region.pad as usize * TouchpadSide::ALL.len() + region.side.index())
+                        * Self::TOUCHPAD_ACTIONS
+                    + action.index()
             }
         }
     }
@@ -133,8 +209,38 @@ impl PressSource {
     pub fn key(self) -> String {
         match self {
             Self::Button(button) => format!("button_{}", button.name()),
-            Self::Touchpad(side, action) => format!("touchpad_{}_{}", side.name(), action.name()),
+            Self::Touchpad(region, action) => format!(
+                "touchpad_{}_{}_{}",
+                region.pad.name(),
+                region.side.name(),
+                action.name()
+            ),
         }
+    }
+
+    /// 配置表单和原始帧共用同一组插件控件 ID。
+    pub fn control(self) -> Control {
+        use Button::*;
+        use TouchpadAction::*;
+        use TouchpadId::*;
+        use TouchpadSide::*;
+        let Self::Touchpad(region, action) = self else {
+            return self.output_button().control();
+        };
+        Control::Button(match (region.pad, region.side, action) {
+            (First, Whole, Touch) => TouchpadFirstWholeTouch,
+            (First, Whole, Press) => TouchpadFirstWholePress,
+            (First, Left, Touch) => TouchpadFirstLeftTouch,
+            (First, Left, Press) => TouchpadFirstLeftPress,
+            (First, Right, Touch) => TouchpadFirstRightTouch,
+            (First, Right, Press) => TouchpadFirstRightPress,
+            (Second, Whole, Touch) => TouchpadSecondWholeTouch,
+            (Second, Whole, Press) => TouchpadSecondWholePress,
+            (Second, Left, Touch) => TouchpadSecondLeftTouch,
+            (Second, Left, Press) => TouchpadSecondLeftPress,
+            (Second, Right, Touch) => TouchpadSecondRightTouch,
+            (Second, Right, Press) => TouchpadSecondRightPress,
+        })
     }
 
     pub fn output_button(self) -> GamepadButton {

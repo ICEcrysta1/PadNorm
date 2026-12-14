@@ -266,7 +266,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let dpad_icon = |palette: Palette| {
         crate::assets::keys::button_icon(
             padnorm_core::mapping::GamepadButton::DpadUp,
-            padnorm_core::mapping::gamepad::models::OutputKind::DualSenseEdge,
+            &padnorm_core::mapping::gamepad::models::DUALSENSE_EDGE,
             palette.mapping_icon_foreground,
         )
     };
@@ -277,9 +277,10 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         mapping_line: Some(0x789abc),
         mapping_icon_foreground: Some(0x234567),
         controller_foreground: Some(0x345678),
-        controller_glow: Some(0x456789),
+        controller_glow: Some(0x112233),
         controller_inner_glow: Some(0x789abc),
         controller_flow: Some(0x9876ba),
+        controller_fill: Some(0x456789),
         blue: Some(0x123456),
         success_foreground: Some(0x0a0c10),
         ..Default::default()
@@ -295,18 +296,12 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         [0x01, 0x02, 0x03, 255]
     );
     assert_eq!(palette.mapping_line.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
-    assert_eq!(
-        palette.controller_glow.into_rgba8(),
-        [0x45, 0x67, 0x89, 255]
-    );
-    assert_eq!(
-        palette.controller_inner_glow.into_rgba8(),
-        [0x78, 0x9a, 0xbc, 255]
-    );
-    assert_eq!(
-        palette.controller_flow.into_rgba8(),
-        [0x98, 0x76, 0xba, 255]
-    );
+    let style = controller_style(palette);
+    assert_eq!(style.outer_glow.into_rgba8(), [0x11, 0x22, 0x33, 255]);
+    assert_eq!(style.selection_glow.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
+    assert_eq!(style.flow.into_rgba8(), [0x98, 0x76, 0xba, 255]);
+    assert_eq!(style.selection_fill.into_rgba8(), [0x45, 0x67, 0x89, 19]);
+    assert_eq!(style.selection_outline, palette.blue);
     assert_eq!(palette.blue.into_rgba8(), [0x12, 0x34, 0x56, 255]);
     assert_eq!(
         palette.success_foreground.into_rgba8(),
@@ -325,7 +320,9 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let iced_controls::render::image::Handle::Rgba { pixels, .. } = changed_highlight else {
         panic!("预期 RGBA 纹理");
     };
-    assert!(pixels.as_chunks::<4>().0.contains(&[0x12, 0x34, 0x56, 255]));
+    let rgba = pixels.as_chunks::<4>().0;
+    assert!(rgba.contains(&palette.controller_foreground.into_rgba8()));
+    assert!(rgba.contains(&palette.blue.into_rgba8()));
     assert_ne!(selected, changed_highlight.id());
     let inner_geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
@@ -343,15 +340,20 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     let scale = 100.0 / inner_geometry.bounds.width;
     let padding = inner.display_padding(320.0);
-    let x = ((padding + (14.0 - inner_geometry.bounds.x) * scale) * 2.0) as usize;
     let y = ((padding + (50.0 - inner_geometry.bounds.y) * scale) * 2.0) as usize;
-    let pixel =
-        &pixels[((y - origin_y as usize) * *width as usize + x - origin_x as usize) * 4..][..4];
-    assert!(pixel[3] > 0, "内发光必须可见");
-    for (actual, channel) in pixel[..3].iter().zip([0x78, 0x9a, 0xbc]) {
-        let expected = (u16::from(pixel[3]) * channel).div_euclid(255) as u8;
+    let pixel = |x: f32| {
+        let x = ((padding + (x - inner_geometry.bounds.x) * scale) * 2.0) as usize;
+        pixels.as_chunks::<4>().0[(y - origin_y as usize) * *width as usize + x - origin_x as usize]
+    };
+    // 透明线稿下的均匀底色按预乘 RGBA 存储，内缘叠加独立的内发光。
+    let fill = pixel(35.0);
+    assert_eq!(fill, pixel(65.0));
+    assert_eq!(fill[3], style.selection_fill.into_rgba8()[3]);
+    for (actual, channel) in fill[..3].iter().zip([0x45, 0x67, 0x89]) {
+        let expected = (u16::from(fill[3]) * channel).div_euclid(255) as u8;
         assert!(actual.abs_diff(expected) <= 1);
     }
+    assert!(pixel(14.0)[3] > fill[3]);
     let changed = geometry
         .prepare(controller_style(palette), 100.0, None)
         .unwrap()
@@ -410,6 +412,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         [0x62, 0x6e, 0xab, 255]
     );
     assert_eq!(page.palette.controller_flow, defaults.controller_flow);
+    assert_eq!(page.palette.controller_fill, defaults.controller_inner_glow);
     assert_eq!(page.palette.mapping_line, defaults.mapping_line);
     assert_eq!(defaults.mapping_line, defaults.control_outline);
     assert_eq!(page.palette.mapping_icon_foreground, Color::WHITE);
@@ -463,6 +466,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         [0xab, 0xcd, 0xef, 255]
     );
     assert_eq!(inner_only.controller_glow, defaults.controller_glow);
+    assert_eq!(inner_only.controller_fill, defaults.controller_fill);
     assert!(
         Palette::from_plugin(ThemeAppearance {
             controller_inner_glow: Some(0x1000000),

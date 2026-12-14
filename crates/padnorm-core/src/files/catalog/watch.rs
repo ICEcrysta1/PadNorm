@@ -18,7 +18,7 @@ use padnorm_platform::directory_watch::ChangeWatch;
 use super::LoadedProfile;
 use super::Snapshot;
 use super::load_active;
-use super::repair_profile;
+use super::parse_or_repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
@@ -95,23 +95,11 @@ impl ProfileWatch {
         {
             (text, current.profile.clone())
         } else {
-            match Profile::parse(&text) {
-                Ok(profile) => (text, profile),
-                Err(_) => {
-                    let replacement = match &self.current {
-                        Some(current) if current.path == path => current.profile_text.clone(),
-                        Some(current) => current
-                            .profile
-                            .to_yaml()
-                            .map_err(|error| error_at(&path, error))?,
-                        None => Profile::repair(&text)
-                            .unwrap_or_default()
-                            .to_yaml()
-                            .map_err(|error| error_at(&path, error))?,
-                    };
-                    repair_profile(&path, &text, &replacement)?
-                }
-            }
+            parse_or_repair_profile(&path, text, |text| match &self.current {
+                Some(current) if current.path == path => Ok(current.profile_text.clone()),
+                Some(current) => current.profile.to_yaml(),
+                None => Profile::repair(text).unwrap_or_default().to_yaml(),
+            })?
         };
         Ok((!unchanged(&profile_text)).then(|| Snapshot {
             device,

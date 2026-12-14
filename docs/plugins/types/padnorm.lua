@@ -4,7 +4,7 @@
 ---@alias PadNorm.ResetReason "session" | "input_changed"
 ---@alias PadNorm.LocalizedText table<string, string>
 
---- 实体按钮或扳机选择。未选择时，LuaJIT 收到的空值不是表。
+--- 普通按钮和触摸板动作使用 button，扳机使用 axis。未选择时先用 type(v) == "table" 判断。
 ---@alias PadNorm.ConfigValue boolean | number | { button: string } | { axis: "left_trigger" | "right_trigger" } | userdata
 ---@alias PadNorm.Config table<string, PadNorm.ConfigValue?>
 
@@ -81,6 +81,18 @@
 ---@field right_paddle1? PadNorm.ButtonState
 ---@field left_paddle2? PadNorm.ButtonState
 ---@field right_paddle2? PadNorm.ButtonState
+---@field touchpad_first_whole_touch? PadNorm.ButtonState
+---@field touchpad_first_whole_press? PadNorm.ButtonState
+---@field touchpad_first_left_touch? PadNorm.ButtonState
+---@field touchpad_first_left_press? PadNorm.ButtonState
+---@field touchpad_first_right_touch? PadNorm.ButtonState
+---@field touchpad_first_right_press? PadNorm.ButtonState
+---@field touchpad_second_whole_touch? PadNorm.ButtonState
+---@field touchpad_second_whole_press? PadNorm.ButtonState
+---@field touchpad_second_left_touch? PadNorm.ButtonState
+---@field touchpad_second_left_press? PadNorm.ButtonState
+---@field touchpad_second_right_touch? PadNorm.ButtonState
+---@field touchpad_second_right_press? PadNorm.ButtonState
 
 ---@class PadNorm.RawStick: PadNorm.StickInput
 ---@field kind "stick"
@@ -97,7 +109,7 @@
 ---@class PadNorm.RawInput
 ---@field buttons PadNorm.RawButtons
 ---@field axes PadNorm.RawAxes
----@field touchpad? PadNorm.TouchpadState 无当前触点时为 nil。
+---@field touchpads table<integer, PadNorm.TouchpadState> 物理板从 1 开始，不支持的索引为 nil。
 ---@field gyro? number[] 三轴角速度，单位 rad/s。
 ---@field accel? number[] 三轴加速度，单位 m/s²。
 
@@ -115,12 +127,13 @@
 ---@field triggers table<string, PadNorm.LogicalButton?>
 
 ---@class PadNorm.TouchpadState
----@field whole PadNorm.TouchpadContact 整板首个触点。
----@field left? PadNorm.TouchpadContact 左半区首个触点。
----@field right? PadNorm.TouchpadContact 右半区首个触点。
+---@field fingers integer 原生手指槽位数量。
+---@field pressed? boolean 当前按压状态，不支持按压时为 nil。
+---@field contacts table<integer, PadNorm.TouchpadContact> 按原生槽位 1..fingers 索引，空槽为 nil。
 
 ---@class PadNorm.TouchpadContact
 ---@field id integer 在一次接触期间不变。
+---@field pressure number SDL 报告值，部分设备只报告接触。
 ---@field x number 整板归一化坐标，向右为正，范围 0..1。
 ---@field y number 整板归一化坐标，向下为正，范围 0..1。
 
@@ -171,6 +184,7 @@
 ---@field controller_foreground? integer
 ---@field controller_glow? integer
 ---@field controller_inner_glow? integer
+---@field controller_fill? integer 选区静态填充色。
 ---@field controller_flow? integer
 ---@field accent_background? integer
 ---@field accent_emphasis? integer

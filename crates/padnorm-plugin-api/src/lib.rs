@@ -53,6 +53,18 @@ pub enum Button {
     RightPaddle1,
     LeftPaddle2,
     RightPaddle2,
+    TouchpadFirstWholeTouch,
+    TouchpadFirstWholePress,
+    TouchpadFirstLeftTouch,
+    TouchpadFirstLeftPress,
+    TouchpadFirstRightTouch,
+    TouchpadFirstRightPress,
+    TouchpadSecondWholeTouch,
+    TouchpadSecondWholePress,
+    TouchpadSecondLeftTouch,
+    TouchpadSecondLeftPress,
+    TouchpadSecondRightTouch,
+    TouchpadSecondRightPress,
 }
 
 /// 轴值的类型，由控件身份决定。
@@ -138,8 +150,8 @@ pub enum Control {
 }
 
 impl Control {
-    /// 判断该控件能否作为配置中的实体按钮或扳机选择。
-    pub fn is_physical_button_or_trigger(&self) -> bool {
+    /// 只有提供按下状态的输入可用于按钮配置。
+    pub fn is_press_source(&self) -> bool {
         match self {
             Self::Button(_) => true,
             Self::Axis(axis) => axis.kind() == AxisKind::Trigger,
@@ -237,6 +249,8 @@ pub struct ThemeAppearance {
     pub controller_glow: Option<u32>,
     /// 主手柄内发光颜色，独立于基础外发光。
     pub controller_inner_glow: Option<u32>,
+    /// 选区静态填充色，透明度由绘制层控制。
+    pub controller_fill: Option<u32>,
     /// 主手柄动态流光颜色，独立于基础外发光。
     pub controller_flow: Option<u32>,
     pub accent_background: Option<u32>,
@@ -411,9 +425,7 @@ impl ConfigControl {
                 ConfigValue::Slider(value),
             ) if (*min..=*max).contains(value) => *current = *value,
             (Self::Button { value: current }, ConfigValue::Button(value))
-                if value
-                    .as_ref()
-                    .is_none_or(Control::is_physical_button_or_trigger) =>
+                if value.as_ref().is_none_or(Control::is_press_source) =>
             {
                 current.clone_from(value);
             }
@@ -456,8 +468,7 @@ pub struct BindingConfig {
 pub struct InputState {
     pub buttons: std::collections::BTreeMap<Button, ButtonState>,
     pub axes: std::collections::BTreeMap<Axis, AxisInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub touchpad: Option<TouchpadState>,
+    pub touchpads: [Option<TouchpadState>; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gyro: Option<[f32; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -483,16 +494,17 @@ pub struct TouchpadContact {
     pub id: u32,
     pub x: f32,
     pub y: f32,
+    /// 后端原样上报的压力，部分设备仅有接触时的固定值。
+    pub pressure: f32,
 }
 
-/// 整板和各半区按设备触点顺序取首个触点。
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+/// 支持但未接触的板仍存在。槽位不随其他手指抬起而重排。
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TouchpadState {
-    pub whole: TouchpadContact,
+    pub fingers: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub left: Option<TouchpadContact>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub right: Option<TouchpadContact>,
+    pub pressed: Option<bool>,
+    pub contacts: [Option<TouchpadContact>; 2],
 }
 
 /// 插件输入的共同结构，宿主可共享原始输入和已解析的绑定数据。

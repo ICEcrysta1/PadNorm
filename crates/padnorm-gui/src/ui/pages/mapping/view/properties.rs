@@ -33,7 +33,8 @@ use padnorm_core::mapping::StickConfig;
 use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
 use padnorm_core::mapping::TouchpadAction;
-use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::TouchpadRegion;
+use padnorm_core::mapping::Touchpads;
 use padnorm_core::mapping::TriggerConfig;
 use padnorm_core::mapping::TriggerOutput;
 use padnorm_core::mapping::gamepad::Axis;
@@ -137,7 +138,7 @@ pub(super) struct Editor<'a> {
     device: &'static DeviceDefinition,
     output: OutputKind,
     capabilities: InputCapabilities,
-    touchpad_split: bool,
+    touchpad_split: Touchpads<bool>,
     selection: Selection,
     profile: &'a Layer,
     layer: usize,
@@ -206,14 +207,14 @@ pub(super) fn view<'a>(
             &available().collect::<Vec<_>>(),
             Some(selection),
             Some(Message::Select),
-            move |item| item.label(device).to_owned(),
-            move |item| item.icon(palette, device.default_output).into(),
+            move |item| item.label(device, capabilities).to_owned(),
+            move |item| item.icon(palette, device).into(),
         )
     } else {
         control_layout::selection_summary(
             palette,
-            graphics::Graphic::square(selection.icon(palette, device.default_output), 42).into(),
-            selection.label(device),
+            graphics::Graphic::square(selection.icon(palette, device), 42).into(),
+            selection.label(device, capabilities),
             None::<&str>,
         )
     };
@@ -272,8 +273,8 @@ pub(super) fn view<'a>(
             )
             .map(move |edit| Message::Binding(button.into(), edit)),
         );
-    } else if let Selection::Touchpad(side) = selection {
-        content = content.push(touchpad_fields(palette, &editor, side, registry, icons));
+    } else if let Selection::Touchpad(region) = selection {
+        content = content.push(touchpad_fields(palette, &editor, region, registry, icons));
     }
 
     let mut forms = Vec::new();
@@ -286,11 +287,8 @@ pub(super) fn view<'a>(
                 message::ui_trigger()
             }
             PluginSlot::Axis(_) => "",
-            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Touch)) => {
-                message::mapping_touch()
-            }
-            PluginSlot::Button(PressSource::Touchpad(_, TouchpadAction::Press)) => {
-                message::mapping_press()
+            PluginSlot::Button(PressSource::Touchpad(_, action)) => {
+                super::icons::touchpad_action_label(action)
             }
             PluginSlot::Button(_) => message::mapping_press_mapping(),
         };
@@ -382,21 +380,18 @@ pub(super) fn view<'a>(
 fn touchpad_fields<'a>(
     palette: Palette,
     editor: &Editor<'_>,
-    side: TouchpadSide,
+    region: TouchpadRegion,
     registry: &'a Registry,
     icons: &'a crate::ui::pages::plugin::ButtonIcons,
 ) -> Column<'a, Message> {
     let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(14).width(Fill);
     for action in TouchpadAction::ALL {
-        let source = PressSource::Touchpad(side, action);
+        let source = PressSource::Touchpad(region, action);
         if !editor.capabilities.supports(source) {
             continue;
         }
-        let label = match action {
-            TouchpadAction::Touch => message::mapping_touch(),
-            TouchpadAction::Press => message::mapping_press(),
-        };
+        let label = super::icons::touchpad_action_label(action);
         let binding = editor.profile.binding(source).cloned();
         let is_mapped = binding.is_some();
         let mut behavior = column![control_layout::field(
@@ -406,7 +401,7 @@ fn touchpad_fields<'a>(
                 palette,
                 &[message::mapping_unmapped(), mapped],
                 move |option| (option == mapped) == is_mapped,
-                move |option| { Some(Message::TouchpadEnabled(side, action, option == mapped)) },
+                move |option| { Some(Message::TouchpadEnabled(region, action, option == mapped)) },
                 segmented::Appearance::Inset,
             ),
         )]

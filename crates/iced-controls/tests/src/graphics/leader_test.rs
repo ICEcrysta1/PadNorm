@@ -63,6 +63,35 @@ fn other_buttons_limit_the_chamfer() {
 }
 
 #[test]
+fn unordered_hull_blocks_the_center_but_leaves_corners_open() {
+    // 不对称的四点按对角顺序传入，不能按输入顺序直接连成多边形。
+    let points = [
+        Point::new(0.0, 4.0),
+        Point::new(10.0, 6.0),
+        Point::new(4.0, 0.0),
+        Point::new(6.0, 12.0),
+    ];
+    let hull = Obstacle::ConvexHull(points);
+    assert!(hull.hits(Point::new(-2.0, 5.0), Point::new(12.0, 5.0)));
+    assert!(hull.hits(Point::new(4.0, 4.0), Point::new(5.0, 5.0)));
+    assert!(!hull.hits(points[0], points[2]));
+    assert!(!hull.hits(Point::new(8.0, 1.0), Point::new(10.0, 3.0)));
+    for side in [Side::Right, Side::Left, Side::Top, Side::Bottom] {
+        let obstacle = Obstacle::ConvexHull(points.map(|p| side.world(p)));
+        let start = side.world(Point::new(-2.0, 1.0));
+        let end = side.world(Point::new(2.0, 1.0));
+        assert!(hits_rectangle(start, end, obstacle.bounds()));
+        assert_eq!(route(start, end, side, &[obstacle], &[]), [start, end]);
+        // 终点前为水平接入段保留通道，验证绕行与四个方向的坐标变换。
+        let end = side.world(Point::new(40.0, 5.0));
+        assert!(obstacle.hits(start, end));
+        let path = route(start, end, side, &[obstacle], &[]);
+        assert_angles(&path);
+        assert!(path.windows(2).all(|p| !obstacle.hits(p[0], p[1])));
+    }
+}
+
+#[test]
 fn shared_rows_do_not_overlap_existing_lines() {
     let occupied = vec![vec![
         Point::new(2.0, 0.0),

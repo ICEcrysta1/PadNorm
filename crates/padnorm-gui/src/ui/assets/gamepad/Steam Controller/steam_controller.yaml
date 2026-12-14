@@ -1,0 +1,161 @@
+# 两块实体板各自按轮廓切分。摇杆触摸与摇杆共用轮廓，通过外围按钮选择。
+layout:
+  top: [back, misc3, guide, misc4, start]
+  left:
+    - left_trigger
+    - left_shoulder
+    - dpad_up
+    - dpad_left
+    - dpad_down
+    - dpad_right
+    - left_stick
+    - left_stick_press
+  right:
+    - right_trigger
+    - right_shoulder
+    - north
+    - east
+    - south
+    - west
+    - right_stick
+    - right_stick_press
+  bottom:
+    - misc5
+    - left_paddle1
+    - left_paddle2
+    - touchpad_first_whole
+    - touchpad_first_left
+    - touchpad_first_right
+    - misc1
+    - touchpad_second_whole
+    - touchpad_second_left
+    - touchpad_second_right
+    - right_paddle2
+    - right_paddle1
+    - misc6
+controls:
+  - control: left_trigger
+    anchor: [390, 93.677]
+    hit_size: [80.669, 82.901]
+  - control: left_shoulder
+    anchor: [390, 161.7]
+    hit_size: [110, 34]
+  - control: back
+    anchor: [476.5, 214.677]
+    hit_size: [44, 19]
+  - control: dpad_up
+    shape_ids: [dpad_outline]
+    sector: top
+    anchor: [385.22, 228.734]
+    hit_size: [33.158, 35.406]
+  - control: dpad_left
+    shape_ids: [dpad_outline]
+    sector: left
+    anchor: [350.938, 263.016]
+    hit_size: [35.406, 33.158]
+  - control: dpad_down
+    shape_ids: [dpad_outline]
+    sector: bottom
+    anchor: [385.22, 297.298]
+    hit_size: [33.158, 35.406]
+  - control: dpad_right
+    shape_ids: [dpad_outline]
+    sector: right
+    anchor: [419.502, 263.016]
+    hit_size: [35.406, 33.158]
+  - control: left_stick
+    anchor: [498, 314.677]
+    hit_size: [101.092, 101.092]
+  - control: left_stick_press
+    anchor: [498, 314.677]
+    hit_size: [101.092, 101.092]
+  - control: right_trigger
+    anchor: [810, 93.677]
+    hit_size: [80.669, 82.901]
+  - control: right_shoulder
+    anchor: [810, 161.7]
+    hit_size: [110, 34]
+  - control: start
+    anchor: [723.5, 214.677]
+    hit_size: [44, 19]
+  - control: north
+    anchor: [815.66, 224.96]
+    hit_size: [40.666, 40.666]
+  - control: east
+    anchor: [856.326, 265.626]
+    hit_size: [40.666, 40.666]
+  - control: south
+    anchor: [815.66, 306.292]
+    hit_size: [40.666, 40.666]
+  - control: west
+    anchor: [774.994, 265.626]
+    hit_size: [40.666, 40.666]
+  - control: right_stick
+    anchor: [702, 314.677]
+    hit_size: [101.092, 101.092]
+  - control: right_stick_press
+    anchor: [702, 314.677]
+    hit_size: [101.092, 101.092]
+  - control: guide
+    anchor: [600, 257]
+    hit_size: [47, 47]
+  - control: misc1
+    anchor: [600, 447.677]
+    hit_size: [55, 19]
+  - control: touchpad_first_whole
+    shape_ids: [left_touchpad_outline]
+  - control: touchpad_first_left
+    shape_ids: [left_touchpad_outline]
+    half: left
+  - control: touchpad_first_right
+    shape_ids: [left_touchpad_outline]
+    half: right
+  - control: touchpad_second_whole
+    shape_ids: [right_touchpad_outline]
+  - control: touchpad_second_left
+    shape_ids: [right_touchpad_outline]
+    half: left
+  - control: touchpad_second_right
+    shape_ids: [right_touchpad_outline]
+    half: right
+  - control: misc3
+    shape_ids: [left_stick]
+    anchor: [498, 314.677]
+    hit_size: [101.092, 101.092]
+    interactive: false
+  - control: misc4
+    shape_ids: [right_stick]
+    anchor: [702, 314.677]
+    hit_size: [101.092, 101.092]
+    interactive: false
+  # 两侧握把触摸与背键的引线接到对应的机身下沿。
+  - control: misc5
+    anchor: [260, 583.316]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: left_paddle1
+    anchor: [395, 584.564]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: left_paddle2
+    anchor: [437.5, 551.218]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: right_paddle2
+    anchor: [762.5, 551.218]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: right_paddle1
+    anchor: [805, 584.564]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: misc6
+    anchor: [940, 583.316]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false

@@ -111,7 +111,9 @@ fn local_install_preferences_refresh_and_uninstall() {
         };
         *value = 50.0;
         configuration.fields[2].control = ConfigControl::Button {
-            value: Some(Control::Button(padnorm_plugin_api::Button::East)),
+            value: Some(Control::Button(
+                padnorm_plugin_api::Button::TouchpadSecondRightPress,
+            )),
         };
         let installed_directory = &installed.entries()[0].directory;
         save_configuration(
@@ -160,6 +162,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         let mut reset = configuration.clone();
         reset.fields[1].control = expected.fields[1].control.clone();
+        reset.fields[2].control = ConfigControl::Button { value: None };
         save_configuration(
             installed_directory,
             &configuration,

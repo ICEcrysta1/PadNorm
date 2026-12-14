@@ -108,12 +108,15 @@ impl Page {
 
     fn refresh_touchpad_selection(&mut self) {
         let split = self.draft.touchpad_split;
-        if !self.selected.is_active(split) {
-            self.selected = Selection::Touchpad(if split {
+        if let Selection::Touchpad(region) = self.selected
+            && !region.is_active(split)
+        {
+            let side = if split[region.pad] {
                 TouchpadSide::Left
             } else {
                 TouchpadSide::Whole
-            });
+            };
+            self.selected = Selection::Touchpad(region.pad.region(side));
         }
     }
 
@@ -203,9 +206,9 @@ impl Page {
                 self.draft.output = output;
                 self.refresh_profile_diff(baseline);
             }
-            Message::TouchpadSplit(split) => {
-                if self.capabilities.has_touchpad() {
-                    self.draft.touchpad_split = split;
+            Message::TouchpadSplit(id, split) => {
+                if self.capabilities.touchpad(id).fingers > 0 {
+                    self.draft.touchpad_split[id] = split;
                     self.refresh_touchpad_selection();
                     self.refresh_profile_diff(baseline);
                 }
@@ -228,8 +231,8 @@ impl Page {
                                 *binding = ButtonBinding::identity(button);
                             }
                         }
-                        PluginSlot::Button(PressSource::Touchpad(side, action)) => {
-                            layer.set_touchpad_binding(side, action, None);
+                        PluginSlot::Button(PressSource::Touchpad(region, action)) => {
+                            layer.set_touchpad_binding(region, action, None);
                         }
                     }
                 }
@@ -264,8 +267,8 @@ impl Page {
                 return;
             }
             Message::Binding(source, ref edit) if self.capabilities.supports(source) => {
-                if let PressSource::Touchpad(side, _) = source
-                    && !side.is_active(self.draft.touchpad_split)
+                if let PressSource::Touchpad(region, _) = source
+                    && !region.is_active(self.draft.touchpad_split)
                 {
                     return;
                 }
@@ -274,17 +277,17 @@ impl Page {
                     edit.clone().apply(binding, output, self.layer);
                 }
             }
-            Message::TouchpadEnabled(side, action, enabled) => {
+            Message::TouchpadEnabled(region, action, enabled) => {
                 let split = self.draft.touchpad_split;
                 let output = self.draft.output_kind(self.device);
                 let layer = &mut self.draft.layers[self.layer];
-                let source = PressSource::Touchpad(side, action);
-                if side.is_active(split)
+                let source = PressSource::Touchpad(region, action);
+                if region.is_active(split)
                     && self.capabilities.supports(source)
                     && enabled != layer.binding(source).is_some()
                 {
                     layer.set_touchpad_binding(
-                        side,
+                        region,
                         action,
                         enabled.then(|| ButtonBinding::identity(output.default_button(source))),
                     );
@@ -355,9 +358,7 @@ fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
         return true;
     }
     match selection {
-        Selection::Touchpad(side) => {
-            profile.touchpad().region(side) != saved.touchpad().region(side)
-        }
+        Selection::Touchpad(region) => profile.touchpad(region) != saved.touchpad(region),
         Selection::Button(button) => profile.binding(button) != saved.binding(button),
         Selection::LeftStick | Selection::RightStick => false,
     }

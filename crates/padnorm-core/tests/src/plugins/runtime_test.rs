@@ -69,6 +69,8 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 end
                 assert(host.language == 'ja')
                 return { background = 0x14151b, blue = 0x919bcc, active_thumb = 0x123456,
+                         controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
+                         controller_inner_glow = 0x2f81f7,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
                          radii = { control = 0, panel = 11.5,
                                    segment_option = 4.5, select_option = 2 } }
@@ -108,6 +110,10 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
     assert_eq!(appearance.background, Some(0x14151b));
     assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.controller_glow, Some(0x626eab));
+    assert_eq!(appearance.controller_flow, Some(0xb8a6f0));
+    assert_eq!(appearance.controller_inner_glow, Some(0x2f81f7));
+    assert_eq!(appearance.controller_fill, None);
     assert_eq!(appearance.active_thumb, Some(0x123456));
     assert_eq!(appearance.warning, None);
     assert_eq!(appearance.warning_text, Some(0xf2cf8a));
@@ -1043,6 +1049,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
     let (mut registry, directory) = fixture(
         "binding-config-shape",
         r#"
+        local activation
         local function verify(input)
             assert(input.binding_config == nil)
             assert(input.raw.buttons.south.config == nil)
@@ -1051,6 +1058,8 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
             local trigger = input.controls.triggers.trigger
             assert(action.config.enabled == true and action.binding_source == 'button_south')
             assert(aim.binding_source == 'right_stick')
+            assert(input.raw.buttons[activation.button].pressed)
+            assert(input.raw.buttons[aim.config.activation.button].value == 255)
             if trigger.pressed then
                 assert(trigger.config.strength == 50 and trigger.binding_source == 'left_trigger')
             else
@@ -1062,6 +1071,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
                 assert(host.config.enabled == true and host.config.gain == nil)
                 assert(host.config.threshold == 25.5)
                 assert(type(host.config.selected) == 'table' and host.config.selected.button == 'south')
+                activation = host.config.activation
                 assert(type(host.config.unbound) == 'userdata')
             end,
             reset = verify,
@@ -1090,6 +1100,7 @@ fields:
   - {id: enabled, name: {en: Enabled}, type: toggle, value: true}
   - {id: threshold, name: {en: Threshold}, type: slider, min: 0, max: 100, step: 1, value: 25.5}
   - {id: selected, name: {en: Selected}, type: button, value: {button: south}}
+  - {id: activation, name: {en: Activation}, type: button, value: {button: touchpad_first_whole_touch}}
   - {id: unbound, name: {en: Unbound}, type: button, value: null}
 "#,
         )
@@ -1105,6 +1116,18 @@ fields:
         .raw
         .buttons
         .insert(Button::South, ButtonState::default());
+    for button in [
+        Button::TouchpadFirstWholeTouch,
+        Button::TouchpadSecondRightPress,
+    ] {
+        input.raw.buttons.insert(
+            button,
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
+    }
     input.controls.buttons.insert("action".into(), pressed);
     input.controls.sticks.insert(
         "aim".into(),
@@ -1125,7 +1148,14 @@ fields:
             "aim".into(),
             BindingConfig {
                 source: "right_stick".into(),
-                values: [("gain".into(), ConfigValue::Slider(50.0))].into(),
+                values: [
+                    ("gain".into(), ConfigValue::Slider(50.0)),
+                    (
+                        "activation".into(),
+                        serde_saphyr::from_str("{button: touchpad_second_right_press}").unwrap(),
+                    ),
+                ]
+                .into(),
             },
         ),
         (

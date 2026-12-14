@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "Touchpad" };
     (gamepad_touchpad_left) => { "Touchpad links" };
     (gamepad_touchpad_right) => { "Touchpad rechts" };
+    (gamepad_left_touchpad) => { "Linkes Touchpad" };
+    (gamepad_left_touchpad_left) => { "Linkes Touchpad · links" };
+    (gamepad_left_touchpad_right) => { "Linkes Touchpad · rechts" };
+    (gamepad_right_touchpad) => { "Rechtes Touchpad" };
+    (gamepad_right_touchpad_left) => { "Rechtes Touchpad · links" };
+    (gamepad_right_touchpad_right) => { "Rechtes Touchpad · rechts" };
+    (gamepad_quick_access) => { "Schnellzugriff" };
+    (gamepad_left_stick_touch) => { "Linken Stick berühren" };
+    (gamepad_right_stick_touch) => { "Rechten Stick berühren" };
+    (gamepad_left_grip_touch) => { "Linken Griff berühren" };
+    (gamepad_right_grip_touch) => { "Rechten Griff berühren" };
     (gamepad_touchpad_press) => { "Touchpad-Taste" };
     (gamepad_left_paddle1) => { "Linke Rückseitentaste 1" };
     (gamepad_right_paddle1) => { "Rechte Rückseitentaste 1" };
@@ -228,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen" };
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen" };
     (plugin_configuration) => { "Plugin-Einstellungen" };
-    (plugin_config_connect_hint) => { "Für Tastenbelegung Controller verbinden und wählen" };
+    (plugin_config_connect_hint) => { "Controller für die Tastenauswahl wählen" };
+    (plugin_config_no_button) => { "Keine Auswahl" };
     (plugin_config_unsupported_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_details) => { "Plugin-Details" };
     (plugin_select_hint) => { "Plugin für Details auswählen" };
@@ -401,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "Die Plugin-Konfiguration muss eine separate Datei über einen relativen Pfad im Plugin-Verzeichnis angeben" };
     (err_plugin_duplicate_field) => { "Doppelte ID eines Plugin-Konfigurationsfelds: {}" };
     (err_plugin_slider) => { "Ungültiger Bereich, Schritt oder Wert des Plugin-Schiebereglers: {}" };
-    (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur physische Controller-Tasten oder Trigger: {}" };
+    (err_plugin_physical_control) => { "Die Plugin-Konfiguration erlaubt nur Controller-Tasten, Trigger oder Touchpad-Aktionen: {}" };
     (err_plugin_invalid_guid) => { "Ungültige Plugin-GUID: {guid:?}" };
     (err_plugin_invalid_id) => { "Plugin- und Steuerelement-IDs müssen ausgefüllt sein und dürfen keine äußeren Leerzeichen enthalten: {id:?}" };
     (err_plugin_empty_name) => { "Plugin- und Steuerelementnamen dürfen nicht leer sein" };

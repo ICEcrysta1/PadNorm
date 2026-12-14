@@ -90,6 +90,7 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
         outer_glow: palette.controller_glow,
         flow: palette.controller_flow,
         inner_glow: Color::TRANSPARENT,
+        selection_fill: palette.controller_fill.scale_alpha(0.075),
         selection_glow: palette.controller_inner_glow,
         selection_outline: palette.blue,
     }

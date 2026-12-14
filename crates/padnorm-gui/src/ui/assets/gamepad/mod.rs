@@ -25,6 +25,10 @@ pub(crate) const NINTENDO_SWITCH_2_PRO: (&[u8], &str) = (
     include_bytes!("Nintendo Switch/nintendo_switch_2_pro.svg"),
     include_str!("Nintendo Switch/nintendo_switch_2_pro.yaml"),
 );
+pub(crate) const STEAM_CONTROLLER: (&[u8], &str) = (
+    include_bytes!("Steam Controller/steam_controller.svg"),
+    include_str!("Steam Controller/steam_controller.yaml"),
+);
 pub(crate) const XBOX_SERIES_S: (&[u8], &str) = (
     include_bytes!("Xbox Series/xbox_series_s.svg"),
     include_str!("Xbox Series/xbox_series_s.yaml"),

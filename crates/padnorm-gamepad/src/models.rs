@@ -9,27 +9,58 @@ use crate::GamepadButton;
 use crate::PressSource;
 use crate::PressTable;
 use crate::TouchpadAction;
+use crate::TouchpadId;
+use crate::Touchpads;
+
+/// 原生槽位数量和按压来源彼此独立。没有触点的普通按钮不占用物理板。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TouchpadCapability {
+    pub fingers: u8,
+    pub press: Option<GamepadButton>,
+}
+
+pub const PLAYSTATION_TOUCHPADS: &[TouchpadCapability] = &[TouchpadCapability {
+    fingers: 2,
+    press: Some(GamepadButton::Touchpad),
+}];
+
+const STEAM_TOUCHPADS: &[TouchpadCapability] = &[
+    TouchpadCapability {
+        fingers: 1,
+        press: Some(GamepadButton::Touchpad),
+    },
+    TouchpadCapability {
+        fingers: 1,
+        press: Some(GamepadButton::Misc2),
+    },
+];
 
 /// 输入后端公布的抽象控件集合，和输出协议的能力独立。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct InputCapabilities {
     buttons: PressTable<bool>,
     axes: AxisTable<bool>,
-    touchpad: bool,
+    touchpads: Touchpads<TouchpadCapability>,
 }
 
 impl InputCapabilities {
     pub fn new(
         buttons: impl IntoIterator<Item = GamepadButton>,
         axes: impl IntoIterator<Item = Axis>,
-        touchpad: bool,
+        touchpads: &[TouchpadCapability],
     ) -> Self {
         let mut capabilities = Self {
-            touchpad,
+            touchpads: Touchpads::from_fn(|pad| {
+                touchpads.get(pad as usize).copied().unwrap_or_default()
+            }),
             ..Self::default()
         };
         for button in buttons {
             capabilities.buttons[button.into()] = true;
+        }
+        // 归属物理板的按压键仅作为触摸板动作提供。
+        for button in touchpads.iter().filter_map(|pad| pad.press) {
+            capabilities.buttons[button.into()] = false;
         }
         for axis in axes {
             capabilities.axes[axis] = true;
@@ -37,31 +68,34 @@ impl InputCapabilities {
         capabilities
     }
 
-    pub fn buttons(self) -> impl Iterator<Item = GamepadButton> {
-        GamepadButton::ALL
-            .into_iter()
-            .filter(move |&button| self.supports(button.into()))
+    pub fn press_sources(self) -> impl Iterator<Item = PressSource> {
+        PressSource::all().filter(move |&source| self.supports(source))
     }
 
-    pub fn supports(self, source: PressSource) -> bool {
+    pub fn supports(&self, source: PressSource) -> bool {
         match source {
             PressSource::Button(button) => button
                 .trigger_axis()
                 .map_or_else(|| self.buttons[source], |axis| self.has_axis(axis)),
-            PressSource::Touchpad(_, TouchpadAction::Touch) => self.touchpad,
-            PressSource::Touchpad(_, TouchpadAction::Press) => {
-                self.touchpad && self.buttons[GamepadButton::Touchpad.into()]
+            PressSource::Touchpad(region, action) => {
+                let pad = self.touchpads[region.pad];
+                pad.fingers > 0 && (action == TouchpadAction::Touch || pad.press.is_some())
             }
         }
     }
 
-    pub fn has_axis(self, axis: Axis) -> bool {
+    pub fn has_axis(&self, axis: Axis) -> bool {
         self.axes[axis]
     }
 
-    /// 能否上报触点坐标。触摸板按压是独立的按键能力。
-    pub fn has_touchpad(self) -> bool {
-        self.touchpad
+    pub fn touchpads(self) -> impl Iterator<Item = TouchpadId> {
+        TouchpadId::ALL
+            .into_iter()
+            .filter(move |&pad| self.touchpads[pad].fingers > 0)
+    }
+
+    pub fn touchpad(&self, pad: TouchpadId) -> TouchpadCapability {
+        self.touchpads[pad]
     }
 }
 
@@ -93,12 +127,16 @@ impl OutputKind {
     ];
 
     pub fn name(self) -> &'static str {
+        self.model().name
+    }
+
+    pub const fn model(self) -> &'static DeviceDefinition {
         match self {
-            Self::DualSense => DUALSENSE.name,
-            Self::DualSenseEdge => DUALSENSE_EDGE.name,
-            Self::Xbox360 => XBOX_360.name,
-            Self::DualShock4 => DUALSHOCK_4.name,
-            Self::NintendoSwitch2Pro => NINTENDO_SWITCH_2_PRO.name,
+            Self::DualSense => &DUALSENSE,
+            Self::DualSenseEdge => &DUALSENSE_EDGE,
+            Self::Xbox360 => &XBOX_360,
+            Self::DualShock4 => &DUALSHOCK_4,
+            Self::NintendoSwitch2Pro => &NINTENDO_SWITCH_2_PRO,
         }
     }
 
@@ -114,13 +152,7 @@ impl OutputKind {
     }
 
     pub const fn output_buttons(self) -> &'static [GamepadButton] {
-        match self {
-            Self::DualSense => DUALSENSE_BUTTONS,
-            Self::DualSenseEdge => DUALSENSE_EDGE_BUTTONS,
-            Self::Xbox360 => XBOX_360_BUTTONS,
-            Self::DualShock4 => DUALSHOCK_4_BUTTONS,
-            Self::NintendoSwitch2Pro => NINTENDO_SWITCH_2_PRO_BUTTONS,
-        }
+        self.model().input_buttons
     }
 
     pub fn supports_button(self, button: GamepadButton) -> bool {
@@ -151,6 +183,7 @@ pub struct DeviceDefinition {
     pub id: &'static str,
     pub name: &'static str,
     pub input_buttons: &'static [GamepadButton],
+    pub touchpads: &'static [TouchpadCapability],
     pub default_output: OutputKind,
 }
 
@@ -163,7 +196,7 @@ impl DeviceDefinition {
                 GamepadButton::for_axis(*axis)
                     .is_none_or(|button| self.input_buttons.contains(&button))
             }),
-            self.input_buttons.contains(&GamepadButton::Touchpad),
+            self.touchpads,
         )
     }
 }
@@ -177,6 +210,7 @@ pub const DEVICES: &[&DeviceDefinition] = &[
     &NINTENDO_SWITCH_2_PRO,
     &XBOX_360,
     &XBOX_ONE,
+    &STEAM_CONTROLLER,
     &STANDARD_GAMEPAD,
 ];
 
@@ -217,47 +251,74 @@ pub static DUALSENSE_EDGE: DeviceDefinition = DeviceDefinition {
     id: "dualsense_edge",
     name: "DualSense Edge",
     input_buttons: DUALSENSE_EDGE_BUTTONS,
+    touchpads: PLAYSTATION_TOUCHPADS,
     default_output: OutputKind::DualSenseEdge,
 };
 pub static DUALSENSE: DeviceDefinition = DeviceDefinition {
     id: "dualsense",
     name: "DualSense",
     input_buttons: DUALSENSE_BUTTONS,
+    touchpads: PLAYSTATION_TOUCHPADS,
     default_output: OutputKind::DualSense,
 };
 pub static DUALSHOCK_4: DeviceDefinition = DeviceDefinition {
     id: "dualshock_4",
     name: "DualShock 4",
     input_buttons: DUALSHOCK_4_BUTTONS,
+    touchpads: PLAYSTATION_TOUCHPADS,
     default_output: OutputKind::DualShock4,
 };
 pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     id: "xbox_360",
     name: "Xbox 360",
     input_buttons: XBOX_360_BUTTONS,
+    touchpads: &[],
     default_output: OutputKind::Xbox360,
 };
 pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
     id: "xbox_one",
     name: "Xbox One",
     input_buttons: XBOX_ONE_BUTTONS,
+    touchpads: &[],
     default_output: OutputKind::Xbox360,
 };
 pub static NINTENDO_SWITCH_PRO: DeviceDefinition = DeviceDefinition {
     id: "nintendo_switch_pro",
     name: "Nintendo Switch Pro",
     input_buttons: NINTENDO_SWITCH_PRO_BUTTONS,
+    touchpads: &[],
     default_output: OutputKind::NintendoSwitch2Pro,
 };
 pub static NINTENDO_SWITCH_2_PRO: DeviceDefinition = DeviceDefinition {
     id: "nintendo_switch_2_pro",
     name: "Nintendo Switch 2 Pro",
     input_buttons: NINTENDO_SWITCH_2_PRO_BUTTONS,
+    touchpads: &[],
     default_output: OutputKind::NintendoSwitch2Pro,
+};
+pub static STEAM_CONTROLLER: DeviceDefinition = DeviceDefinition {
+    id: "steam_controller",
+    name: "Steam Controller (2026)",
+    input_buttons: buttons!(
+        Misc1,
+        Touchpad,
+        Misc2,
+        Misc3,
+        Misc4,
+        Misc5,
+        Misc6,
+        LeftPaddle1,
+        RightPaddle1,
+        LeftPaddle2,
+        RightPaddle2
+    ),
+    touchpads: STEAM_TOUCHPADS,
+    default_output: OutputKind::Xbox360,
 };
 pub static STANDARD_GAMEPAD: DeviceDefinition = DeviceDefinition {
     id: "standard_gamepad",
     name: "Standard Gamepad",
     input_buttons: STANDARD_GAMEPAD_BUTTONS,
+    touchpads: &[],
     default_output: OutputKind::Xbox360,
 };

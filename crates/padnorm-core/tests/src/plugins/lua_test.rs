@@ -49,13 +49,16 @@ fn touchpad_contact_is_optional_in_transported_lua_input() {
         &entry,
         r#"
             return { process = function(input)
-                local pad = input.raw.touchpad
+                local pad = input.raw.touchpads[1]
                 if not pad then
                     assert(input.raw.gyro == nil and input.raw.accel == nil)
                     return {}
                 end
-                local point = pad.left
-                assert(pad.right == nil and pad.whole.id == point.id and point.id == 7)
+                local point = pad.contacts[2]
+                assert(pad.contacts[1] == nil and pad.fingers == 2 and pad.pressed == false)
+                assert(point.id == 7 and point.pressure == 0.5)
+                local other = input.raw.touchpads[2]
+                assert(other.fingers == 1 and other.contacts[1] == nil and other.pressed == nil)
                 assert(input.raw.gyro[2] == -2 and input.raw.accel[3] == 3)
                 return { sticks = { probe = { position = { point.x, point.y } } } }
             end }
@@ -66,19 +69,27 @@ fn touchpad_contact_is_optional_in_transported_lua_input() {
     for point in [
         Some(TouchpadContact {
             id: 7,
+            pressure: 0.5,
             x: 0.25,
             y: 0.75,
         }),
         None,
     ] {
         let mut input = PluginInput::default();
-        if let Some(whole) = point {
+        if point.is_some() {
             let raw = std::sync::Arc::make_mut(&mut input.frame.raw);
-            raw.touchpad = Some(TouchpadState {
-                whole,
-                left: point,
-                right: None,
-            });
+            raw.touchpads = [
+                Some(TouchpadState {
+                    fingers: 2,
+                    pressed: Some(false),
+                    contacts: [None, point],
+                }),
+                Some(TouchpadState {
+                    fingers: 1,
+                    pressed: None,
+                    contacts: [None; 2],
+                }),
+            ];
             raw.gyro = Some([0.0, -2.0, 0.0]);
             raw.accel = Some([0.0, 0.0, 3.0]);
         }

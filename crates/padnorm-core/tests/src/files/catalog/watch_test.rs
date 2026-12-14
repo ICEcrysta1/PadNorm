@@ -86,6 +86,14 @@ fn startup_snapshot_and_watch_share_profile_loading() {
     assert_eq!(refreshed.profile, loaded);
     watch.current = Some(Arc::new(refreshed));
     assert!(watch.read(&directory, &settings).unwrap().is_none());
+    // 外部写入先清空再写入，条件修复必须重新识别后到的内容。
+    let (actual, _) =
+        parse_or_repair_profile(&path, String::new(), |_| Profile::default().to_yaml()).unwrap();
+    assert_eq!(actual, yaml);
+    fs::write(&path, "buttons: [").unwrap();
+    let (actual, _) = parse_or_repair_profile(&path, String::new(), |_| Ok(yaml.clone())).unwrap();
+    assert_eq!(actual, yaml);
+    assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
     fs::write(&path, "layers: [").unwrap();
     // 损坏配置由热加载用最后好版本（同路径上次原文）原子修复，保持当前有效配置不通知变更。
     assert!(watch.read(&directory, &settings).unwrap().is_none());

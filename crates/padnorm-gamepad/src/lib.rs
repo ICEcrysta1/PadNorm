@@ -8,6 +8,7 @@ use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::StickOutput;
+use padnorm_plugin_api::TouchpadContact;
 
 mod controls;
 pub mod discovery;
@@ -20,7 +21,10 @@ pub use controls::GamepadButton;
 pub use controls::PressSource;
 pub use controls::PressTable;
 pub use controls::TouchpadAction;
+pub use controls::TouchpadId;
+pub use controls::TouchpadRegion;
 pub use controls::TouchpadSide;
+pub use controls::Touchpads;
 pub use inputs::decode_i16;
 
 /// 映射生成的统一输出帧，原生协议在提交时读取。
@@ -28,7 +32,8 @@ pub use inputs::decode_i16;
 pub struct GamepadOutput {
     pub buttons: PressTable<ButtonState>,
     pub axes: AxisTable<AxisOutput>,
-    pub contacts: [Option<[f32; 2]>; 2],
+    /// 仍按物理板和原生槽排列，映射占用的触点置空，输出端决定虚拟板路由。
+    pub touchpads: Touchpads<Option<[Option<TouchpadContact>; 2]>>,
     pub gyro: [f32; 3],
     pub accel: [f32; 3],
 }
@@ -49,7 +54,7 @@ impl Default for GamepadOutput {
                     AxisOutput::Trigger(ButtonState::default())
                 }
             }),
-            contacts: [None; 2],
+            touchpads: Touchpads::default(),
             gyro: [0.0; 3],
             accel: [0.0; 3],
         }

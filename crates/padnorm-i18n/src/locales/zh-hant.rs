@@ -31,7 +31,7 @@ macro_rules! message {
     (other_configuration_output_mode) => { "輸出模式" };
     (other_configuration_output_mode_hint) => { "選擇映射使用的虛擬控制器型號" };
     (other_configuration_default_output) => { "預設" };
-    (other_configuration_touchpad_split) => { "啟用觸控板雙槽" };
+    (other_configuration_touchpad_split) => { "左右分區" };
     (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "觸控板" };
     (gamepad_touchpad_left) => { "觸控板左區" };
     (gamepad_touchpad_right) => { "觸控板右區" };
+    (gamepad_left_touchpad) => { "左觸控板" };
+    (gamepad_left_touchpad_left) => { "左觸控板 · 左半區" };
+    (gamepad_left_touchpad_right) => { "左觸控板 · 右半區" };
+    (gamepad_right_touchpad) => { "右觸控板" };
+    (gamepad_right_touchpad_left) => { "右觸控板 · 左半區" };
+    (gamepad_right_touchpad_right) => { "右觸控板 · 右半區" };
+    (gamepad_quick_access) => { "快速存取" };
+    (gamepad_left_stick_touch) => { "左搖桿觸摸" };
+    (gamepad_right_stick_touch) => { "右搖桿觸摸" };
+    (gamepad_left_grip_touch) => { "左握把觸摸" };
+    (gamepad_right_grip_touch) => { "右握把觸摸" };
     (gamepad_touchpad_press) => { "觸控板按鈕" };
     (gamepad_left_paddle1) => { "左背鍵 1" };
     (gamepad_right_paddle1) => { "右背鍵 1" };
@@ -228,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
-    (plugin_config_connect_hint) => { "連接並選擇控制器後可設定按鈕" };
+    (plugin_config_connect_hint) => { "選擇控制器後可設定按鈕" };
+    (plugin_config_no_button) => { "未選擇" };
     (plugin_config_unsupported_button) => { "目前控制器不支援已設定的按鈕" };
     (plugin_details) => { "外掛詳情" };
     (plugin_select_hint) => { "選擇一個外掛查看詳情" };
@@ -401,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "外掛設定必須使用外掛目錄內獨立檔案的相對路徑" };
     (err_plugin_duplicate_field) => { "外掛設定欄位 ID 重複：{}" };
     (err_plugin_slider) => { "外掛滑桿範圍、刻度或目前值無效：{}" };
-    (err_plugin_physical_control) => { "外掛設定只允許實體控制器按鈕或扳機：{}" };
+    (err_plugin_physical_control) => { "外掛設定只允許控制器按鈕、扳機或觸控板動作：{}" };
     (err_plugin_invalid_guid) => { "外掛 GUID 格式無效：{guid:?}" };
     (err_plugin_invalid_id) => { "外掛及控制項 ID 不能為空或包含首尾空白：{id:?}" };
     (err_plugin_empty_name) => { "外掛及控制項名稱不能為空" };

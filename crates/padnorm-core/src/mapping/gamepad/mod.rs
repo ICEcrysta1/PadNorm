@@ -17,7 +17,6 @@ pub use controls::axes::StickConfig;
 pub use controls::axes::TriggerConfig;
 pub use controls::axes::TriggerOutput;
 pub use controls::buttons::ButtonBinding;
-pub use controls::touchpad::TouchpadConfig;
 pub use controls::touchpad::TouchpadRegionConfig;
 #[cfg(padnorm_desktop)]
 pub use device::Command;
@@ -39,7 +38,10 @@ pub(crate) use padnorm_gamepad::GamepadOutput;
 pub use padnorm_gamepad::PressSource;
 pub(super) use padnorm_gamepad::PressTable;
 pub use padnorm_gamepad::TouchpadAction;
+pub use padnorm_gamepad::TouchpadId;
+pub use padnorm_gamepad::TouchpadRegion;
 pub use padnorm_gamepad::TouchpadSide;
+pub use padnorm_gamepad::Touchpads;
 #[cfg(padnorm_desktop)]
 pub use padnorm_gamepad::discovery::Battery;
 pub use padnorm_gamepad::models;

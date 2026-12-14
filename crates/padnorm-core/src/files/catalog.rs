@@ -43,15 +43,9 @@ pub(crate) fn load_active(
     } else {
         read_text(&path)?
     };
-    let (text, profile) = match Profile::parse(&text) {
-        Ok(profile) => (text, profile),
-        Err(_) => {
-            // 与 settings 启动一视同仁：抢救可识别字段并修复落盘；抢救不出则报错，
-            // 由配置监视线程后续恢复（读取失败仍直接报错，不覆盖）。
-            let profile = Profile::repair(&text).map_err(|error| error_at(&path, error))?;
-            repair_profile(&path, &text, &profile.to_yaml()?)?
-        }
-    };
+    // 启动时只抢救可识别的内容，无法解析时保留原文件。
+    let (text, profile) =
+        parse_or_repair_profile(&path, text, |text| Profile::repair(text)?.to_yaml())?;
     Ok(LoadedProfile {
         device,
         path,
@@ -70,12 +64,25 @@ fn parse_at(path: &Path, text: &str) -> io::Result<Profile> {
     Profile::parse(text).map_err(|error| error_at(path, error))
 }
 
-/// 启动与热加载都以修复后的实际磁盘内容为准，并保留真实的写入错误。
-fn repair_profile(path: &Path, corrupt: &str, replacement: &str) -> io::Result<(String, Profile)> {
-    let actual =
-        repair_file(path, Some(corrupt), replacement).map_err(|error| error_at(path, error))?;
-    let profile = parse_at(path, &actual)?;
-    Ok((actual, profile))
+/// 条件写入遇到并发修改时，按新内容重新判断一次。持续冲突交给目录监视器，避免阻塞其他型号。
+fn parse_or_repair_profile(
+    path: &Path,
+    mut text: String,
+    repair: impl Fn(&str) -> io::Result<String>,
+) -> io::Result<(String, Profile)> {
+    for _ in 0..2 {
+        if let Ok(profile) = Profile::parse(&text) {
+            return Ok((text, profile));
+        }
+        let replacement = repair(&text).map_err(|error| error_at(path, error))?;
+        text =
+            repair_file(path, Some(&text), &replacement).map_err(|error| error_at(path, error))?;
+        if text == replacement {
+            break;
+        }
+    }
+    let profile = parse_at(path, &text)?;
+    Ok((text, profile))
 }
 
 /// 界面编辑基线；设置来自应用内存，映射文件保存前检查其磁盘内容。

@@ -58,7 +58,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) online_sort: SortOrder,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages::plugin) online_selected: Option<(String, String)>,
-    pub(in crate::ui::pages::plugin) device: Option<(
+    pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
         padnorm_core::mapping::gamepad::models::InputCapabilities,
     )>,
@@ -151,7 +151,10 @@ impl Page {
             self.installed(guid)
         } else {
             self.registry.entries().iter().min_by_key(|entry| {
-                (self.selected.as_ref() != Some(&entry.directory), !entry.is_registered())
+                (
+                    self.selected.as_ref() != Some(&entry.directory),
+                    !entry.is_registered(),
+                )
             })
         };
         self.selected = selected.map(|entry| entry.directory.clone());
@@ -209,13 +212,6 @@ impl Page {
         logo: image::Handle,
     ) {
         self.online_logos.insert(release, logo);
-    }
-
-    pub(in crate::ui) fn select_device(
-        &mut self,
-        device: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
-    ) {
-        self.device = device.map(|device| (device.info.model, device.info.capabilities));
     }
 
     pub(in crate::ui) fn update(

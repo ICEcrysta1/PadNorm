@@ -5,9 +5,11 @@ use std::collections::BinaryHeap;
 
 use crate::layout::Point;
 use crate::layout::Rectangle;
+use crate::layout::Size;
 use crate::layout::Vector;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Side {
     Left,
     Right,
@@ -25,7 +27,7 @@ impl Side {
         }
     }
 
-    fn world(self, point: Point) -> Point {
+    pub(super) fn world(self, point: Point) -> Point {
         match self {
             Self::Right => point,
             Self::Left => Point::new(-point.x, point.y),
@@ -40,7 +42,12 @@ const EPSILON: f32 = 0.02;
 #[derive(Clone, Copy, Debug)]
 pub enum Obstacle {
     Rectangle(Rectangle),
-    Circle { center: Point, radius: f32 },
+    Circle {
+        center: Point,
+        radius: f32,
+    },
+    /// 四点的凸包，输入顺序不限。
+    ConvexHull([Point; 4]),
 }
 
 impl Obstacle {
@@ -53,12 +60,18 @@ impl Obstacle {
                 width: 2.0 * radius,
                 height: 2.0 * radius,
             },
+            Self::ConvexHull([first, rest @ ..]) => rest
+                .into_iter()
+                .fold(Rectangle::new(first, Size::ZERO), |bounds, point| {
+                    bounds.union(&Rectangle::new(point, Size::ZERO))
+                }),
         }
     }
 
     pub fn hits(self, a: Point, b: Point) -> bool {
         match self {
             Self::Rectangle(bounds) => hits_rectangle(a, b, bounds),
+            Self::ConvexHull(points) => hits_hull(a, b, &points),
             Self::Circle { center, radius } => {
                 let delta = b - a;
                 let length_squared = delta.x * delta.x + delta.y * delta.y;
@@ -97,22 +110,22 @@ pub fn route(
     // 路径保留在起终点的水平行程内；纵向绕行仍需避开沿途的全部障碍。
     let obstacles: Vec<_> = obstacles
         .iter()
-        .map(|obstacle| {
-            if let Obstacle::Circle { center, radius } = *obstacle {
-                return Obstacle::Circle {
-                    center: side.local(center),
-                    radius,
-                };
+        .map(|&obstacle| match obstacle {
+            Obstacle::ConvexHull(points) => Obstacle::ConvexHull(points.map(|p| side.local(p))),
+            Obstacle::Circle { center, radius } => Obstacle::Circle {
+                center: side.local(center),
+                radius,
+            },
+            Obstacle::Rectangle(rect) => {
+                let a = side.local(rect.position());
+                let b = side.local(Point::new(rect.x + rect.width, rect.y + rect.height));
+                Obstacle::Rectangle(Rectangle {
+                    x: a.x.min(b.x),
+                    y: a.y.min(b.y),
+                    width: (a.x - b.x).abs(),
+                    height: (a.y - b.y).abs(),
+                })
             }
-            let rect = obstacle.bounds();
-            let a = side.local(rect.position());
-            let b = side.local(Point::new(rect.x + rect.width, rect.y + rect.height));
-            Obstacle::Rectangle(Rectangle {
-                x: a.x.min(b.x),
-                y: a.y.min(b.y),
-                width: (a.x - b.x).abs(),
-                height: (a.y - b.y).abs(),
-            })
         })
         .filter(|obstacle| {
             let r = obstacle.bounds();
@@ -307,6 +320,10 @@ impl Scene<'_> {
     fn vertices(&self, circle_tangents: bool) -> Vec<Point> {
         let mut points = Vec::new();
         for obstacle in self.obstacles {
+            if let Obstacle::ConvexHull(vertices) = *obstacle {
+                points.extend(vertices);
+                continue;
+            }
             let r = obstacle.bounds();
             points.extend([
                 r.position(),
@@ -491,6 +508,24 @@ fn coordinates(values: Vec<f32>, low: f32, high: f32) -> Vec<f32> {
     values.sort_by(f32::total_cmp);
     values.dedup_by(|a, b| *a == *b);
     values
+}
+
+/// 分离轴检测。凸包的边必在四点的六条连线中，无需排序或约定绕向。
+/// 与矩形和圆形障碍一致，允许沿边经过或只触及顶点。
+fn hits_hull(a: Point, b: Point, points: &[Point; 4]) -> bool {
+    let separated = |from: Point, to: Point| {
+        let edge = to - from;
+        let project = |p: Point| edge.x * (p.y - from.y) - edge.y * (p.x - from.x);
+        let (u, v) = (project(a), project(b));
+        from != to
+            && (points.iter().all(|&p| project(p) <= u.min(v))
+                || points.iter().all(|&p| project(p) >= u.max(v)))
+    };
+    !separated(a, b)
+        && !points
+            .iter()
+            .enumerate()
+            .any(|(i, &p)| points[i + 1..].iter().any(|&q| separated(p, q)))
 }
 
 fn hits_rectangle(a: Point, b: Point, r: Rectangle) -> bool {

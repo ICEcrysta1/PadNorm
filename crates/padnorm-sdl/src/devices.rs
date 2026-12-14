@@ -11,16 +11,18 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::num::NonZeroU32;
 use std::ptr::NonNull;
-use std::ptr::null_mut;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::GamepadButton;
+use padnorm_gamepad::TouchpadId;
 use padnorm_gamepad::discovery::Battery;
 use padnorm_gamepad::discovery::Connection;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models;
 use padnorm_gamepad::models::DeviceDefinition;
+use padnorm_gamepad::models::TouchpadCapability;
 use padnorm_plugin_api::TouchpadContact;
 use sdl3_sys::events::*;
 use sdl3_sys::gamepad::*;
@@ -382,7 +384,6 @@ impl Gamepads {
             power_state: SDL_POWERSTATE_UNKNOWN,
             power_percent: -1,
             power,
-            contacts: BTreeMap::new(),
             next_contact: 0,
         };
         for sensor in [SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL] {
@@ -501,7 +502,8 @@ impl Gamepads {
                 if let Some(pad) = self.pads.get_mut(&button.which.0)
                     && let Some(control) =
                         input::button(SDL_GamepadButton(i32::from(button.button)))
-                    && pad.info.capabilities.supports(control.into())
+                    // 已归属物理板的按压仍由 SDL 按键事件更新，但不再作为普通映射源。
+                    && pad.sample.control(control).is_some()
                 {
                     input::set_button(&mut pad.sample, control, button.down);
                     on_input(&pad.info, &pad.sample);
@@ -522,14 +524,24 @@ impl Gamepads {
             | SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION
             | SDL_EVENT_GAMEPAD_TOUCHPAD_UP => {
                 let touch = unsafe { event.gtouchpad };
-                if let Some(pad) = self.pads.get_mut(&touch.which.0) {
-                    let contact = (touch.touchpad, touch.finger);
-                    if kind == SDL_EVENT_GAMEPAD_TOUCHPAD_UP {
-                        pad.contacts.remove(&contact);
-                    } else {
-                        pad.set_contact(contact, touch.x, touch.y);
-                    }
-                    pad.update_touch();
+                if let Some(pad) = self.pads.get_mut(&touch.which.0)
+                    && let Some(&id) = TouchpadId::ALL.get(touch.touchpad as usize)
+                    && (touch.finger as u32)
+                        < u32::from(pad.sample.touchpads[id].capability.fingers)
+                {
+                    let board = &mut pad.sample.touchpads[id];
+                    let mut contacts = board.contacts;
+                    let slot = &mut contacts[touch.finger as usize];
+                    *slot = (kind != SDL_EVENT_GAMEPAD_TOUCHPAD_UP).then(|| {
+                        contact(
+                            &mut pad.next_contact,
+                            *slot,
+                            touch.x,
+                            touch.y,
+                            touch.pressure,
+                        )
+                    });
+                    board.update(contacts);
                     on_input(&pad.info, &pad.sample);
                 }
             }
@@ -572,9 +584,14 @@ fn resolve(api: &Api, discovery: &dyn Discovery, id: SDL_JoystickID) -> Interfac
 
 fn identify_model(
     kind: SDL_GamepadType,
+    usb: (u16, u16),
     has: impl Fn(SDL_GamepadButton) -> bool,
 ) -> &'static DeviceDefinition {
     match kind {
+        // SDL 3.4.22 的 Triton、BLE 与两种接收器共用一套控件布局。
+        SDL_GAMEPAD_TYPE_STEAM if matches!(usb, (0x28de, 0x1302..=0x1305)) => {
+            &models::STEAM_CONTROLLER
+        }
         SDL_GAMEPAD_TYPE_PS5
             if has(SDL_GAMEPAD_BUTTON_LEFT_PADDLE2) && has(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2) =>
         {
@@ -621,7 +638,6 @@ struct Pad {
     power: PowerSource,
     power_state: SDL_PowerState,
     power_percent: i32,
-    contacts: BTreeMap<(i32, i32), TouchpadContact>,
     next_contact: u32,
 }
 
@@ -653,7 +669,11 @@ impl Pad {
         let handle = handle.as_ptr();
         let kind = unsafe { (api.kind)(handle) };
         (
-            identify_model(kind, |button| unsafe { (api.has_button)(handle, button) }),
+            identify_model(
+                kind,
+                unsafe { ((api.vendor)(handle), (api.product)(handle)) },
+                |button| unsafe { (api.has_button)(handle, button) },
+            ),
             PowerSource::from_kind(kind),
         )
     }
@@ -678,9 +698,6 @@ impl Pad {
         let touchpads = unsafe { (api.touchpads)(handle) };
         // 同一连接重载 SDL 映射时，保留仍在接触的槽位和最近按压区域。
         let previous = std::mem::take(&mut self.sample);
-        if touchpads > 0 {
-            self.sample.touchpad = previous.touchpad;
-        }
         for index in 0..SDL_GAMEPAD_BUTTON_COUNT.0 {
             let sdl = SDL_GamepadButton(index);
             if let Some(button) = input::button(sdl)
@@ -697,32 +714,59 @@ impl Pad {
                 input::set_axis(&mut self.sample, axis, unsafe { (api.axis)(handle, axis) });
             }
         }
-        self.contacts.retain(|&(pad, finger), _| {
-            pad < touchpads && finger < unsafe { (api.fingers)(handle, pad) }
-        });
-        self.info.capabilities = self.sample.capabilities(touchpads > 0);
-        for touchpad in 0..touchpads {
-            for finger in 0..unsafe { (api.fingers)(handle, touchpad) } {
-                let (mut down, mut x, mut y) = (false, 0.0, 0.0);
+        for id in TouchpadId::ALL {
+            let index = id as i32;
+            if index >= touchpads {
+                break;
+            }
+            let fingers = unsafe { (api.fingers)(handle, index) }.clamp(0, 2) as u8;
+            if fingers == 0 {
+                continue;
+            }
+            let press = self
+                .info
+                .model
+                .touchpads
+                .get(id as usize)
+                .map_or_else(
+                    || (touchpads == 1).then_some(GamepadButton::Touchpad),
+                    |pad| pad.press,
+                )
+                .filter(|&button| self.sample.control(button).is_some());
+            let capability = TouchpadCapability { fingers, press };
+            let old = &previous.touchpads[id];
+            let pad = &mut self.sample.touchpads[id];
+            if old.capability.fingers == fingers {
+                *pad = *old;
+            }
+            pad.capability = capability;
+            let mut contacts = [None; 2];
+            for (finger, slot) in contacts.iter_mut().enumerate().take(usize::from(fingers)) {
+                let (mut down, mut x, mut y, mut pressure) = (false, 0.0, 0.0, 0.0);
                 let read = unsafe {
                     (api.finger)(
                         handle,
-                        touchpad,
-                        finger,
+                        index,
+                        finger as i32,
                         &mut down,
                         &mut x,
                         &mut y,
-                        null_mut(),
+                        &mut pressure,
                     )
                 };
                 if read && down {
-                    self.set_contact((touchpad, finger), x, y);
-                } else {
-                    self.contacts.remove(&(touchpad, finger));
+                    *slot = Some(contact(
+                        &mut self.next_contact,
+                        old.contacts[finger],
+                        x,
+                        y,
+                        pressure,
+                    ));
                 }
             }
+            pad.update(contacts);
         }
-        self.update_touch();
+        self.info.capabilities = self.sample.capabilities();
         for (sensor, target) in [
             (SDL_SENSOR_GYRO, &mut self.sample.gyro),
             (SDL_SENSOR_ACCEL, &mut self.sample.accel),
@@ -733,22 +777,22 @@ impl Pad {
             }
         }
     }
+}
 
-    fn set_contact(&mut self, slot: (i32, i32), x: f32, y: f32) {
-        let contact = self.contacts.entry(slot).or_insert_with(|| {
-            self.next_contact = self.next_contact.wrapping_add(1);
-            TouchpadContact {
-                id: self.next_contact,
-                x,
-                y,
-            }
-        });
-        [contact.x, contact.y] = [x, y];
-    }
-
-    fn update_touch(&mut self) {
-        self.sample
-            .touchpad
-            .update(self.contacts.iter().map(|(&key, &point)| (key, point)));
-    }
+/// 相同连接内的重采样和移动复用身份，手指离开后同槽再次按下才分配新身份。
+fn contact(
+    next: &mut u32,
+    previous: Option<TouchpadContact>,
+    x: f32,
+    y: f32,
+    pressure: f32,
+) -> TouchpadContact {
+    let id = previous.map_or_else(
+        || {
+            *next = next.wrapping_add(1);
+            *next
+        },
+        |point| point.id,
+    );
+    TouchpadContact { id, x, y, pressure }
 }

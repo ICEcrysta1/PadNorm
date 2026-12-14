@@ -199,6 +199,17 @@ macro_rules! message {
     (gamepad_touchpad) => { "タッチパッド" };
     (gamepad_touchpad_left) => { "タッチパッド左側" };
     (gamepad_touchpad_right) => { "タッチパッド右側" };
+    (gamepad_left_touchpad) => { "左タッチパッド" };
+    (gamepad_left_touchpad_left) => { "左タッチパッド・左半分" };
+    (gamepad_left_touchpad_right) => { "左タッチパッド・右半分" };
+    (gamepad_right_touchpad) => { "右タッチパッド" };
+    (gamepad_right_touchpad_left) => { "右タッチパッド・左半分" };
+    (gamepad_right_touchpad_right) => { "右タッチパッド・右半分" };
+    (gamepad_quick_access) => { "クイックアクセス" };
+    (gamepad_left_stick_touch) => { "左スティックのタッチ" };
+    (gamepad_right_stick_touch) => { "右スティックのタッチ" };
+    (gamepad_left_grip_touch) => { "左グリップのタッチ" };
+    (gamepad_right_grip_touch) => { "右グリップのタッチ" };
     (gamepad_touchpad_press) => { "タッチパッドボタン" };
     (gamepad_left_paddle1) => { "左背面ボタン 1" };
     (gamepad_right_paddle1) => { "右背面ボタン 1" };
@@ -228,7 +239,8 @@ macro_rules! message {
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
     (plugin_configuration) => { "プラグイン設定" };
-    (plugin_config_connect_hint) => { "コントローラーを接続して選択すると、ボタンを設定できます" };
+    (plugin_config_connect_hint) => { "ボタンを設定するにはコントローラーを選択してください" };
+    (plugin_config_no_button) => { "未選択" };
     (plugin_config_unsupported_button) => { "このコントローラーは設定済みのボタンに対応していません" };
     (plugin_details) => { "プラグインの詳細" };
     (plugin_select_hint) => { "プラグインを選択すると詳細を表示します" };
@@ -401,7 +413,7 @@ macro_rules! message {
     (err_plugin_config_path) => { "プラグイン設定には、プラグインディレクトリ内の独立したファイルへの相対パスを指定してください" };
     (err_plugin_duplicate_field) => { "プラグイン設定フィールドID が重複しています：{}" };
     (err_plugin_slider) => { "プラグインのスライダーの範囲、刻み幅、または値が無効です：{}" };
-    (err_plugin_physical_control) => { "プラグイン設定には実機のボタンまたはトリガーのみ指定できます：{}" };
+    (err_plugin_physical_control) => { "プラグイン設定にはボタン、トリガー、タッチパッド操作のみ指定できます：{}" };
     (err_plugin_invalid_guid) => { "プラグインの GUID が無効です：{guid:?}" };
     (err_plugin_invalid_id) => { "プラグインとコントロールの ID は空にできず、前後の空白も使用できません：{id:?}" };
     (err_plugin_empty_name) => { "プラグインとコントロールの名前は空にできません" };

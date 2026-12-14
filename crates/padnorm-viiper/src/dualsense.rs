@@ -2,6 +2,7 @@
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
+use padnorm_gamepad::TouchpadId;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::StickOutput;
@@ -42,11 +43,18 @@ pub(super) struct Ds4State {
     pub(super) accel: [i16; 3],
 }
 
-impl Ds4State {
-    pub(super) fn from_mapped(output: &GamepadOutput) -> Self {
-        let state = encode(OutputKind::DualShock4.output_buttons(), output, 942.0, 16.0);
+/// 虚拟槽随端点存在，按物理板和接触编号跟踪，移动和抬起其他手指不改变槽位。
+#[derive(Default)]
+pub(super) struct Encoder {
+    slots: [Option<(TouchpadId, u32)>; 2],
+    pub(super) pending_contacts: bool,
+}
+
+impl Encoder {
+    pub(super) fn dualshock4(&mut self, output: &GamepadOutput) -> Ds4State {
+        let state = self.encode(OutputKind::DualShock4.output_buttons(), output, 942.0, 16.0);
         // PS 和触摸板点击在 DS4 中占低两位，方向键仍通过独立字段传递。
-        Self {
+        Ds4State {
             sticks: state.sticks,
             buttons: state.buttons as u16 | ((state.buttons >> 16) & 3) as u16,
             dpad: state.dpad,
@@ -56,46 +64,109 @@ impl Ds4State {
             accel: state.accel,
         }
     }
-}
 
-pub(super) fn from_mapped(controls: &[GamepadButton], output: &GamepadOutput) -> DeviceState {
-    encode(controls, output, 1070.0, 16.384)
-}
+    pub(super) fn dualsense(
+        &mut self,
+        controls: &[GamepadButton],
+        output: &GamepadOutput,
+    ) -> DeviceState {
+        self.encode(controls, output, 1070.0, 16.384)
+    }
 
-fn encode(
-    controls: &[GamepadButton],
-    output: &GamepadOutput,
-    height: f32,
-    gyro_scale: f32,
-) -> DeviceState {
-    use GamepadButton::*;
+    fn positions(&mut self, output: &GamepadOutput) -> [Option<[f32; 2]>; 2] {
+        self.pending_contacts = false;
+        let pads = &output.touchpads;
+        if pads.first.is_none() || pads.second.is_none() {
+            self.slots = [None; 2];
+            return pads
+                .first
+                .or(pads.second)
+                .unwrap_or_default()
+                .map(|slot| slot.map(|point| [point.x, point.y]));
+        }
 
-    let [up, down, left, right] =
-        [DpadUp, DpadDown, DpadLeft, DpadRight].map(|button| output.button(button).pressed);
-    let dpad =
-        u8::from(up) | (u8::from(down) << 1) | (u8::from(left) << 2) | (u8::from(right) << 3);
-    let [[lx, ly], [rx, ry]] =
-        [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
-    let contacts = output.contacts.map(|contact| {
-        contact.map_or_else(Contact::default, |[x, y]| Contact {
-            x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
-            y: (y.clamp(0.0, 1.0) * height).round() as u16,
-            active: 1,
-        })
-    });
-    // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。
-    DeviceState {
-        sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
-        buttons: crate::encode_buttons(controls, output, mask),
-        dpad,
-        triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
-        contacts,
-        gyro: output
-            .gyro
-            .map(|value| (value.to_degrees() * gyro_scale).round() as i16),
-        accel: output
-            .accel
-            .map(|value| (value * (8192.0 / 9.80665)).round() as i16),
+        let contacts = TouchpadId::ALL.into_iter().flat_map(|pad| {
+            pads[pad].iter().flatten().flatten().map(move |point| {
+                (
+                    (pad, point.id),
+                    [(pad as usize as f32 + point.x) * 0.5, point.y],
+                )
+            })
+        });
+        let mut positions = self.slots.map(|slot| {
+            let key = slot?;
+            contacts
+                .clone()
+                .find(|&(id, _)| id == key)
+                .map(|(_, xy)| xy)
+        });
+        // 同一连接内跨板递增编号，按接触先后填入空槽。保留仍在接触的手指及其位置。
+        while positions.contains(&None) {
+            let Some((key, xy)) = contacts
+                .clone()
+                .filter(|(key, _)| !self.slots.contains(&Some(*key)))
+                .min_by(|((_, a), _), ((_, b), _)| (a.wrapping_sub(*b) as i32).cmp(&0))
+            else {
+                break;
+            };
+            // VIIPER 的触点槽只有坐标和按下状态。换指先报告抬起，下一帧再补位。
+            let Some(free) = self.slots.iter().position(Option::is_none) else {
+                self.pending_contacts = true;
+                break;
+            };
+            let preferred = key.0 as usize;
+            let index = if self.slots[preferred].is_none() {
+                preferred
+            } else {
+                free
+            };
+            self.slots[index] = Some(key);
+            positions[index] = Some(xy);
+        }
+        for (slot, position) in self.slots.iter_mut().zip(positions) {
+            if position.is_none() {
+                *slot = None;
+            }
+        }
+        positions
+    }
+
+    fn encode(
+        &mut self,
+        controls: &[GamepadButton],
+        output: &GamepadOutput,
+        height: f32,
+        gyro_scale: f32,
+    ) -> DeviceState {
+        use GamepadButton::*;
+
+        let [up, down, left, right] =
+            [DpadUp, DpadDown, DpadLeft, DpadRight].map(|button| output.button(button).pressed);
+        let dpad =
+            u8::from(up) | (u8::from(down) << 1) | (u8::from(left) << 2) | (u8::from(right) << 3);
+        let [[lx, ly], [rx, ry]] =
+            [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
+        let contacts = self.positions(output).map(|contact| {
+            contact.map_or_else(Contact::default, |[x, y]| Contact {
+                x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
+                y: (y.clamp(0.0, 1.0) * height).round() as u16,
+                active: 1,
+            })
+        });
+        // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。
+        DeviceState {
+            sticks: [lx, ly, rx, ry].map(|value| (i16::from(value) - 128) as i8),
+            buttons: crate::encode_buttons(controls, output, mask),
+            dpad,
+            triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
+            contacts,
+            gyro: output
+                .gyro
+                .map(|value| (value.to_degrees() * gyro_scale).round() as i16),
+            accel: output
+                .accel
+                .map(|value| (value * (8192.0 / 9.80665)).round() as i16),
+        }
     }
 }
 

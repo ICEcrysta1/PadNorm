@@ -76,7 +76,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     // 基线刷新经 Workspace 分发：未脏草稿跟随新基线，脏草稿保留。
     let mut refreshed = catalog.snapshot(second.id).unwrap().profile.clone();
     refreshed.layers[0]
-        .binding_mut(second.input_capabilities().buttons().next().unwrap())
+        .binding_mut(second.input_capabilities().press_sources().next().unwrap())
         .unwrap()
         .turbo = true;
     std::fs::write(
@@ -98,7 +98,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let draft = workspace.pages[first.id].draft.clone();
     let mut first_refreshed = catalog.snapshot(first.id).unwrap().profile.clone();
     first_refreshed.layers[0]
-        .binding_mut(first.input_capabilities().buttons().nth(1).unwrap())
+        .binding_mut(first.input_capabilities().press_sources().nth(1).unwrap())
         .unwrap()
         .turbo = true;
     std::fs::write(

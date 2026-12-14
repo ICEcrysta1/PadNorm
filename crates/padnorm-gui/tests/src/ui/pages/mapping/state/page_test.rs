@@ -157,7 +157,9 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
 fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_device() {
     use padnorm_core::mapping::GamepadButton;
     use padnorm_core::mapping::TouchpadAction;
+    use padnorm_core::mapping::TouchpadId;
     use padnorm_core::mapping::gamepad::models::OutputKind;
+    use padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS;
 
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -223,7 +225,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     // SDL 实报的布局外按键允许作为来源，不会扩大当前输出协议的目标集合。
     let extra = GamepadButton::Misc6;
     let mut live = Page::new(&saved, Output::new(|_| {}));
-    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], false)));
+    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], &[])));
     drop(live.update(Message::Select(Selection::Button(extra)), &saved, &registry));
     assert_eq!(live.selected, Selection::Button(extra));
     drop(live.update(bind(south, extra), &saved, &registry));
@@ -240,7 +242,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     assert_ne!(live.selected, Selection::Button(extra));
     drop(live.update(bind(extra, GamepadButton::East), &edited, &registry));
     assert_eq!(live.draft, reloaded.profile);
-    live.set_capabilities(Some(InputCapabilities::new([extra], [], false)));
+    live.set_capabilities(Some(InputCapabilities::new([extra], [], &[])));
     drop(live.update(Message::ResetSelected, &edited, &registry));
     assert_eq!(live.draft, saved.profile);
     assert_eq!(
@@ -249,12 +251,20 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     );
     // 通用布局没有触摸板，SDL 上报触点后可以选整板和分区。
     let click = GamepadButton::Touchpad;
-    live.set_capabilities(Some(InputCapabilities::new([south, click], [], true)));
-    let whole = Selection::Touchpad(TouchpadSide::Whole);
+    live.set_capabilities(Some(InputCapabilities::new(
+        [south, click],
+        [],
+        PLAYSTATION_TOUCHPADS,
+    )));
+    let whole = Selection::Touchpad(TouchpadId::First.region(TouchpadSide::Whole));
     drop(live.update(Message::Select(whole), &saved, &registry));
     assert_eq!(live.selected, whole);
-    drop(live.update(Message::TouchpadSplit(true), &saved, &registry));
-    let left = TouchpadSide::Left;
+    drop(live.update(
+        Message::TouchpadSplit(TouchpadId::First, true),
+        &saved,
+        &registry,
+    ));
+    let left = TouchpadId::First.region(TouchpadSide::Left);
     assert_eq!(live.selected, Selection::Touchpad(left));
     for action in TouchpadAction::ALL {
         drop(live.update(
@@ -269,7 +279,14 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         );
     }
     // 仅支持触点时，重置区域仍保留当前不可用的按压映射。
-    live.set_capabilities(Some(InputCapabilities::new([south], [], true)));
+    live.set_capabilities(Some(InputCapabilities::new(
+        [south],
+        [],
+        &[padnorm_core::mapping::gamepad::models::TouchpadCapability {
+            fingers: 2,
+            press: None,
+        }],
+    )));
     drop(live.update(Message::ResetSelected, &saved, &registry));
     assert!(
         live.draft.layers[0]
@@ -282,15 +299,19 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
             .is_some()
     );
     live.set_capabilities(Some(standard.input_capabilities()));
-    drop(live.update(Message::TouchpadSplit(false), &saved, &registry));
-    assert!(live.draft.touchpad_split);
+    drop(live.update(
+        Message::TouchpadSplit(TouchpadId::First, false),
+        &saved,
+        &registry,
+    ));
+    assert!(live.draft.touchpad_split.first);
     // 同一实体触摸板在不同输出协议下新建映射，不能选中该协议不存在的目标。
     let touchpad = default_snapshot(
         &directory,
         &padnorm_core::mapping::gamepad::models::DUALSENSE,
     );
     let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
-    click_only.set_capabilities(Some(InputCapabilities::new([click], [], false)));
+    click_only.set_capabilities(Some(InputCapabilities::new([click], [], &[])));
     assert_eq!(click_only.selected, Selection::Button(click));
     drop(click_only.update(bind(click, south), &touchpad, &registry));
     assert_eq!(
@@ -307,7 +328,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
             _ => GamepadButton::Touchpad,
         };
         for action in TouchpadAction::ALL {
-            let side = TouchpadSide::Whole;
+            let side = TouchpadId::First.region(TouchpadSide::Whole);
             drop(page.update(
                 Message::TouchpadEnabled(side, action, true),
                 &touchpad,
@@ -320,6 +341,52 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
             );
         }
     }
+    let steam = default_snapshot(
+        &directory,
+        &padnorm_core::mapping::gamepad::models::STEAM_CONTROLLER,
+    );
+    let mut page = Page::new(&steam, Output::new(|_| {}));
+    let right = TouchpadId::Second;
+    let region = right.region(TouchpadSide::Left);
+    drop(page.update(
+        Message::Select(Selection::Touchpad(right.region(TouchpadSide::Whole))),
+        &steam,
+        &registry,
+    ));
+    for id in [right, TouchpadId::First] {
+        drop(page.update(Message::TouchpadSplit(id, true), &steam, &registry));
+        assert_eq!(page.selected, Selection::Touchpad(region));
+    }
+    for layer in 0..4 {
+        drop(page.update(Message::Layer(layer), &steam, &registry));
+        drop(page.update(
+            Message::TouchpadEnabled(region, TouchpadAction::Touch, true),
+            &steam,
+            &registry,
+        ));
+        let draft = &page.draft.layers[layer];
+        assert!(
+            draft
+                .binding(PressSource::Touchpad(region, TouchpadAction::Touch))
+                .is_some()
+        );
+        assert!(
+            draft
+                .binding(PressSource::Touchpad(
+                    TouchpadId::First.region(TouchpadSide::Left),
+                    TouchpadAction::Touch
+                ))
+                .is_none()
+        );
+    }
+    assert!(page.dirty());
+    drop(page.update(Message::Discard, &steam, &registry));
+    assert_eq!(page.draft, steam.profile);
+    assert!(!page.dirty());
+    assert_eq!(
+        page.selected,
+        Selection::Touchpad(right.region(TouchpadSide::Whole))
+    );
     std::fs::remove_dir_all(directory).unwrap();
 }
 

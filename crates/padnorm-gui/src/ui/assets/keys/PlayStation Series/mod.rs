@@ -32,9 +32,11 @@ pub(super) const DUALSENSE: GamepadVisuals = GamepadVisuals {
     misc4: navigation::GAMEPAD,
     misc5: navigation::GAMEPAD,
     misc6: navigation::GAMEPAD,
-    touchpad: include_str!("Vector/playstation5_touchpad_press.svg"),
-    touchpad_left: include_str!("Vector/playstation5_touchpad_press_left.svg"),
-    touchpad_right: include_str!("Vector/playstation5_touchpad_press_right.svg"),
+    touchpads: &[[
+        include_str!("Vector/playstation5_touchpad_press_left.svg"),
+        include_str!("Vector/playstation5_touchpad_press_right.svg"),
+        include_str!("Vector/playstation5_touchpad_press.svg"),
+    ]],
     left_paddle1: include_str!("Vector/playstation5_elite_lb.svg"),
     right_paddle1: include_str!("Vector/playstation5_elite_rb.svg"),
     left_paddle2: navigation::GAMEPAD,
@@ -51,8 +53,10 @@ pub(super) const DUALSHOCK_4: GamepadVisuals = GamepadVisuals {
     back: include_str!("Vector/playstation4_button_share.svg"),
     start: include_str!("Vector/playstation4_button_options.svg"),
     misc1: navigation::GAMEPAD,
-    touchpad: include_str!("Vector/playstation4_touchpad_press.svg"),
-    touchpad_left: include_str!("Vector/playstation4_touchpad_press_left.svg"),
-    touchpad_right: include_str!("Vector/playstation4_touchpad_press_right.svg"),
+    touchpads: &[[
+        include_str!("Vector/playstation4_touchpad_press_left.svg"),
+        include_str!("Vector/playstation4_touchpad_press_right.svg"),
+        include_str!("Vector/playstation4_touchpad_press.svg"),
+    ]],
     ..DUALSENSE
 };

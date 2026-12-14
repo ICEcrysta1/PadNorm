@@ -9,16 +9,17 @@ use iced_controls::slider;
 use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
-use padnorm_core::mapping::gamepad::GamepadButton;
+use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_i18n::message;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 
-use crate::assets::keys::button_icon;
-use crate::assets::keys::button_label;
+use crate::assets::action;
 use crate::ui::display::localized_text;
+use crate::ui::pages::mapping::Selection;
+use crate::ui::pages::mapping::touchpad_action_label;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -33,10 +34,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     if let Some(title) = title {
         content = content.push(control_text::label(palette, title.to_owned()).color(palette.text));
     }
-    let buttons = device
-        .into_iter()
-        .flat_map(|(_, capabilities)| capabilities.buttons())
-        .collect::<Vec<_>>();
+    let buttons = std::cell::OnceCell::new();
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {
         let on_change = on_change.clone();
         let heading = column![control_text::label(
@@ -97,46 +95,63 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 )
             }
             ConfigControl::Button { value } => {
-                let selected = value.as_ref().and_then(|value| {
-                    buttons
-                        .iter()
-                        .find(|button| button.control() == *value)
-                        .copied()
-                });
                 let mut editor = column![heading].spacing(10);
-                if let Some((device, _)) = device.filter(|_| !buttons.is_empty()) {
+                if let Some((device, capabilities)) = device {
+                    let buttons = buttons.get_or_init(|| {
+                        std::iter::once(None)
+                            .chain(capabilities.press_sources().map(Some))
+                            .collect::<Vec<_>>()
+                    });
+                    let selected = buttons
+                        .iter()
+                        .copied()
+                        .find(|source| source.map(PressSource::control).as_ref() == value.as_ref());
                     editor = editor.push(select::with_icon(
                         palette,
-                        &buttons,
+                        buttons,
                         selected,
-                        Some(move |button: GamepadButton| {
+                        Some(move |source: Option<PressSource>| {
                             on_change(
                                 index,
                                 ConfigControl::Button {
-                                    value: Some(button.control()),
+                                    value: source.map(PressSource::control),
                                 },
                             )
                         }),
-                        |button| button_label(*button, device.default_output).to_owned(),
-                        move |button| {
-                            iced_controls::graphics::Icon::from(button_icon(
-                                button,
-                                device.default_output,
-                                palette.mapping_icon_foreground,
-                            ))
+                        move |source| {
+                            let Some(source) = *source else {
+                                return message::plugin_config_no_button().to_owned();
+                            };
+                            let label = Selection::from(source).label(device, capabilities);
+                            match source {
+                                PressSource::Button(_) => label.to_owned(),
+                                PressSource::Touchpad(_, action) => {
+                                    format!("{label} · {}", touchpad_action_label(action))
+                                }
+                            }
+                        },
+                        move |source| {
+                            match source {
+                                Some(source) => Selection::from(source).icon(palette, device),
+                                None => iced_controls::graphics::embedded_svg(action::X),
+                            }
+                            .into()
                         },
                     ));
+                    if selected.is_none() {
+                        editor = editor.push(
+                            control_text::caption(
+                                palette,
+                                message::plugin_config_unsupported_button(),
+                            )
+                            .color(palette.warning_text),
+                        );
+                    }
                 } else {
                     editor = editor.push(control_text::caption(
                         palette,
                         message::plugin_config_connect_hint(),
                     ));
-                }
-                if device.is_some() && value.is_some() && selected.is_none() {
-                    editor = editor.push(
-                        control_text::caption(palette, message::plugin_config_unsupported_button())
-                            .color(palette.warning_text),
-                    );
                 }
                 editor.into()
             }

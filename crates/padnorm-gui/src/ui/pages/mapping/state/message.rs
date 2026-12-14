@@ -7,7 +7,8 @@ use padnorm_core::mapping::NumberParameter;
 use padnorm_core::mapping::StickConfig;
 use padnorm_core::mapping::Target;
 use padnorm_core::mapping::TouchpadAction;
-use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::TouchpadId;
+use padnorm_core::mapping::TouchpadRegion;
 use padnorm_core::mapping::TriggerConfig;
 use padnorm_core::mapping::TriggerOutput;
 use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
@@ -29,9 +30,9 @@ pub(in crate::ui) enum Message {
     Select(Selection),
     Layer(usize),
     OutputModel(Option<OutputKind>),
-    TouchpadSplit(bool),
+    TouchpadSplit(TouchpadId, bool),
     Binding(PressSource, BindingEdit),
-    TouchpadEnabled(TouchpadSide, TouchpadAction, bool),
+    TouchpadEnabled(TouchpadRegion, TouchpadAction, bool),
     Curve(CurveEdit),
     StickNumber(NumberParameter<StickConfig>, f32),
     TriggerNumber(NumberParameter<TriggerConfig>, f32),

@@ -26,7 +26,10 @@ use crate::mapping::gamepad::PressSource;
 use crate::mapping::gamepad::StickConfig;
 use crate::mapping::gamepad::Target;
 use crate::mapping::gamepad::TouchpadAction;
+use crate::mapping::gamepad::TouchpadId;
+use crate::mapping::gamepad::TouchpadRegion;
 use crate::mapping::gamepad::TouchpadSide;
+use crate::mapping::gamepad::Touchpads;
 use crate::mapping::gamepad::TriggerConfig;
 use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::controls::axes::validate_deadzones;
@@ -68,7 +71,7 @@ pub struct Layer {
     #[serde(default)]
     axes: BTreeMap<Axis, AxisConfig>,
     #[serde(default)]
-    pub(crate) touchpad: TouchpadConfig,
+    pub(crate) touchpads: Touchpads<TouchpadConfig>,
     #[serde(default)]
     plugin_config: PluginOverrides,
 }
@@ -78,7 +81,7 @@ impl Default for Layer {
         let mut layer = Self {
             buttons: BTreeMap::new(),
             axes: BTreeMap::new(),
-            touchpad: TouchpadConfig::default(),
+            touchpads: Touchpads::default(),
             plugin_config: PluginOverrides::new(),
         };
         layer.fill_defaults();
@@ -210,28 +213,30 @@ impl Layer {
     pub fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
         match source.into() {
             PressSource::Button(button) => self.buttons.get(&button),
-            PressSource::Touchpad(side, action) => self.touchpad.region(side)[action].as_ref(),
+            PressSource::Touchpad(region, action) => self.touchpad(region)[action].as_ref(),
         }
     }
 
     pub fn binding_mut(&mut self, source: impl Into<PressSource>) -> Option<&mut ButtonBinding> {
         match source.into() {
             PressSource::Button(button) => self.buttons.get_mut(&button),
-            PressSource::Touchpad(side, action) => self.touchpad.region_mut(side)[action].as_mut(),
+            PressSource::Touchpad(region, action) => {
+                self.touchpads[region.pad].region_mut(region.side)[action].as_mut()
+            }
         }
     }
 
     pub fn set_touchpad_binding(
         &mut self,
-        side: TouchpadSide,
+        region: TouchpadRegion,
         action: TouchpadAction,
         binding: Option<ButtonBinding>,
     ) {
-        self.touchpad.region_mut(side)[action] = binding;
+        self.touchpads[region.pad].region_mut(region.side)[action] = binding;
     }
 
-    pub fn touchpad(&self) -> &TouchpadConfig {
-        &self.touchpad
+    pub fn touchpad(&self, region: TouchpadRegion) -> &TouchpadRegionConfig {
+        self.touchpads[region.pad].region(region.side)
     }
 
     pub fn axes(&self) -> impl Iterator<Item = (Axis, &AxisConfig)> {
@@ -256,7 +261,7 @@ pub struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputKind>,
     #[serde(default)]
-    pub touchpad_split: bool,
+    pub touchpad_split: Touchpads<bool>,
     pub layers: [Layer; SystemButton::ALL.len()],
 }
 
@@ -277,20 +282,24 @@ impl Profile {
             output: root
                 .get("output")
                 .and_then(|value| OutputKind::deserialize(value).ok()),
-            touchpad_split: root
-                .get("touchpad_split")
-                .and_then(Value::as_bool)
-                .unwrap_or_default(),
+            touchpad_split: Touchpads::from_fn(|pad| {
+                root.get("touchpad_split")
+                    .and_then(|v| v.get(pad.name()))
+                    .and_then(Value::as_bool)
+                    .unwrap_or_default()
+            }),
             ..Default::default()
         };
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
-            for (layer, layer_value) in profile.layers.iter_mut().zip(layers) {
+            for (index, (layer, layer_value)) in profile.layers.iter_mut().zip(layers).enumerate() {
+                let recover_binding = |value: &Value| {
+                    let binding = ButtonBinding::deserialize(value).ok()?;
+                    validate_binding(&binding, index).is_ok().then_some(binding)
+                };
                 if let Some(buttons) = layer_value.get("buttons").and_then(Value::as_object) {
                     for (name, binding_value) in buttons {
                         if let Some(button) = GamepadButton::from_name(name)
-                            && let Ok(binding) =
-                                serde_json::from_value::<ButtonBinding>(binding_value.clone())
-                            && binding.validate().is_ok()
+                            && let Some(binding) = recover_binding(binding_value)
                         {
                             layer.buttons.insert(button, binding);
                         }
@@ -306,10 +315,22 @@ impl Profile {
                         }
                     }
                 }
-                if let Some(value) = layer_value.get("touchpad")
-                    && let Ok(touchpad) = serde_json::from_value::<TouchpadConfig>(value.clone())
-                {
-                    layer.touchpad = touchpad;
+                for id in TouchpadId::ALL {
+                    let Some(board) = layer_value.get("touchpads").and_then(|v| v.get(id.name()))
+                    else {
+                        continue;
+                    };
+                    for side in TouchpadSide::ALL {
+                        for action in TouchpadAction::ALL {
+                            if let Some(value) = board
+                                .get(side.name())
+                                .and_then(|region| region.get(action.name()))
+                                && let Some(binding) = recover_binding(value)
+                            {
+                                layer.set_touchpad_binding(id.region(side), action, Some(binding));
+                            }
+                        }
+                    }
                 }
                 if let Some(config) = layer_value.get("plugin_config").and_then(Value::as_object) {
                     for (slot, entry) in config {
@@ -370,16 +391,12 @@ impl Profile {
                     message::err_mapping_duplicate_axis_plugin(&index, &axis),
                 ));
             }
-            for binding in layer.buttons.values().chain(layer.touchpad.bindings()) {
-                binding.validate()?;
-                if let Target::System { system } = binding.target
-                    && system.layer() == index
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        message::err_mapping_self_shift(&index, &system),
-                    ));
-                }
+            for binding in layer.buttons.values().chain(
+                TouchpadId::ALL
+                    .into_iter()
+                    .flat_map(|id| layer.touchpads[id].bindings()),
+            ) {
+                validate_binding(binding, index)?;
             }
         }
         Ok(())
@@ -391,11 +408,13 @@ impl Profile {
     pub(crate) fn merge_three_way(base: &Self, ours: &Self, theirs: &Self) -> Self {
         Self {
             output: apply_draft_diff(&base.output, &ours.output, &theirs.output),
-            touchpad_split: apply_draft_diff(
-                &base.touchpad_split,
-                &ours.touchpad_split,
-                &theirs.touchpad_split,
-            ),
+            touchpad_split: Touchpads::from_fn(|id| {
+                apply_draft_diff(
+                    &base.touchpad_split[id],
+                    &ours.touchpad_split[id],
+                    &theirs.touchpad_split[id],
+                )
+            }),
             layers: std::array::from_fn(|index| {
                 merge_layer(
                     &base.layers[index],
@@ -409,6 +428,19 @@ impl Profile {
     pub fn to_yaml(&self) -> io::Result<String> {
         serde_saphyr::to_string(self).map_err(io::Error::other)
     }
+}
+
+fn validate_binding(binding: &ButtonBinding, index: usize) -> io::Result<()> {
+    binding.validate()?;
+    if let Target::System { system } = binding.target
+        && system.layer() == index
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            message::err_mapping_self_shift(&index, &system),
+        ));
+    }
+    Ok(())
 }
 
 /// 仅在合并破坏同组约束时退回合法草稿，其他修改单位不受影响。
@@ -501,7 +533,7 @@ fn merge_layer(base: &Layer, ours: &Layer, theirs: &Layer) -> Layer {
                 _ => apply_draft_diff(&base, &ours, &theirs).cloned(),
             }
         }),
-        touchpad => merge_touchpad,
+        touchpads => merge_touchpads,
         plugin_config => |_, _, _| PluginOverrides::new(),
     );
     for triggers in [false, true] {
@@ -633,6 +665,14 @@ fn merge_curve(
     .clone();
     merged.strength = apply_draft_diff(&base.strength, &ours.strength, &theirs.strength);
     merged
+}
+
+fn merge_touchpads(
+    base: &Touchpads<TouchpadConfig>,
+    ours: &Touchpads<TouchpadConfig>,
+    theirs: &Touchpads<TouchpadConfig>,
+) -> Touchpads<TouchpadConfig> {
+    Touchpads::from_fn(|id| merge_touchpad(&base[id], &ours[id], &theirs[id]))
 }
 
 fn merge_touchpad(
@@ -838,22 +878,30 @@ fn filter_layer(layer: &mut SourceValue, content: &str, target_error: &mut Optio
             keep
         });
     }
-    if let Some(touchpad) = fields
-        .get_mut("touchpad")
+    if let Some(touchpads) = fields
+        .get_mut("touchpads")
         .and_then(SourceValue::mapping_mut)
     {
-        for side in TouchpadSide::ALL {
-            if let Some(region) = touchpad
-                .get_mut(side.name())
+        for id in TouchpadId::ALL {
+            let Some(touchpad) = touchpads
+                .get_mut(id.name())
                 .and_then(SourceValue::mapping_mut)
-            {
-                for action in TouchpadAction::ALL {
-                    if let Some(binding) = region.get_mut(action.name())
-                        && !binding.scalar().is_some_and(serde_json::Value::is_null)
-                        && !filter_binding(binding, content, target_error)
-                    {
-                        binding.value = SourceKind::Scalar(serde_json::Value::Null);
-                        discarded.push(PressSource::Touchpad(side, action).key());
+            else {
+                continue;
+            };
+            for side in TouchpadSide::ALL {
+                if let Some(region) = touchpad
+                    .get_mut(side.name())
+                    .and_then(SourceValue::mapping_mut)
+                {
+                    for action in TouchpadAction::ALL {
+                        if let Some(binding) = region.get_mut(action.name())
+                            && !binding.scalar().is_some_and(serde_json::Value::is_null)
+                            && !filter_binding(binding, content, target_error)
+                        {
+                            binding.value = SourceKind::Scalar(serde_json::Value::Null);
+                            discarded.push(PressSource::Touchpad(id.region(side), action).key());
+                        }
                     }
                 }
             }

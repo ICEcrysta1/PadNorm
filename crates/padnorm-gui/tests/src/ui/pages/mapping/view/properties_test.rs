@@ -157,7 +157,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
                 device,
                 output: device.default_output,
                 capabilities: device.input_capabilities(),
-                touchpad_split: false,
+                touchpad_split: Default::default(),
                 selection: Selection::LeftStick,
                 profile: &layer,
                 layer: 0,
@@ -558,8 +558,12 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
             Editor {
                 device,
                 output: device.default_output,
-                capabilities: InputCapabilities::new(GamepadButton::ALL, Axis::ALL, true),
-                touchpad_split: false,
+                capabilities: InputCapabilities::new(
+                    GamepadButton::ALL,
+                    Axis::ALL,
+                    padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS,
+                ),
+                touchpad_split: Default::default(),
                 selection,
                 profile: &profile,
                 layer: 0,
