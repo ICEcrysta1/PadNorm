@@ -842,7 +842,7 @@ fn route_obstacles(
                 *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
             }
             [
-                (!same_source).then_some(source),
+                (!same_source && other.shape.is_some()).then_some(source),
                 (other.selection != target.selection).then_some(Obstacle::Rectangle(other.button)),
             ]
             .into_iter()

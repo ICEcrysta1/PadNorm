@@ -21,17 +21,17 @@ layout:
     - right_stick_press
   bottom:
     - misc5
-    - left_paddle1
     - left_paddle2
     - touchpad_first_whole
     - touchpad_first_left
     - touchpad_first_right
+    - left_paddle1
     - misc1
+    - right_paddle1
     - touchpad_second_whole
     - touchpad_second_left
     - touchpad_second_right
     - right_paddle2
-    - right_paddle1
     - misc6
 controls:
   - control: left_trigger
@@ -134,22 +134,22 @@ controls:
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
-  - control: left_paddle1
+  - control: left_paddle2
     anchor: [356.53793, 633.16062]
     hit_size: [0, 0]
     shape_ids: []
     interactive: false
-  - control: left_paddle2
-    anchor: [437.71051, 551.18618]
-    hit_size: [24, 30]
-    shape_ids: []
-    interactive: false
-  - control: right_paddle2
-    anchor: [762.40082, 551.20264]
+  - control: left_paddle1
+    anchor: [518.88309, 550.594]
     hit_size: [24, 30]
     shape_ids: []
     interactive: false
   - control: right_paddle1
+    anchor: [681.22825, 550.594]
+    hit_size: [24, 30]
+    shape_ids: []
+    interactive: false
+  - control: right_paddle2
     anchor: [843.57336, 633.20506]
     hit_size: [0, 0]
     shape_ids: []
