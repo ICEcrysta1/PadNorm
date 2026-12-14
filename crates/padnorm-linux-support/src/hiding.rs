@@ -109,7 +109,6 @@ impl HidingLease {
             };
             Error::wrap(kind, error)
         })?;
-        crate::virtual_usb::prepare()?;
         open()
     }
 

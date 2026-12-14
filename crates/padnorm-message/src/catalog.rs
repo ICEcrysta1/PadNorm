@@ -386,7 +386,7 @@ macro_rules! catalog {
                 err_device_usbip_cancel_timeout,
                 err_device_identity,
                 err_device_xbox_capacity,
-                err_device_xbox_ready_timeout,
+                err_device_output_ready_timeout,
                 err_device_feedback_lock,
                 err_input_press,
                 err_input_release,

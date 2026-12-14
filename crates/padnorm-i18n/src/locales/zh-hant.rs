@@ -500,7 +500,7 @@ macro_rules! message {
     (err_device_disconnected) => { "所選實體 {} 已斷開" };
     (err_device_identity) => { "實體控制器識別碼無效" };
     (err_device_xbox_capacity) => { "沒有足夠容量啟動虛擬 Xbox 控制器" };
-    (err_device_xbox_ready_timeout) => { "等待虛擬 Xbox 控制器就緒逾時" };
+    (err_device_output_ready_timeout) => { "等待虛擬控制器就緒逾時" };
     (err_device_feedback_lock) => { "控制器回饋鎖已損壞" };
 
     // 诊断：键盘与鼠标输出。

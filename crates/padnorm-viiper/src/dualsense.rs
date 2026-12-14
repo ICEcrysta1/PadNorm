@@ -2,8 +2,6 @@
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
-use padnorm_gamepad::TouchpadSide;
-use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::StickOutput;
@@ -45,14 +43,8 @@ pub(super) struct Ds4State {
 }
 
 impl Ds4State {
-    pub(super) fn from_mapped(output: &GamepadOutput, sample: &Sample) -> Self {
-        let state = encode(
-            OutputKind::DualShock4.output_buttons(),
-            output,
-            sample,
-            942.0,
-            16.0,
-        );
+    pub(super) fn from_mapped(output: &GamepadOutput) -> Self {
+        let state = encode(OutputKind::DualShock4.output_buttons(), output, 942.0, 16.0);
         // PS 和触摸板点击在 DS4 中占低两位，方向键仍通过独立字段传递。
         Self {
             sticks: state.sticks,
@@ -66,18 +58,13 @@ impl Ds4State {
     }
 }
 
-pub(super) fn from_mapped(
-    controls: &[GamepadButton],
-    output: &GamepadOutput,
-    sample: &Sample,
-) -> DeviceState {
-    encode(controls, output, sample, 1070.0, 16.384)
+pub(super) fn from_mapped(controls: &[GamepadButton], output: &GamepadOutput) -> DeviceState {
+    encode(controls, output, 1070.0, 16.384)
 }
 
 fn encode(
     controls: &[GamepadButton],
     output: &GamepadOutput,
-    sample: &Sample,
     height: f32,
     gyro_scale: f32,
 ) -> DeviceState {
@@ -85,17 +72,15 @@ fn encode(
 
     let [up, down, left, right] =
         [DpadUp, DpadDown, DpadLeft, DpadRight].map(|button| output.button(button).pressed);
-    let dpad = u8::from(up && !down)
-        | (u8::from(down && !up) << 1)
-        | (u8::from(left && !right) << 2)
-        | (u8::from(right && !left) << 3);
+    let dpad =
+        u8::from(up) | (u8::from(down) << 1) | (u8::from(left) << 2) | (u8::from(right) << 3);
     let [[lx, ly], [rx, ry]] =
         [Axis::LeftStick, Axis::RightStick].map(|axis| encode_position(output.stick(axis)));
-    let contacts = sample.contacts.map(|contact| {
+    let contacts = output.contacts.map(|contact| {
         contact.map_or_else(Contact::default, |[x, y]| Contact {
             x: (x.clamp(0.0, 1.0) * 1920.0).round() as u16,
             y: (y.clamp(0.0, 1.0) * height).round() as u16,
-            active: u8::from(!output.suppress_touch[TouchpadSide::half_at(x).index()]),
+            active: 1,
         })
     });
     // 触摸板纵向范围和陀螺仪倍率按协议传入，加速度均为每 g 8192。
@@ -105,10 +90,10 @@ fn encode(
         dpad,
         triggers: [LeftTrigger, RightTrigger].map(|button| output.button(button).value),
         contacts,
-        gyro: sample
+        gyro: output
             .gyro
             .map(|value| (value.to_degrees() * gyro_scale).round() as i16),
-        accel: sample
+        accel: output
             .accel
             .map(|value| (value * (8192.0 / 9.80665)).round() as i16),
     }
@@ -162,7 +147,7 @@ pub(super) type Ds4Callback = unsafe extern "C" fn(usize, u8, u8, u8, u8, u8, u8
 pub(super) unsafe extern "C" fn feedback(device: usize, output: OutputState) {
     let [first, second, third] = output.flags;
     // 普通震动和增强震动共用电机值，灯色有独立的更新标志。
-    update_feedback(
+    FeedbackTarget::update(
         device,
         (first & 1 != 0 || third & 4 != 0).then_some([output.large, output.small]),
         (second & 4 != 0).then_some(output.color),
@@ -180,16 +165,9 @@ pub(super) unsafe extern "C" fn ds4_feedback(
     _: u8,
     _: u8,
 ) {
-    update_feedback(
+    FeedbackTarget::update(
         device,
         (flags & 1 != 0).then_some([large, small]),
         (flags & 2 != 0).then_some([red, green, blue]),
     );
-}
-
-fn update_feedback(device: usize, motors: Option<[u8; 2]>, color: Option<[u8; 3]>) {
-    FeedbackTarget::update(device, |state| {
-        state.motors = motors.unwrap_or(state.motors);
-        state.color = color.or(state.color);
-    });
 }

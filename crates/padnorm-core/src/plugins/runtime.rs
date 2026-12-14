@@ -378,6 +378,8 @@ pub(crate) struct Runtime {
     previous: Vec<Arc<PluginInput>>,
     sessions: Vec<Option<Arc<Manifest>>>,
     failures: std::collections::BTreeSet<String>,
+    /// 尚未通知映射器的退出槽位。注册表变化时按新索引重新收集。
+    detached: Vec<usize>,
     dirty: bool,
     started: Vec<String>,
     needs_input: bool,
@@ -397,6 +399,7 @@ impl Runtime {
             previous: Vec::new(),
             sessions: Vec::new(),
             failures: Default::default(),
+            detached: Vec::new(),
             dirty: false,
             started: Vec::new(),
             needs_input: false,
@@ -503,9 +506,12 @@ impl Runtime {
 
     fn reconcile_configs(&mut self, registry: &Registry) {
         let mut changed = false;
-        let mut failures = Vec::new();
+        self.detached.clear();
         for index in 0..self.workers.len() {
             let Some(worker) = self.workers[index].as_mut() else {
+                if self.sessions[index].is_some() {
+                    self.detached.push(index);
+                }
                 continue;
             };
             let configuration = registry.configuration(&worker.manifest.guid);
@@ -514,16 +520,11 @@ impl Runtime {
                 changed = true;
             }
             if worker.ready() && worker.init != worker.configuration {
-                if worker.send_init(&mut self.outputs[index]) {
-                    changed = true;
-                } else {
-                    failures.push(index);
+                if !worker.send_init(&mut self.outputs[index]) {
+                    self.fail(index, message::err_plugin_input_overload());
                 }
+                changed = true;
             }
-        }
-        for index in failures {
-            self.fail(index, message::err_plugin_input_overload());
-            changed = true;
         }
         if changed {
             self.dirty = true;
@@ -587,11 +588,8 @@ impl Runtime {
                         .map(|worker| (index, worker))
                 })
         {
-            self.outputs[index] = OutputFrame::default();
-            self.retiring
-                .push((worker.directory.clone(), worker.stop()));
+            self.detach(index, worker);
             self.dirty = true;
-            self.phases_dirty = true;
         }
         let mut pending = Vec::new();
         let mut waiting = Vec::new();
@@ -740,14 +738,23 @@ impl Runtime {
 
     fn fail(&mut self, index: usize, error: Text) {
         if let Some(worker) = self.workers[index].take() {
-            self.outputs[index] = OutputFrame::default();
-            self.phases_dirty = true;
             self.failures.insert(worker.manifest.guid.clone());
             self.diagnostics
                 .push(worker.diagnostic(DiagnosticLevel::Error, error));
-            self.retiring
-                .push((worker.directory.clone(), worker.stop()));
+            self.detach(index, worker);
         }
+    }
+
+    fn detach(&mut self, index: usize, worker: Worker) {
+        self.outputs[index] = OutputFrame::default();
+        self.detached.push(index);
+        self.phases_dirty = true;
+        self.retiring
+            .push((worker.directory.clone(), worker.stop()));
+    }
+
+    pub(crate) fn take_detached(&mut self) -> impl Iterator<Item = usize> {
+        self.detached.drain(..)
     }
 
     pub(crate) fn outputs(&self) -> &[OutputFrame] {

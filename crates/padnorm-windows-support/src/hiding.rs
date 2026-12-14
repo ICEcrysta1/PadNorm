@@ -474,13 +474,12 @@ impl HidingLease {
         kind: OutputKind,
         open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        let attach = || crate::virtual_usb::attach(kind, open);
         if self.transport.output_first(kind) {
-            self.attach_before_resume(pads, attach)
+            self.attach_before_resume(pads, open)
         } else {
             // 包括切换失败后的回退，不能沿用上一次重枚举前的确认。
             self.confirm_input(pads)?;
-            attach()
+            open()
         }
     }
 

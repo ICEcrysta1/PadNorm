@@ -9,8 +9,8 @@ use super::*;
 use crate::mapping::StickConfig;
 use crate::settings::profile::PluginSlot;
 
-fn set_button(input: &mut Input, button: GamepadButton, value: u8) {
-    input.raw.set_control(
+fn set_button(input: &mut RawInput, button: GamepadButton, value: u8) {
+    input.set_control(
         button,
         ButtonState {
             pressed: value > padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD,
@@ -19,11 +19,72 @@ fn set_button(input: &mut Input, button: GamepadButton, value: u8) {
     );
 }
 
-fn face_buttons(pressed: u8) -> Input {
+fn set_contacts(input: &mut RawInput, positions: impl IntoIterator<Item = [f32; 2]>) {
+    input
+        .touchpad
+        .update(positions.into_iter().enumerate().map(|(slot, [x, y])| {
+            (
+                (0, slot as i32),
+                padnorm_plugin_api::TouchpadContact {
+                    id: slot as u32,
+                    x,
+                    y,
+                },
+            )
+        }));
+}
+
+#[test]
+fn remapped_directions_and_motion_are_independent_of_output_kind() {
+    use GamepadButton::*;
+    use padnorm_gamepad::models::DEVICES;
+    use padnorm_gamepad::models::OutputKind;
+    let mut input = RawInput::default();
+    input.gyro = Some([1.0, 2.0, 3.0]);
+    input.accel = Some([0.0, 9.8, 0.0]);
+    let directions = [DpadUp, DpadDown, DpadLeft, DpadRight];
+    let mut profile = Profile::default();
+    for (button, direction) in [South, North, West, East].into_iter().zip(directions) {
+        set_button(&mut input, button, 255);
+        profile.layers[0].binding_mut(button).unwrap().target = direction.into();
+    }
+    for kind in OutputKind::ALL {
+        profile.output = Some(kind);
+        #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+        let (endpoint, _, _) = padnorm_viiper::Endpoint::loopback(kind).unwrap();
+        for device in DEVICES {
+            let mut physical = input;
+            let capabilities = device.input_capabilities();
+            if capabilities.has_touchpad() {
+                set_contacts(&mut physical, [[0.1, 0.2], [0.3, 0.4]]);
+            }
+            let mut mapper = Mapper::new(profile.clone(), capabilities, Default::default());
+            let output = mapper.apply(physical, &[]);
+            assert!(
+                directions
+                    .iter()
+                    .all(|&button| output.button(button).pressed),
+                "{} {kind:?}",
+                device.id
+            );
+            assert_eq!(output.contacts, physical.touchpad.slots);
+            assert_eq!(Some(output.gyro), physical.gyro);
+            assert_eq!(Some(output.accel), physical.accel);
+            assert!(mapper.remix(&[]) == output);
+            #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+            {
+                assert_eq!(profile.output_kind(device), endpoint.kind());
+                endpoint.submit(&output).unwrap();
+            }
+        }
+    }
+}
+
+fn face_buttons(pressed: u8) -> RawInput {
     use GamepadButton::East;
     use GamepadButton::South;
     use GamepadButton::West;
-    let mut input = Input::default();
+    let mut input = RawInput::default();
     for (index, button) in [South, East, West].into_iter().enumerate() {
         set_button(
             &mut input,
@@ -135,7 +196,8 @@ fn toggle_and_turbo_follow_edges_and_reload_for_all_output_types() {
             if time == 230 {
                 mapper.replace(profile.clone());
             }
-            let output = mapper.apply_at(face_buttons(held), Duration::from_millis(time), &[]);
+            mapper.last_input = face_buttons(held);
+            let output = mapper.apply_at(Duration::from_millis(time), &[]);
             assert!(!output.button(South).pressed);
             assert_eq!(
                 output.button(East).pressed,
@@ -169,7 +231,7 @@ fn changing_trigger_threshold_does_not_create_a_toggle_press() {
         device.input_capabilities(),
         Default::default(),
     );
-    let mut input = Input::default();
+    let mut input = RawInput::default();
     set_button(&mut input, LeftTrigger, 128);
     assert!(!mapper.apply(input, &[]).button(South).pressed);
     profile.layers[0]
@@ -204,11 +266,11 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
             device.input_capabilities(),
             Default::default(),
         );
-        let mut input = Input::default();
-        input.touchpad.update([[0.2, 0.4], [0.8, 0.4]]);
+        let mut input = RawInput::default();
+        set_contacts(&mut input, [[0.2, 0.4], [0.8, 0.4]]);
         let output = mapper.apply(input, &[]);
         assert!(output.button(South).pressed && !output.button(West).pressed);
-        assert_eq!(output.suppress_touch, [true; 2]);
+        assert_eq!(output.contacts, [None; 2]);
         set_button(&mut input, Touchpad, 255);
         let output = mapper.apply(input, &[]);
         assert!(output.button(East).pressed && !output.button(Touchpad).pressed);
@@ -216,7 +278,7 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
         profile.touchpad_split = true;
         mapper.replace(profile.clone());
         let output = mapper.apply(input, &[]);
-        assert_eq!(output.suppress_touch, [true, false]);
+        assert_eq!(output.contacts, [None, Some([0.8, 0.4])]);
         assert!(output.button(West).pressed && !output.button(South).pressed);
         profile.layers[0]
             .touchpad
@@ -227,9 +289,9 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
             .toggle = true;
         mapper.replace(profile);
         assert!(!mapper.apply(input, &[]).button(West).pressed);
-        input.touchpad.update([]);
+        set_contacts(&mut input, []);
         mapper.apply(input, &[]);
-        input.touchpad.update([[0.2, 0.4]]);
+        set_contacts(&mut input, [[0.2, 0.4]]);
         assert!(mapper.apply(input, &[]).button(West).pressed);
     }
 }
@@ -238,9 +300,9 @@ fn touchpad_consumption_and_reload_follow_region_and_contact_edges() {
 fn live_buttons_follow_sdl_capabilities_across_remaps() {
     use GamepadButton::*;
 
-    let mut input = Input::default();
+    let mut input = RawInput::default();
     for button in [DpadUp, DpadDown, Misc2, Touchpad, LeftPaddle2] {
-        input.raw.set_control(
+        input.set_control(
             button,
             ButtonState {
                 pressed: true,
@@ -254,17 +316,13 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
     layer.binding_mut(Touchpad).unwrap().target = East.into();
     layer.touchpad.whole.press = Some(ButtonBinding::identity(West));
     layer.touchpad.left.touch = Some(ButtonBinding::identity(North));
-    let mut mapper = Mapper::new(
-        profile.clone(),
-        input.raw.capabilities(false),
-        Arc::default(),
-    );
+    let mut mapper = Mapper::new(profile.clone(), input.capabilities(false), Arc::default());
     let output = mapper.apply(input, &[]);
     assert!(output.button(South).pressed);
     assert!(output.button(East).pressed);
     assert!(!output.button(West).pressed);
     assert!(output.button(LeftPaddle2).pressed);
-    mapper.set_input_capabilities(input.raw.capabilities(true));
+    mapper.set_input_capabilities(input.capabilities(true));
     let output = mapper.apply(input, &[]);
     assert!(!output.button(East).pressed);
     assert!(output.button(West).pressed);
@@ -275,9 +333,9 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
     assert!(!output.button(East).pressed);
     assert!(!output.button(West).pressed);
     assert!(output.button(Touchpad).pressed);
-    let mut touch_only = Input::default();
-    touch_only.touchpad.update([[0.25, 0.5]]);
-    mapper.set_input_capabilities(touch_only.raw.capabilities(true));
+    let mut touch_only = RawInput::default();
+    set_contacts(&mut touch_only, [[0.25, 0.5]]);
+    mapper.set_input_capabilities(touch_only.capabilities(true));
     let output = mapper.apply(touch_only, &[]);
     assert!(output.button(North).pressed);
     assert!(!output.button(Touchpad).pressed);
@@ -300,16 +358,16 @@ fn live_buttons_follow_sdl_capabilities_across_remaps() {
     };
     for (button, capabilities) in [
         (Misc2, InputCapabilities::default()),
-        (Touchpad, input.raw.capabilities(true)),
+        (Touchpad, input.capabilities(true)),
     ] {
         let mut profile = profile.clone();
         *profile.layers[0].binding_mut(button).unwrap() = shift.clone();
-        let mut mapper = Mapper::new(profile, input.raw.capabilities(false), Arc::default());
+        let mut mapper = Mapper::new(profile, input.capabilities(false), Arc::default());
         mapper.apply(input, &[]);
-        mapper.apply(Input::default(), &[]);
+        mapper.apply(RawInput::default(), &[]);
         assert_eq!(mapper.state.shifts.layer, 1);
         mapper.set_input_capabilities(capabilities);
-        mapper.apply(Input::default(), &[]);
+        mapper.apply(RawInput::default(), &[]);
         assert_eq!(mapper.state.shifts.layer, 0);
     }
 }
@@ -335,13 +393,13 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
     layer.edit_axis(Axis::LeftStick).stick_mut().plugin = Some(stick);
     mapper.replace(profile.clone());
     assert!(mapper.take_invalidated_plugins().is_empty());
-    let mut input = Input::default();
+    let mut input = RawInput::default();
     for button in [
         GamepadButton::South,
         GamepadButton::East,
         GamepadButton::Touchpad,
     ] {
-        input.raw.set_control(
+        input.set_control(
             button,
             ButtonState {
                 pressed: true,
@@ -349,7 +407,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
             },
         );
     }
-    input.raw.set_control(
+    input.set_control(
         Axis::LeftStick,
         AxisInput::Stick(padnorm_plugin_api::StickInput {
             position: [0.5, 0.0],
@@ -368,7 +426,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
     mapper.replace(profile);
 
     assert_eq!(mapper.take_invalidated_plugins(), BTreeSet::from([0]));
-    let output = mapper.reapply(&[]).unwrap();
+    let output = mapper.reapply(&[]);
     assert!(output.button(GamepadButton::South).pressed);
     assert_eq!(output.button(GamepadButton::East), ButtonState::default());
 }
@@ -402,22 +460,22 @@ fn plugins_without_a_session_skip_input_frame_construction() {
         device.input_capabilities(),
         Arc::new(registry.clone()),
     );
-    let mut input = Input::default();
-    input.raw.set_control(
+    let mut input = RawInput::default();
+    input.set_control(
         GamepadButton::South,
         ButtonState {
             pressed: true,
             value: 255,
         },
     );
-    input.raw.set_control(
+    input.set_control(
         GamepadButton::LeftTrigger,
         ButtonState {
             pressed: true,
             value: 128,
         },
     );
-    input.raw.set_control(
+    input.set_control(
         Axis::LeftStick,
         AxisInput::Stick(padnorm_plugin_api::StickInput {
             position: [0.5, 0.0],
@@ -502,13 +560,13 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
             .inner_deadzone = 20.0;
         let mut input = face_buttons(5);
         let position = [0.25, -0.5];
-        input.raw.set_control(
+        input.set_control(
             Axis::LeftStick,
             AxisInput::Stick(padnorm_plugin_api::StickInput { position }),
         );
         set_button(&mut input, GamepadButton::LeftTrigger, 50);
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
-        mapper.apply(input, &[]);
+        let native = mapper.apply(input, &[]);
         let frames = mapper.plugin_inputs();
         assert_eq!(frames.len(), 1);
         assert!(!frames[0].frame.controls.buttons["action"].pressed);
@@ -545,6 +603,8 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         assert_eq!(mapped.button(GamepadButton::LeftTrigger).value, 50);
         assert!((mapped.stick(Axis::RightStick).position[0] - 1.0 / 3.0).abs() < 1e-12);
         assert_eq!(mapped.button(GamepadButton::RightTrigger).value, 136);
+        mapper.detach_plugins(std::iter::once(0));
+        assert!(mapper.remix(&contributions) == native);
     }
 }
 
@@ -580,8 +640,8 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     let mut mapper = Mapper::new(profile, DEVICES[0].input_capabilities(), Arc::new(registry));
 
     let input = |value| {
-        let mut input = Input::default();
-        input.raw.set_control(
+        let mut input = RawInput::default();
+        input.set_control(
             left,
             ButtonState {
                 pressed: true,
@@ -671,8 +731,8 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     );
     let trigger = GamepadButton::LeftTrigger;
     let input = |value| {
-        let mut input = Input::default();
-        input.raw.set_control(
+        let mut input = RawInput::default();
+        input.set_control(
             trigger,
             ButtonState {
                 pressed: true,
@@ -726,7 +786,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     let mut mapper = Mapper::new(profile, DEVICES[0].input_capabilities(), registry);
     mapper.apply(input(100), &[]);
     for (delta, pressed, value) in [(50.0, true, 255), (0.0, false, 0), (10.0, true, 255)] {
-        let actual = mapper.reapply(&outputs(delta)).unwrap().button(trigger);
+        let actual = mapper.reapply(&outputs(delta)).button(trigger);
         assert_eq!(actual, ButtonState { pressed, value }, "增量 {delta}");
     }
 }
@@ -795,11 +855,9 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
                 plugin: registry.button_targets()[0].clone(),
             };
         }
-        let mut input = Input::default();
+        let mut input = RawInput::default();
         set_button(&mut input, GamepadButton::LeftTrigger, 50);
-        input
-            .raw
-            .set_control(Axis::LeftStick, AxisInput::Stick(Default::default()));
+        input.set_control(Axis::LeftStick, AxisInput::Stick(Default::default()));
         let mut mapper = Mapper::new(
             profile.clone(),
             device.input_capabilities(),
@@ -811,7 +869,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             std::collections::BTreeSet::from([0])
         );
         mapper.apply(input, &[]);
-        let raw = padnorm_plugin_api::InputState::from(input.raw);
+        let raw = padnorm_plugin_api::InputState::from(&input);
         let mut runtime = Runtime::new(&registry, padnorm_platform::wait::Wake::new().unwrap());
         runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -864,7 +922,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         let held = mapper.remix(&contributions).stick(Axis::LeftStick);
         let mut moved = input;
         let position = [1.0, -1.0];
-        moved.raw.set_control(
+        moved.set_control(
             Axis::LeftStick,
             AxisInput::Stick(padnorm_plugin_api::StickInput { position }),
         );
@@ -1019,13 +1077,13 @@ fn plugin_local_values_follow_input_arbitration() {
             (0, 0.501, 0.500, None),
         ] {
             let mut input = face_buttons(pressed);
-            input.raw.set_control(
+            input.set_control(
                 Axis::LeftStick,
                 AxisInput::Stick(StickInput {
                     position: [left, 0.0],
                 }),
             );
-            input.raw.set_control(
+            input.set_control(
                 Axis::RightStick,
                 AxisInput::Stick(StickInput {
                     position: [-right, 0.0],
@@ -1066,9 +1124,9 @@ fn plugin_local_values_follow_input_arbitration() {
             );
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
-            let mut input = Input::default();
+            let mut input = RawInput::default();
             set_button(&mut input, GamepadButton::RightTrigger, value);
-            let raw = padnorm_plugin_api::InputState::from(input.raw);
+            let raw = padnorm_plugin_api::InputState::from(&input);
             mapper.apply(input, &[]);
             let frames = mapper.plugin_inputs();
             let frame = &frames[0].frame;
@@ -1126,25 +1184,23 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
             let input = face_buttons(pressed);
             let output = mapper.apply(input, &[]);
             assert_eq!(
-                mapper.output.plugins[&plugin],
+                mapper.plugin_inputs()[0].frame.controls.buttons["action"],
                 ButtonState {
                     pressed: expected,
                     value: if expected { 255 } else { 0 }
                 }
             );
             for button in [GamepadButton::South, GamepadButton::East] {
-                assert_eq!(output.button(button), input.raw.control(button).unwrap());
+                assert_eq!(output.button(button), input.control(button).unwrap());
             }
         }
         mapper.replace(Profile::default());
-        assert!(mapper.output.plugins.is_empty());
+        assert!(mapper.plugin_inputs()[0].sources.is_empty());
     }
 }
 
 #[test]
-fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
-    use padnorm_plugin_api::TouchpadContact;
-
+fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
     let mut registry = Registry::default();
     for (id, suffix, buttons) in [
         (
@@ -1166,7 +1222,6 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
     let registry = Arc::new(registry);
     let targets = registry.button_targets();
     let left = Some([0.25, 0.375]);
-    let moved = Some([0.375, 0.625]);
     let right = Some([0.75, 0.5]);
     for split in [false, true] {
         let mut profile = Profile {
@@ -1183,24 +1238,20 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
         touchpad.right.press = Some(ButtonBinding::identity(Target::Plugin {
             plugin: targets[2].clone(),
         }));
-        let mut input = Input::default();
-        input
-            .raw
-            .set_control(GamepadButton::Touchpad, ButtonState::default());
-        let mut mapper = Mapper::new(profile, input.raw.capabilities(true), registry.clone());
-        for (contacts, click, pressed, expected) in [
-            ([None, right], false, [false, true, false], [right, None]),
-            ([left, right], false, [true, true, false], [right, None]),
-            ([left, None], false, [true, false, false], [left, None]),
-            ([moved, right], false, [true, true, false], [moved, None]),
-            ([left, None], true, [false, false, false], [None, None]),
-            ([left, right], true, [false, false, true], [None, right]),
-            ([None, None], true, [false, false, true], [None, None]),
-            ([None, None], false, [false, false, false], [None, None]),
-            ([left, right], false, [true, true, false], [left, None]),
+        let mut input = RawInput::default();
+        input.set_control(GamepadButton::Touchpad, ButtonState::default());
+        let mut mapper = Mapper::new(profile, input.capabilities(true), registry.clone());
+        for (contacts, click, pressed) in [
+            ([None, right], false, [false, true, false]),
+            ([left, right], false, [true, true, false]),
+            ([left, None], false, [true, false, false]),
+            ([left, None], true, [false, false, false]),
+            ([left, right], true, [false, false, true]),
+            ([None, None], true, [false, false, true]),
+            ([None, None], false, [false, false, false]),
         ] {
-            input.touchpad.update(contacts.into_iter().flatten());
-            input.raw.set_control(
+            set_contacts(&mut input, contacts.into_iter().flatten());
+            input.set_control(
                 GamepadButton::Touchpad,
                 ButtonState {
                     pressed: click,
@@ -1222,22 +1273,40 @@ fn touchpad_plugins_receive_current_contacts_from_their_halves_in_both_modes() {
                     frames[0].frame.controls.buttons["right"].pressed,
                     frames[1].frame.controls.buttons["action"].pressed,
                 ],
-                pressed,
+                if split { pressed } else { [false; 3] },
             );
-            for (input, contact) in frames.iter().zip(expected) {
-                assert_eq!(
-                    input.frame.touchpad,
-                    contact.map(|[x, y]| TouchpadContact { x, y }),
-                );
-            }
+            assert!(Arc::ptr_eq(&frames[0].frame.raw, &frames[1].frame.raw));
+            let pad = frames[0].frame.raw.touchpad;
+            assert_eq!(
+                pad.map(|p| [p.whole.x, p.whole.y]),
+                contacts[0].or(contacts[1])
+            );
+            assert_eq!(pad.and_then(|p| p.left).map(|p| [p.x, p.y]), contacts[0]);
+            assert_eq!(pad.and_then(|p| p.right).map(|p| [p.x, p.y]), contacts[1]);
+            assert_eq!(
+                output.contacts,
+                if split && !click {
+                    [None; 2]
+                } else {
+                    input.touchpad.slots
+                }
+            );
         }
+        set_contacts(&mut input, left);
+        mapper.detach_plugins(std::iter::once(0));
+        assert_eq!(mapper.apply(input, &[]).contacts, input.touchpad.slots);
+        let frames = mapper.plugin_inputs();
+        assert!(frames[0].frame.controls.buttons.is_empty());
+        assert!(frames[1].frame.raw.touchpad.is_some());
+        mapper.set_plugin_registry(registry.clone());
+        assert_eq!(mapper.apply(input, &[]).contacts[0].is_none(), split);
+        mapper.set_plugin_registry(Arc::default());
+        assert_eq!(mapper.apply(input, &[]).contacts, input.touchpad.slots);
     }
 }
 
 #[test]
-fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
-    use padnorm_plugin_api::TouchpadContact;
-
+fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
     let root = std::env::temp_dir().join(format!("padnorm-shared-touchpad-{}", std::process::id()));
     let directory = root.join("offline/local");
     std::fs::create_dir_all(&directory).unwrap();
@@ -1270,6 +1339,14 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
         layer.binding_mut(GamepadButton::South).unwrap().target = target.clone();
         layer.touchpad.left.touch = Some(ButtonBinding::identity(target));
         let mut mapper = Mapper::new(profile, device.input_capabilities(), registry.clone());
+        let mut contributions = [OutputFrame::default(), OutputFrame::default()];
+        contributions[index].buttons.insert(
+            "action".into(),
+            ButtonState {
+                pressed: true,
+                value: 255,
+            },
+        );
         for (button, contact) in [
             (true, None),
             (true, touch),
@@ -1279,13 +1356,13 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
             (false, moved),
             (false, None),
         ] {
-            let mut input = Input::default();
-            input.touchpad.update(contact);
+            let mut input = RawInput::default();
+            set_contacts(&mut input, contact);
             let pressed = ButtonState {
                 pressed: button,
                 value: if button { 255 } else { 0 },
             };
-            input.raw.set_control(GamepadButton::South, pressed);
+            input.set_control(GamepadButton::South, pressed);
             mapper.apply(input, &[]);
             let frames = mapper.plugin_inputs();
             let frame = &frames[index].frame;
@@ -1294,10 +1371,8 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
                 button || contact.is_some()
             );
             assert_eq!(
-                frame.touchpad,
-                contact
-                    .filter(|_| !local || !button)
-                    .map(|[x, y]| TouchpadContact { x, y }),
+                frame.raw.touchpad.map(|pad| [pad.whole.x, pad.whole.y]),
+                contact,
             );
             let source = if local && button {
                 Some("button_south")
@@ -1313,6 +1388,12 @@ fn shared_plugin_button_uses_touch_contact_according_to_binding_scope() {
                     .map(|config| config.source.as_str()),
                 source
             );
+            let mixed = mapper.remix(&contributions);
+            assert_eq!(mixed.button(GamepadButton::South).pressed, !local || button);
+            assert_eq!(
+                mixed.button(GamepadButton::Touchpad).pressed,
+                !local || (!button && contact.is_some())
+            );
         }
     }
     std::fs::remove_file(directory.join("manifest.yaml")).unwrap();
@@ -1326,8 +1407,9 @@ mod shift_tests {
     use padnorm_gamepad::models::DEVICES;
     use padnorm_gamepad::models::OutputKind;
 
-    use super::Input;
+    use super::RawInput;
     use super::set_button;
+    use super::set_contacts;
     use crate::mapping::ButtonBinding;
     use crate::mapping::GamepadButton;
     use crate::mapping::Mapper;
@@ -1343,8 +1425,8 @@ mod shift_tests {
         GamepadButton::South,
     ];
 
-    fn input(down: [bool; 3]) -> Input {
-        let mut input = Input::default();
+    fn input(down: [bool; 3]) -> RawInput {
+        let mut input = RawInput::default();
         for (button, pressed) in SOURCES.into_iter().zip(down) {
             set_button(&mut input, button, u8::from(pressed) * 255);
         }
@@ -1572,7 +1654,7 @@ mod shift_tests {
                     assert_eq!(values[side], 0);
                     assert_eq!(values[1 - side], 17);
                     if layer == 1 {
-                        let raw = padnorm_plugin_api::InputState::from(input.raw);
+                        let raw = padnorm_plugin_api::InputState::from(&input);
                         let frames = mapper.plugin_inputs();
                         let frame = &frames[0].frame;
                         assert_eq!(*frame.raw, raw);
@@ -1650,7 +1732,7 @@ mod shift_tests {
     }
 
     #[test]
-    fn captured_touch_obeys_shift_pass_through_for_half_plugins() {
+    fn captured_touch_obeys_shift_for_bindings_but_remains_readable() {
         use std::sync::Arc;
 
         use crate::mapping::TouchpadSide;
@@ -1679,28 +1761,26 @@ mod shift_tests {
                         system: SystemButton::Shift1,
                     })
                 });
-                if !split {
-                    profile.layers[1].touchpad.left.touch =
-                        Some(ButtonBinding::identity(Target::Plugin {
-                            plugin: registry.button_targets()[0].clone(),
-                        }));
-                }
+                profile.layers[1].touchpad.region_mut(side).touch =
+                    Some(ButtonBinding::identity(Target::Plugin {
+                        plugin: registry.button_targets()[0].clone(),
+                    }));
                 let mut mapper =
                     Mapper::new(profile, device.input_capabilities(), registry.clone());
                 let mut report = input([false, false, true]);
-                report.touchpad.update([[0.1, 0.5]]);
+                set_contacts(&mut report, [[0.1, 0.5]]);
                 for _ in 0..2 {
                     let output = mapper.apply(report, &[]);
                     assert_output(&mapper, 1);
-                    assert!(output.suppress_touch[0]);
+                    assert_eq!(output.contacts, [None; 2]);
                     let frames = mapper.plugin_inputs();
                     assert_eq!(
                         frames[0].frame.controls.buttons["action"].pressed,
                         pass_through_shift
                     );
-                    assert_eq!(frames[0].frame.touchpad.is_some(), pass_through_shift);
+                    assert_eq!(frames[0].frame.raw.touchpad.unwrap().whole.x, 0.1);
                 }
-                report.touchpad.update([]);
+                set_contacts(&mut report, []);
                 mapper.apply(report, &[]);
                 assert_output(&mapper, 0);
             }
@@ -1725,10 +1805,10 @@ mod shift_tests {
                 Default::default(),
             );
             let mut report = input([false; 3]);
-            report.touchpad.update([[0.1, 0.5]]);
+            set_contacts(&mut report, [[0.1, 0.5]]);
             set_button(&mut report, GamepadButton::Touchpad, 255);
             mapper.apply(report, &[]);
-            report.touchpad.update([]);
+            set_contacts(&mut report, []);
             mapper.apply(report, &[]);
             mapper.replace(profile);
             assert!(!mapper.keyboard_state().pressed(KeyboardKey::W));

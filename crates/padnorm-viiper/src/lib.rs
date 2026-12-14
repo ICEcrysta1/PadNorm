@@ -7,14 +7,13 @@ use std::ptr::null_mut;
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
-use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 
 mod dualsense;
 mod error;
+mod nintendo_switch_pro;
 mod quantization;
 mod server;
-mod switch;
 mod xbox;
 
 pub use error::Error;
@@ -34,7 +33,7 @@ enum Protocol {
     DualSense(Submit<dualsense::DeviceState>),
     DualShock4(Submit<dualsense::Ds4State>),
     Xbox360(Submit<xbox::OutputReport>),
-    Switch2Pro(Submit<switch::DeviceState>),
+    NintendoSwitch2Pro(Submit<nintendo_switch_pro::DeviceState>),
 }
 
 fn encode_buttons(
@@ -59,7 +58,7 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// 注册反馈并提交中立帧后再挂接虚拟设备。
+    /// 注册反馈并提交中立帧后发布设备，返回端点、实际监听端口和 USB/IP 总线号。
     ///
     /// # Safety
     /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
@@ -67,15 +66,32 @@ impl Endpoint {
         path: &Path,
         kind: OutputKind,
         cancel_reconnect: impl Fn(u16, u32) + Send + Sync + 'static,
-    ) -> io::Result<Self> {
+    ) -> io::Result<(Self, u16, u32)> {
         let server = unsafe { UsbIpServer::load(path, Some(Box::new(cancel_reconnect)))? };
         Self::attach(server, kind, true)
     }
 
-    fn attach(mut server: UsbIpServer, kind: OutputKind, local: bool) -> io::Result<Self> {
+    /// 仅供测试使用，发布同一构建的回环服务，不挂接系统驱动。
+    #[cfg(all(
+        any(test, feature = "test-support"),
+        target_arch = "x86_64",
+        any(windows, target_os = "linux")
+    ))]
+    pub fn loopback(kind: OutputKind) -> io::Result<(Self, u16, u32)> {
+        let path = Path::new(env!("PADNORM_BUILT_VIIPER_LIBRARY"));
+        let server = unsafe { UsbIpServer::load(path, None)? };
+        Self::attach(server, kind, false)
+    }
+
+    fn attach(
+        mut server: UsbIpServer,
+        kind: OutputKind,
+        local: bool,
+    ) -> io::Result<(Self, u16, u32)> {
         use OutputKind::*;
         server.start()?;
         let mut device = 0;
+        let (vendor, product) = kind.usb_id();
         // 禁用创建时的自动挂接，避免主机在反馈回调就绪前发出首个输出报告。
         let (protocol, remove, created) = unsafe {
             let create_hid = |name: &[u8], device: &mut usize| -> io::Result<u8> {
@@ -85,8 +101,8 @@ impl Endpoint {
                     device,
                     server.bus,
                     0,
-                    0,
-                    0,
+                    vendor,
+                    product,
                     null_mut(),
                 ))
             };
@@ -108,8 +124,8 @@ impl Endpoint {
                     server.symbol(b"RemoveDS4\0")?,
                     create_hid(b"CreateDS4\0", &mut device)?,
                 ),
-                Switch2Pro => (
-                    Protocol::Switch2Pro(server.symbol(b"SetNS2ProDeviceState\0")?),
+                NintendoSwitch2Pro => (
+                    Protocol::NintendoSwitch2Pro(server.symbol(b"SetNS2ProDeviceState\0")?),
                     server.symbol(b"RemoveNS2Pro\0")?,
                     create_hid(b"CreateNS2Pro\0", &mut device)?,
                 ),
@@ -118,7 +134,15 @@ impl Endpoint {
                     (
                         Protocol::Xbox360(server.symbol(b"SetXbox360DeviceState\0")?),
                         server.symbol(b"RemoveXbox360\0")?,
-                        create(server.handle, &mut device, server.bus, 0, 0x045e, 0x028e, 1),
+                        create(
+                            server.handle,
+                            &mut device,
+                            server.bus,
+                            0,
+                            vendor,
+                            product,
+                            1,
+                        ),
                     )
                 }
             }
@@ -154,24 +178,25 @@ impl Endpoint {
                     device,
                     xbox::rumble,
                 ),
-                Protocol::Switch2Pro(_) => server
-                    .symbol::<Listen<switch::Callback>>(b"SetNS2ProOutputCallback\0")?(
-                    device,
-                    switch::feedback,
-                ),
+                Protocol::NintendoSwitch2Pro(_) => {
+                    server.symbol::<Listen<nintendo_switch_pro::Callback>>(
+                        b"SetNS2ProOutputCallback\0",
+                    )?(device, nintendo_switch_pro::feedback)
+                }
             }
         };
         if registered == 0 {
             return Err(io::Error::other(Error::Feedback(kind)));
         }
-        endpoint.submit(&GamepadOutput::default(), &Sample::default())?;
+        endpoint.submit(&GamepadOutput::default())?;
         // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
         let publish: unsafe extern "C" fn(usize, u8) -> u8 =
             unsafe { server.symbol(b"PublishUSBDevice\0")? };
         if unsafe { publish(device, u8::from(local)) } == 0 {
             return Err(io::Error::other(Error::Attach(kind)));
         }
-        Ok(endpoint)
+        let (port, bus) = (server.port, server.bus);
+        Ok((endpoint, port, bus))
     }
 
     pub fn kind(&self) -> OutputKind {
@@ -184,23 +209,22 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    pub fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
+    pub fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
         let submitted = unsafe {
             match self.protocol {
                 Protocol::DualSense(send) => send(
                     self.device,
-                    dualsense::from_mapped(self.kind.output_buttons(), output, sample),
+                    dualsense::from_mapped(self.kind.output_buttons(), output),
                 ),
-                Protocol::DualShock4(send) => send(
-                    self.device,
-                    dualsense::Ds4State::from_mapped(output, sample),
-                ),
+                Protocol::DualShock4(send) => {
+                    send(self.device, dualsense::Ds4State::from_mapped(output))
+                }
                 Protocol::Xbox360(send) => {
                     send(self.device, xbox::OutputReport::from_mapped(output))
                 }
-                Protocol::Switch2Pro(send) => send(
+                Protocol::NintendoSwitch2Pro(send) => send(
                     self.device,
-                    switch::DeviceState::from_mapped(output, sample),
+                    nintendo_switch_pro::DeviceState::from_mapped(output),
                 ),
             }
         };

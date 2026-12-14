@@ -801,7 +801,7 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
     assert!(preview.is_some());
     drop(window.main_page.select(preview, None));
     assert_eq!(window.main_page.selected(), preview.map(|model| model.id));
-    assert_eq!(window.title(), "DualSense Edge - PadNorm");
+    assert_eq!(window.title(), "DualShock 4 - PadNorm");
 
     let path = GuiSettings::path_in(&window.directory);
     let directory = window.directory.clone();

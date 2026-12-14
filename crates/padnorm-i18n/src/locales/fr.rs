@@ -500,7 +500,7 @@ macro_rules! message {
     (err_device_disconnected) => { "Le périphérique physique {} sélectionné est déconnecté" };
     (err_device_identity) => { "Identifiant de la manette physique invalide" };
     (err_device_xbox_capacity) => { "Aucune place disponible pour une manette Xbox virtuelle" };
-    (err_device_xbox_ready_timeout) => { "Délai dépassé avant que la manette Xbox virtuelle soit prête" };
+    (err_device_output_ready_timeout) => { "Délai dépassé avant que la manette virtuelle soit prête" };
     (err_device_feedback_lock) => { "Le verrou de retour de la manette est invalide" };
 
     // 诊断：键盘与鼠标输出。

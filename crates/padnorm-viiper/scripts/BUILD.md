@@ -1,6 +1,6 @@
 # VIIPER 构建
 
-PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 4、Switch 2 Pro 或 Xbox 360 接口创建虚拟 USB 手柄。实体输入由 SDL Gamepad 提供。DualSense 的虚拟报告和 Feature 响应由 VIIPER 生成，震动和灯色按反馈更新标志经 SDL 返回实体。
+PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 4、Nintendo Switch 2 Pro 或 Xbox 360 接口创建虚拟 USB 手柄。实体输入由 SDL Gamepad 提供。DualSense 的虚拟报告和 Feature 响应由 VIIPER 生成，震动和灯色按反馈更新标志经 SDL 返回实体。
 
 本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER v0.10.0](https://github.com/Alia5/VIIPER/tree/84adecba3a7e109a02a76a8c4ba63192adb9080a)，沿用 GPL-3.0。补丁将端口绑定与设备发布分开，提供实际监听端口查询，同步 USB/IP 总线访问，并修正高速轮询间隔。官方发行文件位于 `third_party/viiper/`。
 

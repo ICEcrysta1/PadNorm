@@ -1,5 +1,5 @@
-# 共用 Xbox Series 轮廓，背键仅对支持它们的输入类型开放。
-# anchor / hit_size 使用原 SVG 坐标；sector 将圆盘十字键分为四个独立区域。
+# Xbox 360、Xbox One 和通用手柄共用 Xbox Series S 轮廓，背键仅对支持它们的输入类型开放。
+# anchor / hit_size 使用原 SVG 坐标；圆盘十字键使用四个独立的闭合选区。
 # layout 的上下两组从左到右排列，左右两组从上到下排列。
 layout:
   top:
@@ -29,79 +29,60 @@ controls:
   - control: left_trigger
     anchor: [430, 90]
     hit_size: [65, 75]
-    shape_ids: [_扳机_左]
   - control: left_shoulder
     anchor: [420, 151]
     hit_size: [110, 45]
-    shape_ids: [left_shoulder_region]
   - control: back
     anchor: [547.5, 271.3]
     hit_size: [32, 32]
-    shape_ids: [_选择]
   - control: left_stick
     anchor: [416.045, 270.8]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆本体]
   - control: left_stick_press
     anchor: [416.045, 270.8]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆_底座]
   - control: dpad_up
     anchor: [505, 354]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad_up]
   - control: dpad_left
     anchor: [470, 389.09]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad_left]
   - control: dpad_down
     anchor: [505, 424]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad_down]
   - control: dpad_right
     anchor: [540, 389.09]
     hit_size: [32, 32]
-    shape_ids: [xbox_dpad_right]
   - control: right_trigger
     anchor: [770, 90]
     hit_size: [65, 75]
-    shape_ids: [_扳机_右]
   - control: right_shoulder
     anchor: [780, 151]
     hit_size: [110, 45]
-    shape_ids: [right_shoulder_region]
   - control: start
     anchor: [652.5, 271.3]
     hit_size: [32, 32]
-    shape_ids: [_菜单]
   - control: north
     anchor: [784.619, 224.693]
     hit_size: [48, 48]
-    shape_ids: [xbox_button_y]
   - control: east
     anchor: [832.619, 272.693]
     hit_size: [48, 48]
-    shape_ids: [xbox_button_b]
   - control: south
     anchor: [784.619, 320.693]
     hit_size: [48, 48]
-    shape_ids: [xbox_button_a]
   - control: west
     anchor: [736.619, 272.693]
     hit_size: [48, 48]
-    shape_ids: [xbox_button_x]
   - control: right_stick
     anchor: [693.632, 379.788]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆本体-2]
   - control: right_stick_press
     anchor: [693.632, 379.788]
     hit_size: [101.092, 101.092]
-    shape_ids: [_摇杆_底座-2]
   - control: guide
     anchor: [600, 204]
     hit_size: [45, 45]
-    shape_ids: [xbox_logo]
   - control: left_paddle1
     anchor: [559.46937, 493.449]
     hit_size: [24, 30]

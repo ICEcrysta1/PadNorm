@@ -8,7 +8,7 @@ use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
 
 use super::playstation;
-use super::switch;
+use super::nintendo_switch;
 use super::xbox;
 
 /// 所有模式按同一组抽象控件取图，按压使用摇杆侧视图，轴使用俯视图。
@@ -52,7 +52,7 @@ pub(crate) fn visuals(model: OutputKind) -> &'static GamepadVisuals {
         OutputKind::DualSense => &playstation::DUALSENSE,
         OutputKind::DualSenseEdge => &playstation::DUALSENSE_EDGE,
         OutputKind::DualShock4 => &playstation::DUALSHOCK_4,
-        OutputKind::Switch2Pro => &switch::SWITCH_2_PRO,
+        OutputKind::NintendoSwitch2Pro => &nintendo_switch::NINTENDO_SWITCH_2_PRO,
         OutputKind::Xbox360 => &xbox::XBOX_360,
     }
 }
@@ -105,7 +105,7 @@ impl GamepadVisuals {
 enum Family {
     Xbox,
     PlayStation,
-    Switch,
+    NintendoSwitch,
 }
 
 fn family(model: OutputKind) -> Family {
@@ -113,7 +113,7 @@ fn family(model: OutputKind) -> Family {
         OutputKind::DualSense | OutputKind::DualSenseEdge | OutputKind::DualShock4 => {
             Family::PlayStation
         }
-        OutputKind::Switch2Pro => Family::Switch,
+        OutputKind::NintendoSwitch2Pro => Family::NintendoSwitch,
         // 与未识别手柄的默认输出保持一致。
         _ => Family::Xbox,
     }
@@ -125,10 +125,10 @@ pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static
     use padnorm_i18n::message;
 
     match (button, family(model)) {
-        (South, Xbox) | (East, Switch) => message::gamepad_button_a(),
-        (East, Xbox) | (South, Switch) => message::gamepad_button_b(),
-        (West, Xbox) | (North, Switch) => message::gamepad_button_x(),
-        (North, Xbox) | (West, Switch) => message::gamepad_button_y(),
+        (South, Xbox) | (East, NintendoSwitch) => message::gamepad_button_a(),
+        (East, Xbox) | (South, NintendoSwitch) => message::gamepad_button_b(),
+        (West, Xbox) | (North, NintendoSwitch) => message::gamepad_button_x(),
+        (North, Xbox) | (West, NintendoSwitch) => message::gamepad_button_y(),
         (South, PlayStation) => message::gamepad_button_cross(),
         (East, PlayStation) => message::gamepad_button_circle(),
         (West, PlayStation) => message::gamepad_button_square(),
@@ -146,20 +146,20 @@ pub(crate) fn button_label(button: GamepadButton, model: OutputKind) -> &'static
         (Back, Xbox) => message::gamepad_back(),
         (Back, PlayStation) if model == OutputKind::DualShock4 => message::gamepad_button_share(),
         (Back, PlayStation) => message::gamepad_create(),
-        (Back, Switch) => message::gamepad_button_minus(),
+        (Back, NintendoSwitch) => message::gamepad_button_minus(),
         (Start, Xbox) => message::gamepad_start(),
         (Start, PlayStation) => message::gamepad_options(),
-        (Start, Switch) => message::gamepad_button_plus(),
+        (Start, NintendoSwitch) => message::gamepad_button_plus(),
         (Guide, Xbox) => message::gamepad_button_xbox(),
         (Guide, PlayStation) => message::gamepad_button_ps(),
-        (Guide, Switch) => message::gamepad_button_home(),
+        (Guide, NintendoSwitch) => message::gamepad_button_home(),
         (Misc1, PlayStation) if model.supports_button(Misc1) => message::gamepad_mute(),
-        (Misc1, Switch) => message::gamepad_capture(),
-        (Misc2, Switch) => message::gamepad_button_c(),
+        (Misc1, NintendoSwitch) => message::gamepad_capture(),
+        (Misc2, NintendoSwitch) => message::gamepad_button_c(),
         (Misc1 | Misc2 | Misc3 | Misc4 | Misc5 | Misc6, _) => button.name(),
         (Touchpad, _) => message::gamepad_touchpad_press(),
-        (LeftPaddle1, Switch) => message::gamepad_button_gl(),
-        (RightPaddle1, Switch) => message::gamepad_button_gr(),
+        (LeftPaddle1, NintendoSwitch) => message::gamepad_button_gl(),
+        (RightPaddle1, NintendoSwitch) => message::gamepad_button_gr(),
         (LeftPaddle1, _) => message::gamepad_left_paddle1(),
         (RightPaddle1, _) => message::gamepad_right_paddle1(),
         (LeftPaddle2, _) if model == OutputKind::DualSenseEdge => message::gamepad_left_fn(),

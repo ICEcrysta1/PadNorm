@@ -152,11 +152,14 @@ impl Sidebar {
         &mut self,
         updates: impl Iterator<Item = DeviceUpdate>,
     ) -> bool {
-        let selected_model = self.selected_model();
+        let mut preview = None;
         let mut inventory_changed = false;
         for update in updates {
             match update {
                 DeviceUpdate::Inventory(devices) => {
+                    if !inventory_changed && self.debug {
+                        preview = self.selected_model();
+                    }
                     self.devices = devices;
                     inventory_changed = true;
                 }
@@ -177,8 +180,14 @@ impl Sidebar {
         if !inventory_changed {
             return false;
         }
+        // 先排列卡片，选区失效时才能回退到实际显示的第一台设备。
+        self.devices.sort_by_cached_key(|device| {
+            (
+                DEVICES.iter().position(|&model| model == device.info.model),
+                connected_device_name(&device.info.name).to_lowercase(),
+            )
+        });
         // 重枚举后保留同一实体，选区和卡片都使用最新清单的路径拼写。
-        let preview = selected_model.filter(|_| self.debug);
         self.selected = self
             .selected_device()
             .or_else(|| {
@@ -188,9 +197,6 @@ impl Sidebar {
             .map(Selection::device)
             .or_else(|| preview.map(|model| Selection::Preview(model.id)))
             .or_else(|| self.devices.first().map(Selection::device));
-        // 先按原有规则确定选区，再按卡片显示名称排列已连接设备。
-        self.devices
-            .sort_by_cached_key(|device| connected_device_name(&device.info.name).to_lowercase());
         true
     }
 
@@ -223,15 +229,9 @@ impl Sidebar {
     }
 
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> {
-        let mut previews: Vec<_> = DEVICES
-            .iter()
-            .copied()
-            .filter(|model| {
-                self.debug && !self.devices.iter().any(|device| device.info.model == *model)
-            })
-            .collect();
-        previews.sort_by_cached_key(|model| input_name(model).to_lowercase());
-        previews.into_iter()
+        DEVICES.iter().copied().filter(|model| {
+            self.debug && !self.devices.iter().any(|device| device.info.model == *model)
+        })
     }
 
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(
@@ -503,7 +503,7 @@ impl Sidebar {
 }
 
 pub(super) fn input_name(model: &DeviceDefinition) -> &'static str {
-    if model.id == padnorm_core::mapping::gamepad::models::STANDARD.id {
+    if model.id == padnorm_core::mapping::gamepad::models::STANDARD_GAMEPAD.id {
         message::device_standard_gamepad()
     } else {
         model.name

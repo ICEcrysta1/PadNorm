@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ::files::WriteMode;
 use ::files::save_file;
-use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::inputs::RawInput;
 use padnorm_plugin_api::ButtonState;
 
 use super::*;
@@ -214,12 +214,12 @@ fn file_creation_reload_recovery_and_no_overwrite() {
             device().input_capabilities(),
             Default::default(),
         );
-        let mut input = Input::default();
+        let mut input = RawInput::default();
         let pressed = ButtonState {
             pressed: true,
             value: 255,
         };
-        input.raw.set_control(GamepadButton::South, pressed);
+        input.set_control(GamepadButton::South, pressed);
         let check = |mapper: &mut Mapper, target| {
             let output = mapper.apply(input, &[]);
             for button in GamepadButton::ALL {

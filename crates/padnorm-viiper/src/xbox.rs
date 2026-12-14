@@ -6,7 +6,6 @@ use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::StickOutput;
 
-use crate::Feedback;
 use crate::quantization::quantize;
 use crate::server::FeedbackTarget;
 
@@ -66,10 +65,5 @@ fn encode_position(output: StickOutput) -> [i16; 2] {
 }
 
 pub(super) unsafe extern "C" fn rumble(handle: usize, left: u8, right: u8) {
-    FeedbackTarget::update(handle, |state| {
-        *state = Feedback {
-            motors: [left, right],
-            color: None,
-        }
-    });
+    FeedbackTarget::update(handle, Some([left, right]), None);
 }

@@ -1,8 +1,7 @@
-//! Switch 2 Pro 的 12 位摇杆、数字扳机、体感和震动反馈。
+//! Nintendo Switch 2 Pro 的 12 位摇杆、数字扳机、体感和震动反馈。
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
-use padnorm_gamepad::inputs::Sample;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::StickOutput;
@@ -48,17 +47,21 @@ fn mask(button: GamepadButton) -> u32 {
 }
 
 impl DeviceState {
-    pub(super) fn from_mapped(output: &GamepadOutput, sample: &Sample) -> Self {
+    pub(super) fn from_mapped(output: &GamepadOutput) -> Self {
         // VIIPER 的原始 IMU 坐标按 X、-Z、Y 排列，量程分别为 8g 和 34.8 rad/s。
         let motion = |[x, y, z]: [f32; 3], range: f32| {
             [x, -z, y].map(|value| (value * f32::from(i16::MAX) / range).round() as i16)
         };
         Self {
-            buttons: crate::encode_buttons(OutputKind::Switch2Pro.output_buttons(), output, mask),
+            buttons: crate::encode_buttons(
+                OutputKind::NintendoSwitch2Pro.output_buttons(),
+                output,
+                mask,
+            ),
             sticks: [Axis::LeftStick, Axis::RightStick]
                 .map(|axis| encode_position(output.stick(axis))),
-            accel: motion(sample.accel, 8.0 * 9.80665),
-            gyro: motion(sample.gyro, 34.8),
+            accel: motion(output.accel, 8.0 * 9.80665),
+            gyro: motion(output.gyro, 34.8),
         }
     }
 }
@@ -90,5 +93,5 @@ pub(super) unsafe extern "C" fn feedback(device: usize, output: OutputState) {
             motors[1] = motors[1].max((data[3] << 4) | (data[2] >> 4));
         }
     }
-    FeedbackTarget::update(device, |state| state.motors = motors);
+    FeedbackTarget::update(device, Some(motors), None);
 }

@@ -44,6 +44,20 @@ fn xusb_slot_uses_the_driver_player_number() {
 }
 
 #[test]
+fn usbip_port_matches_only_the_requested_local_service_and_bus() {
+    let mut record = [0; super::IMPORT_SIZE];
+    record[..4].copy_from_slice(&7_i32.to_le_bytes());
+    record[8..11].copy_from_slice(b"2-1");
+    record[40..45].copy_from_slice(b"43210");
+    record[72..81].copy_from_slice(b"localhost");
+    assert_eq!(super::imported_port(&record, "43210", "2-1"), Some(7));
+    assert_eq!(super::imported_port(&record, "4321", "2-1"), None);
+    assert_eq!(super::imported_port(&record, "43210", "1-1"), None);
+    record[72..81].copy_from_slice(b"elsewhere");
+    assert_eq!(super::imported_port(&record, "43210", "2-1"), None);
+}
+
+#[test]
 fn virtual_usbip_host_is_identified_by_driver_service() {
     use super::is_virtual_ancestor;
 

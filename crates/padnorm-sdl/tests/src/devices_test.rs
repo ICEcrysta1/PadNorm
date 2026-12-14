@@ -86,8 +86,12 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     sdl.poll(|_, _| {}).unwrap();
     let pad = &sdl.pads[&id.0];
     let model = pad.info.model;
-    assert_eq!(model.id, "standard");
+    assert_eq!(model.id, "standard_gamepad");
     assert!(!pad.info.can_takeover);
+    assert_eq!(
+        sdl.set_led(&pad.info.id, [1, 2, 3]).unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
     assert!(!pad.info.name.is_empty());
     for button in GamepadButton::ALL {
         assert_eq!(
@@ -117,7 +121,8 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         panic!("未上报的按键不能进入采样")
     });
     sdl.handle_event(&pressed(SDL_GAMEPAD_BUTTON_MISC6), &mut |_, _| {});
-    let raw = padnorm_plugin_api::InputState::from(sdl.pads[&id.0].sample.input.raw);
+    let raw = padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample);
+    assert!(raw.touchpad.is_none() && raw.gyro.is_none() && raw.accel.is_none());
     assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::East));
     assert!(raw.buttons[&padnorm_plugin_api::Button::Misc6].pressed);
 
@@ -160,11 +165,9 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         (sdl.api.pump_events)();
     }
     let mut edges = Vec::new();
-    sdl.poll(|pad, sample| {
-        let input = &sample.input;
+    sdl.poll(|pad, input| {
         if pad.id == path {
             let down = input
-                .raw
                 .control(GamepadButton::South)
                 .unwrap_or_default()
                 .pressed;
@@ -194,7 +197,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         ));
     }
     sdl.poll(|_, _| {}).unwrap();
-    let state = &sdl.pads[&id.0].sample.input.raw;
+    let state = &sdl.pads[&id.0].sample;
     assert_eq!(
         state
             .control(Axis::LeftStick)
@@ -274,14 +277,16 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
-    assert_eq!(sample.contacts, [None, Some([0.75, 0.25])]);
-    assert_eq!(sample.input.touchpad.contacts(), [None, Some([0.75, 0.25])]);
-    assert_eq!(sample.gyro, gyro);
-    assert_eq!(sample.accel, accel);
+    assert_eq!(sample.touchpad.slots, [None, Some([0.75, 0.25])]);
+    let raw = padnorm_plugin_api::InputState::from(sample);
+    let first = raw.touchpad.unwrap().whole;
+    assert_eq!([first.x, first.y], [0.75, 0.25]);
+    assert_eq!(raw.gyro, Some(gyro));
+    assert_eq!(raw.accel, Some(accel));
     let path = format!("sdl:{}", id.0);
     // 接管和查询遵循发现后端的路径规则，不能改写清单里的原始路径。
     let alternate = path.to_ascii_uppercase();
-    assert_eq!(sdl.sample(&alternate).unwrap().gyro, gyro);
+    assert_eq!(sdl.sample(&alternate).unwrap().gyro, Some(gyro));
     assert_eq!(
         sdl.wait_for_input(&alternate, Duration::ZERO, false)
             .unwrap(),
@@ -328,29 +333,50 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { touch(joystick, 0, 1, true, 0.875, 0.75, 1.0) });
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
-    assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad.contacts(),
-        [Some([0.125, 0.5]), Some([0.875, 0.75])]
-    );
+    let current = |sdl: &Gamepads| {
+        padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample)
+            .touchpad
+            .unwrap()
+    };
+    let both = current(&sdl);
+    assert_eq!(both.right.unwrap().id, first.id);
+    assert_eq!(both.whole, both.left.unwrap());
+    assert_ne!(both.whole.id, first.id);
+    let remap = SDL_Event {
+        gdevice: SDL_GamepadDeviceEvent {
+            r#type: SDL_EVENT_GAMEPAD_REMAPPED,
+            which: id,
+            ..Default::default()
+        },
+    };
+    sdl.handle_event(&remap, &mut |_, _| {});
+    assert_eq!(current(&sdl), both);
     assert!(unsafe { touch(joystick, 0, 1, true, 0.25, 0.75, 1.0) });
     sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(current(&sdl).right, None);
+    assert_eq!(current(&sdl).left, both.left);
     assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad.contacts(),
-        [Some([0.125, 0.5]), None]
+        sdl.pads[&id.0].sample.touchpad.slots,
+        [Some([0.125, 0.5]), Some([0.25, 0.75])]
     );
     assert!(unsafe { touch(joystick, 0, 0, false, 0.125, 0.5, 0.0) });
     sdl.poll(|_, _| {}).unwrap();
+    assert_eq!(current(&sdl).whole.id, first.id);
+    assert_eq!(current(&sdl).left.unwrap().x, 0.25);
     assert_eq!(
-        sdl.pads[&id.0].sample.input.touchpad.contacts(),
-        [Some([0.25, 0.75]), None]
+        sdl.pads[&id.0].sample.touchpad.slots,
+        [None, Some([0.25, 0.75])]
     );
+    assert!(unsafe { touch(joystick, 0, 0, true, 0.125, 0.5, 1.0) });
+    sdl.poll(|_, _| {}).unwrap();
+    assert_ne!(current(&sdl).whole.id, both.whole.id);
 
     // 保持相同的传感器读值，新事件仍然传递给映射。
     assert!(unsafe { motion(joystick, SDL_SENSOR_GYRO, 3, gyro.as_ptr(), 3) });
     let mut sensor_updates = 0;
     sdl.poll(|info, sample| {
         if info.id == path {
-            assert_eq!(sample.gyro, gyro);
+            assert_eq!(sample.gyro, Some(gyro));
             sensor_updates += 1;
         }
     })
@@ -479,9 +505,14 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 #[test]
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     use OutputKind::*;
-    for (kind, edge_buttons, id, output) in [
-        (SDL_GAMEPAD_TYPE_STANDARD, false, "standard", Xbox360),
-        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard", Xbox360),
+    for (kind, extra_buttons, id, output) in [
+        (
+            SDL_GAMEPAD_TYPE_STANDARD,
+            false,
+            "standard_gamepad",
+            Xbox360,
+        ),
+        (SDL_GAMEPAD_TYPE_UNKNOWN, false, "standard_gamepad", Xbox360),
         (SDL_GAMEPAD_TYPE_PS3, false, "dualsense", DualSense),
         (SDL_GAMEPAD_TYPE_PS4, false, "dualshock_4", DualShock4),
         (SDL_GAMEPAD_TYPE_PS5, false, "dualsense", DualSense),
@@ -491,14 +522,36 @@ fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
         (
             SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
             false,
-            "switch_pro",
-            Switch2Pro,
+            "nintendo_switch_pro",
+            NintendoSwitch2Pro,
+        ),
+        (
+            SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
+            true,
+            "nintendo_switch_2_pro",
+            NintendoSwitch2Pro,
         ),
     ] {
-        let model = identify_model(kind, edge_buttons);
+        let model = identify_model(kind, |_| extra_buttons);
         assert_eq!(model.id, id);
         assert_eq!(models::find(id), Some(model));
         assert_eq!(model.default_output, output);
+    }
+    for button in [
+        GamepadButton::Misc2,
+        GamepadButton::LeftPaddle1,
+        GamepadButton::RightPaddle1,
+    ] {
+        assert!(
+            !models::NINTENDO_SWITCH_PRO
+                .input_capabilities()
+                .supports(button.into())
+        );
+        assert!(
+            models::NINTENDO_SWITCH_2_PRO
+                .input_capabilities()
+                .supports(button.into())
+        );
     }
     for (button, control) in [
         (SDL_GAMEPAD_BUTTON_MISC1, GamepadButton::Misc1),

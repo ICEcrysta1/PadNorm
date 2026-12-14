@@ -9,7 +9,9 @@ use std::ptr::null;
 use std::ptr::null_mut;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
+use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Discovery;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
@@ -65,6 +67,7 @@ use windows_sys::core::GUID;
 
 const HID_CLASS: u128 = 0x745a17a0_74d3_11d0_b6fe_00a0c90f57da;
 const XUSB_CLASS: u128 = 0xd61ca365_5af4_4486_998b_9db4734c6ca3;
+const HID_INTERFACE: GUID = GUID::from_u128(0x4d1e55b2_f16f_11cf_88cb_001111000030);
 const XUSB_INTERFACE: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
 
 #[derive(Debug)]
@@ -265,16 +268,25 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
     } else {
         path
     };
-    let Ok(instance) = interface_instance(path) else {
+    let Some((node, arrival)) = interface_node(path) else {
         return Interface::Unknown;
     };
+    classify_interface(path, node, arrival)
+}
+
+fn interface_node(path: &str) -> Option<(u32, u64)> {
+    let instance = interface_instance(path).ok()?;
     let mut node = 0;
     if unsafe { CM_Locate_DevNodeW(&mut node, wide(&instance).as_ptr(), 0) } != CR_SUCCESS {
-        return Interface::Unknown;
+        return None;
     }
     let arrival = device_property(node, &DEVPKEY_Device_LastArrivalDate, DEVPROP_TYPE_FILETIME)
         .map(u64::from_le_bytes)
         .unwrap_or(0);
+    Some((node, arrival))
+}
+
+fn classify_interface(path: &str, mut node: u32, arrival: u64) -> Interface {
     let mut hardware_bus = false;
     let mut bluetooth = false;
     let mut usb_device_node = None;
@@ -326,6 +338,96 @@ pub(crate) fn physical_interface(path: &str) -> Interface {
         }
         node = parent;
     }
+}
+
+// USBip-win2 的 include/usbip/vhci.h：四字节头，随后是按四字节对齐的
+// imported_device_location（1100 字节）和 imported_device_properties（32 字节）。
+const IMPORT_SIZE: usize = 1100 + 32;
+
+fn imported_port(records: &[u8], service: &str, bus: &str) -> Option<u32> {
+    let field = |bytes: &[u8], value: &str| {
+        bytes
+            .strip_prefix(value.as_bytes())
+            .is_some_and(|tail| tail.first() == Some(&0))
+    };
+    let record = records.as_chunks::<IMPORT_SIZE>().0.iter().find(|record| {
+        field(&record[8..40], bus)
+            && field(&record[40..72], service)
+            && (field(&record[72..1097], "localhost") || field(&record[72..1097], "127.0.0.1"))
+    })?;
+    let port = i32::from_le_bytes(*record.first_chunk()?);
+    (port > 0).then_some(port as u32)
+}
+
+/// USBip 主控最多有 255 个端口。每次挂接只打开一次主控，等待期间复用查询缓冲区。
+pub(crate) fn wait_for_output(
+    kind: OutputKind,
+    tcp_port: u16,
+    bus: u32,
+    ready: impl Fn(&str) -> bool,
+) -> io::Result<bool> {
+    const USBIP_VHCI: GUID = GUID::from_u128(0xb4030c06_dc5f_4fcc_87eb_e5515a0935c0);
+    const GET_IMPORTED_DEVICES: u32 = 0x0022_e008;
+    let controllers = interfaces(&USBIP_VHCI, None)?;
+    let [path] = controllers.as_slice() else {
+        return Err(io::ErrorKind::NotConnected.into());
+    };
+    let (controller, _) = interface_node(path).ok_or(io::ErrorKind::NotConnected)?;
+    let handle = open_interface(path)?;
+    let service = tcp_port.to_string();
+    let bus = format!("{bus}-1");
+    let size = (4 + IMPORT_SIZE as u32).to_le_bytes();
+    let mut buffer = vec![0u8; 4 + 255 * IMPORT_SIZE];
+    let interface = if kind == OutputKind::Xbox360 {
+        XUSB_INTERFACE
+    } else {
+        HID_INTERFACE
+    };
+    let (vendor, product) = kind.usb_id();
+    let identity = format!("VID_{vendor:04X}&PID_{product:04X}");
+    padnorm_wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+        let mut length = 0;
+        // 同步查询，句柄和输入输出缓冲区在调用返回前均有效。
+        if unsafe {
+            DeviceIoControl(
+                handle.as_raw_handle(),
+                GET_IMPORTED_DEVICES,
+                size.as_ptr().cast(),
+                size.len() as u32,
+                buffer.as_mut_ptr().cast(),
+                buffer.len() as u32,
+                &mut length,
+                null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let records = buffer
+            .get(4..length as usize)
+            .filter(|records| records.len().is_multiple_of(IMPORT_SIZE))
+            .ok_or_else(|| io::Error::other(Error::InvalidProperty))?;
+        let Some(port) = imported_port(records, &service, &bus) else {
+            return Ok(None);
+        };
+        // 确认 HID/XUSB 接口确实位于本次导入的主控和端口上。
+        for path in interfaces(&interface, None)? {
+            let mut parent = 0;
+            if path.to_ascii_uppercase().contains(&identity)
+                && let Ok(instance) = interface_instance(&path)
+                && let Ok(device) = usb_device(&instance)
+                && device.port == port
+                && let Some((hub, _)) = interface_node(&device.hub_path)
+                && unsafe { CM_Get_Parent(&mut parent, hub, 0) } == CR_SUCCESS
+                && parent == controller
+                && ready(&path)
+            {
+                return Ok(Some(()));
+            }
+        }
+        Ok(None)
+    })
+    .map(|output| output.is_some())
 }
 
 pub(crate) fn wide(value: &str) -> Vec<u16> {
@@ -451,9 +553,7 @@ fn xinput_path(slot: u8) -> Option<String> {
     matching.next().is_none().then_some(path)
 }
 
-fn xusb_slot(path: &str) -> Option<u8> {
-    // xusb22 的 IOCTL_XUSB_GET_LED_STATE 只读取玩家编号，不接管输入或反馈。
-    const GET_LED_STATE: u32 = 0x8000_e008;
+fn open_interface(path: &str) -> io::Result<OwnedHandle> {
     let path = wide(path);
     let handle = unsafe {
         CreateFileW(
@@ -467,9 +567,15 @@ fn xusb_slot(path: &str) -> Option<u8> {
         )
     };
     if handle == INVALID_HANDLE_VALUE {
-        return None;
+        return Err(io::Error::last_os_error());
     }
-    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+}
+
+pub(crate) fn xusb_slot(path: &str) -> Option<u8> {
+    // xusb22 的 IOCTL_XUSB_GET_LED_STATE 只读取玩家编号，不接管输入或反馈。
+    const GET_LED_STATE: u32 = 0x8000_e008;
+    let handle = open_interface(path).ok()?;
     let request = [1_u8, 1, 0];
     let mut response = [0_u8; 3];
     let mut length = 0;

@@ -204,7 +204,6 @@ pub enum TouchpadAction {
 
 impl TouchpadSide {
     pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Whole];
-    pub const HALVES: [Self; 2] = [Self::Left, Self::Right];
 
     /// 归一化触点的中线归右半区，采样和原生触点屏蔽共用。
     pub const fn half_at(x: f32) -> Self {

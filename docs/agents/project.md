@@ -109,13 +109,13 @@ PadNorm/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、switch.rs、xbox.rs 编码与反馈、error.rs 错误
+│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
 │   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含可选单触点的输入帧及输出帧
+│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含原始触点与体感的输入帧及输出帧
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 ├── scripts/                            本地工具脚本
 │   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径
@@ -190,8 +190,8 @@ crates/padnorm-core/
 │   │   │   ├── target.rs               绑定目标与虚拟输出协议支持判断
 │   │   │   ├── mapper/
 │   │   │   │   ├── mod.rs              手柄映射模块声明与导出
-│   │   │   │   ├── mapping.rs          按实时输入能力启用绑定、按轴统一合成、四层行为与 Shift、配置热替换及输入基线恢复、独立于槽位模式的半区插件绑定
-│   │   │   │   └── contributions.rs    以会话注册快照初始化输出、输出累加、同次采样共用原始输入、为插件构建含可选单触点的逻辑帧并共享预解析曲线及局部参数
+│   │   │   │   ├── mapping.rs          按实时输入能力启用绑定、按轴统一合成、四层行为与 Shift、配置热替换及输入基线恢复、按活动区域决定触点直通并合并体感
+│   │   │   │   └── contributions.rs    插件输入与输出共用按层预解析的绑定、曲线及局部参数，处理按键分组与归属，同次采样共用含触点和体感的原始输入
 │   │   │   ├── controls/
 │   │   │   │   ├── mod.rs              控件处理模块声明与导出
 │   │   │   │   ├── axes.rs             摇杆和扳机的死区、预设曲线强度、控制点编辑排序及限斜率三次插值、摇杆与扳机处理、插件贡献和响应预览
@@ -377,16 +377,16 @@ crates/padnorm-gui/
 │   │   │   │       ├── rotate-ccw.svg   从Pen导出的撤销重载图标
 │   │   │   │       ├── trash.svg        配置删除、插件卸载与仓库移除共用的垃圾桶图标
 │   │   │   │       └── x.svg            取消映射配置的创建或重命名
-│   │   │   ├── gamepad/                 七种输入类型共用的五套轮廓和映射布局
+│   │   │   ├── gamepad/                 八种输入类型使用的六套轮廓和映射布局
 │   │   │   │   ├── mod.rs               按型号配对嵌入轮廓 SVG 和布局 YAML
-│   │   │   │   ├── Nintendo Switch/     Switch Pro 使用的 Switch 2 Pro 轮廓和按键布局
+│   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的轮廓与布局，二代另有 C 键和背键
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
-│   │   │   │   └── Xbox Series/         Xbox 和通用手柄共用的轮廓及布局
+│   │   │   │   └── Xbox Series/         Xbox 360、Xbox One 和通用手柄共用的 Xbox Series S 轮廓及同名布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文
 │   │   │   │   ├── Keyboard & Mouse/    键盘和鼠标图标，mod.rs 嵌入 Vector/ 素材
-│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Switch 2 Pro 按键和摇杆图标
+│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Nintendo Switch 2 Pro 按键和摇杆图标
 │   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              Shift0–Shift3 图标，mod.rs 嵌入 Vector/ 素材
 │   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标

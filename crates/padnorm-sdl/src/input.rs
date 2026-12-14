@@ -1,6 +1,6 @@
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::decode_i16;
-use padnorm_gamepad::inputs::Input;
+use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
@@ -41,8 +41,8 @@ pub(crate) fn button(control: SDL_GamepadButton) -> Option<GamepadButton> {
     })
 }
 
-pub(crate) fn set_button(input: &mut Input, button: GamepadButton, pressed: bool) {
-    input.raw.set_control(
+pub(crate) fn set_button(input: &mut RawInput, button: GamepadButton, pressed: bool) {
+    input.set_control(
         button,
         ButtonState {
             pressed,
@@ -51,7 +51,7 @@ pub(crate) fn set_button(input: &mut Input, button: GamepadButton, pressed: bool
     );
 }
 
-pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
+pub(crate) fn set_axis(input: &mut RawInput, axis: SDL_GamepadAxis, value: i16) {
     let (stick, index) = match axis {
         SDL_GAMEPAD_AXIS_LEFTX => (Axis::LeftStick, 0),
         SDL_GAMEPAD_AXIS_LEFTY => (Axis::LeftStick, 1),
@@ -64,7 +64,7 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
                 GamepadButton::RightTrigger
             };
             let value = ((i32::from(value.max(0)) * 255 + 16383) / 32767) as u8;
-            input.raw.set_control(
+            input.set_control(
                 button,
                 ButtonState {
                     value,
@@ -76,7 +76,7 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
         _ => return,
     };
     let value = decode_i16(value);
-    let mut state = match input.raw.control(stick) {
+    let mut state = match input.control(stick) {
         Some(AxisInput::Stick(state)) => state,
         _ => StickInput::default(),
     };
@@ -85,5 +85,5 @@ pub(crate) fn set_axis(input: &mut Input, axis: SDL_GamepadAxis, value: i16) {
     } else {
         value
     };
-    input.raw.set_control(stick, AxisInput::Stick(state));
+    input.set_control(stick, AxisInput::Stick(state));
 }

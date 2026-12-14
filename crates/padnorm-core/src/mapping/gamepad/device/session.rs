@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 
 use padnorm_gamepad::discovery::DeviceInfo;
-use padnorm_gamepad::inputs::Sample;
+use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::InputCapabilities;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
@@ -30,7 +30,7 @@ impl Session {
         pads: &mut Gamepads,
         events: &Output,
         kind: OutputKind,
-    ) -> io::Result<(Self, DeviceInfo, Sample)> {
+    ) -> io::Result<(Self, DeviceInfo, RawInput)> {
         let library = padnorm_viiper::bundled_library()?;
         let library = library
             .canonicalize()
@@ -63,7 +63,7 @@ impl Session {
         &mut self,
         output: OutputKind,
         pads: &mut Gamepads,
-    ) -> io::Result<(Sample, InputCapabilities, Option<io::Error>)> {
+    ) -> io::Result<(RawInput, InputCapabilities, Option<io::Error>)> {
         let previous = self.output_kind().ok_or(io::ErrorKind::NotConnected)?;
         pads.stop_feedback();
         if let Err(error) = self.retire_output() {
@@ -89,11 +89,11 @@ impl Session {
         Ok((attached.sample, attached.device.capabilities, failed))
     }
 
-    pub(super) fn submit(&self, output: &GamepadOutput, sample: &Sample) -> io::Result<()> {
+    pub(super) fn submit(&self, output: &GamepadOutput) -> io::Result<()> {
         self.endpoint
             .as_ref()
             .ok_or(io::ErrorKind::NotConnected)?
-            .submit(output, sample)
+            .submit(output)
             .map_err(outputs::device_error)
     }
 
@@ -108,7 +108,7 @@ impl Session {
         // 取走旧端点，中立帧提交失败也会立即释放。
         self.endpoint.take().map_or(Ok(()), |endpoint| {
             endpoint
-                .submit(&GamepadOutput::default(), &Sample::default())
+                .submit(&GamepadOutput::default())
                 .map_err(outputs::device_error)
         })
     }
