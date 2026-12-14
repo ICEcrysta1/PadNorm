@@ -1,3 +1,5 @@
+use padnorm_core::mapping::gamepad::models;
+
 use super::*;
 
 #[test]
@@ -109,11 +111,11 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
     let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
     let palette = Palette::default();
     let mut expected = None;
-    for (&model, name) in DEVICES.iter().zip([
-        "DualSense Edge Wireless Controller",
-        "A very long third-party Bluetooth gamepad model name",
-        "Xbox 360 Controller",
-    ]) {
+    for (model, name) in [
+        (&models::DUALSENSE_EDGE, "DualSense Edge Wireless Controller"),
+        (&models::DUALSENSE, "A very long third-party Bluetooth gamepad model name"),
+        (&models::XBOX_360, "Xbox 360 Controller"),
+    ] {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
             for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::Estimated(70), Battery::UnknownLevel] {
                 for metrics in [
@@ -151,14 +153,14 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         false,
         padnorm_platform::wait::Wake::new().unwrap(),
     );
-    let edge = DEVICES[0];
-    let xbox = DEVICES[2];
+    let edge = &models::DUALSENSE_EDGE;
+    let xbox = &models::XBOX_360;
     sidebar.update_devices(
         [
             DeviceUpdate::Inventory(vec![
                 device("1", "edge One Wireless Controller", edge),
-                device("2", "Edge One SE control", edge),
                 device("3", "8BitDo Pro 2", xbox),
+                device("2", "Edge One SE control", edge),
             ]),
             DeviceUpdate::Session {
                 id: "1".into(),
@@ -168,7 +170,7 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         ]
         .into_iter(),
     );
-    assert!(sidebar.devices.iter().map(|device| device.info.id.as_str()).eq(["3", "1", "2"]));
+    assert!(sidebar.devices.iter().map(|device| device.info.id.as_str()).eq(["1", "2", "3"]));
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
     assert_eq!(sidebar.selected_name(), Some("edge One"));
     assert!(
@@ -234,7 +236,16 @@ fn debug_previews_follow_connections() {
     let (commands, _) = mpsc::channel();
     let mut sidebar = Sidebar::new(commands, true, padnorm_platform::wait::Wake::new().unwrap());
     assert_eq!(sidebar.selected_model(), Some(DEVICES[0]));
-    assert!(sidebar.previews().map(input_name).is_sorted());
+    assert!(sidebar.previews().map(|model| model.id).eq([
+        "dualshock_4",
+        "dualsense",
+        "dualsense_edge",
+        "nintendo_switch_pro",
+        "nintendo_switch_2_pro",
+        "xbox_360",
+        "xbox_one",
+        "standard_gamepad",
+    ]));
     for (id, name) in [
         ("nintendo_switch_pro", "Nintendo Switch Pro"),
         ("nintendo_switch_2_pro", "Nintendo Switch 2 Pro"),

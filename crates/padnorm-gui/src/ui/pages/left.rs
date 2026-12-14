@@ -188,9 +188,13 @@ impl Sidebar {
             .map(Selection::device)
             .or_else(|| preview.map(|model| Selection::Preview(model.id)))
             .or_else(|| self.devices.first().map(Selection::device));
-        // 先按原有规则确定选区，再按卡片显示名称排列已连接设备。
-        self.devices
-            .sort_by_cached_key(|device| connected_device_name(&device.info.name).to_lowercase());
+        // 排序不改变已有选区，同型号的多台设备按卡片名称排列。
+        self.devices.sort_by_cached_key(|device| {
+            (
+                DEVICES.iter().position(|&model| model == device.info.model),
+                connected_device_name(&device.info.name).to_lowercase(),
+            )
+        });
         true
     }
 
@@ -223,15 +227,9 @@ impl Sidebar {
     }
 
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> {
-        let mut previews: Vec<_> = DEVICES
-            .iter()
-            .copied()
-            .filter(|model| {
-                self.debug && !self.devices.iter().any(|device| device.info.model == *model)
-            })
-            .collect();
-        previews.sort_by_cached_key(|model| input_name(model).to_lowercase());
-        previews.into_iter()
+        DEVICES.iter().copied().filter(|model| {
+            self.debug && !self.devices.iter().any(|device| device.info.model == *model)
+        })
     }
 
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(

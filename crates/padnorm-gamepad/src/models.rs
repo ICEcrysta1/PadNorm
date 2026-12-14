@@ -168,14 +168,15 @@ impl DeviceDefinition {
     }
 }
 
+/// 输入型号按产品系列和世代排列，通用手柄放在最后。
 pub const DEVICES: &[&DeviceDefinition] = &[
-    &DUALSENSE_EDGE,
-    &DUALSENSE,
-    &XBOX_360,
     &DUALSHOCK_4,
-    &XBOX_ONE,
+    &DUALSENSE,
+    &DUALSENSE_EDGE,
     &NINTENDO_SWITCH_PRO,
     &NINTENDO_SWITCH_2_PRO,
+    &XBOX_360,
+    &XBOX_ONE,
     &STANDARD_GAMEPAD,
 ];
 
