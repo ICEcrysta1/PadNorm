@@ -209,7 +209,7 @@ pub const DEVICES: &[&DeviceDefinition] = &[
     &NINTENDO_SWITCH_PRO,
     &NINTENDO_SWITCH_2_PRO,
     &XBOX_360,
-    &XBOX_ONE,
+    &XBOX_ONE_S,
     &STEAM_CONTROLLER,
     &STANDARD_GAMEPAD,
 ];
@@ -241,7 +241,7 @@ const DUALSENSE_EDGE_BUTTONS: &[GamepadButton] = buttons!(
 const DUALSENSE_BUTTONS: &[GamepadButton] = buttons!(Misc1, Touchpad);
 const DUALSHOCK_4_BUTTONS: &[GamepadButton] = buttons!(Touchpad);
 const XBOX_360_BUTTONS: &[GamepadButton] = buttons!();
-const XBOX_ONE_BUTTONS: &[GamepadButton] = buttons!();
+const XBOX_ONE_S_BUTTONS: &[GamepadButton] = buttons!();
 const NINTENDO_SWITCH_PRO_BUTTONS: &[GamepadButton] = buttons!(Misc1);
 const NINTENDO_SWITCH_2_PRO_BUTTONS: &[GamepadButton] =
     buttons!(Misc1, Misc2, LeftPaddle1, RightPaddle1);
@@ -275,10 +275,10 @@ pub static XBOX_360: DeviceDefinition = DeviceDefinition {
     touchpads: &[],
     default_output: OutputKind::Xbox360,
 };
-pub static XBOX_ONE: DeviceDefinition = DeviceDefinition {
-    id: "xbox_one",
-    name: "Xbox One",
-    input_buttons: XBOX_ONE_BUTTONS,
+pub static XBOX_ONE_S: DeviceDefinition = DeviceDefinition {
+    id: "xbox_one_s",
+    name: "Xbox One S",
+    input_buttons: XBOX_ONE_S_BUTTONS,
     touchpads: &[],
     default_output: OutputKind::Xbox360,
 };

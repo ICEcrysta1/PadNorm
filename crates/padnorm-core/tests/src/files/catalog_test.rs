@@ -655,8 +655,8 @@ fn active_profiles_and_device_directories_stay_separate() {
     // 其他设备的同名配置保持独立，不由 Edge 后端解析或创建。
     settings
         .devices
-        .insert("xbox_one".into(), Default::default());
-    let xbox = directory.join("xbox_one/default.yaml");
+        .insert("xbox_one_s".into(), Default::default());
+    let xbox = directory.join("xbox_one_s/default.yaml");
     ::files::save_file(&xbox, "xbox: independent", ::files::WriteMode::CreateNew).unwrap();
     settings
         .devices

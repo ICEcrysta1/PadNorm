@@ -594,10 +594,11 @@ enum Transport {
 }
 
 impl Transport {
-    fn from_interface(id: &str, wireless: bool) -> Self {
-        if uses_xinput_slot(id) {
+    fn from_interface(id: &str, bluetooth: bool, connection: Option<Connection>) -> Self {
+        // 蓝牙手柄也能提供 XInput 接口。只有非蓝牙接口才能暂停 USB 设备让出槽位。
+        if !bluetooth && uses_xinput_slot(id) {
             Self::Xusb
-        } else if wireless {
+        } else if bluetooth || connection == Some(Connection::Wireless) {
             Self::Wireless
         } else {
             Self::Usb
@@ -666,18 +667,18 @@ pub fn takeover<T>(
     let id = &expected.id;
     let current = pads.device(id);
     let Interface::Physical {
-        wireless, arrival, ..
+        wireless: bluetooth,
+        arrival,
+        ..
     } = physical_interface(id)
     else {
         return Err(HidHideError::InvalidInstance.into());
     };
-    let transport = Transport::from_interface(
-        id,
-        wireless || current.is_some_and(|device| device.connection == Connection::Wireless),
-    );
+    let transport =
+        Transport::from_interface(id, bluetooth, current.map(|device| device.connection));
     if expected.arrival != arrival
         || current.is_some_and(|device| !device.can_takeover)
-        || (current.is_none() && (transport != Transport::Xusb || wireless))
+        || (current.is_none() && transport != Transport::Xusb)
         || (transport == Transport::Wireless && bluetooth_disconnected(id))
     {
         return Err(io::ErrorKind::NotConnected.into());

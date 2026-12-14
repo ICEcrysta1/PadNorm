@@ -1,4 +1,4 @@
-# Xbox 360、Xbox One 和通用手柄共用 Xbox Series S 轮廓，背键仅对支持它们的输入类型开放。
+# Xbox 360、Xbox One S 和通用手柄共用 Xbox Series S 轮廓，背键仅对支持它们的输入类型开放。
 # anchor / hit_size 使用原 SVG 坐标；圆盘十字键使用四个独立的闭合选区。
 # layout 的上下两组从左到右排列，左右两组从上到下排列。
 layout:

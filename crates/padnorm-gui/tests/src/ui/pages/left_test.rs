@@ -243,7 +243,7 @@ fn debug_previews_follow_connections() {
         "nintendo_switch_pro",
         "nintendo_switch_2_pro",
         "xbox_360",
-        "xbox_one",
+        "xbox_one_s",
         "steam_controller",
         "standard_gamepad",
     ]));

@@ -16,10 +16,10 @@ use crate::mapping::gamepad::models::DEVICES;
 #[test]
 fn remembered_paths_follow_platform_case_rules_without_losing_isolation_targets() {
     let mut settings = Settings::parse(
-        r#"devices: {xbox_one: {}}
+        r#"devices: {xbox_one_s: {}}
 controller_state:
   mapped:
-    HID-PAD: {name: One, model: xbox_one, targets: [A, B]}
+    HID-PAD: {name: One, model: xbox_one_s, targets: [A, B]}
     hid-pad: {name: Other, model: xbox_360, targets: [a, C]}
 "#,
     )
@@ -171,13 +171,13 @@ fn device_catalogs_select_profiles_in_separate_directories() {
     profiles: [default.yaml, 自定义.yaml]
     active: 自定义.yaml
   dualsense: {}
-  xbox_one: {}
+  xbox_one_s: {}
 "#,
     )
     .unwrap();
     assert_eq!(settings.devices.len(), 3);
     assert_eq!(settings.devices["dualsense_edge"].profiles.len(), 2);
-    assert_eq!(settings.devices["xbox_one"].profiles, ["default.yaml"]);
+    assert_eq!(settings.devices["xbox_one_s"].profiles, ["default.yaml"]);
     let root = Path::new("config");
     assert_eq!(
         settings

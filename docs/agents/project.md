@@ -382,7 +382,7 @@ crates/padnorm-gui/
 │   │   │   │   ├── Nintendo Switch/     Nintendo Switch Pro 和 Nintendo Switch 2 Pro 各自的轮廓与布局，二代另有 C 键和背键
 │   │   │   │   ├── PlayStation Series/  DualSense、DualSense Edge 和 DualShock 4 使用的轮廓及布局
 │   │   │   │   ├── Steam Controller/    Steam Controller 轮廓与布局
-│   │   │   │   └── Xbox Series/         Xbox 360、Xbox One 和通用手柄共用的 Xbox Series S 轮廓及同名布局
+│   │   │   │   └── Xbox Series/         Xbox 360、Xbox One S 和通用手柄共用的 Xbox Series S 轮廓及同名布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标
 │   │   │   │   ├── mod.rs               声明素材分类并导出按键图标入口
 │   │   │   │   ├── icons.rs             按模式选择 GamepadVisuals，按抽象控件取图并换色，按键名称由 button_label 独立查询译文

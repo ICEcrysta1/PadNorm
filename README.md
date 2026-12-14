@@ -42,7 +42,7 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 | 其他 PS5、PS3 | DualSense | DualSense |
 | PS4 | DualShock 4 | DualShock 4 |
 | Xbox 360 | Xbox 360 | Xbox 360 |
-| Xbox One | Xbox One | Xbox 360 |
+| Xbox One | Xbox One S | Xbox 360 |
 | Nintendo Switch Pro，具备 C、GL、GR | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
 | 其他 Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
 | Steam，Valve VID `28DE`、PID `1302` 至 `1305` | Steam Controller (2026) | Xbox 360 |

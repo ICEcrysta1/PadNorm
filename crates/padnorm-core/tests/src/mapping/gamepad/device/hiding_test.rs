@@ -31,8 +31,8 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
         state.mapped.insert(
             "controller".into(),
             RememberedDevice {
-                name: "Xbox One".into(),
-                model: "xbox_one".into(),
+                name: "Xbox One S".into(),
+                model: "xbox_one_s".into(),
                 targets: instances.clone(),
             },
         );
