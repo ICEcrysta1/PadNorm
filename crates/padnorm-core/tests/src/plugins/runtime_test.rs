@@ -69,6 +69,8 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 end
                 assert(host.language == 'ja')
                 return { background = 0x14151b, blue = 0x919bcc, active_thumb = 0x123456,
+                         controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
+                         controller_inner_glow = 0x2f81f7,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
                          radii = { control = 0, panel = 11.5,
                                    segment_option = 4.5, select_option = 2 } }
@@ -108,6 +110,10 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
     assert_eq!(appearance.background, Some(0x14151b));
     assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.controller_glow, Some(0x626eab));
+    assert_eq!(appearance.controller_flow, Some(0xb8a6f0));
+    assert_eq!(appearance.controller_inner_glow, Some(0x2f81f7));
+    assert_eq!(appearance.controller_fill, None);
     assert_eq!(appearance.active_thumb, Some(0x123456));
     assert_eq!(appearance.warning, None);
     assert_eq!(appearance.warning_text, Some(0xf2cf8a));

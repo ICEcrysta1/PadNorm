@@ -326,7 +326,13 @@ fn draw_highlight(
     colors: HighlightColors,
 ) {
     let ([x, y], glow) = shape
-        .raster_highlight(scale, transform, [target.width(), target.height()], colors)
+        .raster_highlight(
+            scale,
+            transform,
+            target.as_ref(),
+            colors,
+            tiny_skia::BlendMode::SourceOver,
+        )
         .unwrap();
     target.draw_pixmap(
         x as i32,
@@ -895,6 +901,44 @@ fn shape_hit_testing_respects_transforms_cutouts_and_holes() {
     assert_eq!(pixmap.pixel(42, 42).unwrap().alpha(), 0);
     assert!(geometry.shape(&["missing".into()], None).is_err());
     assert!(geometry.shape(&[], None).unwrap().is_none());
+}
+
+#[test]
+fn selected_line_art_excludes_nested_contours_but_not_overlaps() {
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="140" height="120">
+        <g stroke="black" fill="none">
+            <path id="outer" d="M10 10H130V110H90V60H60V110H10Z"/>
+            <g transform="translate(26 24)">
+                <rect id="inner" width="26" height="48" rx="4"/>
+                <circle cx="13" cy="12" r="7"/>
+            </g>
+            <rect x="80" y="50" width="36" height="40"/>
+        </g>
+    </svg>"#;
+    let geometry = SvgGeometry::from_line_art(svg).unwrap();
+    let mut style = test_style();
+    style.selection_fill = style.outer_glow.scale_alpha(0.15);
+    let prepare = |id: &str| {
+        let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
+        geometry
+            .prepare(style, geometry.bounds.width, Some(&shape))
+            .unwrap()
+    };
+    let outer = prepare("outer");
+    let inner = prepare("inner");
+    let image::Handle::Rgba { width, .. } = outer.handle() else {
+        panic!()
+    };
+    let alpha = |image: &SvgImage, x: f32, y: f32| {
+        let x = ((IMAGE_PADDING + x - geometry.bounds.x) * TEXTURE_SCALE) as usize;
+        let y = ((IMAGE_PADDING + y - geometry.bounds.y) * TEXTURE_SCALE) as usize;
+        composed_pixels(image)[(y * width as usize + x) * 4 + 3]
+    };
+    assert_eq!(alpha(&outer, 39.0, 36.0), 0);
+    assert_eq!(alpha(&outer, 39.0, 58.0), 0);
+    assert!(alpha(&outer, 100.0, 74.0) > 0, "跨过缺口的图形不属于嵌套");
+    assert_eq!(alpha(&inner, 39.0, 36.0), 0);
+    assert!(alpha(&inner, 39.0, 58.0) > 0);
 }
 
 #[test]

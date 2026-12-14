@@ -1795,6 +1795,13 @@ fn tilted_touchpad_halves_share_the_svg_axis_for_hits_and_highlights() {
             let images =
                 [&left, &right].map(|shape| geometry.prepare(style, width, Some(shape)).unwrap());
             let (sin, cos) = (direction * 10_f32.to_radians()).sin_cos();
+            for (i, x) in [(0, -16.0), (1, 16.0)] {
+                let point = Point::new(cx + cos * x, center.y + sin * x);
+                let (_, fill) = sample(&images[i], &geometry, point, width);
+                assert_eq!(fill[3], style.selection_fill.into_rgba8()[3]);
+                let (base, other) = sample(&images[1 - i], &geometry, point, width);
+                assert_eq!(base, other, "{id} 底色不能越过分区中线");
+            }
             for y in [-69.0, 69.0] {
                 for (x, selected) in [(-6.0, 0), (6.0, 1)] {
                     let point = Point::new(cx + cos * x - sin * y, 445.677 + sin * x + cos * y);
@@ -1950,7 +1957,10 @@ fn xbox_dpad_highlights_the_four_keycap_outlines() {
         assert!(shape.contains_fill(Point::from(inside)));
         for edge in edges.map(Point::from) {
             let (before, after) = sample(&image, &geometry, edge, width);
-            assert_ne!(before, after, "{id} 的边缘缺少描边：{edge:?}");
+            assert_ne!(before, after, "{id} 的边缘缺少高亮描边：{edge:?}");
+            let inward = edge + (Point::from(inside) - edge) * 0.25;
+            let (base, lit) = sample(&image, &geometry, inward, width);
+            assert_ne!(base, lit, "{id} 描边内侧应有内发光");
         }
         for (other, center, _) in directions {
             assert_eq!(shape.contains(Point::from(center)), id == other);

@@ -105,6 +105,8 @@ pub struct SvgStyle {
     pub flow: Color,
     /// 仅用于 `SvgGeometry::from_line_art`。
     pub foreground: Color,
+    /// 选区底色，绘制在原有线稿和符号下方。
+    pub selection_fill: Color,
     /// 矢量选区的附加描边颜色。
     pub selection_outline: Color,
     /// 只照亮所选矢量区域的内缘。
@@ -119,6 +121,7 @@ impl Default for SvgStyle {
             inner_glow: Color::TRANSPARENT,
             flow: Color::TRANSPARENT,
             foreground: Color::WHITE,
+            selection_fill: Color::TRANSPARENT,
             selection_outline: Color::TRANSPARENT,
             selection_glow: Color::TRANSPARENT,
         }
@@ -162,6 +165,7 @@ struct SelectedTexture {
 
 #[derive(Clone, Copy, PartialEq)]
 struct HighlightColors {
+    fill: Color,
     outline: Color,
     background: Color,
     glow: Color,
@@ -170,6 +174,7 @@ struct HighlightColors {
 impl HighlightColors {
     fn current(style: SvgStyle) -> Self {
         Self {
+            fill: style.selection_fill,
             outline: style.selection_outline,
             background: style.background,
             glow: style.selection_glow,
@@ -224,6 +229,7 @@ impl HalfClip {
 /// 同一份 SVG 路径同时决定选中轮廓与鼠标命中区域。
 pub struct SvgShape {
     paths: Vec<tiny_skia::Path>,
+    nested: Vec<tiny_skia::Path>,
     bounds: Rectangle,
     mask: tiny_skia::Mask,
     fill_mask: tiny_skia::Mask,
@@ -424,25 +430,43 @@ impl SvgGeometry {
         let image = base.image.clone();
         let colors = HighlightColors::current(style);
         let patch = selected
-            .filter(|_| colors.glow.a > 0.0 || colors.outline.a > 0.0)
+            .filter(|_| colors.fill.a > 0.0 || colors.glow.a > 0.0 || colors.outline.a > 0.0)
             .and_then(|shape| {
                 if !promote(&mut textures.highlights, |entry| {
                     entry.base == image.id()
                         && Arc::ptr_eq(&entry.shape, shape)
                         && entry.colors == colors
                 }) {
-                    let (width_pixels, height_pixels, transform) = raster;
-                    let (origin, glow) = shape.raster_highlight(
+                    let image::Handle::Rgba {
+                        width: w,
+                        height: h,
+                        pixels,
+                        ..
+                    } = &image
+                    else {
+                        unreachable!("SVG 底图必须是已解码 RGBA");
+                    };
+                    // 淡底色和内发光放在线稿下，选中的外轮廓最后描边。
+                    let blend = if self.line_art {
+                        tiny_skia::BlendMode::DestinationOver
+                    } else {
+                        tiny_skia::BlendMode::SourceOver
+                    };
+                    let (origin, patch) = shape.raster_highlight(
                         width / self.bounds.width,
-                        transform,
-                        [width_pixels, height_pixels],
+                        raster.2,
+                        tiny_skia::PixmapRef::from_bytes(pixels, *w, *h)?,
                         colors,
+                        blend,
                     )?;
                     textures.highlights.push_front(SelectedTexture {
                         base: image.id(),
                         shape: shape.clone(),
                         colors,
-                        patch: highlight_patch(&image, origin, glow),
+                        patch: HighlightPatch {
+                            origin,
+                            image: rgba_handle(patch.width(), patch.height(), patch.take()),
+                        },
                     });
                     textures.highlights.truncate(2 * RESIDENT_SIZES);
                 }
@@ -559,13 +583,18 @@ impl SvgGeometry {
                 mask.fill_path(&outline, tiny_skia::FillRule::Winding, true, transform);
             }
         }
-        Ok(Some(Arc::new(SvgShape {
+        let mut shape = SvgShape {
             paths,
+            nested: Vec::new(),
             bounds,
             mask,
             fill_mask,
             half,
-        })))
+        };
+        if self.line_art {
+            shape.collect_nested(self.tree.root(), transform);
+        }
+        Ok(Some(Arc::new(shape)))
     }
 }
 
@@ -639,52 +668,54 @@ fn collect_paths(node: &usvg::Node, paths: &mut Vec<tiny_skia::Path>) -> Result<
     Ok(())
 }
 
-/// 只拷贝高亮覆盖区域，保留原来先做预乘合成再插值的像素关系。
-fn highlight_patch(
-    base: &image::Handle,
-    origin: [u32; 2],
-    overlay: tiny_skia::Pixmap,
-) -> HighlightPatch {
-    let image::Handle::Rgba { width, pixels, .. } = base else {
-        unreachable!("SVG 底图必须是已解码 RGBA");
-    };
-    #[expect(clippy::expect_used, reason = "高亮 Pixmap 的宽高来自有效尺寸")]
-    let size = tiny_skia::IntSize::from_wh(overlay.width(), overlay.height())
-        .expect("高亮图像的宽高已通过尺寸校验");
-    let row_bytes = size.width() as usize * 4;
-    let mut local = Vec::with_capacity(row_bytes * size.height() as usize);
-    for row in origin[1]..origin[1] + size.height() {
-        let start = ((row * *width + origin[0]) * 4) as usize;
-        local.extend_from_slice(&pixels[start..start + row_bytes]);
-    }
-    #[expect(
-        clippy::expect_used,
-        reason = "底图按高亮尺寸逐行复制了完整的 RGBA 像素"
-    )]
-    let mut local =
-        tiny_skia::Pixmap::from_vec(local, size).expect("逐行复制的底图像素必须匹配高亮区域尺寸");
-    local.draw_pixmap(
-        0,
-        0,
-        overlay.as_ref(),
-        &tiny_skia::PixmapPaint::default(),
-        tiny_skia::Transform::identity(),
-        None,
-    );
-    HighlightPatch {
-        origin,
-        image: rgba_handle(size.width(), size.height(), local.take()),
-    }
-}
-
 impl SvgShape {
+    // 仅在解析线稿时判断嵌套。包围盒筛选后用实际填充区域排除相交的轮廓。
+    fn collect_nested(&mut self, group: &usvg::Group, transform: tiny_skia::Transform) {
+        for node in group.children() {
+            match node {
+                usvg::Node::Group(group) => self.collect_nested(group, transform),
+                usvg::Node::Path(path) if path.is_visible() => {
+                    let bounds = path.abs_bounding_box();
+                    if !self.paths.iter().any(|outer| {
+                        let r = outer.bounds();
+                        bounds.left() > r.left()
+                            && bounds.right() < r.right()
+                            && bounds.top() > r.top()
+                            && bounds.bottom() < r.bottom()
+                    }) || !matches!(
+                        path.data().segments().last(),
+                        Some(tiny_skia::PathSegment::Close)
+                    ) {
+                        continue;
+                    }
+                    let Some(inner) = path.data().clone().transform(path.abs_transform()) else {
+                        continue;
+                    };
+                    let mut coverage = self.fill_mask.clone();
+                    coverage.clear();
+                    coverage.fill_path(&inner, tiny_skia::FillRule::EvenOdd, true, transform);
+                    if coverage
+                        .data()
+                        .iter()
+                        .zip(self.fill_mask.data())
+                        .all(|(&inside, &outer)| inside == 0 || outer == 255)
+                    {
+                        self.nested.push(inner);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// 局部高亮沿用底图的像素网格。
     fn raster_highlight(
         &self,
         scale: f32,
         transform: tiny_skia::Transform,
-        [width, height]: [u32; 2],
+        artwork: tiny_skia::PixmapRef<'_>,
         colors: HighlightColors,
+        blend_mode: tiny_skia::BlendMode,
     ) -> Option<([u32; 2], tiny_skia::Pixmap)> {
         let bounds = self.display_bounds(scale);
         // 跨过裁剪中线保留完整卷积邻域，不能先裁掉相邻轮廓再模糊。
@@ -697,13 +728,13 @@ impl SvgShape {
             .max(0.0) as u32;
         let right = ((bounds.x + bounds.width) * transform.sx + transform.tx + padding)
             .ceil()
-            .min(width as f32) as u32;
+            .min(artwork.width() as f32) as u32;
         let bottom = ((bounds.y + bounds.height) * transform.sy + transform.ty + padding)
             .ceil()
-            .min(height as f32) as u32;
-        if right <= x || bottom <= y {
-            return None;
-        }
+            .min(artwork.height() as f32) as u32;
+        let region =
+            tiny_skia::IntRect::from_ltrb(x as i32, y as i32, right as i32, bottom as i32)?;
+        let mut patch = artwork.clone_rect(region)?;
         let mut local = transform;
         local.tx -= x as f32;
         local.ty -= y as f32;
@@ -714,17 +745,31 @@ impl SvgShape {
             mask.fill_path(path, tiny_skia::FillRule::EvenOdd, true, local);
         }
         let mut glow = render_inner_glow(&mask, colors.background, colors.glow);
-        let mut paint = tiny_skia::Paint::default();
-        let [r, g, b, alpha] = colors.outline.into_rgba8();
-        paint.set_color_rgba8(r, g, b, alpha);
-        let stroke = tiny_skia::Stroke {
-            width: OUTLINE_WIDTH / scale,
-            ..Default::default()
-        };
-        for path in &self.paths {
-            glow.stroke_path(path, &paint, &stroke, local, None);
+        if colors.fill.a > 0.0 {
+            let mut paint = tiny_skia::Paint {
+                blend_mode: tiny_skia::BlendMode::DestinationOver,
+                ..Default::default()
+            };
+            let [r, g, b, a] = colors.fill.into_rgba8();
+            paint.set_color_rgba8(r, g, b, a);
+            glow.fill_rect(
+                tiny_skia::Rect::from_xywh(0.0, 0.0, mask.width() as f32, mask.height() as f32)?,
+                &paint,
+                tiny_skia::Transform::identity(),
+                Some(&mask),
+            );
         }
-        if let Some(half) = &self.half {
+        // 卷积完成后再挖掉嵌套区域，避免沿内层轮廓多生成一圈内发光。
+        if !self.nested.is_empty() {
+            let clear = tiny_skia::Paint {
+                blend_mode: tiny_skia::BlendMode::Clear,
+                ..Default::default()
+            };
+            for path in &self.nested {
+                glow.fill_path(path, &clear, tiny_skia::FillRule::EvenOdd, local, None);
+            }
+        }
+        let clip = if let Some(half) = &self.half {
             #[expect(clippy::expect_used, reason = "分区裁剪复用已构建遮罩的宽高")]
             let mut clip = tiny_skia::Mask::new(mask.width(), mask.height())
                 .expect("分区裁剪遮罩复用已校验的高亮遮罩尺寸");
@@ -736,9 +781,36 @@ impl SvgShape {
                 true,
                 local.pre_concat(half.to_svg),
             );
-            glow.apply_mask(&clip);
+            Some(clip)
+        } else {
+            None
+        };
+        patch.draw_pixmap(
+            0,
+            0,
+            glow.as_ref(),
+            &tiny_skia::PixmapPaint {
+                blend_mode,
+                ..Default::default()
+            },
+            tiny_skia::Transform::identity(),
+            clip.as_ref(),
+        );
+        if colors.outline.a > 0.0 {
+            let mut paint = tiny_skia::Paint::default();
+            let [r, g, b, alpha] = colors.outline.into_rgba8();
+            paint.set_color_rgba8(r, g, b, alpha);
+            let stroke = tiny_skia::Stroke {
+                width: OUTLINE_WIDTH / scale,
+                ..Default::default()
+            };
+            for path in &self.paths {
+                if !self.nested.contains(path) {
+                    patch.stroke_path(path, &paint, &stroke, local, clip.as_ref());
+                }
+            }
         }
-        Some(([x, y], glow))
+        Some(([x, y], patch))
     }
 
     pub fn bounds(&self) -> Rectangle {

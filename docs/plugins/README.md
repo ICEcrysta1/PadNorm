@@ -131,6 +131,7 @@ fields:
 | `controller_foreground` | `0xffffff` | 主手柄底图的轮廓、填充和符号 |
 | `controller_glow` | `0x626eab` | 手柄基础外发光 |
 | `controller_inner_glow` | `0x626eab` | 手柄按钮内发光 |
+| `controller_fill` | `0x626eab` | 选区静态填充，绘制时使用 15% 不透明度 |
 | `controller_flow` | `0xb8a6f0` | 手柄动态流光 |
 | `accent_background` | `0x292e48` | 强调按钮、选中摘要和文字选择背景 |
 | `accent_emphasis` | `0x626eab` | 开关启用背景 |

@@ -172,6 +172,7 @@
 ---@field controller_foreground? integer
 ---@field controller_glow? integer
 ---@field controller_inner_glow? integer
+---@field controller_fill? integer 选区静态填充色。
 ---@field controller_flow? integer
 ---@field accent_background? integer
 ---@field accent_emphasis? integer

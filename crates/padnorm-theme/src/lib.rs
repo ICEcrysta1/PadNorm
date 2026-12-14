@@ -167,6 +167,8 @@ palette! {
     controller_glow = 0x626eab;
     /// 主手柄内发光，独立于基础外发光。
     controller_inner_glow = 0x626eab;
+    /// 选区静态填充色，透明度由绘制层控制。
+    controller_fill = 0x626eab;
     /// 主手柄动态流光，独立于基础外发光。
     controller_flow = 0xb8a6f0;
 

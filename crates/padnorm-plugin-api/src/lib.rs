@@ -237,6 +237,8 @@ pub struct ThemeAppearance {
     pub controller_glow: Option<u32>,
     /// 主手柄内发光颜色，独立于基础外发光。
     pub controller_inner_glow: Option<u32>,
+    /// 选区静态填充色，透明度由绘制层控制。
+    pub controller_fill: Option<u32>,
     /// 主手柄动态流光颜色，独立于基础外发光。
     pub controller_flow: Option<u32>,
     pub accent_background: Option<u32>,
