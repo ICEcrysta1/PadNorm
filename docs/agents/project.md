@@ -11,6 +11,7 @@ PadNorm/
 ├── AGENTS.md                           智能体工作规则、代码准则与文档维护约定
 ├── .gitattributes                      Git 文本文件换行规则，统一使用 LF
 ├── .cargo/config.toml                  LLVM-MinGW 的 CC、WINDRES、AR 和 Windows 下 LuaJIT 的 Make 环境
+├── .github/workflows/ci.yml            GitHub Actions 工作区依赖边界、许可证与安全公告、Rustfmt、Ruff、LuaJIT SDK 和 Windows/Linux 构建、测试及 Clippy
 ├── rust-toolchain.toml                 固定本机 Rust 版本，Windows 构建命令通过 cargo +工具链选择 GNULLVM
 ├── rustfmt.toml                        Rust 格式与逐项导入，按标准库、外部依赖、项目内模块分组
 ├── .gitignore                          本地环境、缓存、构建产物、本地图像与插件目录的忽略规则
@@ -119,6 +120,7 @@ PadNorm/
 │       └── src/                        lib.rs 统一导出，manifest.rs 清单和多语言、config.rs 配置表单与值、input.rs 实体输入快照、frame.rs 输入输出帧和复位原因、theme.rs 配色与圆角覆盖
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 ├── scripts/                            本地工具脚本
+│   ├── check_dependencies.py           用 Cargo 元数据检查各包的常规、构建和测试依赖方向、原生接口归属、Iced 入口和间接 GUI 依赖
 │   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径
 ├── docs/
 │   ├── plugins/                        LuaJIT 插件 SDK
@@ -264,7 +266,7 @@ crates/padnorm-core/
         │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
         │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
         │   ├── repository_test.rs                 清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存
-        │   └── runtime_test.rs                    主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
+        │   └── runtime_test.rs                    SDK 示例清单、配置与摇杆缩放、主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
         ├── files/
         │   ├── background_test.rs                应用后台保存任务排空与失败通知
         │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载

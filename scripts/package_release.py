@@ -19,7 +19,8 @@ check_path = partial(
 
 def assemble(artifacts: Path, output: Path) -> None:
     if sys.platform not in {"linux", "win32"} or platform.machine().lower() not in {
-        "amd64", "x86_64"
+        "amd64",
+        "x86_64",
     }:
         raise ValueError("当前仅支持 Windows x64 或 Linux x86_64 发行包")
     output = check_path(output)
@@ -33,8 +34,10 @@ def assemble(artifacts: Path, output: Path) -> None:
         "licenses/VIIPER/COPYING.txt": ROOT / "third_party/viiper/COPYING.txt",
         "licenses/VIIPER/raw.patch": ROOT / "crates/padnorm-viiper/patch/raw.patch",
         "licenses/SDL3/LICENSE.txt": artifacts / "licenses/SDL3/LICENSE.txt",
-        "licenses/SDL3/HIDAPI-LICENSE.txt": artifacts / "licenses/SDL3/HIDAPI-LICENSE.txt",
-        "licenses/SDL3/YUV2RGB-LICENSE.txt": artifacts / "licenses/SDL3/YUV2RGB-LICENSE.txt",
+        "licenses/SDL3/HIDAPI-LICENSE.txt": artifacts
+        / "licenses/SDL3/HIDAPI-LICENSE.txt",
+        "licenses/SDL3/YUV2RGB-LICENSE.txt": artifacts
+        / "licenses/SDL3/YUV2RGB-LICENSE.txt",
     }
     if sys.platform == "win32":
         cargo_files = [
@@ -43,10 +46,14 @@ def assemble(artifacts: Path, output: Path) -> None:
             "SDL3.dll",
             "libunwind.dll",
         ]
-        files.update({
-            "licenses/HidHide/LICENSE.txt": ROOT / "third_party/hidhide/LICENSE.txt",
-            "licenses/USBip/LICENSE.txt": ROOT / "third_party/usbip-win2/LICENSE.txt",
-        })
+        files.update(
+            {
+                "licenses/HidHide/LICENSE.txt": ROOT
+                / "third_party/hidhide/LICENSE.txt",
+                "licenses/USBip/LICENSE.txt": ROOT
+                / "third_party/usbip-win2/LICENSE.txt",
+            }
+        )
     else:
         cargo_files = [
             "padnorm",

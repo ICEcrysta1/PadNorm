@@ -843,6 +843,63 @@ fn invalidating_axes_clears_cached_contributions_without_reset() {
 }
 
 #[test]
+fn sdk_example_scales_the_bound_stick_with_declared_defaults() {
+    use std::path::Path;
+
+    use crate::plugins::manifest::read_configuration;
+    use crate::settings::profile::Layer;
+
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/plugins/example");
+    let manifest: Manifest =
+        serde_saphyr::from_str(&fs_kit::read_text(&directory.join("manifest.yaml")).unwrap())
+            .unwrap();
+    let mut registry = Registry::default();
+    registry.register_at(manifest, &directory).unwrap();
+    let manifest = &registry.manifests()[0];
+    for file in ["main.lua", manifest.config_file.as_deref().unwrap()] {
+        assert!(
+            manifest.files.iter().any(|name| name == file),
+            "清单缺少 {file}"
+        );
+    }
+    for file in &manifest.files {
+        assert!(directory.join(file).is_file(), "SDK 缺少 {file}");
+    }
+    let configuration = read_configuration(&directory, manifest).unwrap();
+    registry
+        .configurations
+        .insert(manifest.guid.clone(), configuration);
+
+    let target = registry.stick_targets()[0].key();
+    let mut input = InputFrame::default();
+    input.controls.sticks.insert(
+        target.id.clone(),
+        StickInput {
+            position: [0.5, -1.0],
+        },
+    );
+    input.bindings.insert(
+        target.id.clone(),
+        Arc::new(ActiveBinding {
+            source: "left_stick".into(),
+            config: Layer::default().binding_values("left_stick", target, &registry),
+        }),
+    );
+    let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
+    runtime.input(vec![input]);
+    wait(&mut runtime, |runtime| {
+        !runtime.outputs()[0].sticks.is_empty()
+    });
+    assert_eq!(
+        runtime.outputs()[0].sticks[&target.id],
+        StickContribution {
+            position: [0.25, -0.5],
+            mix: padnorm_plugin_api::StickMix::Replace,
+        }
+    );
+}
+
+#[test]
 fn process_receives_binding_source_config_and_curve() {
     let script = r#"
         local curve

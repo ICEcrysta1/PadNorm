@@ -63,7 +63,15 @@ def extract(archive: Path, destination: Path) -> None:
         # 归档已校验；使用 Linux 的 tar 解包，避免依赖 Python 3.12 的提取过滤接口。
         destination.mkdir(parents=True, exist_ok=True)
         subprocess.run(
-            ["tar", "-xzf", archive, "-C", destination, "--no-same-owner", "--no-same-permissions"],
+            [
+                "tar",
+                "-xzf",
+                archive,
+                "-C",
+                destination,
+                "--no-same-owner",
+                "--no-same-permissions",
+            ],
             stdout=sys.stderr,
             check=True,
         )

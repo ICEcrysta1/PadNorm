@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  dependencies:
+    name: 架构边界与依赖许可
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: 检查工作区依赖方向
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python3 scripts/check_dependencies.py
+      - name: 检查许可证、来源、禁用依赖和安全公告
+        run: |
+          archive=cargo-deny-0.22.1-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.1/$archive.tar.gz" -o "$RUNNER_TEMP/deny.tar.gz"
+          echo "13f7e825e9cb811c2f8de63f29b0f45851dfb53004029f0f2501af524728364d  $RUNNER_TEMP/deny.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP" "$archive/cargo-deny"
+          PATH="$RUNNER_TEMP/$archive:$PATH" cargo deny --locked --workspace \
+            --target x86_64-pc-windows-gnullvm --target x86_64-unknown-linux-gnu check
+
+  fmt:
+    name: Rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - name: 检查 Rust 格式和导入分组
+        run: |
+          rustup toolchain install nightly-2026-12-06 --profile minimal --component rustfmt
+          cargo +nightly-2026-12-06 fmt --all -- --check
+
+  scripts:
+    name: Ruff 与 LuaJIT SDK
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - name: 检查 Python 脚本和格式
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python3 -m pip install ruff==0.17.5
+          .venv/bin/python3 -m ruff check scripts crates
+          .venv/bin/python3 -m ruff format --check scripts crates
+      - name: 检查 SDK 类型声明与 Lua 示例
+        run: |
+          test -s docs/plugins/types/padnorm.lua
+          jq -e '."runtime.version" == "LuaJIT"' docs/plugins/.luarc.json
+          curl -fsSL --retry 3 https://github.com/LuaLS/lua-language-server/releases/download/3.19.2/lua-language-server-3.19.2-linux-x64.tar.gz -o "$RUNNER_TEMP/luals.tar.gz"
+          echo "93ad326b10f6c00911dd8c450fa098332dbd8f9f45d1052f5636a2d54479b947  $RUNNER_TEMP/luals.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/luals"
+          tar -xzf "$RUNNER_TEMP/luals.tar.gz" -C "$RUNNER_TEMP/luals"
+          "$RUNNER_TEMP/luals/bin/lua-language-server" --check="$PWD/docs/plugins" --checklevel=Warning
+
+  build:
+    name: ${{ matrix.platform }} 构建、测试与 Clippy
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-2025
+          - platform: Linux
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *checkout
+      - *python
+      - name: 安装 Linux 构建依赖
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libudev-dev
+      - name: 安装 GNULLVM 和 LLVM-MinGW
+        if: runner.os == 'Windows'
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])"
+          $toolchain = "$version-x86_64-pc-windows-gnullvm"
+          rustup toolchain install $toolchain --profile minimal --component clippy,rust-mingw
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "RUSTUP_TOOLCHAIN=$toolchain" >> $env:GITHUB_ENV
+          $archive = 'llvm-mingw-20261020-ucrt-x86_64'
+          $zip = "$env:RUNNER_TEMP\$archive.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/$archive.zip" -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd') {
+            throw 'LLVM-MinGW 校验失败'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          $bin = "$env:RUNNER_TEMP\$archive\bin"
+          Copy-Item "$bin\mingw32-make.exe" "$bin\make.exe"
+          $bin >> $env:GITHUB_PATH
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
