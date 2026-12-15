@@ -1,4 +1,4 @@
-//! 三点菜单的面板样式与定位；交互生命周期由公共锚定弹层负责。
+//! 操作菜单的面板样式与定位，交互生命周期由公共锚定弹层负责。
 
 use iced::Element;
 use iced::Length;
@@ -17,7 +17,7 @@ use super::anchored::Content;
 use crate::button;
 use crate::style::Style;
 
-/// 使用同一个按钮样式创建触发器和弹层外框。
+/// 触发器使用按钮样式，菜单外框沿用面板圆角。
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
     trigger: impl Into<Element<'a, ()>>,
@@ -34,19 +34,12 @@ pub fn panel<'a, Message: 'a>(
     let content = content.into();
     Element::new(Anchored::new(
         trigger,
-        move |anchor| Content {
-            element: crate::layout::panel(
-                Style {
-                    panel_radius: anchor.trigger_radius(palette.button_radius),
-                    ..palette
-                },
-                content,
-                palette.panel,
-            )
-            .width(Length::Shrink)
-            .height(Length::Shrink)
-            .padding(padding)
-            .into(),
+        move |_| Content {
+            element: crate::layout::panel(palette, content, palette.panel)
+                .width(Length::Shrink)
+                .height(Length::Shrink)
+                .padding(padding)
+                .into(),
             scrollbar: None,
         },
         move |content, tree, renderer, anchor, bounds| {

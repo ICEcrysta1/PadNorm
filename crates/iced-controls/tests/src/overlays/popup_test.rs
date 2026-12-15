@@ -18,7 +18,7 @@ use crate::tests::headless_renderer;
 
 #[test]
 #[ignore = "需要 GPU 的弹层定位和关闭回归"]
-fn popup_uses_trigger_radius_and_configured_padding_and_gap() {
+fn popup_uses_panel_radius_and_configured_padding_and_gap() {
     let mut renderer = headless_renderer();
     let style = Style {
         panel: Color::WHITE,
@@ -31,11 +31,13 @@ fn popup_uses_trigger_radius_and_configured_padding_and_gap() {
         ..Style::default()
     };
     let viewport = Size::new(320.0, 240.0);
-    for (trigger_y, popup_y, button_radius, corner_red) in
-        [(20.0, 55.0, 0.0, 255), (200.0, 121.0, 32.0, 0)]
-    {
+    for (trigger_y, popup_y, panel_radius, corner_red, inset_red) in [
+        (20.0, 55.0, 0.0, 255, 255),
+        (20.0, 55.0, 10.0, 0, 255),
+        (200.0, 121.0, 32.0, 0, 0),
+    ] {
         let style = Style {
-            button_radius: button_radius.into(),
+            panel_radius: panel_radius.into(),
             ..style
         };
         let control: Element<'_, ()> = panel(
@@ -80,10 +82,10 @@ fn popup_uses_trigger_radius_and_configured_padding_and_gap() {
                 pixels.as_chunks::<4>().0[(popup_y as usize + 1) * 320 + 49][0],
                 corner_red
             );
-            // 触发器高 24px，实际半径最多为 12px，这个像素在弧角内。
+            // 面板圆角不受 24px 高的触发器限制，半径为 32px 时该像素应在弧线外。
             assert_eq!(
                 pixels.as_chunks::<4>().0[(popup_y as usize + 4) * 320 + 55][0],
-                255
+                inset_red
             );
             let mut messages = Vec::new();
             let mut shell = Shell::new(&mut messages);
