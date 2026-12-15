@@ -21,7 +21,7 @@ exclude = ["plugins"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-rc.1"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
@@ -29,18 +29,18 @@ publish = false
 
 [workspace.dependencies]
 # 内部
-fs-kit = { path = "crates/fs-kit", version = "0.1.0" }
-iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
-padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
-padnorm-core = { path = "crates/padnorm-core", version = "0.1.0" }
-padnorm-gamepad = { path = "crates/padnorm-gamepad", version = "0.1.0" }
-padnorm-sdl = { path = "crates/padnorm-sdl", version = "0.1.0" }
-padnorm-i18n = { path = "crates/padnorm-i18n", version = "0.1.0" }
-padnorm-message = { path = "crates/padnorm-message", version = "0.1.0" }
-padnorm-platform = { path = "crates/padnorm-platform", version = "0.1.0" }
-padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
-padnorm-theme = { path = "crates/padnorm-theme", version = "0.1.0" }
-padnorm-viiper = { path = "crates/padnorm-viiper", version = "0.1.0" }
+fs-kit = { path = "crates/fs-kit" }
+iced-controls = { path = "crates/iced-controls" }
+padnorm-build = { path = "crates/padnorm-build" }
+padnorm-core = { path = "crates/padnorm-core" }
+padnorm-gamepad = { path = "crates/padnorm-gamepad" }
+padnorm-sdl = { path = "crates/padnorm-sdl" }
+padnorm-i18n = { path = "crates/padnorm-i18n" }
+padnorm-message = { path = "crates/padnorm-message" }
+padnorm-platform = { path = "crates/padnorm-platform" }
+padnorm-plugin-api = { path = "crates/padnorm-plugin-api" }
+padnorm-theme = { path = "crates/padnorm-theme" }
+padnorm-viiper = { path = "crates/padnorm-viiper" }
 
 # 外部
 # 下拉选项统一按原名称或 Unicode 转写定位，不维护逐语言规则。

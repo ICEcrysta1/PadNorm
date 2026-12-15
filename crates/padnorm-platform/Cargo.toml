@@ -19,7 +19,7 @@ padnorm-sdl = { workspace = true }
 fs-kit = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-padnorm-windows-support = { path = "../padnorm-windows-support", version = "0.1.0" }
+padnorm-windows-support = { path = "../padnorm-windows-support" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-padnorm-linux-support = { path = "../padnorm-linux-support", version = "0.1.0" }
+padnorm-linux-support = { path = "../padnorm-linux-support" }

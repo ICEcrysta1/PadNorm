@@ -11,7 +11,7 @@ name = "padnorm"
 path = "src/main.rs"
 
 [dependencies]
-frontend = { package = "padnorm-gui", path = "../padnorm-gui", version = "0.1.0" }
+frontend = { package = "padnorm-gui", path = "../padnorm-gui" }
 
 [build-dependencies]
 padnorm-build = { workspace = true }
