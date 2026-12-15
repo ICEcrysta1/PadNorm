@@ -59,7 +59,9 @@ def verified_archive(path: Path, url: str, checksum: str) -> Path:
     return path
 
 
-def stage_members(archive: Path, output: Path, members: tuple[tuple[str, str], ...]) -> None:
+def stage_members(
+    archive: Path, output: Path, members: tuple[tuple[str, str], ...]
+) -> None:
     with ZipFile(archive) as zip_file:
         for member, name in members:
             try:
@@ -83,11 +85,19 @@ def stage_linux(archive: Path, output: Path) -> None:
     # 窗口和音频不使用 SDL，保留手柄、HIDAPI、电量与传感器支持。
     subprocess.run(
         [
-            "cmake", "-S", source, "-B", build,
-            "-DCMAKE_BUILD_TYPE=Release", "-DSDL_SHARED=ON", "-DSDL_STATIC=OFF",
+            "cmake",
+            "-S",
+            source,
+            "-B",
+            build,
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DSDL_SHARED=ON",
+            "-DSDL_STATIC=OFF",
             f"-DSDL_REVISION=SDL-release-{VERSION}",
             "-DSDL_UNIX_CONSOLE_BUILD=ON",
-            "-DSDL_VIDEO=OFF", "-DSDL_AUDIO=OFF", "-DSDL_TEST_LIBRARY=OFF",
+            "-DSDL_VIDEO=OFF",
+            "-DSDL_AUDIO=OFF",
+            "-DSDL_TEST_LIBRARY=OFF",
         ],
         check=True,
     )
