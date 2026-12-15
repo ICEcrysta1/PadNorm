@@ -27,8 +27,6 @@ layout:
   bottom: [left_paddle1, right_paddle1]
 controls:
   - control: left_trigger
-    anchor: [430, 90]
-    hit_size: [65, 75]
   - control: left_shoulder
     anchor: [420, 151]
     hit_size: [110, 45]
@@ -62,8 +60,6 @@ controls:
     anchor: [540, 389.09]
     hit_size: [32, 32]
   - control: right_trigger
-    anchor: [770, 90]
-    hit_size: [65, 75]
   - control: right_shoulder
     anchor: [780, 151]
     hit_size: [110, 45]
