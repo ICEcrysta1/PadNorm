@@ -10,9 +10,11 @@ use padnorm_i18n::render_in;
 use padnorm_message::Language;
 use padnorm_platform::process::background;
 use padnorm_platform::process::test_support::ProcessExit;
+use padnorm_plugin_api::ActiveBinding;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::ConfigForm;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::InputFrame;
@@ -27,15 +29,7 @@ use crate::integrations::output::Output;
 impl From<InputFrame> for PluginInput {
     fn from(frame: InputFrame) -> Self {
         Self {
-            frame: padnorm_plugin_api::InputFrameData {
-                raw: Arc::new(frame.raw),
-                controls: frame.controls,
-                binding_config: frame
-                    .binding_config
-                    .into_iter()
-                    .map(|(id, config)| (id, Arc::new(config)))
-                    .collect(),
-            },
+            frame,
             ..Self::default()
         }
     }
@@ -87,19 +81,19 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         id: "violet".into(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "Violet".into())].into()),
     });
-    let selection = padnorm_plugin_api::ControlId {
+    let selection = crate::plugins::PluginItemRef {
         plugin: manifest.guid.clone(),
         id: "violet".into(),
     };
     registry.configurations.insert(
         selection.plugin.clone(),
-        padnorm_plugin_api::Configuration {
-            fields: vec![padnorm_plugin_api::ConfigField {
+        ConfigForm {
+            fields: vec![ConfigField {
                 id: "dark".into(),
                 name: Default::default(),
                 description: Default::default(),
-                scope: padnorm_plugin_api::ConfigScope::Global,
-                control: padnorm_plugin_api::ConfigControl::Toggle { value: true },
+                scope: ConfigScope::Global,
+                control: ConfigControl::Toggle { value: true },
             }],
         },
     );
@@ -153,7 +147,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         .unwrap()
         .enabled = true;
     assert_eq!(registry.themes().count(), 1);
-    let missing = padnorm_plugin_api::ControlId {
+    let missing = crate::plugins::PluginItemRef {
         id: "missing".into(),
         ..selection.clone()
     };
@@ -509,7 +503,7 @@ fn static_config_changes_reinit_in_place_and_unchanged_snapshot_stays() {
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
-        padnorm_plugin_api::Configuration {
+        ConfigForm {
             fields: vec![ConfigField {
                 id: "enabled".into(),
                 name: Default::default(),
@@ -630,7 +624,7 @@ fn reinit_one_plugin_does_not_reset_another() {
         .count();
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
-        padnorm_plugin_api::Configuration {
+        ConfigForm {
             fields: vec![ConfigField {
                 id: "enabled".into(),
                 name: Default::default(),
@@ -713,8 +707,14 @@ fn curve_changes_update_without_reinit_or_reset() {
         local curve
         return {
             init = function(_, host) curve = host.curves.aim; host.warn('init-call') end,
-            reset = function(_, host) host.warn('reset-call') end,
-            process = function() return { sticks = { aim = { position = { curve(0.25), 0 } } } } end,
+            reset = function(input, host)
+                assert(next(input.bindings) == nil)
+                host.warn('reset-call')
+            end,
+            process = function(input)
+                assert(next(input.bindings) == nil)
+                return { sticks = { aim = { position = { curve(0.25), 0 } } } }
+            end,
             shutdown = function() end,
         }
     "#;
@@ -853,8 +853,8 @@ fn process_receives_binding_source_config_and_curve() {
             end,
             reset = function(baseline, host, reason) end,
             process = function(input, now)
-                assert(type(input.controls.sticks.aim.config) == "table")
-                assert(input.controls.sticks.aim.binding_source == "left_stick")
+                assert(type(input.bindings.aim.config) == "table")
+                assert(input.bindings.aim.source == "left_stick")
                 assert(math.abs(curve(0.5) - 0.5) < 1e-12)
                 return { sticks = { aim = { position = { 0, 0 } } } }
             end,
@@ -869,13 +869,12 @@ fn process_receives_binding_source_config_and_curve() {
         .controls
         .sticks
         .insert("aim".into(), Default::default());
-    input.frame.binding_config.insert(
+    input.frame.bindings.insert(
         "aim".into(),
-        padnorm_plugin_api::BindingConfig {
+        Arc::new(ActiveBinding {
             source: "left_stick".into(),
-            values: Default::default(),
-        }
-        .into(),
+            config: Default::default(),
+        }),
     );
     input.curves.insert(
         "aim".into(),
@@ -1042,8 +1041,7 @@ fn worker_entry() {
 }
 
 #[test]
-fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
-    use padnorm_plugin_api::BindingConfig;
+fn plugin_reads_active_bindings_in_process_and_reset() {
     use padnorm_plugin_api::Button;
     use padnorm_plugin_api::ConfigValue;
     let (mut registry, directory) = fixture(
@@ -1051,40 +1049,42 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
         r#"
         local activation
         local function verify(input)
-            assert(input.binding_config == nil)
             assert(input.raw.buttons.south.config == nil)
-            local action = input.controls.buttons.action
-            local aim = input.controls.sticks.aim
-            local trigger = input.controls.triggers.trigger
-            assert(action.config.enabled == true and action.binding_source == 'button_south')
-            assert(aim.binding_source == 'right_stick')
+            assert(input.controls.buttons.action.config == nil)
+            local action = input.bindings.action
+            local aim = input.bindings.aim
+            local trigger = input.bindings.trigger
+            assert(action.config.enabled == true and action.source == 'button_south')
+            assert(aim.source == 'right_stick' and aim.config.unbound == nil)
             assert(input.raw.buttons[activation.button].pressed)
             assert(input.raw.buttons[aim.config.activation.button].value == 255)
-            if trigger.pressed then
-                assert(trigger.config.strength == 50 and trigger.binding_source == 'left_trigger')
+            if input.controls.triggers.trigger.pressed then
+                assert(trigger.config.strength == 50 and trigger.source == 'left_trigger')
             else
-                assert(trigger.config == nil and trigger.binding_source == nil)
+                assert(trigger == nil)
             end
         end
         return {
-            init = function(_, host)
+            init = function(manifest, host)
+                assert(manifest.config_file == 'config.yaml' and manifest.files == nil)
                 assert(host.config.enabled == true and host.config.gain == nil)
                 assert(host.config.threshold == 25.5)
                 assert(type(host.config.selected) == 'table' and host.config.selected.button == 'south')
                 activation = host.config.activation
-                assert(type(host.config.unbound) == 'userdata')
+                assert(host.config.unbound == nil)
             end,
             reset = verify,
             process = function(input)
                 verify(input)
-                local aim = input.controls.sticks.aim
-                local trigger = input.controls.triggers.trigger
+                local y = input.controls.sticks.aim.position[2]
+                local value = input.controls.triggers.trigger.value
+                local trigger = input.bindings.trigger
                 return {
                     buttons = { action = input.controls.buttons.action },
-                    sticks = { aim = { position = { aim.config.gain / 100, aim.position[2] } } },
-                    triggers = trigger.config and {
-                        trigger = { pressed = true, value = trigger.value,
-                            delta = trigger.value * (trigger.config.strength / 100 - 1) },
+                    sticks = { aim = { position = { input.bindings.aim.config.gain / 100, y } } },
+                    triggers = trigger and {
+                        trigger = { pressed = true, value = value,
+                            delta = value * (trigger.config.strength / 100 - 1) },
                     } or {},
                 }
             end,
@@ -1092,6 +1092,7 @@ fn plugin_reads_local_config_from_each_control_in_process_and_reset() {
         }
     "#,
     );
+    Arc::make_mut(&mut registry.manifests[0]).config_file = Some("config.yaml".into());
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
         serde_saphyr::from_str(
@@ -1112,15 +1113,13 @@ fields:
         pressed: true,
         value: 200,
     };
-    input
-        .raw
-        .buttons
-        .insert(Button::South, ButtonState::default());
+    let raw = Arc::make_mut(&mut input.raw);
+    raw.buttons.insert(Button::South, ButtonState::default());
     for button in [
         Button::TouchpadFirstWholeTouch,
         Button::TouchpadSecondRightPress,
     ] {
-        input.raw.buttons.insert(
+        raw.buttons.insert(
             button,
             ButtonState {
                 pressed: true,
@@ -1136,34 +1135,35 @@ fields:
         },
     );
     input.controls.triggers.insert("trigger".into(), pressed);
-    input.binding_config.extend([
+    input.bindings.extend([
         (
             "action".into(),
-            BindingConfig {
+            Arc::new(ActiveBinding {
                 source: "button_south".into(),
-                values: [("enabled".into(), ConfigValue::Toggle(true))].into(),
-            },
+                config: [("enabled".into(), ConfigValue::Toggle(true))].into(),
+            }),
         ),
         (
             "aim".into(),
-            BindingConfig {
+            Arc::new(ActiveBinding {
                 source: "right_stick".into(),
-                values: [
+                config: [
                     ("gain".into(), ConfigValue::Slider(50.0)),
+                    ("unbound".into(), ConfigValue::Button(None)),
                     (
                         "activation".into(),
                         serde_saphyr::from_str("{button: touchpad_second_right_press}").unwrap(),
                     ),
                 ]
                 .into(),
-            },
+            }),
         ),
         (
             "trigger".into(),
-            BindingConfig {
+            Arc::new(ActiveBinding {
                 source: "left_trigger".into(),
-                values: [("strength".into(), ConfigValue::Slider(50.0))].into(),
-            },
+                config: [("strength".into(), ConfigValue::Slider(50.0))].into(),
+            }),
         ),
     ]);
 
@@ -1181,12 +1181,9 @@ fields:
         .controls
         .triggers
         .insert("trigger".into(), ButtonState::default());
-    input.binding_config.remove("trigger");
-    input
-        .binding_config
-        .get_mut("aim")
-        .unwrap()
-        .values
+    input.bindings.remove("trigger");
+    Arc::make_mut(input.bindings.get_mut("aim").unwrap())
+        .config
         .insert("gain".into(), ConfigValue::Slider(75.0));
     runtime.input(vec![input]);
     wait(&mut runtime, |runtime| {
@@ -1368,7 +1365,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
                 default_language: None,
                 files: Vec::new(),
                 logo: None,
-                config: None,
+                config_file: None,
                 buttons: vec![ControlDeclaration {
                     id: "action".into(),
                     name: padnorm_plugin_api::LocalizedText([("en".into(), "按钮".into())].into()),
@@ -1671,7 +1668,6 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
 
 #[test]
 fn input_edges_preserve_sticks_and_distinguish_session_resets() {
-    use padnorm_plugin_api::BindingConfig;
     use padnorm_plugin_api::Button;
     use padnorm_plugin_api::StickMix;
     let (mut registry, directory) = fixture(
@@ -1685,7 +1681,7 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
                         baseline = input.controls.sticks.aim.position[1]
                         changes = 0
                     else
-                        assert(reason == 'input_changed')
+                        assert(reason == 'binding_source_changed')
                         changes = changes + 1
                     end
                 end,
@@ -1722,15 +1718,14 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
             position: [0.25, 0.0],
         },
     );
-    input.binding_config.insert(
+    input.bindings.insert(
         "aim".into(),
-        BindingConfig {
+        Arc::new(ActiveBinding {
             source: "left_stick".into(),
-            values: Default::default(),
-        },
+            config: Default::default(),
+        }),
     );
-    input
-        .raw
+    Arc::make_mut(&mut input.raw)
         .buttons
         .insert(Button::South, ButtonState::default());
     input
@@ -1745,7 +1740,11 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         .unwrap()
         .enabled = true;
     runtime.configure(&registry);
-    input.raw.buttons.get_mut(&Button::South).unwrap().pressed = true;
+    Arc::make_mut(&mut input.raw)
+        .buttons
+        .get_mut(&Button::South)
+        .unwrap()
+        .pressed = true;
     submit(&mut runtime, input.clone(), Some("left_stick"));
     wait(&mut runtime, |runtime| {
         runtime.outputs()[0].sticks.contains_key("aim")
@@ -1755,19 +1754,13 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
     assert_eq!(first.position, [0.25, 0.0]);
 
     // 局部配置条目在按住/松开时增删，不得被当作来源切换。
-    input.binding_config.remove("aim");
+    let binding = input.bindings.remove("aim").unwrap();
     assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
-    input.binding_config.insert(
-        "aim".into(),
-        BindingConfig {
-            source: "left_stick".into(),
-            values: Default::default(),
-        },
-    );
+    input.bindings.insert("aim".into(), binding);
     assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     wait(&mut runtime, |runtime| {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
@@ -1782,7 +1775,11 @@ fn input_edges_preserve_sticks_and_distinguish_session_resets() {
         runtime.workers[0].as_ref().unwrap().pending.is_empty()
     });
     assert_eq!(runtime.outputs()[0].sticks["aim"], first);
-    input.raw.buttons.get_mut(&Button::South).unwrap().pressed = false;
+    Arc::make_mut(&mut input.raw)
+        .buttons
+        .get_mut(&Button::South)
+        .unwrap()
+        .pressed = false;
     assert!(!submit(&mut runtime, input.clone(), Some("left_stick")));
     assert_eq!(
         runtime.outputs()[0].sticks["aim"],
@@ -1878,13 +1875,6 @@ fn process_async_reset_and_complete_frames() {
         ButtonState {
             pressed: true,
             value: 255,
-        },
-    );
-    input.binding_config.insert(
-        "action".into(),
-        padnorm_plugin_api::BindingConfig {
-            source: "button_south".into(),
-            values: Default::default(),
         },
     );
     submit(&mut runtime, input.clone(), "button_south");

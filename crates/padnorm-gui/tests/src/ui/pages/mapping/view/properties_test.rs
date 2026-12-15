@@ -81,8 +81,8 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
     };
     let original = load("Original");
     let button = &original.button_targets()[0];
-    let stick = &original.sticks()[0];
-    let trigger = &original.triggers()[0];
+    let stick = &original.stick_targets()[0];
+    let trigger = &original.trigger_targets()[0];
     assert_eq!(
         plugin_label(button.key(), button.declaration(&original)),
         "Original / Action"

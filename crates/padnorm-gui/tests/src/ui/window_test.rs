@@ -927,7 +927,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
         .unwrap();
     let core_path = window.directory.join("settings.yaml");
     let old_core = files::read_text(&core_path).unwrap();
-    let theme = padnorm_plugin_api::ControlId {
+    let theme = padnorm_core::plugins::PluginItemRef {
         plugin: "550e8400-e29b-41d4-a716-446655440000".into(),
         id: "theme".into(),
     };

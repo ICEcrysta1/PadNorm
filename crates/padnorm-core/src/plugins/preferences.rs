@@ -6,6 +6,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ConfigValues;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -21,7 +22,7 @@ pub(crate) struct Preference {
     pub enabled: bool,
     pub last_used: u64,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) config: BTreeMap<String, ConfigValue>,
+    pub(super) config: ConfigValues,
 }
 
 impl Default for Preference {
@@ -85,7 +86,7 @@ fn decode_preferences(text: &str) -> Option<Preferences> {
 }
 
 /// 偏好与映射覆盖都逐项修复，不让一个失效的按键清空其它配置或解除停用。
-pub(crate) fn repair_config_values(values: Option<&Value>) -> BTreeMap<String, ConfigValue> {
+pub(crate) fn repair_config_values(values: Option<&Value>) -> ConfigValues {
     let Some(fields) = values.and_then(Value::as_object) else {
         return BTreeMap::new();
     };

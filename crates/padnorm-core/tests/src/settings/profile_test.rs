@@ -322,7 +322,7 @@ fn repair_preserves_all_bindings_and_plugin_overrides() {
         layer.plugin_config_mut().insert(
             crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
             PluginOverride {
-                target: ControlId {
+                target: PluginItemRef {
                     plugin: "00000000-0000-4000-8000-000000000099".into(),
                     id: "action".into(),
                 },
@@ -375,7 +375,7 @@ fn loading_preserves_unquoted_keyboard_keys_and_yaml_booleans() {
     profile.layers[0].plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
-            target: ControlId {
+            target: PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "action".into(),
             },
@@ -466,7 +466,7 @@ fn loading_preserves_control_id_scalar_strings() {
     layer.plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
-            target: ControlId {
+            target: PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "1e3".into(),
             },
@@ -548,7 +548,7 @@ fn loading_keeps_all_plugin_slots_and_filters_unknown_target_fields() {
         };
     }
     let entry = PluginOverride {
-        target: ControlId {
+        target: PluginItemRef {
             plugin: "00000000-0000-4000-8000-000000000099".into(),
             id: "action".into(),
         },
@@ -707,7 +707,7 @@ layers:
     layer.plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
-            target: ControlId {
+            target: PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "1e3".into(),
             },
@@ -893,7 +893,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     ours.layers[0].plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::South.into()).key(),
         PluginOverride {
-            target: ControlId {
+            target: PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "a".into(),
             },
@@ -904,7 +904,7 @@ fn merge_three_way_prefers_draft_and_preserves_external_changes() {
     theirs.layers[0].plugin_config_mut().insert(
         crate::settings::profile::PluginSlot::Button(GamepadButton::East.into()).key(),
         PluginOverride {
-            target: ControlId {
+            target: PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "b".into(),
             },
@@ -1096,7 +1096,7 @@ fn merge_three_way_resolves_constrained_button_and_axis_fields() {
 
 #[test]
 fn merge_three_way_resolves_shared_axis_targets_with_their_plugin_values() {
-    let target = |id: &str| ControlId {
+    let target = |id: &str| PluginItemRef {
         plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: id.into(),
     };
@@ -1335,10 +1335,10 @@ fn merge_keeps_complete_plugin_references() {
 
 fn merge_preserves_independent_values_for_same_plugin_target() {
     use padnorm_plugin_api::Button;
-    use padnorm_plugin_api::Control;
+    use padnorm_plugin_api::PhysicalControl;
 
     let base = Profile::default();
-    let target = ControlId {
+    let target = PluginItemRef {
         plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: "stick1".into(),
     };
@@ -1355,7 +1355,7 @@ fn merge_preserves_independent_values_for_same_plugin_target() {
     };
     let draft = with_value(
         "source",
-        ConfigValue::Button(Some(Control::Button(Button::South))),
+        ConfigValue::Button(Some(PhysicalControl::Button(Button::South))),
     );
     let disk = with_value("enabled", ConfigValue::Toggle(true));
     let merged = Profile::merge_three_way(&base, &draft, &disk);
@@ -1367,16 +1367,18 @@ fn merge_preserves_independent_values_for_same_plugin_target() {
         draft.layers[0].plugin_config()["left_stick"].values["source"]
     );
 
-    let draft_source =
-        ConfigValue::Button(Some(Control::Axis(padnorm_plugin_api::Axis::LeftStick)));
-    let disk_source =
-        ConfigValue::Button(Some(Control::Axis(padnorm_plugin_api::Axis::RightTrigger)));
+    let draft_source = ConfigValue::Button(Some(PhysicalControl::Axis(
+        padnorm_plugin_api::Axis::LeftStick,
+    )));
+    let disk_source = ConfigValue::Button(Some(PhysicalControl::Axis(
+        padnorm_plugin_api::Axis::RightTrigger,
+    )));
     let draft = with_value("source", draft_source.clone());
     let disk = with_value("source", disk_source);
     let merged = Profile::merge_three_way(
         &with_value(
             "source",
-            ConfigValue::Button(Some(Control::Button(Button::South))),
+            ConfigValue::Button(Some(PhysicalControl::Button(Button::South))),
         ),
         &draft,
         &disk,
@@ -1417,7 +1419,7 @@ fn merge_treats_missing_and_empty_plugin_overrides_as_field_deletions() {
         layer.plugin_config_mut().insert(
             slot.key(),
             PluginOverride {
-                target: ControlId {
+                target: PluginItemRef {
                     plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                     id: "action".into(),
                 },

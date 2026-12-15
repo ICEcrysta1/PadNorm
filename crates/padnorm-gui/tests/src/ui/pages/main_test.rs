@@ -66,7 +66,7 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         "- id: preview\n  guid: {guid}\n  name: {{en: Preview}}\n  version: '0.1.0'\n  download_url: {base}/plugin/manifest.yaml\n"
     );
     let manifest = format!(
-        "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\nfiles: [main.lua, native.dll, config.yaml, 'images/图标.png']\nconfig: config.yaml\nlogo: images/图标.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: stick, name: {{en: Stick}}}}]\ntriggers: [{{id: trigger, name: {{en: Trigger}}}}]\nthemes: [{{id: theme, name: {{en: Theme}}}}]\n"
+        "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\nfiles: [main.lua, native.dll, config.yaml, 'images/图标.png']\nconfig_file: config.yaml\nlogo: images/图标.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: stick, name: {{en: Stick}}}}]\ntriggers: [{{id: trigger, name: {{en: Trigger}}}}]\nthemes: [{{id: theme, name: {{en: Theme}}}}]\n"
     );
     let mut image = resvg::tiny_skia::Pixmap::new(2, 1).unwrap();
     image.fill(resvg::tiny_skia::Color::from_rgba8(240, 100, 10, 128));

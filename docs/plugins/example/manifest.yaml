@@ -3,5 +3,5 @@ guid: 82af480a-490d-493b-81e5-5d63a3c12098
 version: "0.1.0"
 name: {en: Stick Scale, zh-hans: 摇杆缩放}
 files: [main.lua, config.yaml]
-config: config.yaml
+config_file: config.yaml
 sticks: [{id: scale, name: {en: Scale Stick, zh-hans: 缩放摇杆}}]

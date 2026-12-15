@@ -1,11 +1,11 @@
 ---@meta
 
 ---@alias PadNorm.Language "de" | "en" | "fr" | "ja" | "ko" | "zh-hans" | "zh-hant"
----@alias PadNorm.ResetReason "session" | "input_changed"
+---@alias PadNorm.ResetReason "session" | "binding_source_changed"
 ---@alias PadNorm.LocalizedText table<string, string>
 
---- 普通按钮和触摸板动作使用 button，扳机使用 axis。未选择时先用 type(v) == "table" 判断。
----@alias PadNorm.ConfigValue boolean | number | { button: string } | { axis: "left_trigger" | "right_trigger" } | userdata
+--- 普通按钮和触摸板动作使用 button，扳机使用 axis。未选择时读取配置项得到 nil。
+---@alias PadNorm.ConfigValue boolean | number | { button: string } | { axis: "left_trigger" | "right_trigger" }
 ---@alias PadNorm.Config table<string, PadNorm.ConfigValue?>
 
 ---@class PadNorm.ControlDeclaration
@@ -26,9 +26,9 @@
 ---@field author? string
 ---@field license? string
 ---@field description? PadNorm.LocalizedText
----@field files string[]
+---@field files? string[]
 ---@field logo? string
----@field config? string
+---@field config_file? string 配置声明文件相对插件目录的路径。
 ---@field buttons PadNorm.ControlDeclaration[]
 ---@field sticks PadNorm.ControlDeclaration[]
 ---@field triggers PadNorm.ControlDeclaration[]
@@ -106,30 +106,26 @@
 ---@field left_trigger? PadNorm.RawTrigger
 ---@field right_trigger? PadNorm.RawTrigger
 
----@class PadNorm.RawInput
+---@class PadNorm.RawInputSnapshot
 ---@field buttons PadNorm.RawButtons
 ---@field axes PadNorm.RawAxes
----@field touchpads table<integer, PadNorm.TouchpadState> 物理板从 1 开始，不支持的索引为 nil。
+---@field touchpads table<integer, PadNorm.TouchpadState?> 物理板从 1 开始，不支持的索引为 nil。
 ---@field gyro? number[] 三轴角速度，单位 rad/s。
 ---@field accel? number[] 三轴加速度，单位 m/s²。
 
+---@class PadNorm.InputControls
+---@field buttons table<string, PadNorm.ButtonState?>
+---@field sticks table<string, PadNorm.StickInput?>
+---@field triggers table<string, PadNorm.ButtonState?>
+
 ---@class PadNorm.ActiveBinding
----@field config? PadNorm.Config 当前绑定的局部配置。
----@field binding_source? string 当前采用的映射来源。
-
----@class PadNorm.LogicalButton: PadNorm.ButtonState, PadNorm.ActiveBinding
-
----@class PadNorm.LogicalStick: PadNorm.StickInput, PadNorm.ActiveBinding
-
----@class PadNorm.Controls
----@field buttons table<string, PadNorm.LogicalButton?>
----@field sticks table<string, PadNorm.LogicalStick?>
----@field triggers table<string, PadNorm.LogicalButton?>
+---@field source string 当前采用的映射来源。
+---@field config PadNorm.Config 当前绑定的局部配置。
 
 ---@class PadNorm.TouchpadState
 ---@field fingers integer 原生手指槽位数量。
 ---@field pressed? boolean 当前按压状态，不支持按压时为 nil。
----@field contacts table<integer, PadNorm.TouchpadContact> 按原生槽位 1..fingers 索引，空槽为 nil。
+---@field contacts table<integer, PadNorm.TouchpadContact?> 按原生槽位 1..fingers 索引，空槽为 nil。
 
 ---@class PadNorm.TouchpadContact
 ---@field id integer 在一次接触期间不变。
@@ -138,8 +134,9 @@
 ---@field y number 整板归一化坐标，向下为正，范围 0..1。
 
 ---@class PadNorm.InputFrame
----@field raw PadNorm.RawInput 曲线处理前的实体输入。
----@field controls PadNorm.Controls 当前映射层绑定给插件的逻辑控件。
+---@field raw PadNorm.RawInputSnapshot 曲线处理前的实体输入。
+---@field controls PadNorm.InputControls 当前映射层的逻辑控件状态。
+---@field bindings table<string, PadNorm.ActiveBinding?> 按控件 ID 索引，仅包含当前生效的局部绑定。
 
 ---@class PadNorm.StickContribution
 ---@field position? number[] 两项，默认 {0, 0}。

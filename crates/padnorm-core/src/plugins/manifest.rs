@@ -11,29 +11,8 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigScope;
-use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PluginControlKind {
-    Button,
-    Stick,
-    Trigger,
-}
-
-/// 已安装插件和在线预览共用的控件声明，不依赖注册或启用状态。
-pub fn declared_controls(
-    manifest: &Manifest,
-) -> impl Iterator<Item = (PluginControlKind, &ControlDeclaration)> {
-    [
-        (PluginControlKind::Button, &manifest.buttons),
-        (PluginControlKind::Stick, &manifest.sticks),
-        (PluginControlKind::Trigger, &manifest.triggers),
-    ]
-    .into_iter()
-    .flat_map(|(kind, items)| items.iter().map(move |item| (kind, item)))
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PluginCapabilities {
@@ -44,7 +23,7 @@ pub struct PluginCapabilities {
 impl PluginCapabilities {
     pub fn of(manifest: &Manifest) -> Self {
         Self {
-            mapping: declared_controls(manifest).next().is_some(),
+            mapping: manifest.controls().next().is_some(),
             themes: !manifest.themes.is_empty(),
         }
     }
@@ -73,8 +52,8 @@ pub(super) fn name_text(manifest: &Manifest) -> Text {
 pub(super) fn read_configuration(
     directory: &Path,
     manifest: &Manifest,
-) -> io::Result<padnorm_plugin_api::Configuration> {
-    let Some(path) = &manifest.config else {
+) -> io::Result<padnorm_plugin_api::ConfigForm> {
+    let Some(path) = &manifest.config_file else {
         return Ok(Default::default());
     };
     let text = read_text(&configuration_path(Some(directory), path)?)?;
@@ -92,7 +71,7 @@ fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBu
 }
 
 pub(super) fn validate_configuration(
-    configuration: &padnorm_plugin_api::Configuration,
+    configuration: &padnorm_plugin_api::ConfigForm,
     default_language: &str,
 ) -> io::Result<()> {
     let mut ids = BTreeSet::new();
@@ -173,14 +152,14 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> io::Result<()> {
     let language = manifest.default_language.as_deref();
     let language = language.unwrap_or(DEFAULT_LANGUAGE);
     validate_identity(&manifest.id, &manifest.guid, &manifest.name, language)?;
-    if let Some(path) = &manifest.config {
+    if let Some(path) = &manifest.config_file {
         configuration_path(None, path)?;
     }
     for file in &manifest.files {
         validate_relative_file(file)?;
     }
     let mut ids = BTreeSet::new();
-    for (_, item) in declared_controls(manifest) {
+    for (_, item) in manifest.controls() {
         validate_id(&item.id)?;
         validate_name(&item.name, language)?;
         if !ids.insert(&item.id) {
@@ -210,7 +189,7 @@ pub(super) fn validate_relative_file(file: &str) -> io::Result<()> {
         .map_err(|_| invalid(message::err_plugin_relative_file(file)))
 }
 
-pub(crate) fn validate_control_id(plugin: &str, id: &str) -> io::Result<()> {
+pub(crate) fn validate_item_ref(plugin: &str, id: &str) -> io::Result<()> {
     validate_guid(plugin)?;
     validate_id(id)
 }

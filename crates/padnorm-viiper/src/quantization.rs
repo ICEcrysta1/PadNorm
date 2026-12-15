@@ -1,8 +1,8 @@
 //! 各虚拟协议按实际摇杆位宽量化，使用有符号的中心偏移表示。
 
-use padnorm_plugin_api::Quantization;
-use padnorm_plugin_api::StickBoundary;
-use padnorm_plugin_api::StickOutput;
+use padnorm_gamepad::Quantization;
+use padnorm_gamepad::StickBoundary;
+use padnorm_gamepad::StickOutput;
 
 /// 正负方向的最大行程相差一个刻度。先量化，再检查圆形边界。
 pub(super) fn quantize<const BITS: u32>(output: StickOutput) -> [i32; 2] {

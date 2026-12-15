@@ -3,13 +3,13 @@
 `manifest.yaml`
 
 ```yaml
-id: passthrough_example
-guid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e
-version: "0.1.1"
-name: {en: Passthrough Example, zh-hans: 直通示例}
+id: sdk_stick_scale
+guid: 82af480a-490d-493b-81e5-5d63a3c12098
+version: "0.1.0"
+name: {en: Stick Scale, zh-hans: 摇杆缩放}
 files: [main.lua, config.yaml]
-config: config.yaml
-sticks: [{id: stick, name: {en: Stick, zh-hans: 摇杆}}]
+config_file: config.yaml
+sticks: [{id: scale, name: {en: Scale Stick, zh-hans: 缩放摇杆}}]
 ```
 
 [声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [主题圆角](#主题圆角) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
@@ -36,9 +36,9 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `author` | 字符串 | 空 | 作者。在线插件可回退到索引声明。 |
 | `license` | 字符串 | 空 | 许可证，例如 `MIT`。在线插件可回退到索引声明。 |
 | `description` | 语言表 | 空表 | 插件简介。 |
-| `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。 |
+| `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。列表为空时 Lua 中的 `manifest.files` 为 `nil`。 |
 | `logo` | PNG 路径 | 省略 | 插件列表图标。 |
-| `config` | YAML 路径 | 省略 | 配置字段声明。 |
+| `config_file` | YAML 路径 | 省略 | 配置字段声明文件。 |
 | `buttons` | 控件列表 | `[]` | 按钮映射的插件目标。 |
 | `sticks` | 控件列表 | `[]` | 摇杆属性的附加插件。 |
 | `triggers` | 控件列表 | `[]` | 扳机属性的附加插件。 |
@@ -52,7 +52,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 
 映射绑定、局部配置和主题选择均以 `{plugin: <GUID>, id: <控件或主题 ID>}` 引用插件。`plugin` 必须填写 GUID，控件和主题 ID 区分大小写。插件未安装时，格式有效的映射引用仍可保存在配置中。
 
-路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config` 和控件 `icon` 所指文件列入 `files`。
+路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config_file` 和控件 `icon` 所指文件列入 `files`。
 
 ## 多语言
 
@@ -77,7 +77,7 @@ fields:
     max: 100
     step: 1
     unit: "%"
-    value: 100
+    value: 50
     name: {en: Strength, zh-hans: 强度}
 ```
 
@@ -100,12 +100,12 @@ fields:
 | --- | --- | --- |
 | `toggle` | 必填，`true` / `false` | 布尔值 |
 | `slider` | 必填，`min..max` 内的有限数字 | 数字 |
-| `button` | `{button: south}`、`{button: touchpad_second_left_touch}`、`{axis: left_trigger}` 或 `null`，默认 `null` | 可选普通按钮、触摸板动作和扳机，选中时 `type(v) == "table"`。 |
+| `button` | `{button: south}`、`{button: touchpad_second_left_touch}`、`{axis: left_trigger}` 或 `null`，默认 `null` | 选中时为普通按钮、触摸板动作或扳机的表。未选择时全局和局部配置均返回 `nil`。 |
 
 | 作用域 | 编辑位置 | Lua 读取 | 覆盖值 |
 | --- | --- | --- | --- |
 | `global` | 插件管理 | `host.config[字段ID]` | EXE 同级 `config/plugins.yaml`，按插件 GUID 保存。 |
-| `binding` | 映射属性的「插件配置」 | `input.controls.<类别>[控件ID].config[字段ID]` | 当前映射层的 `plugin_config`，改绑或重置映射时清理。 |
+| `binding` | 映射属性的「插件配置」 | 当前绑定生效时读取 `input.bindings[控件ID].config[字段ID]` | 当前映射层的 `plugin_config`，改绑或重置映射时清理。 |
 
 全局与局部配置按当前手柄的实际输入能力列出选项，调试预览使用所选型号的默认能力。切换到不支持该输入的手柄时保留原选择。选择「未选择」会清空该项，无有效覆盖值时使用声明默认值。
 
@@ -200,9 +200,13 @@ return {
         config = host.config
     end,
     reset = function() end,
-    process = function()
-        if not config.enabled then return {} end
-        return { sticks = { stick = { position = {0, 0} } } }
+    process = function(input)
+        local stick = input.controls.sticks.scale
+        local binding = input.bindings.scale
+        if not config.enabled or not stick or not binding then return {} end
+        local factor = binding.config.strength / 100
+        local x, y = stick.position[1], stick.position[2]
+        return { sticks = { scale = { mix = "replace", position = { x * factor, y * factor } } } }
     end,
     shutdown = function() end,
 }
@@ -234,7 +238,7 @@ return {
 | `reason` | 触发 | 旧输出 |
 | --- | --- | --- |
 | `session` | 每次 Init 后的首次输入，包括设备重连 | 清除全部 |
-| `input_changed` | 当前有效绑定来源变更 | 清除该插件的离散贡献，保留同一绑定下的连续摇杆贡献至新结果到达 |
+| `binding_source_changed` | 当前有效绑定来源变更 | 清除该插件的离散贡献，保留同一绑定下的连续摇杆贡献至新结果到达 |
 
 `reset` 前宿主取消旧后台任务并丢弃过期结果。Init 也会取消旧任务，但不会重新加载脚本。
 
@@ -266,10 +270,11 @@ return {
 | `input.raw.touchpads` | 物理板索引，从 1 开始 | 不支持的板为 `nil`。每块板有 `fingers` 个手指槽、`contacts` 表及可选的 `pressed` 按压状态。 |
 | `input.raw.gyro` | `[1..3]` | 实体 X、Y、Z 三轴角速度，单位 rad/s。无数据时为 `nil`。 |
 | `input.raw.accel` | `[1..3]` | 实体 X、Y、Z 三轴加速度，单位 m/s²。无数据时为 `nil`。 |
-| `input.controls` | 类别 | 当前映射层绑定给插件的控件。 |
-| `input.controls.buttons` | 插件按钮 ID | 映射后的逻辑按钮状态。多来源按 OR / 最大行程合并。 |
+| `input.controls` | 类别 | 当前映射层的逻辑控件状态。 |
+| `input.controls.buttons` | 插件按钮 ID | 共享按钮合并所有来源，按下状态取 OR，行程取最大值。带局部配置的按钮只取当前生效来源的状态。 |
 | `input.controls.sticks` | 插件摇杆 ID | 曲线处理前的摇杆坐标。 |
 | `input.controls.triggers` | 插件扳机 ID | 曲线处理前的扳机状态。Shift 消费时为释放和零行程。 |
+| `input.bindings` | 插件控件 ID | 当前生效的局部绑定。没有生效的局部绑定时为空表 `{}`。 |
 
 | 单个控件的字段 | 适用 | 类型 / 取值 | 用途 |
 | --- | --- | --- | --- |
@@ -277,8 +282,8 @@ return {
 | `pressed` | 按钮、扳机 | 布尔值 | 按下状态，与行程独立。 |
 | `value` | 按钮、扳机 | 整数 `0..255` | 行程。 |
 | `position` | 摇杆 | `{x, y}`，每轴 `-1..1` | X 向右，Y 向上。Lua 从 `1` 索引，方形角落的径向强度可超过 `1`。 |
-| `config` | 具有当前局部绑定的逻辑控件 | 字段 ID → 值 | 当前绑定生效的局部配置；切层后在下一帧更新，不重新 Init。 |
-| `binding_source` | 同上 | 字符串 | 当前绑定来源，如 `right_trigger`。 |
+
+只有插件声明了 `scope: binding` 字段，且该控件的局部绑定生效时，`input.bindings[id]` 才有值。`source` 是当前来源，如 `button_south`、`right_stick` 或 `left_trigger`，`config` 按字段 ID 提供局部配置。读取前先检查 `input.bindings[id]`，控件有状态时也可能没有生效的绑定。
 
 插件直接从 `input.raw` 读取实体输入。只处理摇杆的插件只需声明和绑定摇杆，可在摇杆的局部配置中选择触摸区域。多个插件可以同时读取相同的实体输入，读取不会占用触摸板。启用的整板或半区映射决定逻辑按钮与触点直通，Shift 消费、点击和切层都不会改写原始触点。
 
@@ -302,7 +307,7 @@ local function first_contact(input, index, region)
 end
 ```
 
-Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curves` 的求值数据，不会重新 Init；宿主会失效受影响插件的旧层贡献，下一帧 Process 返回新结果。插件不需要知道当前层号。
+Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求值，不会重新 Init。宿主撤销受影响插件的旧层贡献，插件无需读取层号。
 
 | 实体按钮组 | ID |
 | --- | --- |
@@ -319,7 +324,9 @@ Shift 切层只更新当前生效的 `config`、`binding_source` 和 `host.curve
 | --- | --- |
 | 缺失控件 | 不支持的实体控件和未绑定的逻辑轴为 `nil`。 |
 | 轴绑定 | 同一层的每个插件轴 ID 最多绑定一个实体轴。 |
-| 局部按钮绑定 | 最早触发且仍有效的来源控制输出，同帧按物理顺序决胜。非零扳机行程也算有效。 |
+| 局部按钮绑定 | 最早触发且仍有效的来源提供状态和配置，并接收输出。同帧按物理顺序决胜。扳机作为按钮来源时，行程非零即算有效。 |
+| 局部摇杆绑定 | 绑定后始终生效，包括摇杆回中时。 |
+| 局部扳机绑定 | 仅在按下或行程非零时生效。 |
 | Shift 透传 | 开启「切层后继续输入」且目标层生效时，触发输入继续传给插件。 |
 
 ### 输出

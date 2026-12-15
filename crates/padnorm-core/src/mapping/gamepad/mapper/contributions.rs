@@ -4,9 +4,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use padnorm_plugin_api::BindingConfig;
+use padnorm_plugin_api::ActiveBinding;
 use padnorm_plugin_api::ButtonState;
-use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::TriggerContribution;
@@ -25,6 +24,7 @@ use crate::mapping::gamepad::controls::axes::AxisTable;
 use crate::mapping::keyboard::State as KeyboardState;
 use crate::mapping::mouse::State as MouseState;
 use crate::plugins::PluginInput;
+use crate::plugins::PluginItemRef;
 use crate::plugins::Registry;
 use crate::settings::profile::PluginSlot;
 
@@ -53,7 +53,7 @@ fn binding_modes(registry: &Registry) -> Vec<BindingMode> {
         .map(|manifest| {
             if !registry.needs_session(manifest) {
                 BindingMode::Inactive
-            } else if registry.local_fields(&manifest.guid).next().is_some() {
+            } else if registry.binding_fields(&manifest.guid).next().is_some() {
                 BindingMode::Local
             } else {
                 BindingMode::Shared
@@ -110,10 +110,10 @@ impl PluginOwners {
 /// 插件绑定的静态部分：身份、来源、曲线与局部配置只随配置或注册表快照变化，
 /// 替换时解析一次，逐帧共享曲线和局部配置。
 pub(super) struct PluginBinding {
-    plugin: usize,
+    plugin_index: usize,
     control_id: String,
     source: String,
-    config: Option<Arc<BindingConfig>>,
+    local: Option<Arc<ActiveBinding>>,
 }
 
 #[derive(Default)]
@@ -132,11 +132,11 @@ impl LayerPlugins {
         contributions: &[OutputFrame],
     ) -> Option<ButtonState> {
         let binding = self.buttons[source].as_ref()?;
-        if binding.config.is_some() && !owners.local[source] {
+        if binding.local.is_some() && !owners.local[source] {
             return None;
         }
         contributions
-            .get(binding.plugin)?
+            .get(binding.plugin_index)?
             .buttons
             .get(&binding.control_id)
             .copied()
@@ -149,7 +149,7 @@ impl LayerPlugins {
     ) -> Option<StickContribution> {
         let (binding, _) = self.axes[axis].as_ref()?;
         contributions
-            .get(binding.plugin)?
+            .get(binding.plugin_index)?
             .sticks
             .get(&binding.control_id)
             .copied()
@@ -162,11 +162,11 @@ impl LayerPlugins {
         contributions: &[OutputFrame],
     ) -> Option<TriggerContribution> {
         let (binding, _) = self.axes[axis].as_ref()?;
-        if binding.config.is_some() && !state.pressed && state.value == 0 {
+        if binding.local.is_some() && !state.pressed && state.value == 0 {
             return None;
         }
         contributions
-            .get(binding.plugin)?
+            .get(binding.plugin_index)?
             .triggers
             .get(&binding.control_id)
             .copied()
@@ -195,18 +195,22 @@ impl Mapper {
     pub(super) fn prepare_plugin_bindings(&mut self) {
         let registry = &self.output.registry;
         for (layer, profile) in self.profiles.iter().enumerate() {
-            let entry = |slot: PluginSlot, plugin: usize, key: &ControlId| {
-                let config = match self.output.modes[plugin] {
-                    BindingMode::Inactive => return None,
-                    BindingMode::Shared => None,
-                    BindingMode::Local => {
-                        Some(Arc::new(profile.binding_config(slot, key, registry)))
-                    }
-                };
+            let entry = |slot: PluginSlot, plugin_index: usize, key: &PluginItemRef| {
+                let mode = self.output.modes[plugin_index];
+                if mode == BindingMode::Inactive {
+                    return None;
+                }
+                let source = slot.key();
+                let local = (mode == BindingMode::Local).then(|| {
+                    Arc::new(ActiveBinding {
+                        source: source.clone(),
+                        config: profile.binding_values(&source, key, registry),
+                    })
+                });
                 Some(PluginBinding {
-                    plugin,
-                    source: slot.key(),
-                    config,
+                    plugin_index,
+                    source,
+                    local,
                     control_id: key.id.clone(),
                 })
             };
@@ -219,7 +223,7 @@ impl Mapper {
                     };
                     let binding = entry(
                         PluginSlot::Button(source),
-                        plugin.plugin(registry)?,
+                        plugin.plugin_index(registry)?,
                         plugin.key(),
                     )?;
                     groups.entry(plugin).or_default().push(source);
@@ -234,7 +238,7 @@ impl Mapper {
                         AxisConfig::Stick(config) => {
                             let target = config.plugin.as_ref()?;
                             (
-                                target.plugin(registry)?,
+                                target.plugin_index(registry)?,
                                 target.key(),
                                 AxisConfig::Stick(StickConfig {
                                     plugin: None,
@@ -245,7 +249,7 @@ impl Mapper {
                         AxisConfig::Trigger(config) => {
                             let target = config.plugin.as_ref()?;
                             (
-                                target.plugin(registry)?,
+                                target.plugin_index(registry)?,
                                 target.key(),
                                 AxisConfig::Trigger(TriggerConfig {
                                     plugin: None,
@@ -276,19 +280,19 @@ impl Mapper {
             let layer = &self.plugin_bindings[index];
             for source in PressSource::all() {
                 if let Some(binding) = &layer.buttons[source] {
-                    self.state.invalidated_plugins.insert(binding.plugin);
+                    self.state.invalidated_plugins.insert(binding.plugin_index);
                 }
             }
             for axis in Axis::ALL {
                 if let Some((binding, _)) = &layer.axes[axis] {
-                    self.state.invalidated_plugins.insert(binding.plugin);
+                    self.state.invalidated_plugins.insert(binding.plugin_index);
                 }
             }
         }
     }
 
     pub(crate) fn plugin_inputs(&mut self) -> Vec<PluginInput> {
-        use padnorm_plugin_api::InputFrameData;
+        use padnorm_plugin_api::InputFrame;
         let registry = &self.output.registry;
         let raw = &self.last_input;
         let bindings = &self.plugin_bindings[self.state.shifts.layer];
@@ -302,12 +306,13 @@ impl Mapper {
                 if *mode == BindingMode::Inactive {
                     return PluginInput::default();
                 }
-                let raw_state = raw_state
-                    .get_or_insert_with(|| Arc::new(padnorm_plugin_api::InputState::from(raw)));
-                let mut frame = InputFrameData {
+                let raw_state = raw_state.get_or_insert_with(|| {
+                    Arc::new(padnorm_plugin_api::RawInputSnapshot::from(raw))
+                });
+                let mut frame = InputFrame {
                     raw: raw_state.clone(),
                     controls: Default::default(),
-                    binding_config: BTreeMap::new(),
+                    bindings: BTreeMap::new(),
                 };
                 frame.controls.buttons.extend(
                     manifest
@@ -334,8 +339,8 @@ impl Mapper {
                     continue;
                 };
                 let (state, held) = self.plugin_button_input(source);
-                if binding.config.is_none()
-                    && let Some(target) = frames[binding.plugin]
+                if binding.local.is_none()
+                    && let Some(target) = frames[binding.plugin_index]
                         .frame
                         .controls
                         .buttons
@@ -354,15 +359,15 @@ impl Mapper {
             let Some((_, source, state, binding)) = owner else {
                 continue;
             };
-            let input = &mut frames[binding.plugin];
+            let input = &mut frames[binding.plugin_index];
             input
                 .sources
                 .insert(binding.control_id.clone(), binding.source.clone());
-            if let Some(config) = &binding.config {
+            if let Some(local) = &binding.local {
                 input
                     .frame
-                    .binding_config
-                    .insert(binding.control_id.clone(), config.clone());
+                    .bindings
+                    .insert(binding.control_id.clone(), local.clone());
                 if let Some(target) = input.frame.controls.buttons.get_mut(&binding.control_id) {
                     *target = state;
                 }
@@ -374,10 +379,10 @@ impl Mapper {
             let Some((binding, curve)) = &bindings.axes[axis] else {
                 continue;
             };
-            let input = &mut frames[binding.plugin];
+            let input = &mut frames[binding.plugin_index];
             let id = &binding.control_id;
             input.sources.insert(id.clone(), binding.source.clone());
-            let use_config = if axis.kind() == AxisKind::Trigger {
+            let active = if axis.kind() == AxisKind::Trigger {
                 let state = self.output.triggers[axis];
                 input.frame.controls.triggers.insert(id.clone(), state);
                 state.pressed || state.value != 0
@@ -389,11 +394,8 @@ impl Mapper {
                 input.frame.controls.sticks.insert(id.clone(), state);
                 true
             };
-            if use_config && let Some(config) = &binding.config {
-                input
-                    .frame
-                    .binding_config
-                    .insert(id.clone(), config.clone());
+            if active && let Some(local) = &binding.local {
+                input.frame.bindings.insert(id.clone(), local.clone());
             }
             input.curves.insert(id.clone(), curve.clone());
         }

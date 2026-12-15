@@ -15,9 +15,9 @@ use files::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
+use padnorm_plugin_api::ConfigForm;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::Configuration;
 use padnorm_plugin_api::Manifest;
 
 use super::PluginEntry;
@@ -104,8 +104,8 @@ pub fn set_enabled(
 /// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
 pub fn save_configuration(
     directory: &Path,
-    expected: &Configuration,
-    configuration: Configuration,
+    expected: &ConfigForm,
+    configuration: ConfigForm,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
@@ -117,7 +117,7 @@ pub fn save_configuration(
         .find(|entry| entry.directory == directory && entry.is_registered())
         .and_then(|entry| entry.manifest.as_ref())
         .ok_or_else(|| io::Error::other(message::err_plugin_missing_manifest()))?;
-    if manifest.config.is_none() {
+    if manifest.config_file.is_none() {
         return Err(io::Error::other(message::err_plugin_no_config()));
     }
     let guid = manifest.guid.clone();
@@ -127,7 +127,7 @@ pub fn save_configuration(
         return Err(conflict());
     }
     save(registry, wake, output, |registry| {
-        let current = registry.configuration(&guid);
+        let current = registry.global_config(&guid);
         if &current != expected || current.fields.len() != configuration.fields.len() {
             return Err(conflict());
         }

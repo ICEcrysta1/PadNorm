@@ -283,17 +283,17 @@ fn dual_input() -> RawInput {
 #[test]
 fn plugin_button_options_match_the_raw_frame_and_follow_each_pads_press_history() {
     use padnorm_plugin_api::Button;
-    use padnorm_plugin_api::Control;
-    use padnorm_plugin_api::InputState;
+    use padnorm_plugin_api::PhysicalControl;
+    use padnorm_plugin_api::RawInputSnapshot;
 
     let mut input = dual_input();
     set_button(&mut input, GamepadButton::Misc2, 255);
-    let raw = InputState::from(&input);
+    let raw = RawInputSnapshot::from(&input);
     let options = input.capabilities().press_sources().collect::<Vec<_>>();
     assert_eq!(options.len(), 12);
     assert_eq!(raw.buttons.len(), options.len());
     for source in options {
-        let Control::Button(id) = source.control() else {
+        let PhysicalControl::Button(id) = source.control() else {
             unreachable!()
         };
         assert_eq!(serde_json::to_value(&id).unwrap(), source.key());
@@ -305,9 +305,9 @@ fn plugin_button_options_match_the_raw_frame_and_follow_each_pads_press_history(
     assert!(!raw.buttons[&Button::TouchpadSecondLeftTouch].pressed);
     assert_eq!(raw.buttons[&Button::TouchpadSecondWholePress].value, 255);
     input.touchpads.second.update([None; 2]);
-    assert!(InputState::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
+    assert!(RawInputSnapshot::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
     set_button(&mut input, GamepadButton::Misc2, 0);
-    assert!(!InputState::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
+    assert!(!RawInputSnapshot::from(&input).buttons[&Button::TouchpadSecondLeftPress].pressed);
 }
 
 #[test]
@@ -584,7 +584,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
         ).unwrap())
         .unwrap();
     let plugin = registry.button_targets()[0].clone();
-    let stick = registry.sticks()[0].clone();
+    let stick = registry.stick_targets()[0].clone();
     let capabilities = InputCapabilities::new(
         [GamepadButton::South, GamepadButton::Touchpad],
         [],
@@ -656,11 +656,11 @@ fn plugins_without_a_session_skip_input_frame_construction() {
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
         .stick_mut()
-        .plugin = Some(registry.sticks()[0].clone());
+        .plugin = Some(registry.stick_targets()[0].clone());
     layer
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut()
-        .plugin = Some(registry.triggers()[0].clone());
+        .plugin = Some(registry.trigger_targets()[0].clone());
     let mut mapper = Mapper::new(
         profile,
         device.input_capabilities(),
@@ -747,11 +747,11 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(registry.sticks()[0].clone());
+            .plugin = Some(registry.stick_targets()[0].clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
             .trigger_mut()
-            .plugin = Some(registry.triggers()[0].clone());
+            .plugin = Some(registry.trigger_targets()[0].clone());
         layer
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
@@ -839,7 +839,7 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     let trigger = layer
         .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
         .trigger_mut();
-    trigger.plugin = Some(registry.triggers()[0].clone());
+    trigger.plugin = Some(registry.trigger_targets()[0].clone());
     trigger.inner_deadzone = 20.0;
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
@@ -926,7 +926,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     let trigger = profile.layers[0]
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
         .trigger_mut();
-    trigger.plugin = Some(registry.triggers()[0].clone());
+    trigger.plugin = Some(registry.trigger_targets()[0].clone());
     trigger.actuation = Some(50.0);
     trigger.quick_trigger = true;
     let registry = std::sync::Arc::new(registry);
@@ -1052,11 +1052,11 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftStick)
                 .stick_mut()
-                .plugin = Some(registry.sticks()[0].clone());
+                .plugin = Some(registry.stick_targets()[0].clone());
             layer
                 .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
                 .trigger_mut()
-                .plugin = Some(registry.triggers()[0].clone());
+                .plugin = Some(registry.trigger_targets()[0].clone());
             layer.binding_mut(source).unwrap().target = Target::Plugin {
                 plugin: registry.button_targets()[0].clone(),
             };
@@ -1075,7 +1075,7 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
             std::collections::BTreeSet::from([0])
         );
         mapper.apply(input, &[]);
-        let raw = padnorm_plugin_api::InputState::from(&input);
+        let raw = padnorm_plugin_api::RawInputSnapshot::from(&input);
         let mut runtime = Runtime::new(&registry, padnorm_platform::wait::Wake::new().unwrap());
         runtime.submit_input(mapper.plugin_inputs(), true);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -1182,7 +1182,7 @@ fn plugin_local_values_follow_input_arbitration() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        format!("id: example\nguid: {GUID}\nname: {{en: Example}}\nconfig: config.yaml\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: axis, name: {{en: Axis}}}}]\ntriggers: [{{id: pedal, name: {{en: Pedal}}}}]\n"),
+        format!("id: example\nguid: {GUID}\nname: {{en: Example}}\nconfig_file: config.yaml\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: axis, name: {{en: Axis}}}}]\ntriggers: [{{id: pedal, name: {{en: Pedal}}}}]\n"),
     ).unwrap();
     std::fs::write(
         directory.join("config.yaml"),
@@ -1194,8 +1194,8 @@ fn plugin_local_values_follow_input_arbitration() {
     ).unwrap()).unwrap();
     let registry = std::sync::Arc::new(registry);
     let action = registry.button_targets()[0].clone();
-    let axis = registry.sticks()[0].clone();
-    let pedal = registry.triggers()[0].clone();
+    let axis = registry.stick_targets()[0].clone();
+    let pedal = registry.trigger_targets()[0].clone();
 
     for device in DEVICES {
         let mut profile = Profile::default();
@@ -1211,7 +1211,7 @@ fn plugin_local_values_follow_input_arbitration() {
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
-            .plugin = Some(registry.sticks()[1].clone());
+            .plugin = Some(registry.stick_targets()[1].clone());
         profile.layers[0]
             .edit_axis(crate::mapping::gamepad::Axis::RightStick)
             .stick_mut()
@@ -1304,7 +1304,7 @@ fn plugin_local_values_follow_input_arbitration() {
                 [-right, 0.0]
             );
             assert_eq!(
-                frame.binding_config["axis"].values["speed"],
+                frame.bindings["axis"].config["speed"],
                 ConfigValue::Slider(110.0)
             );
             assert_eq!(
@@ -1313,26 +1313,19 @@ fn plugin_local_values_follow_input_arbitration() {
             );
             assert_eq!(
                 frame
-                    .binding_config
+                    .bindings
                     .get("action")
-                    .map(|config| config.values["speed"].clone()),
+                    .map(|config| config.config["speed"].clone()),
                 button_speed.map(ConfigValue::Slider),
             );
             let transported: InputFrame =
                 serde_json::from_slice(&serde_json::to_vec(frame).unwrap()).unwrap();
-            assert_eq!(
-                transported.binding_config.iter().collect::<Vec<_>>(),
-                frame
-                    .binding_config
-                    .iter()
-                    .map(|(id, config)| (id, config.as_ref()))
-                    .collect::<Vec<_>>(),
-            );
+            assert_eq!(transported, *frame);
         }
         for (value, pressed) in [(128, false), (230, true), (160, false), (0, false)] {
             let mut input = RawInput::default();
             set_button(&mut input, GamepadButton::RightTrigger, value);
-            let raw = padnorm_plugin_api::InputState::from(&input);
+            let raw = padnorm_plugin_api::RawInputSnapshot::from(&input);
             mapper.apply(input, &[]);
             let frames = mapper.plugin_inputs();
             let frame = &frames[0].frame;
@@ -1344,14 +1337,14 @@ fn plugin_local_values_follow_input_arbitration() {
                 frame.controls.buttons["action"],
                 ButtonState { pressed, value }
             );
-            assert_eq!(frame.binding_config.contains_key("action"), value != 0);
-            let binding = frame.binding_config.get("pedal");
+            assert_eq!(frame.bindings.contains_key("action"), value != 0);
+            let binding = frame.bindings.get("pedal");
             assert_eq!(
                 binding.map(|binding| binding.source.as_str()),
                 (value != 0).then_some("right_trigger"),
             );
             if let Some(binding) = binding {
-                assert_eq!(binding.values["speed"], ConfigValue::Slider(50.0));
+                assert_eq!(binding.config["speed"], ConfigValue::Slider(50.0));
             }
         }
     }
@@ -1537,7 +1530,7 @@ fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        "id: local\nguid: 00000000-0000-4000-8000-00000000000c\nname: {en: Local}\nconfig: config.yaml\nbuttons: [{id: action, name: {en: Action}}]",
+        "id: local\nguid: 00000000-0000-4000-8000-00000000000c\nname: {en: Local}\nconfig_file: config.yaml\nbuttons: [{id: action, name: {en: Action}}]",
     ).unwrap();
     std::fs::write(
         directory.join("config.yaml"),
@@ -1613,7 +1606,7 @@ fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
             };
             assert_eq!(
                 frame
-                    .binding_config
+                    .bindings
                     .get("action")
                     .map(|config| config.source.as_str()),
                 source
@@ -1860,11 +1853,11 @@ mod shift_tests {
                 profile.layers[1]
                     .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
                     .trigger_mut()
-                    .plugin = Some(registry.triggers()[side].clone());
+                    .plugin = Some(registry.trigger_targets()[side].clone());
                 profile.layers[1]
                     .edit_axis(crate::mapping::gamepad::Axis::RightTrigger)
                     .trigger_mut()
-                    .plugin = Some(registry.triggers()[1 - side].clone());
+                    .plugin = Some(registry.trigger_targets()[1 - side].clone());
                 let mut mapper = Mapper::new(
                     profile,
                     device.input_capabilities(),
@@ -1884,7 +1877,7 @@ mod shift_tests {
                     assert_eq!(values[side], 0);
                     assert_eq!(values[1 - side], 17);
                     if layer == 1 {
-                        let raw = padnorm_plugin_api::InputState::from(&input);
+                        let raw = padnorm_plugin_api::RawInputSnapshot::from(&input);
                         let frames = mapper.plugin_inputs();
                         let frame = &frames[0].frame;
                         assert_eq!(*frame.raw, raw);

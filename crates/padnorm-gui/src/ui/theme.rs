@@ -8,8 +8,8 @@ use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
 use iced_controls::style::system_font_families;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_message::message;
-use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::ThemeAppearance;
 use padnorm_theme::Theme;
 
@@ -97,7 +97,7 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
 }
 
 pub(in crate::ui) fn load(
-    selection: Option<&ControlId>,
+    selection: Option<&PluginItemRef>,
     language: padnorm_core::settings::Language,
 ) -> io::Result<Palette> {
     match selection {

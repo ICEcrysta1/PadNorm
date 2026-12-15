@@ -48,6 +48,7 @@ use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_core::plugins::ButtonTarget;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::StickTarget;
 use padnorm_core::plugins::TriggerTarget;
@@ -60,7 +61,6 @@ use padnorm_i18n::display::sensitivity;
 use padnorm_i18n::message;
 use padnorm_message::ToText;
 use padnorm_plugin_api::ControlDeclaration;
-use padnorm_plugin_api::ControlId;
 use padnorm_plugin_api::Manifest;
 
 use super::super::BindingEdit;
@@ -84,7 +84,7 @@ fn localized_label(value: &impl ToText) -> String {
     padnorm_i18n::render(&value.to_text()).into_owned()
 }
 
-fn plugin_label(key: &ControlId, declaration: Option<(&Manifest, &ControlDeclaration)>) -> String {
+fn plugin_label(key: &PluginItemRef, declaration: Option<(&Manifest, &ControlDeclaration)>) -> String {
     let Some((manifest, control)) = declaration else {
         return message::err_plugin_unloaded(&key.plugin, &key.id);
     };
@@ -672,7 +672,7 @@ fn stick_fields<'a>(
     column![
         axis_plugin_picker(
             palette,
-            registry.sticks(),
+            registry.stick_targets(),
             config.plugin.as_ref(),
             other,
             move |target| plugin_label(target.key(), target.declaration(registry)),
@@ -777,7 +777,7 @@ fn trigger_fields<'a>(
     let mut content = column![
         axis_plugin_picker(
             palette,
-            registry.triggers(),
+            registry.trigger_targets(),
             config.plugin.as_ref(),
             other,
             move |target| plugin_label(target.key(), target.declaration(registry)),

@@ -121,7 +121,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
         panic!("未上报的按键不能进入采样")
     });
     sdl.handle_event(&pressed(SDL_GAMEPAD_BUTTON_MISC6), &mut |_, _| {});
-    let raw = padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample);
+    let raw = padnorm_plugin_api::RawInputSnapshot::from(&sdl.pads[&id.0].sample);
     assert!(raw.touchpads == [None; 2] && raw.gyro.is_none() && raw.accel.is_none());
     assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::East));
     assert!(raw.buttons[&padnorm_plugin_api::Button::Misc6].pressed);
@@ -277,7 +277,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 1, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let sample = &sdl.pads[&id.0].sample;
-    let raw = padnorm_plugin_api::InputState::from(sample);
+    let raw = padnorm_plugin_api::RawInputSnapshot::from(sample);
     let first = raw.touchpads[0].unwrap().contacts[1].unwrap();
     assert_eq!(sample.touchpads.first.contacts, [None, Some(first)]);
     assert_eq!([first.x, first.y], [0.75, 0.25]);
@@ -334,7 +334,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
     assert!(unsafe { motion(joystick, SDL_SENSOR_ACCEL, 2, accel.as_ptr(), 3) });
     sdl.poll(|_, _| {}).unwrap();
     let current = |sdl: &Gamepads| {
-        padnorm_plugin_api::InputState::from(&sdl.pads[&id.0].sample).touchpads[0].unwrap()
+        padnorm_plugin_api::RawInputSnapshot::from(&sdl.pads[&id.0].sample).touchpads[0].unwrap()
     };
     let both = current(&sdl);
     assert_eq!(both.contacts[1].unwrap().id, first.id);
@@ -501,7 +501,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
                 .supports(GamepadButton::Touchpad.into()),
             press.is_none()
         );
-        let raw = padnorm_plugin_api::InputState::from(&pad.sample);
+        let raw = padnorm_plugin_api::RawInputSnapshot::from(&pad.sample);
         assert!(
             raw.buttons
                 .contains_key(&padnorm_plugin_api::Button::TouchpadFirstWholeTouch)
@@ -592,7 +592,7 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
             assert!(unsafe { set_button(joystick, button.0, true) });
             sdl.poll(|_, _| {}).unwrap();
             let sample = &sdl.pads[&id.0].sample;
-            let raw = padnorm_plugin_api::InputState::from(sample);
+            let raw = padnorm_plugin_api::RawInputSnapshot::from(sample);
             assert_eq!(raw.touchpads.map(|p| p.unwrap().pressed.unwrap()), expected);
             assert!(!raw.buttons.contains_key(&padnorm_plugin_api::Button::Misc2));
             assert!(

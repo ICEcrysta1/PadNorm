@@ -8,11 +8,10 @@ use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_message::Text;
 use padnorm_message::message;
-use padnorm_plugin_api::BindingConfig;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
+use padnorm_plugin_api::ConfigValues;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -35,10 +34,10 @@ use crate::mapping::gamepad::controls::axes::CurveParameters;
 use crate::mapping::gamepad::controls::axes::validate_deadzones;
 use crate::mapping::gamepad::controls::touchpad::TouchpadConfig;
 use crate::mapping::gamepad::controls::touchpad::TouchpadRegionConfig;
+use crate::plugins::PluginItemRef;
 use crate::plugins::Registry;
-use crate::plugins::deserialize_control_id;
 use crate::plugins::repair_config_values;
-use crate::plugins::validate_control_id;
+use crate::plugins::validate_item_ref;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PluginSlot {
@@ -57,9 +56,9 @@ impl PluginSlot {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginOverride {
-    #[serde(deserialize_with = "deserialize_control_id")]
-    pub target: ControlId,
-    pub(crate) values: BTreeMap<String, ConfigValue>,
+    #[serde(deserialize_with = "PluginItemRef::deserialize_normalized")]
+    pub target: PluginItemRef,
+    pub(crate) values: ConfigValues,
 }
 
 pub type PluginOverrides = BTreeMap<String, PluginOverride>;
@@ -98,7 +97,7 @@ impl Layer {
         &mut self.plugin_config
     }
 
-    pub fn plugin_target(&self, slot: PluginSlot) -> Option<&ControlId> {
+    pub fn plugin_target(&self, slot: PluginSlot) -> Option<&PluginItemRef> {
         Some(match slot {
             PluginSlot::Axis(axis) => match self.axis(axis) {
                 AxisConfig::Stick(config) => config.plugin.as_ref()?.key(),
@@ -116,10 +115,10 @@ impl Layer {
     pub fn plugin_fields<'a>(
         &'a self,
         slot: PluginSlot,
-        target: &ControlId,
+        target: &PluginItemRef,
         registry: &'a Registry,
     ) -> impl Iterator<Item = ConfigField> + use<'a> {
-        self.plugin_controls(slot, target, registry)
+        self.plugin_controls(&slot.key(), target, registry)
             .map(|(field, control)| ConfigField {
                 control,
                 ..field.clone()
@@ -128,15 +127,15 @@ impl Layer {
 
     fn plugin_controls<'a>(
         &'a self,
-        slot: PluginSlot,
-        target: &ControlId,
+        source: &str,
+        target: &PluginItemRef,
         registry: &'a Registry,
     ) -> impl Iterator<Item = (&'a ConfigField, ConfigControl)> + use<'a> {
         let overrides = self
             .plugin_config()
-            .get(&slot.key())
+            .get(source)
             .filter(|entry| &entry.target == target);
-        registry.local_fields(&target.plugin).map(move |field| {
+        registry.binding_fields(&target.plugin).map(move |field| {
             let mut control = field.control.clone();
             if let Some(value) = overrides.and_then(|entry| entry.values.get(&field.id)) {
                 control.apply_value(value);
@@ -145,25 +144,21 @@ impl Layer {
         })
     }
 
-    pub(crate) fn binding_config(
+    pub(crate) fn binding_values(
         &self,
-        slot: PluginSlot,
-        target: &ControlId,
+        source: &str,
+        target: &PluginItemRef,
         registry: &Registry,
-    ) -> BindingConfig {
-        BindingConfig {
-            source: slot.key(),
-            values: self
-                .plugin_controls(slot, target, registry)
-                .map(|(field, control)| (field.id.clone(), ConfigValue::from(&control)))
-                .collect(),
-        }
+    ) -> ConfigValues {
+        self.plugin_controls(source, target, registry)
+            .map(|(field, control)| (field.id.clone(), ConfigValue::from(&control)))
+            .collect()
     }
 
     pub fn set_plugin_value(
         &mut self,
         slot: PluginSlot,
-        target: ControlId,
+        target: PluginItemRef,
         id: String,
         value: ConfigValue,
         registry: &Registry,
@@ -172,7 +167,7 @@ impl Layer {
             return;
         }
         let Some(field) = registry
-            .local_fields(&target.plugin)
+            .binding_fields(&target.plugin)
             .find(|field| field.id == id)
         else {
             return;
@@ -337,7 +332,7 @@ impl Profile {
                         let values = repair_config_values(entry.get("values"));
                         if !values.is_empty()
                             && let Some(target) = entry.get("target")
-                            && let Ok(target) = deserialize_control_id(target)
+                            && let Ok(target) = PluginItemRef::deserialize_normalized(target)
                         {
                             layer
                                 .plugin_config
@@ -695,7 +690,7 @@ fn merge_region(
 }
 
 fn merge_override(
-    target: &ControlId,
+    target: &PluginItemRef,
     base: Option<&PluginOverride>,
     ours: Option<&PluginOverride>,
     theirs: Option<&PluginOverride>,
@@ -988,7 +983,7 @@ fn filter_control_target(value: &mut SourceValue, content: &str, target_error: &
             .and_then(serde_json::Value::as_str)
     });
     if let [Some(plugin), Some(control)] = fields
-        && let Err(error) = validate_control_id(plugin, control)
+        && let Err(error) = validate_item_ref(plugin, control)
     {
         *target_error = Some(crate::integrations::errors::to_text(&error));
     }

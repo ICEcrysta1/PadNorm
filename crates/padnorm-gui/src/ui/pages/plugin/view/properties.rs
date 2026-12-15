@@ -10,16 +10,15 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text as control_text;
+use padnorm_core::plugins::DiagnosticLevel;
 use padnorm_core::plugins::PluginCapabilities;
-use padnorm_core::plugins::PluginControlKind;
 use padnorm_core::plugins::PluginEntry;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::PluginSource;
-use padnorm_core::plugins::declared_controls;
 use padnorm_core::plugins::repository;
 use padnorm_i18n::display::plugin_id;
 use padnorm_i18n::message;
-use padnorm_plugin_api::DiagnosticLevel;
+use padnorm_plugin_api::ControlKind;
 
 use super::super::Message;
 use super::super::Page;
@@ -37,7 +36,7 @@ impl Page {
         entry: &'a PluginEntry,
     ) -> Option<Element<'a, Message>> {
         let manifest = entry.manifest.as_ref()?;
-        let saved = self.registry().configuration(&manifest.guid);
+        let saved = self.registry().global_config(&manifest.guid);
         if saved.fields.is_empty() {
             return None;
         }
@@ -235,7 +234,7 @@ impl Page {
         }
         let pending = registered.and_then(|manifest| {
             let configuration = self.configurations.get(&entry.directory)?;
-            let saved = self.registry().configuration(&manifest.guid);
+            let saved = self.registry().global_config(&manifest.guid);
             (&saved != configuration).then_some((saved, configuration))
         });
         let (label, icon, tone, foreground, action) = if let Some((saved, configuration)) = pending
@@ -315,11 +314,11 @@ pub(super) fn capabilities(
             .spacing(10)
             .width(Fill);
     if let Some(manifest) = manifest {
-        for (kind, item) in declared_controls(manifest) {
+        for (kind, item) in manifest.controls() {
             let name = match kind {
-                PluginControlKind::Button => message::plugin_buttons(),
-                PluginControlKind::Stick => message::ui_stick(),
-                PluginControlKind::Trigger => message::ui_trigger(),
+                ControlKind::Button => message::plugin_buttons(),
+                ControlKind::Stick => message::ui_stick(),
+                ControlKind::Trigger => message::ui_trigger(),
             };
             capabilities = capabilities.push(detail_row(
                 palette,
