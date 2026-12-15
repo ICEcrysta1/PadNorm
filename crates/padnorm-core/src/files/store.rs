@@ -7,10 +7,10 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use ::files::read_if_present;
-use ::files::read_text;
-use ::files::repair_file;
-use ::files::save_config;
+use fs_kit::read_if_present;
+use fs_kit::read_text;
+use fs_kit::repair_file;
+use fs_kit::save_config;
 use padnorm_message::message;
 
 use crate::integrations::errors::error_at;

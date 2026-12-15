@@ -5,11 +5,11 @@ use std::path::Path;
 use std::time::Duration;
 use std::time::Instant;
 
-use padnorm_wait::WaitOutcome;
-
 use crate::checked_target;
 use crate::io::read_error;
 use crate::read_bytes;
+use crate::wait;
+use crate::wait::WaitOutcome;
 
 /// 原生通知只负责提示目录发生变化，具体变更由调用方重新读取确认。
 pub trait DirectoryNotifications: Sized {
@@ -68,7 +68,7 @@ pub fn directory<B: DirectoryNotifications>(
         };
 
         if let Some(change) = &mut backend {
-            let outcome = padnorm_wait::wait_until(
+            let outcome = wait::wait_until(
                 retry.map(|retry| Instant::now() + retry),
                 WAIT_SLICE,
                 |chunk| change.wait(chunk),
@@ -80,11 +80,11 @@ pub fn directory<B: DirectoryNotifications>(
             change.cancel();
             if outcome.is_err() {
                 backend = None;
-                padnorm_wait::pause(Instant::now() + WAIT_SLICE, WAIT_SLICE, &should_stop);
+                wait::pause(Instant::now() + WAIT_SLICE, WAIT_SLICE, &should_stop);
             }
         } else {
             let deadline = Instant::now() + retry.unwrap_or(POLL_INTERVAL);
-            padnorm_wait::pause(deadline, WAIT_SLICE, &should_stop);
+            wait::pause(deadline, WAIT_SLICE, &should_stop);
         }
     }
 }

@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use files::watch::DirectoryNotifications;
+use fs_kit::watch::DirectoryNotifications;
 
 #[cfg(padnorm_desktop)]
 use crate::backend::directory_watch::ChangeWatch as Backend;

@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-files = { workspace = true }
+fs-kit = { workspace = true }
 mlua = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }

@@ -123,10 +123,10 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
         .profiles
         .push("未登记.yaml".into());
     let settings_path = directory.join("settings.yaml");
-    files::save_file(
+    fs_kit::save_file(
         &settings_path,
         &serde_saphyr::to_string(&settings).unwrap(),
-        files::WriteMode::Overwrite,
+        fs_kit::WriteMode::Overwrite,
     )
     .unwrap();
     Settings::reload_at(&settings_path).unwrap();

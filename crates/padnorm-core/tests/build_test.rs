@@ -4,8 +4,8 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-use files::PathError;
-use files::copy_if_changed;
+use fs_kit::PathError;
+use fs_kit::copy_if_changed;
 use padnorm_platform::filesystem::test_support;
 
 #[test]

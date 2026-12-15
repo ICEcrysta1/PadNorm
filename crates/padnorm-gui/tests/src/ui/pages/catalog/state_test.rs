@@ -358,7 +358,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     assert!(positions[1] < positions[0]);
     let settings_path = directory.join("settings.yaml");
     let before: Settings =
-        serde_saphyr::from_str(&files::read_text(&settings_path).unwrap()).unwrap();
+        serde_saphyr::from_str(&fs_kit::read_text(&settings_path).unwrap()).unwrap();
     assert_eq!(
         before.devices[device.id].profiles,
         ["default.yaml", "A.yaml", "B.yaml"]

@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 padnorm-plugin-api = { workspace = true }
 padnorm-gamepad = { workspace = true }
-padnorm-wait = { workspace = true }
+fs-kit = { workspace = true }
 libloading = { workspace = true }
 sdl3-sys = { workspace = true }
 

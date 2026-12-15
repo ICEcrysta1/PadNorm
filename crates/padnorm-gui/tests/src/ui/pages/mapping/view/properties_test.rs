@@ -76,7 +76,7 @@ fn plugin_labels_follow_the_supplied_registry_snapshot() {
              sticks: [{{id: axis, name: {{en: Stick}}}}]\n\
              triggers: [{{id: pedal, name: {{en: Trigger}}}}]\n"
         );
-        files::save_file(&path, &manifest, files::WriteMode::Overwrite).unwrap();
+        fs_kit::save_file(&path, &manifest, fs_kit::WriteMode::Overwrite).unwrap();
         Registry::load(&root).unwrap()
     };
     let original = load("Original");

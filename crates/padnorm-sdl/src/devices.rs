@@ -213,7 +213,7 @@ impl Gamepads {
         timeout: Duration,
         restarted: bool,
     ) -> io::Result<Option<()>> {
-        padnorm_wait::wait_for(timeout, Duration::from_millis(50), || {
+        fs_kit::wait::wait_for(timeout, Duration::from_millis(50), || {
             self.poll(|_, _| {})?;
             if self.pad(id).is_some() {
                 return Ok(Some(()));

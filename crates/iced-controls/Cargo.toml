@@ -11,7 +11,7 @@ test-support = []
 
 [dependencies]
 deunicode = { workspace = true }
-files = { workspace = true }
+fs-kit = { workspace = true }
 iced = { workspace = true }
 resvg = { workspace = true, features = ["text", "system-fonts", "raster-images"] }
 serde = { workspace = true }

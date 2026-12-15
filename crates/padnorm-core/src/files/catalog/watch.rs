@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use ::files::read_text;
-use ::files::watch::Refresh;
+use fs_kit::read_text;
+use fs_kit::watch::Refresh;
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
@@ -184,7 +184,7 @@ impl CatalogWatch {
         } = self;
         let settings_path = directory.join("settings.yaml");
         let mut settings_error = None;
-        ::files::watch::directory::<ChangeWatch>(&directory, should_stop, || {
+        fs_kit::watch::directory::<ChangeWatch>(&directory, should_stop, || {
             let rev = revision.load(Ordering::Relaxed);
             let started = Instant::now();
             let settings = match Settings::reload_at(&settings_path) {

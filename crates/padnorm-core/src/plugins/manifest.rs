@@ -5,8 +5,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use files::checked_target;
-use files::read_text;
+use fs_kit::checked_target;
+use fs_kit::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::ConfigControl;

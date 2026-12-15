@@ -12,8 +12,8 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use files::checked_target;
-use files::read_text;
+use fs_kit::checked_target;
+use fs_kit::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::ConfigField;

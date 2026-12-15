@@ -94,7 +94,7 @@ pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// 读取 UTF-8 文本，失败时附带路径。
-#[expect(clippy::disallowed_methods, reason = "统一读取 UTF-8 文本并保留路径")]
+#[allow(clippy::disallowed_methods, reason = "统一读取 UTF-8 文本并保留路径")]
 pub fn read_text(path: &Path) -> io::Result<String> {
     fs::read_to_string(path).map_err(|source| read_error(path, source))
 }
@@ -182,7 +182,7 @@ pub fn copy_if_changed(source: &Path, root: &Path, relative: &Path) -> io::Resul
     fs::copy(source, destination).map(|_| ())
 }
 
-#[expect(
+#[allow(
     clippy::disallowed_methods,
     reason = "统一执行排他创建、同步与失败清理"
 )]

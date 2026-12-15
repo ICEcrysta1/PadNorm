@@ -43,7 +43,7 @@ pub fn wait_until<T, E>(
 }
 
 /// 分段睡到截止时间，在每段开始前检查停止标志。
-#[expect(clippy::disallowed_methods, reason = "共用的可中断延时入口")]
+#[allow(clippy::disallowed_methods, reason = "共用的可中断延时入口")]
 pub fn pause(
     deadline: Instant,
     slice: Duration,
@@ -62,7 +62,7 @@ pub fn pause(
 }
 
 /// 有限时间内重试：至少尝试一次，未成功则按间隔睡眠，到期返回最后一次结果。
-#[expect(clippy::disallowed_methods, reason = "设备操作共用的限时重试间隔")]
+#[allow(clippy::disallowed_methods, reason = "共用的限时重试间隔")]
 pub fn retry<T, E>(
     timeout: Duration,
     interval: Duration,
@@ -96,5 +96,5 @@ pub fn wait_for<T>(
 }
 
 #[cfg(test)]
-#[path = "../tests/src/lib_test.rs"]
+#[path = "../tests/src/wait_test.rs"]
 mod tests;

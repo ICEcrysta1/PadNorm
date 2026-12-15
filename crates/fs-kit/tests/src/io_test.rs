@@ -1,4 +1,4 @@
-#![expect(
+#![allow(
     clippy::disallowed_methods,
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
     let root = std::env::temp_dir().join(format!(
-        "padnorm-file-save-{}-{}",
+        "fs-kit-save-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -49,7 +49,7 @@ fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
 #[test]
 fn read_or_create_uses_existing_text_and_preserves_read_errors() {
     let root = std::env::temp_dir().join(format!(
-        "padnorm-file-create-{}-{}",
+        "fs-kit-create-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -92,7 +92,7 @@ fn stream_replaces_target_only_after_the_reader_finishes() {
     }
 
     let root = std::env::temp_dir().join(format!(
-        "padnorm-file-stream-{}-{}",
+        "fs-kit-stream-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

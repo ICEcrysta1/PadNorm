@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "crates/files",
+    "crates/fs-kit",
     "crates/iced-controls",
     "crates/padnorm-app",
     "crates/padnorm-build",
@@ -15,7 +15,6 @@ members = [
     "crates/padnorm-sdl",
     "crates/padnorm-theme",
     "crates/padnorm-viiper",
-    "crates/padnorm-wait",
     "crates/padnorm-windows-support",
 ]
 exclude = ["plugins"]
@@ -30,7 +29,7 @@ publish = false
 
 [workspace.dependencies]
 # 内部
-files = { path = "crates/files", version = "0.1.0" }
+fs-kit = { path = "crates/fs-kit", version = "0.1.0" }
 iced-controls = { path = "crates/iced-controls", version = "0.1.0" }
 padnorm-build = { path = "crates/padnorm-build", version = "0.1.0" }
 padnorm-core = { path = "crates/padnorm-core", version = "0.1.0" }
@@ -42,7 +41,6 @@ padnorm-platform = { path = "crates/padnorm-platform", version = "0.1.0" }
 padnorm-plugin-api = { path = "crates/padnorm-plugin-api", version = "0.1.0" }
 padnorm-theme = { path = "crates/padnorm-theme", version = "0.1.0" }
 padnorm-viiper = { path = "crates/padnorm-viiper", version = "0.1.0" }
-padnorm-wait = { path = "crates/padnorm-wait", version = "0.1.0" }
 
 # 外部
 # 下拉选项统一按原名称或 Unicode 转写定位，不维护逐语言规则。

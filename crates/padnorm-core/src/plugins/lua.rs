@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use files::checked_target;
-use files::read_bytes;
+use fs_kit::checked_target;
+use fs_kit::read_bytes;
 use mlua::Function;
 use mlua::Lua;
 use mlua::LuaSerdeExt;

@@ -10,8 +10,8 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use files::checked_target;
-use files::read_text;
+use fs_kit::checked_target;
+use fs_kit::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
@@ -51,7 +51,7 @@ fn save(
     output: &Output,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    use files::save_config;
+    use fs_kit::save_config;
 
     let path = preferences_path()?;
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。

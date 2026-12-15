@@ -17,6 +17,8 @@ use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use fs_kit::wait::retry;
+use fs_kit::wait::wait_for;
 use padnorm_gamepad::discovery::Connection;
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::discovery::RememberedDevice;
@@ -29,8 +31,6 @@ use padnorm_gamepad::models;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
-use padnorm_wait::retry;
-use padnorm_wait::wait_for;
 use serde::Deserialize;
 use serde::Serialize;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::CM_DISABLE_UI_NOT_OK;

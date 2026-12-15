@@ -871,7 +871,7 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
                 assert!(matches!(&initial, Message::GuiConfig(Ok(config)) if config.debug));
                 assert_eq!(window.update(initial, ready).units(), 0);
 
-                files::save_stream(&path, &[0xff][..]).unwrap();
+                fs_kit::save_stream(&path, &[0xff][..]).unwrap();
                 let invalid = changes.next().await.unwrap();
                 assert!(matches!(&invalid, Message::GuiConfig(Err(_))));
                 drop(window.update(invalid, ready));
@@ -886,7 +886,7 @@ fn gui_debug_change_syncs_sidebar_and_main_page_selection() {
                 assert_eq!(window.title(), "Xbox 360 - PadNorm");
 
                 // 外部关闭 debug 后，侧栏和主页面必须同步清除预览选区。
-                files::save_file(&path, "debug: false\n", files::WriteMode::Overwrite).unwrap();
+                fs_kit::save_file(&path, "debug: false\n", fs_kit::WriteMode::Overwrite).unwrap();
                 let updated = changes.next().await.unwrap();
                 assert!(matches!(&updated, Message::GuiConfig(Ok(config)) if !config.debug));
                 drop(window.update(updated, ready));
@@ -916,7 +916,7 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
         GuiSettings::load_at(&gui_path).unwrap(),
         GuiSettings::default()
     );
-    assert_eq!(files::read_text(&core_path).unwrap(), old_core);
+    assert_eq!(fs_kit::read_text(&core_path).unwrap(), old_core);
 
     let gui = GuiSettings::parse_at(
         &gui_path,
@@ -930,7 +930,7 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
     let invalid = "window:\n  height: -1\n";
     std::fs::write(&gui_path, invalid).unwrap();
     assert!(GuiSettings::load_at(&gui_path).is_err());
-    assert_eq!(files::read_text(&gui_path).unwrap(), invalid);
+    assert_eq!(fs_kit::read_text(&gui_path).unwrap(), invalid);
     std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
@@ -943,7 +943,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
         .build()
         .unwrap();
     let core_path = window.directory.join("settings.yaml");
-    let old_core = files::read_text(&core_path).unwrap();
+    let old_core = fs_kit::read_text(&core_path).unwrap();
     let theme = padnorm_core::plugins::PluginItemRef {
         plugin: "550e8400-e29b-41d4-a716-446655440000".into(),
         id: "theme".into(),
@@ -966,7 +966,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     let saved = GuiSettings::read_at(&gui_path).unwrap();
     assert!(saved.debug);
     assert_eq!(saved.theme, Some(theme));
-    assert_eq!(files::read_text(&core_path).unwrap(), old_core);
+    assert_eq!(fs_kit::read_text(&core_path).unwrap(), old_core);
     assert_eq!(
         saved.window,
         WindowLayout {

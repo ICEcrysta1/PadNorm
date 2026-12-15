@@ -95,7 +95,7 @@ pub fn checked_target(root: Option<&Path>, relative: &Path) -> io::Result<PathBu
     Ok(root.join(relative))
 }
 
-#[expect(
+#[allow(
     clippy::disallowed_methods,
     reason = "文件路径校验统一拒绝链接及重解析点"
 )]

@@ -385,7 +385,7 @@ pub(crate) fn wait_for_output(
     };
     let (vendor, product) = kind.usb_id();
     let identity = format!("VID_{vendor:04X}&PID_{product:04X}");
-    padnorm_wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+    fs_kit::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
         let mut length = 0;
         // 同步查询，句柄和输入输出缓冲区在调用返回前均有效。
         if unsafe {
