@@ -254,38 +254,23 @@ pub fn list_panel<'a, Message: 'a>(
     .into()
 }
 
-/// 右栏内容随同留白滚动，页脚固定并与内容对齐。
+/// 右栏固定标题、选中项和页脚，仅中间的详情滚动并显示渐变。
 pub fn property_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
+    header: impl Into<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
-    let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
-    let editor = panel_scroll(
-        palette,
-        content,
-        Padding::ZERO.top(content_inset).left(padding),
-        palette.panel,
-    );
+    let insets = Padding::new(padding).right(panel_scroll_gutter(palette));
     column![
-        editor,
+        container(header).padding(insets).width(Fill),
+        panel_scroll(palette, content, Padding::ZERO.left(padding), palette.panel),
         container(footer)
-            .padding(
-                Padding::ZERO
-                    .left(padding)
-                    .right(panel_scroll_gutter(palette))
-            )
+            .padding(insets.top(palette.dimensions.property_spacing))
             .width(Fill)
     ]
-    .spacing(palette.dimensions.property_spacing)
-    .padding(Padding {
-        top: scroll_inset,
-        right: 0.0,
-        bottom: padding,
-        left: 0.0,
-    })
     .width(Fill)
     .height(Fill)
     .into()

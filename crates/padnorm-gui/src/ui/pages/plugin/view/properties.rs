@@ -105,6 +105,7 @@ impl Page {
                     control_text::caption(palette, message::plugin_select_hint()),
                 ),
                 space(),
+                space(),
             );
         };
         let manifest = entry.manifest.as_deref();
@@ -221,8 +222,6 @@ impl Page {
             state = state.push(message);
         }
         let mut content = column![
-            details_header(palette, summary),
-            control_layout::divider(palette),
             integration,
             control_layout::divider(palette),
             capabilities,
@@ -305,6 +304,7 @@ impl Page {
         let locked = self.operation.running();
         control_layout::property_panel(
             palette,
+            details_header(palette, summary),
             iced_controls::interaction::lock_input(locked, content),
             iced_controls::interaction::lock_input(locked, footer),
         )

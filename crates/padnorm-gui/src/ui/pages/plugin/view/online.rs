@@ -434,8 +434,6 @@ impl Page {
             Some(plugin_id(&plugin.listing().id)),
         );
         let content = column![
-            details_header(palette, summary),
-            control_layout::divider(palette),
             integration(
                 palette,
                 online_source_name(source),
@@ -482,6 +480,7 @@ impl Page {
         .on_press_with(move || Message::Download(Box::new(plugin.clone())));
         control_layout::property_panel(
             palette,
+            details_header(palette, summary),
             content,
             iced_controls::interaction::lock_input(self.operation.running(), footer),
         )
