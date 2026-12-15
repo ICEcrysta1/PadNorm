@@ -1,5 +1,3 @@
-#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
-
 use iced_controls::interaction::Event;
 use iced_controls::interaction::Shell;
 use iced_controls::interaction::clipboard;
@@ -19,6 +17,27 @@ use iced_controls::style::Theme;
 use super::*;
 use crate::ui::theme;
 
+fn finish_transition<M>(
+    panel: &mut dyn iced_controls::render::overlay::Overlay<M, Theme, Renderer>,
+    renderer: &Renderer,
+    viewport: Size,
+    now: &mut std::time::Instant,
+) {
+    let duration = iced_controls::style::Style::from(theme::Palette::default()).popup_transition.duration;
+    for instant in [*now, *now + duration] {
+        let node = panel.layout(renderer, viewport);
+        panel.update(
+            &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(instant)),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut Vec::new()),
+        );
+    }
+    *now += duration;
+}
+
 #[test]
 #[ignore = "需要GPU的配置菜单消息、关闭及定位回归"]
 fn menu_targets_its_profile_and_closes_after_each_action() {
@@ -34,6 +53,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         ))
         .expect("配置菜单回归需要可用的GPU");
     let viewport = Rectangle::with_size(Size::new(480.0, 320.0));
+    let mut now = std::time::Instant::now();
     let mut menu_size = Size::ZERO;
     for (index, expected) in [
         (0, Action::Rename),
@@ -93,6 +113,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 )
                 .expect("点击三点应打开菜单");
             let panel = overlay.as_overlay_mut();
+            finish_transition(panel, &renderer, viewport.size(), &mut now);
             let panel_node = panel.layout(&renderer, viewport.size());
             menu_size = panel_node.size();
             let content = Layout::new(&panel_node).children().next().unwrap();
@@ -195,16 +216,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     1.5,
                     palette.background,
                 );
-                let path = std::env::temp_dir()
-                    .join(format!("padnorm-profile-menu-{}.png", std::process::id()));
-                resvg::tiny_skia::Pixmap::from_vec(
-                    pixels,
-                    resvg::tiny_skia::IntSize::from_wh(720, 480).unwrap(),
-                )
-                .unwrap()
-                .save_png(&path)
-                .unwrap();
-                println!("配置菜单预览：{}", path.display());
+                assert_eq!(pixels.len(), 720 * 480 * 4);
             }
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
@@ -219,6 +231,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut Shell::new(&mut messages),
                 );
             }
+            finish_transition(panel, &renderer, viewport.size(), &mut now);
         }
         assert!(
             matches!(&messages[..], [Message::ProfileAction(name, action)]
@@ -278,6 +291,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         ) {
             assert!(enabled);
             let panel = overlay.as_overlay_mut();
+            finish_transition(panel, &renderer, viewport.size(), &mut now);
             let panel_node = panel.layout(&renderer, viewport.size());
             assert_eq!(panel_node.size().width, menu_size.width);
             assert!(panel_node.size().height < menu_size.height);
@@ -303,6 +317,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut Shell::new(&mut messages),
                 );
             }
+            finish_transition(panel, &renderer, viewport.size(), &mut now);
         } else {
             assert!(!enabled);
         }
@@ -394,6 +409,7 @@ mod selection {
     #[ignore = "需要GPU的无窗口事件回归"]
     fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
         let palette = crate::ui::theme::Palette::default();
+        let mut now = std::time::Instant::now();
         #[derive(Default)]
         struct Offset(f32, Rectangle);
 
@@ -557,6 +573,7 @@ mod selection {
                 )
                 .unwrap();
             let menu = overlay.as_overlay_mut();
+            super::finish_transition(menu, &renderer, selector_viewport.size(), &mut now);
             let node = menu.layout(&renderer, selector_viewport.size());
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
@@ -571,6 +588,7 @@ mod selection {
                     &mut Shell::new(&mut selected),
                 );
             }
+            super::finish_transition(menu, &renderer, selector_viewport.size(), &mut now);
         }
         assert_eq!(selected, vec![1]);
         assert!(
@@ -752,6 +770,7 @@ mod selection {
             .unwrap();
         assert_eq!(builds.get(), options.len());
         let menu = menu_overlay.as_overlay_mut();
+        super::finish_transition(menu, &renderer, Size::new(640.0, 480.0), &mut now);
         let node = menu.layout(&renderer, Size::new(640.0, 480.0));
         let inside = Point::new(100.0, 100.0);
         let parent = Point::new(250.0, editor_bounds.center_y());
@@ -837,10 +856,10 @@ mod selection {
                         Vector::ZERO,
                     )
                     .unwrap();
-                assert_eq!(
-                    dispatch(menu_overlay.as_overlay_mut(), &event, parent),
-                    (true, true)
-                );
+                let menu = menu_overlay.as_overlay_mut();
+                super::finish_transition(menu, &renderer, Size::new(640.0, 480.0), &mut now);
+                assert_eq!(dispatch(menu, &event, parent), (true, true));
+                super::finish_transition(menu, &renderer, Size::new(640.0, 480.0), &mut now);
             }
             assert!(
                 control

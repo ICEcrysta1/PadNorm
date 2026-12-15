@@ -24,7 +24,6 @@ pub enum Tone {
     WarningOutline,
     Outline,
     Accent,
-    Navigation,
     Text,
     Menu,
     ListEntry,
@@ -105,7 +104,7 @@ pub fn mapping<'a, Message: Clone + 'a>(
     .into()
 }
 
-pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
+fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
     let (background, hover, outline, text) = match tone {
         Tone::Standard => (
             Some(palette.control),
@@ -136,12 +135,6 @@ pub(super) fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style 
             Some(palette.accent_background),
             palette.accent_background,
             palette.blue,
-            palette.blue_text,
-        ),
-        Tone::Navigation => (
-            Some(palette.navigation_background),
-            palette.navigation_background,
-            palette.navigation_background,
             palette.blue_text,
         ),
         Tone::Menu => (

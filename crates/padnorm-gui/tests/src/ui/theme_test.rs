@@ -74,6 +74,40 @@ fn theme_radii_apply_to_each_component_group() {
 }
 
 #[test]
+fn motion_reaches_buttons_reordering_and_controller_effects() {
+    let mut theme = Theme::default();
+    theme.motion.theme_duration_ms = 400;
+    theme.motion.theme_easing = padnorm_theme::Easing::Linear;
+    theme.motion.selection_duration_ms = 250;
+    theme.motion.selection_easing = padnorm_theme::Easing::Linear;
+    theme.motion.toggle_duration_ms = 210;
+    theme.motion.toggle_easing = padnorm_theme::Easing::Linear;
+    theme.motion.popup_duration_ms = 120;
+    theme.motion.popup_easing = padnorm_theme::Easing::Linear;
+    theme.motion.reorder_duration_ms = 320;
+    theme.motion.reorder_easing = padnorm_theme::Easing::EaseOutCubic;
+    theme.motion.controller_flow_period_ms = 9_000;
+    theme.motion.controller_breath_period_ms = 2_500;
+    let mut palette = Palette::default();
+    palette.apply(Palette::from_theme(theme));
+    assert_eq!(palette.revision(), 1);
+    assert_eq!(palette.theme_transition().duration.as_millis(), 400);
+    assert_eq!(palette.theme_transition().easing, Easing::Linear);
+    let style = Style::from(palette);
+    assert_eq!(style.selection_transition.duration.as_millis(), 250);
+    assert_eq!(style.selection_transition.easing, Easing::Linear);
+    assert_eq!(style.toggle_transition.duration.as_millis(), 210);
+    assert_eq!(style.toggle_transition.easing, Easing::Linear);
+    assert_eq!(style.popup_transition.duration.as_millis(), 120);
+    assert_eq!(style.popup_transition.easing, Easing::Linear);
+    assert_eq!(style.reorder_transition.duration.as_millis(), 320);
+    assert_eq!(style.reorder_transition.easing, Easing::EaseOutCubic);
+    let svg = controller_style(palette);
+    assert_eq!(svg.flow_period.as_millis(), 9_000);
+    assert_eq!(svg.breath_period.as_millis(), 2_500);
+}
+
+#[test]
 fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     use iced_controls::input;
     use iced_controls::style::Theme as IcedTheme;

@@ -2,12 +2,15 @@
 
 use std::io;
 use std::ops::Deref;
+use std::time::Duration;
 
 use iced_controls::graphics::SvgStyle;
-use iced_controls::layout::Padding;
+use iced_controls::layout::Rectangle;
 use iced_controls::style::Color;
+use iced_controls::style::Easing;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
+use iced_controls::style::Transition;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_message::message;
@@ -31,7 +34,7 @@ pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
 pub(in crate::ui) struct Palette {
     revision: u64,
     theme: Theme<'static, Color>,
-    pub(in crate::ui) select_menu_insets: Padding,
+    pub(in crate::ui) select_menu_bounds: Option<Rectangle>,
 }
 
 impl Default for Palette {
@@ -54,7 +57,7 @@ impl Palette {
         Self {
             revision: 0,
             theme: theme.map_colors(|[r, g, b]| Color::from_rgb8(r, g, b)),
-            select_menu_insets: Padding::ZERO,
+            select_menu_bounds: None,
         }
     }
 
@@ -66,6 +69,17 @@ impl Palette {
 
     pub(in crate::ui) fn revision(self) -> u64 {
         self.revision
+    }
+
+    pub(super) fn theme_transition(self) -> Transition {
+        transition(self.motion.theme_duration_ms, self.motion.theme_easing)
+    }
+
+    pub(in crate::ui) fn scale_alpha(self, opacity: f32) -> Self {
+        Self {
+            theme: self.theme.map_colors(|color| color.scale_alpha(opacity)),
+            ..self
+        }
     }
 
     #[expect(clippy::disallowed_methods, reason = "将共享主题的字体族转换为 Iced 字体")]
@@ -92,6 +106,8 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
         foreground: palette.controller_foreground,
         outer_glow: palette.controller_glow,
         flow: palette.controller_flow,
+        flow_period: Duration::from_millis(palette.motion.controller_flow_period_ms.into()),
+        breath_period: Duration::from_millis(palette.motion.controller_breath_period_ms.into()),
         inner_glow: Color::TRANSPARENT,
         selection_fill: palette.controller_fill.scale_alpha(0.075),
         selection_glow: palette.controller_inner_glow,
@@ -117,12 +133,28 @@ pub(in crate::ui) fn load(
 #[path = "../../tests/src/ui/theme_test.rs"]
 mod tests;
 
+fn transition(duration_ms: u32, easing: padnorm_theme::Easing) -> Transition {
+    Transition {
+        duration: Duration::from_millis(duration_ms.into()),
+        easing: match easing {
+            padnorm_theme::Easing::Linear => Easing::Linear,
+            padnorm_theme::Easing::EaseInOut => Easing::EaseInOut,
+            padnorm_theme::Easing::EaseOutCubic => Easing::EaseOutCubic,
+        },
+    }
+}
+
 impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
         let mut defaults = Self::default();
-        defaults.dimensions.select_menu_insets = palette.select_menu_insets;
+        defaults.dimensions.select_menu_bounds = palette.select_menu_bounds;
         let radii = palette.radii;
+        let motion = palette.motion;
         Self {
+            selection_transition: transition(motion.selection_duration_ms, motion.selection_easing),
+            toggle_transition: transition(motion.toggle_duration_ms, motion.toggle_easing),
+            popup_transition: transition(motion.popup_duration_ms, motion.popup_easing),
+            reorder_transition: transition(motion.reorder_duration_ms, motion.reorder_easing),
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,
             active_thumb: palette.active_thumb,

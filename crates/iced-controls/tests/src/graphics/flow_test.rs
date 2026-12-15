@@ -100,8 +100,10 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
             pixels: mask,
         }),
         image: image::Handle::from_rgba(extent, extent, texture.into_flattened()),
-        color: Color::TRANSPARENT,
-        falloff_colors: [Color::BLACK, Color::WHITE],
+        style: SvgStyle {
+            outer_glow: Color::WHITE,
+            ..SvgStyle::default()
+        },
         highlight: None,
         full_width: None,
         animation_status: None,

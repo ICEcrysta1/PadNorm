@@ -50,11 +50,8 @@ fn item(
 }
 
 pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> {
-    popup::panel(
-        palette,
-        graphics::operation_icon(action::PLUS, 16, palette.text),
-        6,
-        enabled,
+    let items = move |opacity| {
+        let palette = palette.scale_alpha(opacity);
         column![
             item(
                 palette,
@@ -72,7 +69,14 @@ pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> 
             ),
         ]
         .spacing(4)
-        .width(164),
+        .width(164)
+    };
+    popup::panel(
+        palette,
+        graphics::operation_icon(action::PLUS, 16, palette.text),
+        6,
+        enabled,
+        items,
     )
 }
 
@@ -81,26 +85,19 @@ pub(super) fn view(
     name: &str,
     enabled: bool,
     can_delete: bool,
-) -> Element<'static, Message> {
+) -> Element<'_, Message> {
     let protected = is_default_profile(name);
-    let action_item = |title, data, action, allowed: bool, danger| {
-        item(
-            palette,
-            title,
-            data,
-            allowed.then(|| Message::ProfileAction(name.to_owned(), action)),
-            danger,
-        )
-    };
-    popup::panel(
-        palette,
-        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
-            1.0_f32
-        } else {
-            0.4_f32
-        }),
-        6,
-        enabled,
+    let items = move |opacity| {
+        let palette = palette.scale_alpha(opacity);
+        let action_item = |title, data, action, allowed: bool, danger| {
+            item(
+                palette,
+                title,
+                data,
+                allowed.then(|| Message::ProfileAction(name.to_owned(), action)),
+                danger,
+            )
+        };
         column![
             action_item(
                 message::profile_rename(),
@@ -140,7 +137,18 @@ pub(super) fn view(
             ),
         ]
         .spacing(4)
-        .width(164),
+        .width(164)
+    };
+    popup::panel(
+        palette,
+        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
+            1.0_f32
+        } else {
+            0.4_f32
+        }),
+        6,
+        enabled,
+        items,
     )
 }
 

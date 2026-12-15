@@ -1,19 +1,44 @@
-//! 受控分段按钮、选中状态与默认外观。
+//! 横向分段按钮和纵向导航，选中底色在按钮之间滑动。
 
 use std::fmt::Display;
 
+use iced::Animation;
 use iced::Border;
+use iced::Color;
+use iced::Element;
+use iced::Event;
 use iced::Fill;
+use iced::Length;
 use iced::Padding;
 use iced::Pixels;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::Vector;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::overlay;
+use iced::advanced::renderer;
+use iced::advanced::widget;
+use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
+use iced::mouse;
+use iced::widget::Column;
 use iced::widget::Container;
 use iced::widget::Row;
 use iced::widget::container;
 use iced::widget::text;
+use iced::window;
 
 use crate::button;
 use crate::button::Tone;
 use crate::style::Style;
+use crate::style::Transition;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Appearance {
@@ -45,10 +70,15 @@ where
         (palette.text_size, palette.text_line_height)
     };
 
-    let buttons = options.iter().copied().map(|option| {
-        let selected = is_selected(option);
-        button::view(
-            palette,
+    let mut selected = Vec::new();
+    let buttons = options.iter().copied().enumerate().map(|(index, option)| {
+        let text_color = if is_selected(option) {
+            selected.push(index);
+            palette.text_bright
+        } else {
+            palette.text
+        };
+        button::raw(
             container(
                 text(option.to_string())
                     .font(palette.font)
@@ -56,25 +86,33 @@ where
                     .line_height(Pixels(line_height)),
             )
             .center(Fill),
-            if selected {
-                Tone::Accent
-            } else {
-                Tone::Outline
-            },
         )
         .width(Fill)
         .height(height)
         .padding(Padding::ZERO)
         .on_press_maybe(on_press(option))
-        .style(move |_, status| style(palette, appearance, selected, status))
+        .style(move |_, status| button::Style {
+            text_color: if status == button::Status::Disabled {
+                palette.text.scale_alpha(0.45)
+            } else {
+                text_color
+            },
+            ..button::Style::default()
+        })
         .into()
     });
 
-    container(
-        Row::with_children(buttons)
+    container(Element::new(Group {
+        buttons: Row::with_children(buttons)
             .spacing(palette.dimensions.segmented_spacing)
-            .width(Fill),
-    )
+            .width(Fill)
+            .into(),
+        selected,
+        background: palette.control_hover,
+        hover: Some(palette.control),
+        border: Border::default().rounded(palette.segment_radius),
+        transition: palette.selection_transition,
+    }))
     .width(Fill)
     .padding(padding)
     .style(move |_| container::Style {
@@ -82,51 +120,222 @@ where
             Appearance::Inset => Some(palette.background.into()),
             Appearance::Tabs => Some(palette.panel.into()),
         },
-        border: Border {
-            radius: palette.segment_group_radius,
-            ..Border::default()
-        },
+        border: Border::default().rounded(palette.segment_group_radius),
         ..container::Style::default()
     })
 }
 
-fn style(
-    palette: Style,
-    appearance: Appearance,
-    selected: bool,
-    status: button::Status,
-) -> button::Style {
-    let mut style = button::style(
-        palette,
-        if selected {
-            Tone::Accent
-        } else {
-            Tone::Outline
+/// 纵向导航与分段按钮共用选中动画，调用方提供各项的选中状态、内容和消息。
+pub fn navigation<'a, Message: Clone + 'a>(
+    palette: impl Into<Style>,
+    items: impl IntoIterator<Item = (bool, Element<'a, Message>, Message)>,
+    padding: impl Into<Padding>,
+    spacing: f32,
+) -> Element<'a, Message> {
+    let palette = palette.into();
+    let padding = padding.into();
+    let mut selected = Vec::new();
+    let buttons = items
+        .into_iter()
+        .enumerate()
+        .map(|(index, (active, content, message))| {
+            let button = if active {
+                selected.push(index);
+                button::raw(content).style(move |_, _| button::Style {
+                    text_color: palette.blue_text,
+                    ..button::Style::default()
+                })
+            } else {
+                button::view(palette, content, Tone::Text)
+            };
+            button
+                .width(Fill)
+                .height(palette.dimensions.control_height)
+                .padding(padding)
+                .on_press(message)
+                .into()
+        });
+    Element::new(Group {
+        buttons: Column::with_children(buttons).spacing(spacing).into(),
+        selected,
+        background: palette.navigation_background,
+        hover: None,
+        border: Border {
+            color: palette.navigation_background,
+            width: palette.dimensions.outline_width,
+            radius: palette.button_radius,
         },
-        status,
-    );
+        transition: palette.selection_transition,
+    })
+}
 
-    let background = if selected {
-        palette.control_hover
-    } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-        palette.control
-    } else if matches!(appearance, Appearance::Tabs) {
-        palette.panel
-    } else {
-        palette.background
-    };
-    style.background = Some(background.into());
-    style.text_color = if selected {
-        palette.text_bright
-    } else {
-        palette.text
-    };
-    style.border.width = 0.0;
-    style.border.radius = palette.segment_radius;
+struct Group<'a, Message> {
+    buttons: Element<'a, Message>,
+    selected: Vec<usize>,
+    background: Color,
+    hover: Option<Color>,
+    border: Border,
+    transition: Transition,
+}
 
-    if matches!(status, button::Status::Disabled) {
-        style.text_color = palette.text.scale_alpha(0.45);
+struct Slide {
+    transition: Transition,
+    animation: Option<Animation<f32>>,
+    offset: f32,
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for Group<'_, Message> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Slide>()
     }
 
-    style
+    fn state(&self) -> tree::State {
+        tree::State::new(Slide {
+            transition: self.transition,
+            animation: None,
+            offset: 0.0,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.buttons.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let count = tree.children.len();
+        self.buttons.as_widget().diff(tree);
+        let slide = tree.state.downcast_mut::<Slide>();
+        if tree.children.len() != count
+            || self.selected.len() != 1
+            || slide.transition != self.transition
+        {
+            slide.transition = self.transition;
+            slide.animation = None;
+            slide.offset = 0.0;
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.buttons.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.buttons.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        self.buttons
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.buttons.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let &[index] = self.selected.as_slice()
+        {
+            // 保留连续的选项下标，改选时从当前帧转向，缩放时跟随新的布局。
+            let target = index as f32;
+            let slide = tree.state.downcast_mut::<Slide>();
+            let animation = slide.animation.get_or_insert_with(|| {
+                Animation::new(target)
+                    .duration(self.transition.duration)
+                    .easing(self.transition.easing)
+            });
+            animation.go_mut(target, *now);
+            slide.offset = animation.interpolate_with(std::convert::identity, *now) - target;
+            if animation.is_animating(*now) && layout.bounds().intersects(viewport) {
+                shell.request_redraw();
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.buttons
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'a>(
+        &'a mut self,
+        tree: &'a mut Tree,
+        layout: Layout<'a>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
+        self.buttons
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if !layout.bounds().intersects(viewport) {
+            return;
+        }
+        let quad = |bounds| renderer::Quad {
+            bounds,
+            border: self.border,
+            ..renderer::Quad::default()
+        };
+        // 悬停底色在滑块下方，指针经过中间项时不会截断高亮。
+        if let Some(color) = self.hover
+            && let Some(item) = layout.children().find(|item| cursor.is_over(item.bounds()))
+            && self.mouse_interaction(tree, layout, cursor, viewport, renderer)
+                == mouse::Interaction::Pointer
+        {
+            renderer.fill_quad(quad(item.bounds()), color);
+        }
+        let offset = tree.state.downcast_ref::<Slide>().offset;
+        for &index in &self.selected {
+            let mut bounds = layout.child(index).bounds();
+            if offset != 0.0 {
+                let step = layout.child(1).position() - layout.child(0).position();
+                bounds = bounds + step * offset;
+            }
+            renderer.fill_quad(quad(bounds), self.background);
+        }
+        self.buttons
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
 }

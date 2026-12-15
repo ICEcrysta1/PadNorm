@@ -1,8 +1,14 @@
-use iced::Size;
+use iced::Color;
+use iced::advanced::clipboard;
+use iced::advanced::renderer::Headless;
+use iced::time::Instant;
+use iced::window::RedrawRequest::NextFrame;
+use iced::window::RedrawRequest::Wait;
 
 use super::*;
-use crate::layout::Length;
 use crate::style::Dimensions;
+use crate::style::Easing;
+use crate::tests::headless_renderer;
 
 #[test]
 fn track_dimensions_can_be_overridden_for_one_instance() {
@@ -25,4 +31,68 @@ fn track_dimensions_can_be_overridden_for_one_instance() {
         defaults.as_widget().size(),
         Size::new(Length::Fixed(30.0), Length::Fixed(18.0))
     );
+}
+
+#[test]
+#[ignore = "需要 GPU 的开关换向与颜色同步回归"]
+fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
+    let mut renderer = headless_renderer();
+    let mut style = Style {
+        control_outline: Color::BLACK,
+        accent_emphasis: [1.0, 0.0, 0.0].into(),
+        text: [0.0, 1.0, 0.0].into(),
+        active_thumb: [0.0, 1.0, 1.0].into(),
+        ..Style::default()
+    };
+    style.toggle_transition.easing = Easing::Linear;
+    let half = style.toggle_transition.duration / 2;
+    let start = Instant::now();
+    let viewport = Rectangle::with_size(style.dimensions.toggle_track_size);
+    let mut tree = Tree::empty();
+    let mut frame = |value, step| {
+        let mut control = view(style, value, Some(()));
+        tree.diff(&control);
+        let node = control.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, viewport.size()),
+        );
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        control.as_widget_mut().update(
+            &mut tree,
+            &Event::Window(window::Event::RedrawRequested(start + half * step)),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &viewport,
+        );
+        renderer.reset(viewport);
+        control.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &viewport,
+        );
+        let pixels = Headless::screenshot(&mut renderer, Size::new(30, 18), 1.0, Color::BLACK);
+        // 绿色定位滑块，轨道红色和滑块蓝色应同步变化。
+        let row = &pixels.as_chunks::<4>().0[9 * 30..10 * 30];
+        let left = row.iter().position(|p| p[1] > 200).unwrap();
+        (left, row[28][0], row[left + 6][2], shell.redraw_request())
+    };
+    let off = frame(false, 0);
+    assert_eq!(off, (3, 0, 0, Wait));
+    assert_eq!(frame(true, 0), (3, 0, 0, NextFrame));
+    let middle = frame(true, 1);
+    assert!(matches!(middle, (9, 1..=254, 1..=254, NextFrame)));
+    assert_eq!(middle.1, middle.2);
+    assert_eq!(frame(false, 1), middle);
+    assert_eq!(frame(false, 3), off);
+    frame(true, 4);
+    assert_eq!(frame(true, 6), (15, 255, 255, Wait));
 }

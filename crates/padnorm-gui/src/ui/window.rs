@@ -12,15 +12,18 @@ use std::time::Duration;
 use fs_kit::watch;
 use fs_kit::watch::Refresh;
 use iced_controls::Element;
+use iced_controls::graphics::theme_reveal;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Size;
+use iced_controls::layout::Vector;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
 use iced_controls::layout::panel as control_panel;
 use iced_controls::layout::responsive;
+use iced_controls::layout::stack;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::SinkExt;
@@ -29,6 +32,7 @@ use iced_controls::runtime::futures::StreamExt;
 use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
+use iced_controls::style::Style;
 use iced_controls::style::Theme;
 use padnorm_core::app::Session;
 use padnorm_core::app::Shutdown;
@@ -49,6 +53,7 @@ use super::display::Screen;
 use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
+use super::theme::Palette;
 use super::titlebar;
 
 const BODY_PADDING: f32 = 8.0;
@@ -233,6 +238,7 @@ struct Window {
     titlebar: titlebar::Titlebar,
     left_sidebar: left::Sidebar,
     main_page: main::MainPage,
+    theme_change: Option<ThemeChange>,
     screen: Screen,
     panels: Panels,
     panels_size: Size,
@@ -240,6 +246,11 @@ struct Window {
     directory: PathBuf,
     gui_config: Result<GuiSettings, Text>,
     errors: mpsc::Sender<io::Error>,
+}
+
+enum ThemeChange {
+    Capturing(Box<Palette>),
+    Revealing(window::Screenshot),
 }
 
 async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output) {
@@ -262,6 +273,7 @@ async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output)
 #[derive(Debug, Clone)]
 enum Message {
     Exit,
+    ThemeFrame(u64, Option<window::Screenshot>),
     Titlebar(titlebar::Message),
     LeftSidebar(left::Message),
     MainPage(main::Message),
@@ -322,6 +334,7 @@ pub(super) fn run(
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
                     left_sidebar: left_sidebar.clone(),
                     main_page,
+                    theme_change: None,
                     screen: screen.clone(),
                     panels: panels.clone(),
                     panels_size: Size::new(size.width - 2.0 * BODY_PADDING, size.height),
@@ -352,7 +365,7 @@ pub(super) fn run(
     })
     .theme(Theme::Dark)
     .style(|window, _| {
-        let palette = window.main_page.palette();
+        let palette = window.visible_palette();
         iced_controls::style::theme::Style {
             background_color: if padnorm_platform::window::CLIENT_TITLEBAR {
                 Color::TRANSPARENT
@@ -431,6 +444,13 @@ fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> 
 }
 
 impl Window {
+    fn visible_palette(&self) -> Palette {
+        match &self.theme_change {
+            Some(ThemeChange::Capturing(previous)) => **previous,
+            _ => self.main_page.palette(),
+        }
+    }
+
     fn title(&self) -> String {
         self.left_sidebar.selected_name().map_or_else(
             || APP_NAME.to_owned(),
@@ -442,7 +462,8 @@ impl Window {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        match message {
+        let previous = self.main_page.palette();
+        let task = match message {
             Message::Exit if !self.closing => {
                 self.closing = true;
                 stop_refreshes();
@@ -471,6 +492,12 @@ impl Window {
                     .chain(iced_controls::runtime::exit())
             }
             Message::Exit => Task::none(),
+            Message::ThemeFrame(revision, frame) => {
+                if revision == previous.revision() && !self.closing {
+                    self.theme_change = frame.map(ThemeChange::Revealing);
+                }
+                Task::none()
+            }
             Message::MainPage(_)
             | Message::LeftSidebar(_)
             | Message::Display(_)
@@ -480,7 +507,7 @@ impl Window {
             {
                 Task::none()
             }
-            Message::MainPage(message) => self.update_main_page(message),
+            Message::MainPage(message) => self.main_page.update(message).map(Message::MainPage),
             Message::Display(events) => self.apply_display_events(events),
             Message::GuiConfig(result) if result != self.gui_config => {
                 self.gui_config = result.clone();
@@ -524,32 +551,43 @@ impl Window {
                     .map(Message::MainPage);
                 Task::batch([navigation, selection])
             }
-            Message::Titlebar(message) => {
-                let palette = self.main_page.palette();
-                match self.titlebar.update(palette, message) {
-                    Ok(task) => task.map(Message::Titlebar),
-                    Err(error) => {
-                        let _ = self.errors.send(io::Error::other(error));
-                        self.update(Message::Exit, wait_for_core)
-                    }
+            Message::Titlebar(message) => match self.titlebar.update(previous, message) {
+                Ok(task) => task.map(Message::Titlebar),
+                Err(error) => {
+                    let _ = self.errors.send(io::Error::other(error));
+                    self.update(Message::Exit, wait_for_core)
                 }
-            }
-        }
-    }
-
-    fn update_main_page(&mut self, message: main::Message) -> Task<Message> {
-        let palette = self.main_page.palette();
-        let task = self.main_page.update(message).map(Message::MainPage);
+            },
+        };
         let next = self.main_page.palette();
-        let theme_task = self
+        let ready = self.titlebar.is_ready();
+        if self.closing || (ready && next.revision() == previous.revision()) {
+            return task;
+        }
+        let titlebar = self
             .titlebar
             .update_theme(
                 next,
                 self.main_page.theme_loading(),
-                palette.background != next.background,
+                previous.background != next.background,
             )
             .map(Message::Titlebar);
-        Task::batch([task, theme_task])
+        if !ready || next.motion.theme_duration_ms == 0 {
+            self.theme_change = None;
+            return Task::batch([task, titlebar]);
+        }
+        // 回读完成前继续显示旧配色，避免新界面先闪现一帧。
+        if !matches!(self.theme_change, Some(ThemeChange::Capturing(_))) {
+            self.theme_change = Some(ThemeChange::Capturing(Box::new(previous)));
+        }
+        let revision = next.revision();
+        let capture = window::latest().then(move |id| match id {
+            Some(id) => {
+                window::screenshot(id).map(move |frame| Message::ThemeFrame(revision, Some(frame)))
+            }
+            None => Task::done(Message::ThemeFrame(revision, None)),
+        });
+        Task::batch([task, titlebar, capture])
     }
 
     fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
@@ -594,9 +632,13 @@ impl Window {
                     revision,
                     started,
                     snapshot,
-                } => tasks.push(self.update_main_page(main::Message::Catalog(
-                    catalog::Message::Synced(id, revision, started, snapshot),
-                ))),
+                } => tasks.push(
+                    self.main_page
+                        .update(main::Message::Catalog(catalog::Message::Synced(
+                            id, revision, started, snapshot,
+                        )))
+                        .map(Message::MainPage),
+                ),
                 Event::Notification(_) | Event::Diagnostic { .. } => {}
             }
         }
@@ -650,10 +692,10 @@ impl Window {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let palette = self.main_page.palette();
+        let palette = self.visible_palette();
         let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
         let body_padding = Padding::new(BODY_PADDING).top(0.0);
-        let panel_insets = body_padding.top(titlebar.map_or(0.0, |bar| bar.height));
+        let origin = Vector::new(body_padding.left, titlebar.map_or(0.0, |bar| bar.height));
         let panels = responsive(move |size| {
             let two_panel = matches!(
                 self.main_page.active,
@@ -664,18 +706,28 @@ impl Window {
             } else {
                 &self.panels.state
             };
-            pane_grid(state, |_, panel, _| {
+            let min_size = MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH);
+            let regions = state.layout().pane_regions(PANE_SPACING, min_size, size);
+            let dimensions = Style::from(palette).dimensions;
+            pane_grid(state, |pane, panel, _| {
+                // 下拉可覆盖同一面板的固定标题和页脚，不能越过面板内容边缘。
+                let padding = match panel {
+                    Panel::Left | Panel::Main => dimensions.list_padding,
+                    Panel::Right => dimensions.property_padding,
+                };
+                let mut palette = palette;
+                palette.select_menu_bounds = Some((regions[&pane] + origin).shrink(padding));
                 let content = match panel {
                     Panel::Left => self.left_sidebar.view(
                         palette,
                         self.main_page.active,
-                        self.main_page.profiles().map(Message::MainPage),
+                        self.main_page.profiles(palette).map(Message::MainPage),
                         Message::LeftSidebar,
                     ),
-                    Panel::Main => self.main_page.view().map(Message::MainPage),
+                    Panel::Main => self.main_page.view(palette).map(Message::MainPage),
                     Panel::Right => Element::from(control_panel(
                         palette,
-                        self.main_page.properties(panel_insets),
+                        self.main_page.properties(palette),
                         palette.panel,
                     ))
                     .map(Message::MainPage),
@@ -683,7 +735,7 @@ impl Window {
                 pane_grid::Content::new(content)
             })
             .spacing(PANE_SPACING)
-            .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
+            .min_size(min_size)
             .style(move |iced_theme| {
                 let mut style = pane_grid::default(iced_theme);
                 style.hovered_split.color = palette.drag_handle;
@@ -714,7 +766,15 @@ impl Window {
         } else {
             body.into()
         };
-        sensor(content).on_resize(Message::WindowSizeChanged).into()
+        let mut layers = stack![content];
+        if let Some(ThemeChange::Revealing(frame)) = &self.theme_change {
+            layers = layers.push(theme_reveal(
+                frame,
+                palette.theme_transition(),
+                Message::ThemeFrame(palette.revision(), None),
+            ));
+        }
+        sensor(layers).on_resize(Message::WindowSizeChanged).into()
     }
 }
 

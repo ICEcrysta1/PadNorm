@@ -1005,6 +1005,7 @@ fn curve_fields(
     column![
         count,
         iced_controls::reorder::reorder_column(
+            palette,
             rows,
             9.0,
             iced_controls::reorder::ReorderDrag::Disabled

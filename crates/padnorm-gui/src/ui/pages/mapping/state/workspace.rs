@@ -18,6 +18,7 @@ use crate::ui::pages::main;
 pub(in crate::ui) struct Workspace {
     output: Output,
     pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
+    pub(in crate::ui::pages::mapping) previous: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
     capabilities: Option<InputCapabilities>,
 }
@@ -32,6 +33,7 @@ impl Workspace {
         Self {
             output,
             selected: None,
+            previous: None,
             pages: BTreeMap::new(),
             capabilities: None,
         }
@@ -44,7 +46,26 @@ impl Workspace {
         capabilities: Option<InputCapabilities>,
         catalog: &Catalog,
     ) {
-        self.selected = device.map(|device| device.id);
+        let selected = device.map(|device| device.id);
+        // 快速连切时，尚未出图的中间设备不能取代最后可见的设备。
+        if self.selected != selected {
+            self.previous = self
+                .selected
+                .filter(|id| {
+                    self.pages
+                        .get(id)
+                        .is_some_and(|page| page.diagram.has_frame())
+                })
+                .or(self.previous)
+                .filter(|id| selected.is_some_and(|next| next != *id));
+            self.selected = selected;
+            // 草稿按型号保留，手柄图只留当前和上一个已出图的型号。
+            for (&id, page) in &mut self.pages {
+                if Some(id) != selected {
+                    page.diagram.deactivate(Some(id) == self.previous);
+                }
+            }
+        }
         self.capabilities = capabilities;
         if let Some(device) = device
             && let Some(baseline) = catalog.snapshot(device.id)
@@ -118,6 +139,10 @@ impl Workspace {
         registry: &Registry,
     ) -> Task<main::Message> {
         let Message::ButtonMapping(device, message) = message;
+        if matches!(message, mapping::Message::DiagramRequested(_)) && self.selected != Some(device)
+        {
+            return Task::none();
+        }
         if matches!(message, mapping::Message::Save) {
             return self.save(device, catalog).map(main::Message::Mapping);
         }
@@ -144,15 +169,16 @@ impl Workspace {
         let Some(baseline) = catalog.snapshot(device) else {
             return Task::none();
         };
-        self.pages
-            .get_mut(device)
-            .map(|page| {
-                page.update(message, baseline, registry)
-                    .map(move |message| {
-                        main::Message::Mapping(Message::ButtonMapping(device, message))
-                    })
-            })
-            .unwrap_or_else(Task::none)
+        let Some(page) = self.pages.get_mut(device) else {
+            return Task::none();
+        };
+        let ready = matches!(message, mapping::Message::DiagramReady(_));
+        let task = page.update(message, baseline, registry);
+        // 两个型号共用两份缓存，不能给每个型号再各留一套旧配色。
+        if ready && self.previous.is_some() {
+            page.diagram.retain_frame();
+        }
+        task.map(move |message| main::Message::Mapping(Message::ButtonMapping(device, message)))
     }
 }
 

@@ -18,6 +18,7 @@ use iced::Theme;
 use iced::Vector;
 use iced::advanced::Clipboard;
 use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
@@ -173,7 +174,7 @@ where
         let label = label(option);
         let row = option_row(
             row![
-                icon(option.clone()).view(icon_size, 1.0),
+                Graphic::square(icon(option.clone()), icon_size).inherit_opacity(),
                 text(label.clone())
                     .font(palette.font)
                     .size(palette.text_size)
@@ -214,7 +215,12 @@ fn option_row<'a, Message: 'a>(
     button::raw(content).width(Fill).padding(padding)
 }
 
-fn option_style(palette: Style, status: button::Status, is_selected: bool) -> button::Style {
+fn option_style(
+    palette: Style,
+    status: button::Status,
+    is_selected: bool,
+    opacity: f32,
+) -> button::Style {
     button::Style {
         background: Some(
             if matches!(status, button::Status::Hovered | button::Status::Pressed) {
@@ -222,15 +228,17 @@ fn option_style(palette: Style, status: button::Status, is_selected: bool) -> bu
             } else if is_selected {
                 palette.accent_background
             } else {
-                palette.background
+                Color::TRANSPARENT
             }
+            .scale_alpha(opacity)
             .into(),
         ),
         text_color: if is_selected {
             palette.blue_text
         } else {
             palette.text_primary
-        },
+        }
+        .scale_alpha(opacity),
         border: Border {
             radius: palette.select_option_radius,
             ..Border::default()
@@ -239,10 +247,66 @@ fn option_style(palette: Style, status: button::Status, is_selected: bool) -> bu
     }
 }
 
+pub(super) struct Dropdown {
+    pub(super) scrollbar: Scrollbar,
+    pub(super) insets: Padding,
+    pub(super) opacity: Rc<Cell<f32>>,
+    pub(super) down: bool,
+    background: Color,
+    border: Border,
+}
+
+impl Dropdown {
+    pub(super) fn draw_join(&self, renderer: &mut Renderer, bounds: Rectangle, clip: Rectangle) {
+        let half = bounds.height / 2.0;
+        let (extend, trim) = if self.down {
+            (Padding::ZERO.bottom(half), Padding::ZERO.top(half))
+        } else {
+            (Padding::ZERO.top(half), Padding::ZERO.bottom(half))
+        };
+        if let Some(join) = bounds.shrink(trim).intersection(&clip) {
+            self.frame(renderer, bounds.expand(extend), join);
+        }
+    }
+
+    /// 只改变显示范围，保持长列表的排版、滚动位置和键盘焦点。
+    pub(super) fn visible(&self, bounds: Rectangle) -> Rectangle {
+        let height = bounds.height * self.opacity.get();
+        Rectangle {
+            y: if self.down {
+                bounds.y
+            } else {
+                bounds.y + bounds.height - height
+            },
+            height,
+            ..bounds
+        }
+    }
+
+    /// 触发器和列表分层绘制同一外框，连接处只保留触发器自己的圆角描边。
+    pub(super) fn frame(&self, renderer: &mut Renderer, bounds: Rectangle, clip: Rectangle) {
+        let opacity = self.opacity.get();
+        renderer.with_layer(clip, |renderer| {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds,
+                    border: Border {
+                        color: self.border.color.scale_alpha(opacity),
+                        ..self.border
+                    },
+                    ..renderer::Quad::default()
+                },
+                self.background.scale_alpha(opacity),
+            );
+        });
+    }
+}
+
 fn menu<'a, Message: 'a>(
     palette: Style,
     radius: Radius,
     rows: Column<'a, Message>,
+    opacity: Rc<Cell<f32>>,
 ) -> Content<'a, Message> {
     // 选项底色只能矩形裁切，给弧角和描边留出足够的内边距。
     let outline = palette.dimensions.outline_width;
@@ -278,25 +342,27 @@ fn menu<'a, Message: 'a>(
             bottom,
             left: padding.left.max(inset),
         })
-        .style(move |_| container::Style {
-            background: Some(palette.background.into()),
+        .into();
+    Content {
+        element,
+        dropdown: Some(Dropdown {
+            opacity,
+            insets: Padding::ZERO.top(top).bottom(bottom),
+            down: true,
+            background: palette.background,
             border: Border {
                 color: palette.control_outline,
                 width: outline,
                 radius,
             },
-            ..container::Style::default()
-        })
-        .into();
-    Content {
-        element,
-        scrollbar: Some(Scrollbar {
-            top: edge_inset - top,
-            bottom: edge_inset - bottom,
-            margin,
-            width: palette.dimensions.scrollbar_width,
-            color: palette.drag_handle,
-            radius: palette.scrollbar_radius,
+            scrollbar: Scrollbar {
+                top: edge_inset - top,
+                bottom: edge_inset - bottom,
+                margin,
+                width: palette.dimensions.scrollbar_width,
+                color: palette.drag_handle,
+                radius: palette.scrollbar_radius,
+            },
         }),
     }
 }
@@ -322,20 +388,22 @@ where
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
     let build_menu = move |anchor: Anchor| {
-        let Some(menu_select) = menu_select else {
+        let Some(menu_select) = &menu_select else {
             return Content {
                 element: space().into(),
-                scrollbar: None,
+                dropdown: None,
             };
         };
         let focus = Rc::new(Cell::new(None));
+        let opacity = Rc::new(Cell::new(anchor.opacity));
         let mut labels = Vec::with_capacity(menu_options.len());
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
-            let select = Rc::clone(&menu_select);
+            let select = Rc::clone(menu_select);
             let (label, row) = row(option);
             labels.push(label);
             let focused = Rc::clone(&focus);
+            let opacity = Rc::clone(&opacity);
             let selected = menu_selection.as_ref() == Some(option);
             row.on_press_with(move || select(options[index].clone()))
                 .style(move |_, status| {
@@ -343,6 +411,7 @@ where
                         palette,
                         status,
                         focused.get().map_or(selected, |item| item == index),
+                        opacity.get(),
                     )
                 })
                 .into()
@@ -351,6 +420,7 @@ where
             palette,
             anchor.trigger_radius(palette.select_trigger_radius),
             Column::with_children(rows).width(Fill),
+            opacity,
         );
         content.element = Element::new(Menu {
             content: content.element,
@@ -358,24 +428,28 @@ where
             selected: menu_options
                 .iter()
                 .position(|option| Some(option) == menu_selection.as_ref()),
-            options: menu_options,
+            options: Rc::clone(&menu_options),
             focus,
-            on_select: menu_select,
+            on_select: menu_select.clone(),
         });
         content
     };
-    let header = header.on_press_maybe(enabled.then_some(()));
-    let insets = palette.dimensions.select_menu_insets;
+    let menu_bounds = palette.dimensions.select_menu_bounds;
     let dropdown = Anchored::new(
         header,
+        enabled,
+        palette.popup_transition,
         build_menu,
         move |content, tree, renderer, anchor, bounds| {
-            position_dropdown(content, tree, renderer, anchor, bounds, insets)
+            let window = Rectangle::with_size(bounds);
+            let area = menu_bounds.map_or(window, |area| {
+                window.intersection(&area).unwrap_or_default()
+            });
+            position_dropdown(content, tree, renderer, anchor.bounds, area)
         },
     );
     Element::new(
         dropdown
-            .enabled(enabled)
             // 只有组合键滚轮切换选项，普通滚轮仍交给外层列表。
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {
@@ -622,30 +696,32 @@ impl widget::Operation for Reveal {
     }
 }
 
-/// 下拉面板与触发器等宽，优先向空间较充足的一侧展开。
+/// 在指定区域内选择空间较充足的一侧，长列表在剩余高度内滚动。
 fn position_dropdown<Message>(
     content: &mut dyn Widget<Message, Theme, Renderer>,
     tree: &mut widget::Tree,
     renderer: &Renderer,
-    anchor: Anchor,
-    bounds: Size,
-    insets: Padding,
+    anchor: Rectangle,
+    area: Rectangle,
 ) -> layout::Node {
-    let above = (anchor.bounds.y - insets.top).max(0.0);
-    let below = (bounds.height - insets.bottom - anchor.bounds.y - anchor.bounds.height).max(0.0);
+    let bottom = area.y + area.height;
+    let top_edge = anchor.y.clamp(area.y, bottom);
+    let bottom_edge = (anchor.y + anchor.height).clamp(area.y, bottom);
+    let above = top_edge - area.y;
+    let below = bottom - bottom_edge;
     let down = below >= above;
-    let width = anchor.bounds.width.min(bounds.width);
+    let width = anchor.width.min(area.width);
     let limits = layout::Limits::new(
         Size::new(width, 0.0),
         Size::new(width, if down { below } else { above }),
     );
     let node = content.layout(tree, renderer, &limits);
     let position = Point::new(
-        anchor.bounds.x.clamp(0.0, (bounds.width - width).max(0.0)),
+        anchor.x.clamp(area.x, area.x + (area.width - width)),
         if down {
-            anchor.bounds.y + anchor.bounds.height
+            bottom_edge
         } else {
-            anchor.bounds.y - node.size().height
+            top_edge - node.size().height
         },
     );
     node.move_to(position)

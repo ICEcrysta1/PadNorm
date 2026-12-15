@@ -382,15 +382,11 @@ fn stick_rings_and_touchpad_slots_select_independently() {
         let profile = Layer::default();
         {
             let size = SIZES[0];
-            let mut view = diagram.view(
+            let mut view = diagram.observe(
                 palette,
                 Selection::LeftStick,
                 touchpad_split,
-                &profile,
-                &changed,
-                device.input_capabilities(),
-                device.default_output,
-                &icons,
+                space().width(Fill).height(Fill).into(),
             );
             sensor_tree.diff(&view);
             let node = view.as_widget_mut().layout(
@@ -1285,6 +1281,156 @@ fn stick_and_press_leaders_overlap_as_they_leave_the_outline() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "需要 GPU 的跨型号手柄图连续帧回归"]
+fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
+    use iced_controls::render::renderer::Headless;
+
+    use crate::ui::pages::catalog;
+    use crate::ui::pages::catalog::Catalog;
+    use crate::ui::pages::mapping::workspace::Message::ButtonMapping;
+    use crate::ui::pages::mapping::workspace::Workspace;
+    use crate::ui::test_helpers::default_snapshot;
+
+    let temp = std::env::temp_dir().canonicalize().unwrap();
+    let directory = temp.join(format!("padnorm-device-diagram-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let mut catalog = Catalog::new_test(directory.clone());
+    let mut workspace = Workspace::new(Output::new(|_| {}));
+    let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
+    let palette = Palette::default();
+    let mut renderer = runtime
+        .block_on(<Renderer as Headless>::new(
+            palette.font(),
+            theme::TEXT_SIZE.into(),
+            Some("wgpu"),
+        ))
+        .unwrap();
+    let icons = Default::default();
+    let mut tree = Tree::empty();
+    let size = Size::new(760.0, 700.0);
+    let viewport = Rectangle::with_size(size);
+    let now = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    let mut draw = |workspace: &Workspace, catalog: &Catalog| {
+        let mut view = workspace.view(palette, catalog, &icons);
+        tree.diff(&view);
+        let node =
+            view.as_widget_mut()
+                .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+        let mut messages = Vec::new();
+        view.as_widget_mut().update(
+            &mut tree,
+            &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(now)),
+            WidgetLayout::new(&node),
+            mouse::Cursor::Unavailable,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+            &viewport,
+        );
+        renderer.reset(viewport);
+        view.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            WidgetLayout::new(&node),
+            mouse::Cursor::Unavailable,
+            &viewport,
+        );
+        let pixels =
+            Headless::screenshot(&mut renderer, Size::new(760, 700), 1.0, palette.background);
+        // 略去顶部标题与配置栏，只比较手柄图、引线和所有映射图标。
+        (pixels[760 * 240 * 4..].to_vec(), messages)
+    };
+    let mut ready = Vec::new();
+    let mut delayed = None;
+    let registry = Default::default();
+    for device in [
+        &models::DUALSENSE_EDGE,
+        &models::XBOX_360,
+        &models::STEAM_CONTROLLER,
+    ] {
+        workspace.select(Some(device), None, &catalog);
+        drop(catalog.select(Some(device)));
+        if !ready.is_empty() {
+            assert!(draw(&workspace, &catalog).0 == ready, "等待配置时旧图消失");
+        }
+        drop(workspace.apply_catalog(
+            &mut catalog,
+            catalog::Message::Synced(
+                device.id,
+                0,
+                std::time::Instant::now(),
+                Arc::new(default_snapshot(&directory, device)),
+            ),
+        ));
+        let (waiting, messages) = draw(&workspace, &catalog);
+        if !ready.is_empty() {
+            assert!(waiting == ready, "等待新图时旧图发生变化");
+        }
+        let [ButtonMapping(id, Message::DiagramRequested(request))] = messages.as_slice() else {
+            panic!("未请求新设备的手柄图：{messages:?}");
+        };
+        assert_eq!(*id, device.id);
+        drop(workspace.update(messages[0].clone(), &mut catalog, &registry));
+        let frame = Prepared::build(device, **request, None).unwrap();
+        let result = ButtonMapping(id, Message::DiagramReady(Ok(frame)));
+        // 第二台设备的回执晚于第三台的请求，不能覆盖当前可见图。
+        if device.id == models::XBOX_360.id {
+            delayed = Some(result);
+            continue;
+        }
+        if let Some(late) = delayed.take() {
+            drop(workspace.update(late, &mut catalog, &registry));
+            assert!(draw(&workspace, &catalog).0 == waiting);
+            assert!(!workspace.pages[models::XBOX_360.id].diagram.has_frame());
+        }
+        drop(workspace.update(result, &mut catalog, &registry));
+        let (updated, _) = draw(&workspace, &catalog);
+        assert!(updated != waiting, "准备完成后未换图");
+        if ready.is_empty() {
+            ready = updated;
+        }
+    }
+    workspace.select(Some(&models::DUALSENSE_EDGE), None, &catalog);
+    assert!(
+        draw(&workspace, &catalog).0 == ready,
+        "返回有缓存的设备应直接出图"
+    );
+    // 访问第三个型号时只淘汰最早的手柄图，草稿页仍在。
+    let old = Arc::downgrade(
+        workspace.pages[models::STEAM_CONTROLLER.id]
+            .diagram
+            .frame
+            .as_ref()
+            .unwrap(),
+    );
+    workspace.select(Some(&models::XBOX_360), None, &catalog);
+    assert!(old.upgrade().is_none());
+    assert_eq!(workspace.pages.len(), 3);
+    assert!(draw(&workspace, &catalog).0 == ready);
+    workspace.select(None, None, &catalog);
+    assert!(
+        workspace
+            .pages
+            .values()
+            .all(|page| !page.diagram.has_frame())
+    );
+    assert!(
+        draw(&workspace, &catalog).0 != ready,
+        "无设备时应恢复连接提示"
+    );
+    assert_eq!(
+        directory.canonicalize().unwrap().parent(),
+        Some(temp.as_path())
+    );
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

@@ -3,13 +3,14 @@ use std::cell::Cell;
 use iced::Color;
 use iced::Rectangle;
 use iced::advanced::Layout;
-use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::clipboard;
 use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::renderer::Headless;
 use iced::keyboard;
+use iced::time::Instant;
+use iced::window;
 
 use super::*;
 use crate::graphics::embedded_svg;
@@ -116,6 +117,55 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
 }
 
 #[test]
+#[ignore = "需要 GPU 的下拉菜单边界回归"]
+fn long_menu_fits_the_panel_and_responds_to_window_clipping() {
+    let renderer = headless_renderer();
+    let size = Size::new(320.0, 240.0);
+    let mut style = Style::default();
+    let area = Rectangle::new(Point::new(40.0, 50.0), Size::new(180.0, 160.0));
+    style.dimensions.select_menu_bounds = Some(area);
+    let options: Vec<_> = (0..30).collect();
+    for (y, down) in [(60.0, true), (110.0, true), (170.0, false)] {
+        let control = view(
+            style,
+            &options,
+            Some(0),
+            Some(std::convert::identity),
+            ToString::to_string,
+            7,
+            (13.0, 16.0),
+        );
+        let mut root = View::new(
+            container(control).width(200).into(),
+            &renderer,
+            size,
+            Point::new(35.0, y),
+        );
+        let trigger = root.node.bounds();
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            root.update(&renderer, Event::Mouse(event), trigger.center());
+        }
+        let mut overlay = root.overlay(&renderer).unwrap();
+        let menu = overlay.as_overlay_mut();
+        let bounds = menu.layout(&renderer, size).bounds();
+        assert_eq!((bounds.x, bounds.width), (area.x, area.width));
+        if down {
+            assert_eq!(bounds.y, trigger.y + trigger.height);
+            assert_eq!(bounds.y + bounds.height, area.y + area.height);
+        } else {
+            assert_eq!(bounds.y, area.y);
+            assert_eq!(bounds.y + bounds.height, trigger.y);
+        }
+        let small = menu.layout(&renderer, Size::new(200.0, 190.0)).bounds();
+        assert_eq!(small.x + small.width, 200.0);
+        assert!(small.y >= area.y && small.y + small.height <= 190.0);
+    }
+}
+
+#[test]
 #[ignore = "需要 GPU 的下拉选择事件回归"]
 fn command_wheel_and_menu_click_send_values_to_the_caller() {
     let mut renderer = headless_renderer();
@@ -195,7 +245,19 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         let menu = overlay.as_overlay_mut();
         // 给菜单留 55px，三条 20px 的选项会触发滚动条。
         let node = menu.layout(&renderer, Size::new(size.width, 105.0));
-        assert_eq!(builds.get(), 3);
+        let opened = Instant::now();
+        let duration = Style::default().popup_transition.duration;
+        let frame =
+            |menu: &mut dyn overlay::Overlay<u8, Theme, Renderer>, renderer: &Renderer, now| {
+                menu.update(
+                    &Event::Window(window::Event::RedrawRequested(now)),
+                    Layout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut Vec::new()),
+                );
+            };
         let snapshot = |menu: &dyn overlay::Overlay<u8, Theme, Renderer>,
                         renderer: &mut Renderer| {
             renderer.reset(Rectangle::with_size(size));
@@ -212,8 +274,24 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         let pixel = |pixels: &[u8], x: usize, y: usize| {
             pixels.as_chunks::<4>().0[(corner.y as usize + y) * 320 + corner.x as usize + x][0]
         };
+        frame(menu, &renderer, opened);
+        frame(menu, &renderer, opened + duration / 5);
+        let opening = snapshot(menu, &mut renderer);
+        assert!((1..255).contains(&pixel(&opening, 10, 8)));
+        assert_eq!(pixel(&opening, 10, 45), 0);
+        assert_eq!(
+            menu.mouse_interaction(
+                Layout::new(&node),
+                mouse::Cursor::Available(Point::new(corner.x + 10.0, corner.y + 45.0)),
+                &renderer,
+            ),
+            mouse::Interaction::None,
+        );
+        frame(menu, &renderer, opened + duration);
+        assert_eq!(builds.get(), 3);
         let pixels = snapshot(menu, &mut renderer);
-        assert_eq!(pixel(&pixels, 2, 2), 0);
+        assert_eq!(pixel(&pixels, 2, 2), 255);
+        assert_eq!(pixel(&pixels, 2, corner.height as usize - 3), 0);
         assert_eq!(pixel(&pixels, 8, 6), 255);
         let right = corner.width as usize;
         let inner_edge = right - 1;
@@ -301,6 +379,8 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             );
         }
         assert_eq!(messages, [30]);
+        frame(menu, &renderer, opened + duration);
+        frame(menu, &renderer, opened + duration * 2);
     }
     assert!(view.overlay(&renderer).is_none());
     for (input, expected) in [(None, 20), (Some("3"), 30)] {

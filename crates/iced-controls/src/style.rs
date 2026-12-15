@@ -3,15 +3,18 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 use std::sync::PoisonError;
+use std::time::Duration;
 
 pub use iced::Border;
 pub use iced::Color;
 pub use iced::Font;
 use iced::Padding;
+use iced::Rectangle;
 use iced::Size;
 pub use iced::Theme;
 use iced::advanced::graphics::text::cosmic_text::fontdb::Source;
 use iced::advanced::graphics::text::font_system;
+pub use iced::animation::Easing;
 pub use iced::border::Radius;
 pub use iced::font;
 pub use iced::theme;
@@ -67,8 +70,8 @@ pub struct Dimensions {
     pub icon_select_arrow_size: f32,
     pub icon_select_padding: Padding,
     pub select_panel_padding: Padding,
-    /// 下拉菜单相对窗口上下边缘的留白。
-    pub select_menu_insets: Padding,
+    /// 下拉菜单可展开的区域，使用窗口逻辑坐标。未指定时使用整个窗口。
+    pub select_menu_bounds: Option<Rectangle>,
     /// 滑块与选项边缘、右侧描边内缘和上下滚动端的最小间距。
     pub select_scrollbar_spacing: f32,
 
@@ -129,7 +132,7 @@ impl Default for Dimensions {
             icon_select_arrow_size: 12.0,
             icon_select_padding: [4, 12].into(),
             select_panel_padding: 1.into(),
-            select_menu_insets: Padding::ZERO,
+            select_menu_bounds: None,
             select_scrollbar_spacing: 4.0,
             slider_height: 14.0,
             slider_rail_thickness: 4.0,
@@ -162,10 +165,20 @@ impl Default for Dimensions {
     }
 }
 
-/// 单个实例可以使用结构体更新语法覆盖颜色、尺寸或任一部件的圆角。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transition {
+    pub duration: Duration,
+    pub easing: Easing,
+}
+
+/// 单个实例可以使用结构体更新语法覆盖颜色、尺寸、动效或任一部件的圆角。
 #[derive(Clone, Copy)]
 pub struct Style {
     pub dimensions: Dimensions,
+    pub selection_transition: Transition,
+    pub toggle_transition: Transition,
+    pub popup_transition: Transition,
+    pub reorder_transition: Transition,
     pub accent_background: Color,
     pub accent_emphasis: Color,
     pub axis: Color,
@@ -224,6 +237,22 @@ impl Default for Style {
         let palette = Theme::Dark.extended_palette();
         Self {
             dimensions: Dimensions::default(),
+            selection_transition: Transition {
+                duration: Duration::from_millis(180),
+                easing: Easing::EaseOutCubic,
+            },
+            toggle_transition: Transition {
+                duration: Duration::from_millis(150),
+                easing: Easing::EaseOutCubic,
+            },
+            popup_transition: Transition {
+                duration: Duration::from_millis(150),
+                easing: Easing::EaseOutCubic,
+            },
+            reorder_transition: Transition {
+                duration: Duration::from_millis(160),
+                easing: Easing::Linear,
+            },
             accent_background: palette.primary.weak.color,
             accent_emphasis: palette.primary.base.color,
             axis: palette.background.base.text,

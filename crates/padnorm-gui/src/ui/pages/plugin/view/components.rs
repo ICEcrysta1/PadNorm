@@ -102,19 +102,29 @@ pub(super) fn sort_menu(
     current: SortOrder,
     on_select: fn(SortOrder) -> Message,
 ) -> Element<'static, Message> {
-    let item = |order: SortOrder| {
-        button::view(
-            palette,
-            control_text::label(palette, order.label()).color(if order == current {
-                palette.blue_text
-            } else {
-                palette.text_primary
-            }),
-            button::Tone::Menu,
-        )
-        .width(Fill)
-        .padding([8.0, DEFAULT_POPUP_PADDING])
-        .on_press(on_select(order))
+    let items = move |opacity| {
+        let palette = palette.scale_alpha(opacity);
+        let item = |order: SortOrder| {
+            button::view(
+                palette,
+                control_text::label(palette, order.label()).color(if order == current {
+                    palette.blue_text
+                } else {
+                    palette.text_primary
+                }),
+                button::Tone::Menu,
+            )
+            .width(Fill)
+            .padding([8.0, DEFAULT_POPUP_PADDING])
+            .on_press(on_select(order))
+        };
+        column![
+            item(SortOrder::Name),
+            item(SortOrder::Time),
+            item(SortOrder::Recent),
+        ]
+        .spacing(4)
+        .width(94)
     };
     popup::panel(
         palette,
@@ -126,13 +136,7 @@ pub(super) fn sort_menu(
         .align_y(iced_controls::layout::Center),
         6,
         true,
-        column![
-            item(SortOrder::Name),
-            item(SortOrder::Time),
-            item(SortOrder::Recent),
-        ]
-        .spacing(4)
-        .width(94),
+        items,
     )
 }
 

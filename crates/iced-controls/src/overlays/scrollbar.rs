@@ -133,7 +133,13 @@ impl Scrollbar {
         }
     }
 
-    pub(super) fn draw(self, state: &ScrollState, renderer: &mut Renderer, bounds: Rectangle) {
+    pub(super) fn draw(
+        self,
+        state: &ScrollState,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        opacity: f32,
+    ) {
         if let Some(viewport) = state.viewport
             && let Some(track) = self.track(viewport)
             && let Some(clip) = track.intersection(&bounds)
@@ -159,7 +165,7 @@ impl Scrollbar {
                         },
                         ..renderer::Quad::default()
                     },
-                    self.color,
+                    self.color.scale_alpha(opacity),
                 );
             });
         }

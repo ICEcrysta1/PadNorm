@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::Weak;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -18,6 +19,7 @@ use super::glow::glow_falloff;
 use super::graphic::TEXTURE_SCALE;
 use super::graphic::raster_handle;
 use super::svg::IMAGE_PADDING;
+use super::svg::SvgStyle;
 use crate::Element;
 use crate::interaction::Clipboard;
 use crate::interaction::Event;
@@ -37,6 +39,8 @@ use crate::render::image::Renderer as _;
 use crate::render::layout;
 use crate::render::renderer;
 use crate::render::shader;
+use crate::render::texture_pipeline;
+use crate::render::upload_texture;
 use crate::render::wgpu;
 use crate::render::widget::Tree;
 use crate::render::widget::tree;
@@ -45,10 +49,6 @@ use crate::style::Color;
 use crate::style::Theme;
 
 // 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。
-/// 流光绕闭合轮廓一圈的秒数；调大会减慢移动速度。
-const FLOW_PERIOD_SECONDS: f32 = 15.0;
-/// 呼吸亮度完成一个周期的秒数；调大会减慢明暗变化。
-const BREATH_PERIOD_SECONDS: f32 = 4.0;
 /// 呼吸亮度的中心倍率，与振幅相加或相减得到峰谷亮度。
 const BREATH_BASE: f32 = 0.78;
 /// 呼吸亮度的正弦振幅；调大会加大明暗差异，需不大于中心倍率。
@@ -69,8 +69,7 @@ pub(super) struct FlowProgram {
     pub(super) mask: Arc<GlowMask>,
     // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) image: image::Handle,
-    pub(super) color: Color,
-    pub(super) falloff_colors: [Color; 2],
+    pub(super) style: SvgStyle,
     pub(super) highlight: Option<HighlightPatch>,
     // 放置前没有画布尺寸；视图提供含留白的宽度作为等比采样基准。
     pub(super) full_width: Option<f32>,
@@ -302,7 +301,8 @@ impl<Message> shader::Program<Message> for FlowProgram {
         _: Rectangle,
         _: mouse::Cursor,
     ) -> Option<shader::Action<Message>> {
-        if self.color.a > 0.0
+        if self.style.flow.a > 0.0
+            && !(self.style.flow_period.is_zero() && self.style.breath_period.is_zero())
             && let Event::Window(window::Event::RedrawRequested(now)) = event
         {
             state
@@ -322,18 +322,25 @@ impl<Message> shader::Program<Message> for FlowProgram {
     }
 
     fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
+        let style = self.style;
         FlowPrimitive {
             map: self.map.clone(),
             mask: self.mask.clone(),
             image: self.image.clone(),
             highlight: self.highlight.clone(),
-            color: color::pack(self.color).components(),
-            falloff_colors: self.falloff_colors,
-            phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
-            breath: if self.color.a > 0.0 {
+            color: color::pack(style.flow).components(),
+            falloff_colors: [style.background, style.outer_glow],
+            phase: if style.flow_period.is_zero() {
+                0.0
+            } else {
+                (state.elapsed / style.flow_period.as_secs_f32()).fract()
+            },
+            breath: if style.flow.a > 0.0 && !style.breath_period.is_zero() {
                 BREATH_BASE
                     + BREATH_AMPLITUDE
-                        * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin()
+                        * (state.elapsed * std::f32::consts::TAU
+                            / style.breath_period.as_secs_f32())
+                        .sin()
             } else {
                 1.0
             },
@@ -367,11 +374,12 @@ pub(super) struct FlowPrimitive {
 pub(super) struct FlowPipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
-    phases: VecDeque<(Arc<FlowMap>, wgpu::TextureView)>,
+    // 缓存键只用于识别素材，不能让显存缓存延长 CPU 像素的寿命。
+    phases: VecDeque<(Weak<FlowMap>, wgpu::TextureView)>,
     loaded: VecDeque<LoadedGlow>,
     falloff: VecDeque<([Color; 2], wgpu::TextureView)>,
     image: VecDeque<(image::Id, wgpu::TextureView)>,
-    highlights: VecDeque<(image::Id, wgpu::TextureView)>,
+    highlights: VecDeque<(image::Id, [wgpu::TextureView; 2])>,
     empty_highlight: wgpu::TextureView,
     draws: Vec<DrawBinding>,
     next_draw: usize,
@@ -386,7 +394,7 @@ struct DrawBinding {
 }
 
 struct LoadedGlow {
-    mask: Arc<GlowMask>,
+    mask: Weak<GlowMask>,
     mask_view: wgpu::TextureView,
     blurred: wgpu::TextureView,
 }
@@ -539,31 +547,8 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
 }
 "#).into()),
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("SVG 流光"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview: None,
-            cache: None,
-        });
+        let pipeline =
+            texture_pipeline(device, format, "SVG 流光", Some(&pipeline_layout), &shader);
         Self {
             pipeline,
             layout,
@@ -579,7 +564,6 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
                 [1, 1],
                 wgpu::TextureFormat::Rgba8Unorm,
                 &[0; 4],
-                4,
             ),
             draws: Vec::new(),
             next_draw: 0,
@@ -593,12 +577,17 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     }
 
     fn trim(&mut self) {
-        let capacity = RESIDENT_SIZES.max(self.next_draw);
+        // 同屏使用的图都要保留。离开手柄页后只留最后一份。
+        let capacity = if self.next_draw == 0 {
+            1
+        } else {
+            RESIDENT_VARIANTS.max(self.next_draw)
+        };
         self.phases.truncate(capacity);
         self.loaded.truncate(capacity);
         self.falloff.truncate(capacity);
         self.image.truncate(capacity);
-        self.highlights.truncate(2 * capacity);
+        self.highlights.truncate(capacity);
         self.draws.truncate(self.next_draw);
         self.next_draw = 0;
     }
@@ -615,8 +604,9 @@ impl shader::Primitive for FlowPrimitive {
         _: &Rectangle,
         _: &shader::Viewport,
     ) {
-        let same_phase = |(map, _): &(Arc<FlowMap>, _)| Arc::ptr_eq(map, &self.map);
-        if !promote(&mut pipeline.phases, same_phase) {
+        if !promote(&mut pipeline.phases, |(map, _)| {
+            map.as_ptr() == Arc::as_ptr(&self.map)
+        }) {
             let view = upload_texture(
                 device,
                 queue,
@@ -624,13 +614,14 @@ impl shader::Primitive for FlowPrimitive {
                 [self.map.width, self.map.height],
                 wgpu::TextureFormat::R32Uint,
                 self.map.pixels.as_flattened(),
-                4,
             );
-            pipeline.phases.push_front((self.map.clone(), view));
+            pipeline
+                .phases
+                .push_front((Arc::downgrade(&self.map), view));
         }
         let size = [self.mask.width, self.mask.height];
         if !promote(&mut pipeline.loaded, |entry| {
-            Arc::ptr_eq(&entry.mask, &self.mask)
+            entry.mask.as_ptr() == Arc::as_ptr(&self.mask)
         }) {
             let mask = upload_texture(
                 device,
@@ -639,11 +630,10 @@ impl shader::Primitive for FlowPrimitive {
                 size,
                 wgpu::TextureFormat::R8Unorm,
                 &self.mask.pixels,
-                1,
             );
             let blurred = pipeline.blur.render(device, queue, &mask, size);
             pipeline.loaded.push_front(LoadedGlow {
-                mask: self.mask.clone(),
+                mask: Arc::downgrade(&self.mask),
                 mask_view: mask,
                 blurred,
             });
@@ -664,23 +654,27 @@ impl shader::Primitive for FlowPrimitive {
                 [256, 1],
                 wgpu::TextureFormat::Rg32Float,
                 &bytes,
-                8,
             );
             pipeline.falloff.push_front((colors, texture));
         }
 
-        load_image(&mut pipeline.image, device, queue, &self.image, "SVG 底图");
+        if !promote(&mut pipeline.image, |(id, _)| *id == self.image.id()) {
+            let view = upload_image(device, queue, &self.image, "SVG 底图");
+            pipeline.image.push_front((self.image.id(), view));
+        }
         let [highlight, unlit] = if let Some(patch) = &self.highlight {
-            [&patch.image, &patch.unlit].map(|image| {
-                load_image(
-                    &mut pipeline.highlights,
-                    device,
-                    queue,
-                    image,
-                    "SVG 局部高亮",
-                );
-                pipeline.highlights[0].1.clone()
-            })
+            // 有光与无光是同一个高亮的两张纹理，始终成对淘汰。
+            let id = patch.image.id();
+            if !promote(&mut pipeline.highlights, |(cached, _)| *cached == id) {
+                let lit = upload_image(device, queue, &patch.image, "SVG 局部高亮");
+                let unlit = if patch.unlit.id() == id {
+                    lit.clone()
+                } else {
+                    upload_image(device, queue, &patch.unlit, "SVG 无光选区")
+                };
+                pipeline.highlights.push_front((id, [lit, unlit]));
+            }
+            pipeline.highlights[0].1.clone()
         } else {
             [
                 pipeline.empty_highlight.clone(),
@@ -787,8 +781,8 @@ impl shader::Primitive for FlowPrimitive {
     }
 }
 
-// 保留当前分档和上一分档，来回缩放时复用显存。
-pub(super) const RESIDENT_SIZES: usize = 2;
+// 尺寸、配色和选区共用同一上限，最多保留当前和上一份。
+pub(super) const RESIDENT_VARIANTS: usize = 2;
 
 pub(super) fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool {
     let mut matches = matches;
@@ -806,35 +800,29 @@ pub(super) fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> boo
     true
 }
 
-fn load_image(
-    cache: &mut VecDeque<(image::Id, wgpu::TextureView)>,
+fn upload_image(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     handle: &image::Handle,
     label: &str,
-) {
-    let id = handle.id();
-    if !promote(cache, |(cached, _)| *cached == id) {
-        let image::Handle::Rgba {
-            width,
-            height,
-            pixels,
-            ..
-        } = handle
-        else {
-            unreachable!("SVG 纹理必须是已解码 RGBA");
-        };
-        let view = upload_texture(
-            device,
-            queue,
-            label,
-            [*width, *height],
-            wgpu::TextureFormat::Rgba8Unorm,
-            pixels,
-            4,
-        );
-        cache.push_front((id, view));
-    }
+) -> wgpu::TextureView {
+    let image::Handle::Rgba {
+        width,
+        height,
+        pixels,
+        ..
+    } = handle
+    else {
+        unreachable!("SVG 纹理必须是已解码 RGBA");
+    };
+    upload_texture(
+        device,
+        queue,
+        label,
+        [*width, *height],
+        wgpu::TextureFormat::Rgba8Unorm,
+        pixels,
+    )
 }
 
 fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
@@ -848,58 +836,6 @@ fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
         },
         count: None,
     }
-}
-
-fn upload_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    size: [u32; 2],
-    format: wgpu::TextureFormat,
-    pixels: &[u8],
-    bytes_per_pixel: u32,
-) -> wgpu::TextureView {
-    let size = wgpu::Extent3d {
-        width: size[0],
-        height: size[1],
-        depth_or_array_layers: 1,
-    };
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    write_texture(queue, &texture, pixels, bytes_per_pixel);
-    texture.create_view(&Default::default())
-}
-
-fn write_texture(
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    pixels: &[u8],
-    bytes_per_pixel: u32,
-) {
-    let size = texture.size();
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        pixels,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size.width * bytes_per_pixel),
-            rows_per_image: Some(size.height),
-        },
-        size,
-    );
 }
 
 /// 六次分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。

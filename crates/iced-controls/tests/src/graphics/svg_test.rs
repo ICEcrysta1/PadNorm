@@ -653,6 +653,42 @@ fn glow_extent_is_independent_of_the_outline_texture_size() {
 }
 
 #[test]
+fn nine_palettes_keep_only_the_last_two_textures_and_highlights() {
+    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path id="line" d="M10 10L54 54" fill="none" stroke="black"/></svg>"#;
+    let geometry = SvgGeometry::from_line_art(source).unwrap();
+    let shape = geometry.shape(&["line".into()], None).unwrap().unwrap();
+    let prepare = |red| {
+        let color = Color::from_rgb8(red, 30, 60);
+        geometry
+            .prepare(
+                SvgStyle {
+                    foreground: color,
+                    selection_outline: color,
+                    ..test_style()
+                },
+                80.0,
+                Some(&shape),
+            )
+            .unwrap()
+    };
+    for red in 1..=7 {
+        drop(prepare(red));
+    }
+    let previous = prepare(8);
+    let current = prepare(9);
+    let ids = |image: &SvgImage| (image.handle().id(), image.highlight().unwrap().1.id());
+    {
+        let textures = geometry.textures.lock().unwrap();
+        assert_eq!(textures.base.len(), 2);
+        assert_eq!(textures.highlights.len(), 2);
+    }
+    assert_eq!(ids(&prepare(8)), ids(&previous));
+    geometry.retain_image(&current);
+    assert_eq!(ids(&prepare(9)), ids(&current));
+    assert_ne!(ids(&prepare(8)), ids(&previous));
+}
+
+#[test]
 fn selected_strokes_reuse_the_base_and_update_only_the_local_patch() {
     let palette = test_style();
     let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="160"><g transform="translate(20.35 17.65) rotate(13)"><path id="first" d="M10.125 10.375L90.875 70.625" fill="none" stroke="black" stroke-width="3"/></g><path id="second" d="M30.25 125.75H140.5" fill="none" stroke="black" stroke-width="3"/></svg>"#;

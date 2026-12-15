@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use resvg::tiny_skia;
 use resvg::usvg;
@@ -14,7 +15,7 @@ use serde::Deserialize;
 use super::flow::AnimationStatus;
 use super::flow::FlowProgram;
 use super::flow::HighlightPatch;
-use super::flow::RESIDENT_SIZES;
+use super::flow::RESIDENT_VARIANTS;
 use super::flow::promote;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
@@ -104,6 +105,10 @@ pub struct SvgStyle {
     /// 照亮 SVG 可见内容的内缘。
     pub inner_glow: Color,
     pub flow: Color,
+    /// 绕轮廓一圈的时间，零表示固定在起点。
+    pub flow_period: Duration,
+    /// 亮度变化的周期，零表示保持常亮。
+    pub breath_period: Duration,
     /// 仅用于 `SvgGeometry::from_line_art`。
     pub foreground: Color,
     /// 选区底色，绘制在原有线稿和符号下方。
@@ -121,6 +126,8 @@ impl Default for SvgStyle {
             outer_glow: Color::TRANSPARENT,
             inner_glow: Color::TRANSPARENT,
             flow: Color::TRANSPARENT,
+            flow_period: Duration::from_millis(15_000),
+            breath_period: Duration::from_millis(4_000),
             foreground: Color::WHITE,
             selection_fill: Color::TRANSPARENT,
             selection_outline: Color::TRANSPARENT,
@@ -409,6 +416,22 @@ impl SvgGeometry {
         pixmap
     }
 
+    /// 多张图分摊缓存时，只保留仍在显示的底图和对应的高亮。
+    pub fn retain_image(&self, image: &SvgImage) {
+        if let Ok(mut textures) = self.textures.lock() {
+            textures
+                .base
+                .retain(|base| base.image.id() == image.0.image.id());
+            textures.highlights.retain(|entry| {
+                image
+                    .0
+                    .highlight
+                    .as_ref()
+                    .is_some_and(|patch| entry.patch.image.id() == patch.image.id())
+            });
+        }
+    }
+
     /// 准备指定宽度的纹理和选区。多次调用会复用相同尺寸的底图和流光参考场，可在后台执行。
     pub fn prepare(
         &self,
@@ -458,7 +481,7 @@ impl SvgGeometry {
                 inner_glow,
                 image: rgba_handle(artwork.width(), artwork.height(), artwork.take()),
             });
-            textures.base.truncate(RESIDENT_SIZES);
+            textures.base.truncate(RESIDENT_VARIANTS);
         }
         #[expect(clippy::expect_used, reason = "基础纹理已插入或移动到缓存首位")]
         let base = textures.base.front().expect("基础纹理已生成或移到缓存首位");
@@ -522,7 +545,7 @@ impl SvgGeometry {
                             unlit,
                         },
                     });
-                    textures.highlights.truncate(2 * RESIDENT_SIZES);
+                    textures.highlights.truncate(RESIDENT_VARIANTS);
                 }
                 #[expect(clippy::expect_used, reason = "本次高亮已插入或移动到缓存首位")]
                 let highlight = textures
@@ -547,8 +570,7 @@ impl SvgGeometry {
             map: map.clone(),
             mask: mask.clone(),
             image,
-            color: style.flow,
-            falloff_colors: [style.background, style.outer_glow],
+            style,
             highlight: patch,
             full_width: None,
             animation_status: None,

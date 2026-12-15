@@ -104,7 +104,7 @@ impl Catalog {
         } else {
             iced_controls::reorder::ReorderDrag::Disabled
         };
-        content = content.push(iced_controls::reorder::reorder_column(entries, 14.0, drag));
+        content = content.push(iced_controls::reorder::reorder_column(palette, entries, 14.0, drag));
         if let Some(edit) = &self.profile_edit
             && edit.original.is_none()
         {

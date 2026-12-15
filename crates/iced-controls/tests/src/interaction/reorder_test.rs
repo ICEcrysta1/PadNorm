@@ -5,6 +5,7 @@ use crate::tests::TextInputState;
 
 fn list(keys: [u32; 3]) -> Element<'static, ()> {
     reorder_column(
+        Style::default(),
         keys.map(|key| {
             (
                 key,
