@@ -179,7 +179,7 @@ impl Graphic {
                 (size.height * TEXTURE_SCALE).ceil() as u32,
             )
         };
-        let (handle, fitted) = match &self.source {
+        match &self.source {
             Icon::Svg(handle) => {
                 let options = usvg::Options::default();
                 let tree = match handle.data() {
@@ -191,16 +191,26 @@ impl Graphic {
                 let natural = Size::new(tree.size().width(), tree.size().height());
                 let fitted = ContentFit::Contain.fit(natural, size);
                 let (width, height) = texture_size(fitted);
-                let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
-                resvg::render(
-                    &tree,
-                    tiny_skia::Transform::from_scale(
-                        width as f32 / natural.width,
-                        height as f32 / natural.height,
-                    ),
-                    &mut pixmap.as_mut(),
-                );
-                (raster_handle(pixmap, self.color), fitted)
+                let render = || {
+                    let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+                    resvg::render(
+                        &tree,
+                        tiny_skia::Transform::from_scale(
+                            width as f32 / natural.width,
+                            height as f32 / natural.height,
+                        ),
+                        &mut pixmap.as_mut(),
+                    );
+                    Some((raster_handle(pixmap, self.color), fitted))
+                };
+                if tree.filters().is_empty() || matches!(handle.data(), svg::Data::Path(_)) {
+                    return render();
+                }
+                // 切页会销毁控件树。只保留最近一张带滤镜的内存 SVG，避免重算滤镜阻塞过渡。
+                thread_local! {
+                    static FILTERED: RasterCache = const { RefCell::new(None) };
+                }
+                FILTERED.with(|cache| self.cached_raster(cache, size, render))
             }
             Icon::Png(handle) => {
                 let image::Handle::Rgba {
@@ -222,10 +232,31 @@ impl Graphic {
                     let rgba = resize_rgba(pixels, (*width, *height), target);
                     rgba_handle(target.0, target.1, rgba)
                 };
-                (handle, fitted)
+                Some((handle, fitted))
             }
-        };
-        Some((handle, fitted))
+        }
+    }
+
+    fn cached_raster(
+        &self,
+        cache: &RasterCache,
+        size: Size,
+        render: impl FnOnce() -> Option<(image::Handle, Size)>,
+    ) -> Option<(image::Handle, Size)> {
+        let mut cache = cache.borrow_mut();
+        if cache.as_ref().is_none_or(|raster| {
+            raster.size != size
+                || raster.color != self.color
+                || !raster.source.matches(&self.source)
+        }) {
+            *cache = Some(Raster {
+                source: self.source.clone(),
+                size,
+                color: self.color,
+                image: render(),
+            });
+        }
+        cache.as_ref()?.image.clone()
     }
 }
 
@@ -279,29 +310,17 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
             return;
         }
         let size = bounds.size();
-        let mut cache = tree.state.downcast_ref::<RasterCache>().borrow_mut();
-        if cache.as_ref().is_none_or(|raster| {
-            raster.size != size
-                || raster.color != self.color
-                || !raster.source.matches(&self.source)
-        }) {
-            *cache = Some(Raster {
-                source: self.source.clone(),
-                size,
-                color: self.color,
-                image: self.rasterize(size),
-            });
-        }
-        if let Some((handle, size)) = cache.as_ref().and_then(|raster| raster.image.as_ref()) {
+        let cache = tree.state.downcast_ref::<RasterCache>();
+        if let Some((handle, size)) = self.cached_raster(cache, size, || self.rasterize(size)) {
             let position = Point::new(
                 bounds.center_x() - size.width / 2.0,
                 bounds.center_y() - size.height / 2.0,
             );
             renderer.draw_image(
-                image::Image::new(handle.clone())
+                image::Image::new(handle)
                     .filter_method(image::FilterMethod::Linear)
                     .opacity(self.opacity),
-                Rectangle::new(position, *size),
+                Rectangle::new(position, size),
                 bounds,
             );
         }

@@ -22,6 +22,23 @@ fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
 }
 
 #[test]
+fn filtered_svg_reuses_pixels_across_widgets_until_color_or_size_changes() {
+    let source = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">
+        <filter id="blur"><feGaussianBlur stdDeviation="1"/></filter>
+        <rect width="8" height="8" fill="#FFFFFF" filter="url(#blur)"/>
+    </svg>"##;
+    let raster = |color, size| {
+        let graphic = Graphic::square(recolored_svg(source, &["#FFFFFF"], color), size);
+        graphic.rasterize(graphic.size).unwrap().0.id()
+    };
+    let original = raster(Color::BLACK, 8);
+    assert_eq!(original, raster(Color::BLACK, 8));
+    let recolored = raster(Color::WHITE, 8);
+    assert_ne!(original, recolored);
+    assert_ne!(recolored, raster(Color::WHITE, 16));
+}
+
+#[test]
 fn png_reduction_preserves_thin_pixels_and_ignores_transparent_rgb() {
     let clear = [0, 0, 255, 0];
     let red = [255, 0, 0, 255];

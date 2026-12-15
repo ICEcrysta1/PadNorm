@@ -14,6 +14,29 @@ pub const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub const TITLE_SIZE: f32 = 24.0;
 pub const TITLE_LINE_HEIGHT: f32 = 35.0;
 
+/// 前端将主题的缓动曲线转换为各自的动画实现。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Easing {
+    Linear,
+    EaseOutCubic,
+}
+
+macro_rules! motion {
+    ($($(#[$doc:meta])* $name:ident: $ty:ty = $value:expr;)*) => {
+        /// 主题动效，时长与周期均以毫秒计。
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct Motion {
+            $($(#[$doc])* pub $name: $ty,)*
+        }
+
+        impl Default for Motion {
+            fn default() -> Self {
+                Self { $($name: $value,)* }
+            }
+        }
+    };
+}
+
 macro_rules! radii {
     ($($(#[$doc:meta])* $name:ident = $value:literal;)*) => {
         /// 按用途分组的圆角，单位为逻辑像素。
@@ -47,6 +70,7 @@ macro_rules! palette {
         #[derive(Clone, Copy, Debug, PartialEq)]
         pub struct Theme<'font, C = [u8; 3]> {
             pub radii: Radii,
+            pub motion: Motion,
             pub font_family: &'font str,
             $($(#[$doc])* pub $name: C,)*
         }
@@ -55,6 +79,7 @@ macro_rules! palette {
             fn default() -> Self {
                 Self {
                     radii: Radii::default(),
+                    motion: Motion::default(),
                     font_family: FONT_FAMILY,
                     $($name: rgb($value),)*
                 }
@@ -81,6 +106,7 @@ macro_rules! palette {
             pub fn map_colors<T>(self, mut convert: impl FnMut(C) -> T) -> Theme<'font, T> {
                 Theme {
                     radii: self.radii,
+                    motion: self.motion,
                     font_family: self.font_family,
                     $($name: convert(self.$name),)*
                 }
@@ -125,6 +151,19 @@ radii! {
     toggle = 9.0;
     /// 参数滑条、只读进度条和滚动条滑块。
     track = 2.0;
+}
+
+motion! {
+    /// 分段按钮和纵向导航的选中底色滑动时长。
+    selection_duration_ms: u32 = 180;
+    selection_easing: Easing = Easing::EaseOutCubic;
+    /// 配置列表和曲线控制点换位时长。
+    reorder_duration_ms: u32 = 160;
+    reorder_easing: Easing = Easing::Linear;
+    /// 手柄流光沿闭合轮廓移动一整圈的周期。
+    controller_flow_period_ms: u32 = 15_000;
+    /// 手柄亮度完成一次呼吸的周期。
+    controller_breath_period_ms: u32 = 4_000;
 }
 
 palette! {

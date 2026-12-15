@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use resvg::tiny_skia;
 use resvg::usvg;
@@ -104,6 +105,10 @@ pub struct SvgStyle {
     /// 照亮 SVG 可见内容的内缘。
     pub inner_glow: Color,
     pub flow: Color,
+    /// 绕轮廓一圈的时间，零表示固定在起点。
+    pub flow_period: Duration,
+    /// 亮度变化的周期，零表示保持常亮。
+    pub breath_period: Duration,
     /// 仅用于 `SvgGeometry::from_line_art`。
     pub foreground: Color,
     /// 选区底色，绘制在原有线稿和符号下方。
@@ -121,6 +126,8 @@ impl Default for SvgStyle {
             outer_glow: Color::TRANSPARENT,
             inner_glow: Color::TRANSPARENT,
             flow: Color::TRANSPARENT,
+            flow_period: Duration::from_millis(15_000),
+            breath_period: Duration::from_millis(4_000),
             foreground: Color::WHITE,
             selection_fill: Color::TRANSPARENT,
             selection_outline: Color::TRANSPARENT,
@@ -547,8 +554,7 @@ impl SvgGeometry {
             map: map.clone(),
             mask: mask.clone(),
             image,
-            color: style.flow,
-            falloff_colors: [style.background, style.outer_glow],
+            style,
             highlight: patch,
             full_width: None,
             animation_status: None,

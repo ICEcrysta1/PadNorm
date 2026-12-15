@@ -1,6 +1,5 @@
 //! 保留子项状态的公共排序列表，支持拖动中预览和外部顺序换位动画。
 
-use std::time::Duration;
 use std::time::Instant;
 
 use iced::Element;
@@ -25,7 +24,8 @@ use iced::mouse;
 use iced::widget::Column;
 use iced::window;
 
-const DURATION: Duration = Duration::from_millis(160);
+use crate::style;
+
 const DRAG_DISTANCE: f32 = 4.0;
 const LEFT_RELEASED: Event = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
 
@@ -41,6 +41,7 @@ pub enum ReorderDrag<Key, Message> {
 }
 
 pub fn reorder_column<'a, Key: Clone + Eq + 'static, Message: 'a>(
+    palette: impl Into<style::Style>,
     rows: impl IntoIterator<Item = (Key, Element<'a, Message>)>,
     spacing: f32,
     drag: ReorderDrag<Key, Message>,
@@ -49,6 +50,7 @@ pub fn reorder_column<'a, Key: Clone + Eq + 'static, Message: 'a>(
     Element::new(ReorderColumn {
         keys,
         column: Column::with_children(children).spacing(spacing).width(Fill),
+        timing: palette.into().reorder_transition,
         spacing,
         drag,
         original: None,
@@ -59,6 +61,7 @@ pub fn reorder_column<'a, Key: Clone + Eq + 'static, Message: 'a>(
 struct ReorderColumn<'a, Key, Message> {
     keys: Vec<Key>,
     column: Column<'a, Message>,
+    timing: style::Transition,
     spacing: f32,
     drag: ReorderDrag<Key, Message>,
     original: Option<layout::Node>,
@@ -143,7 +146,12 @@ impl<Key: Clone + Eq> State<Key> {
         self.displayed = order;
     }
 
-    fn next_frame(&mut self, node: &layout::Node, spacing: f32) -> Option<layout::Node> {
+    fn next_frame(
+        &mut self,
+        node: &layout::Node,
+        spacing: f32,
+        timing: style::Transition,
+    ) -> Option<layout::Node> {
         let now = Instant::now();
         if !self.held && !self.saving && self.displayed != self.keys {
             self.animate_to(self.keys.clone(), now);
@@ -151,7 +159,7 @@ impl<Key: Clone + Eq> State<Key> {
         if self
             .transition
             .as_ref()
-            .is_some_and(|motion| now.duration_since(motion.started) >= DURATION)
+            .is_some_and(|motion| now.duration_since(motion.started) >= timing.duration)
         {
             self.transition = None;
         }
@@ -164,6 +172,15 @@ impl<Key: Clone + Eq> State<Key> {
                 .collect();
             return None;
         }
+        let progress = self.transition.as_ref().map(|motion| {
+            let elapsed = now.duration_since(motion.started);
+            (
+                &motion.from,
+                timing
+                    .easing
+                    .value(elapsed.div_duration_f32(timing.duration)),
+            )
+        });
         let mut children = node.children().to_vec();
         self.positions.clear();
         let mut target = 0.0;
@@ -175,15 +192,12 @@ impl<Key: Clone + Eq> State<Key> {
                 .position(|id| id == key)
                 .expect("展示顺序中的键必须对应当前列表行");
             let child = &mut children[index];
-            let y = self.transition.as_ref().map_or(target, |motion| {
-                let from = motion
-                    .from
+            let y = progress.map_or(target, |(positions, amount)| {
+                let from = positions
                     .iter()
                     .find(|(id, _)| id == key)
                     .map_or(target, |&(_, y)| y);
-                let progress =
-                    now.duration_since(motion.started).as_secs_f32() / DURATION.as_secs_f32();
-                from + (target - from) * progress
+                from + (target - from) * amount
             });
             child.move_to_mut(Point::new(child.bounds().x, y));
             self.positions.push((key.clone(), y));
@@ -262,7 +276,7 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
     ) -> layout::Node {
         let node = self.column.layout(tree, renderer, limits);
         let state = tree.state.downcast_mut::<State<Key>>();
-        self.frame = state.next_frame(&node, self.spacing);
+        self.frame = state.next_frame(&node, self.spacing, self.timing);
         let frame = self.frame.as_ref().unwrap_or(&node).clone();
         self.original = Some(node);
         frame
@@ -357,7 +371,7 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
             _ => {}
         }
         if advance && let Some(node) = &self.original {
-            self.frame = state.next_frame(node, self.spacing);
+            self.frame = state.next_frame(node, self.spacing, self.timing);
             if state.transition.is_some() {
                 shell.request_redraw();
             }

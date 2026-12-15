@@ -19,6 +19,7 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
+use iced_controls::segmented;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
@@ -242,18 +243,19 @@ impl Sidebar {
         profiles: Element<'a, M>,
         on_message: impl Fn(Message) -> M + 'a,
     ) -> Element<'a, M> {
-        let navigation = column(
+        let navigation = segmented::navigation(
+            palette,
             [
                 (Page::Mapping, message::mapping_title()),
                 (Page::Plugin, message::plugin_title()),
                 (Page::OtherConfig, message::other_configuration_title()),
             ]
-            .into_iter()
             .map(|(page, title)| {
-                button::view(
-                    palette,
+                let selected = active == page;
+                (
+                    selected,
                     row![
-                        navigation_icon(palette, page).color(if active == page {
+                        navigation_icon(palette, page).color(if selected {
                             palette.curve
                         } else {
                             palette.text
@@ -264,21 +266,14 @@ impl Sidebar {
                             .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                     ]
                     .spacing(10)
-                    .align_y(alignment::Vertical::Center),
-                    if active == page {
-                        button::Tone::Navigation
-                    } else {
-                        button::Tone::Text
-                    },
+                    .align_y(alignment::Vertical::Center)
+                    .into(),
+                    Message::Navigate(page),
                 )
-                .width(Fill)
-                .height(40)
-                .padding(SIDEBAR_NAV_PADDING)
-                .on_press(Message::Navigate(page))
-                .into()
             }),
-        )
-        .spacing(6);
+            SIDEBAR_NAV_PADDING,
+            6.0,
+        );
 
         let heading = control_text::caption(
             palette,

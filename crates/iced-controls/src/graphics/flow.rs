@@ -18,6 +18,7 @@ use super::glow::glow_falloff;
 use super::graphic::TEXTURE_SCALE;
 use super::graphic::raster_handle;
 use super::svg::IMAGE_PADDING;
+use super::svg::SvgStyle;
 use crate::Element;
 use crate::interaction::Clipboard;
 use crate::interaction::Event;
@@ -45,10 +46,6 @@ use crate::style::Color;
 use crate::style::Theme;
 
 // 流光计时、亮度与沿轮廓的长度；空间场精度参数集中在 glow.rs 文件头部。
-/// 流光绕闭合轮廓一圈的秒数；调大会减慢移动速度。
-const FLOW_PERIOD_SECONDS: f32 = 15.0;
-/// 呼吸亮度完成一个周期的秒数；调大会减慢明暗变化。
-const BREATH_PERIOD_SECONDS: f32 = 4.0;
 /// 呼吸亮度的中心倍率，与振幅相加或相减得到峰谷亮度。
 const BREATH_BASE: f32 = 0.78;
 /// 呼吸亮度的正弦振幅；调大会加大明暗差异，需不大于中心倍率。
@@ -69,8 +66,7 @@ pub(super) struct FlowProgram {
     pub(super) mask: Arc<GlowMask>,
     // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) image: image::Handle,
-    pub(super) color: Color,
-    pub(super) falloff_colors: [Color; 2],
+    pub(super) style: SvgStyle,
     pub(super) highlight: Option<HighlightPatch>,
     // 放置前没有画布尺寸；视图提供含留白的宽度作为等比采样基准。
     pub(super) full_width: Option<f32>,
@@ -302,7 +298,8 @@ impl<Message> shader::Program<Message> for FlowProgram {
         _: Rectangle,
         _: mouse::Cursor,
     ) -> Option<shader::Action<Message>> {
-        if self.color.a > 0.0
+        if self.style.flow.a > 0.0
+            && !(self.style.flow_period.is_zero() && self.style.breath_period.is_zero())
             && let Event::Window(window::Event::RedrawRequested(now)) = event
         {
             state
@@ -322,18 +319,25 @@ impl<Message> shader::Program<Message> for FlowProgram {
     }
 
     fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
+        let style = self.style;
         FlowPrimitive {
             map: self.map.clone(),
             mask: self.mask.clone(),
             image: self.image.clone(),
             highlight: self.highlight.clone(),
-            color: color::pack(self.color).components(),
-            falloff_colors: self.falloff_colors,
-            phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
-            breath: if self.color.a > 0.0 {
+            color: color::pack(style.flow).components(),
+            falloff_colors: [style.background, style.outer_glow],
+            phase: if style.flow_period.is_zero() {
+                0.0
+            } else {
+                (state.elapsed / style.flow_period.as_secs_f32()).fract()
+            },
+            breath: if style.flow.a > 0.0 && !style.breath_period.is_zero() {
                 BREATH_BASE
                     + BREATH_AMPLITUDE
-                        * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin()
+                        * (state.elapsed * std::f32::consts::TAU
+                            / style.breath_period.as_secs_f32())
+                        .sin()
             } else {
                 1.0
             },

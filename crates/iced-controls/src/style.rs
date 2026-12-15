@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 use std::sync::PoisonError;
+use std::time::Duration;
 
 pub use iced::Border;
 pub use iced::Color;
@@ -12,6 +13,7 @@ use iced::Size;
 pub use iced::Theme;
 use iced::advanced::graphics::text::cosmic_text::fontdb::Source;
 use iced::advanced::graphics::text::font_system;
+pub use iced::animation::Easing;
 pub use iced::border::Radius;
 pub use iced::font;
 pub use iced::theme;
@@ -162,10 +164,18 @@ impl Default for Dimensions {
     }
 }
 
-/// 单个实例可以使用结构体更新语法覆盖颜色、尺寸或任一部件的圆角。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transition {
+    pub duration: Duration,
+    pub easing: Easing,
+}
+
+/// 单个实例可以使用结构体更新语法覆盖颜色、尺寸、动效或任一部件的圆角。
 #[derive(Clone, Copy)]
 pub struct Style {
     pub dimensions: Dimensions,
+    pub selection_transition: Transition,
+    pub reorder_transition: Transition,
     pub accent_background: Color,
     pub accent_emphasis: Color,
     pub axis: Color,
@@ -224,6 +234,14 @@ impl Default for Style {
         let palette = Theme::Dark.extended_palette();
         Self {
             dimensions: Dimensions::default(),
+            selection_transition: Transition {
+                duration: Duration::from_millis(180),
+                easing: Easing::EaseOutCubic,
+            },
+            reorder_transition: Transition {
+                duration: Duration::from_millis(160),
+                easing: Easing::Linear,
+            },
             accent_background: palette.primary.weak.color,
             accent_emphasis: palette.primary.base.color,
             axis: palette.background.base.text,
