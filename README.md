@@ -130,6 +130,8 @@ Cargo 会调用各 crate 的构建入口，在 二进制 同级准备 VIIPER、S
 
 发行目录包含主程序、运行库、本项目 `LICENSE`、第三方清单及 `licenses/` 中的组件声明。发布时请保留完整目录，并按 GPL 提供对应源码、原生扩展补丁及构建说明。
 
+PadNorm 与 Sony、Microsoft、Nintendo、Valve 无隶属或背书关系，相关商标仅用于标识兼容设备。
+
 本项目采用 **GNU General Public License v3（GPL v3）**，完整条款见 [LICENSE](./LICENSE)。
 
 Copyright (C) 2026 ICE_crystal.
