@@ -41,6 +41,7 @@ use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
 
 use super::main::Page;
+use super::main::panel_header;
 use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::theme;
@@ -306,7 +307,7 @@ impl Sidebar {
         };
         // 发现/映射/插件错误均经 messages 原生弹窗投递，侧栏不再内联错误块。
         let navigation: Element<'_, Message> = column![
-            column![heading, devices].spacing(14),
+            panel_header(heading, devices),
             control_text::caption(palette, message::ui_workspace()),
             navigation,
         ]

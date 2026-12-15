@@ -4,12 +4,8 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
 use iced_controls::layout as control_layout;
-use iced_controls::layout::Fill;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
-use iced_controls::style::Font;
-use iced_controls::style::font;
 use iced_controls::text as control_text;
 use padnorm_core::plugins::repository;
 use padnorm_i18n::message;
@@ -17,7 +13,8 @@ use padnorm_i18n::message;
 use super::super::Message;
 use super::super::Page;
 use crate::assets::action;
-use crate::ui::theme;
+use crate::ui::pages::main::page_title;
+use crate::ui::pages::main::panel_header;
 use crate::ui::theme::Palette;
 
 impl Page {
@@ -29,15 +26,7 @@ impl Page {
     ) -> Element<'a, crate::ui::pages::main::Message> {
         use crate::ui::pages::main::Message as MainMessage;
         let title = row![
-            control_text::label(palette, message::ui_plugin())
-                .font(Font {
-                    weight: font::Weight::Semibold,
-                    ..palette.font()
-                })
-                .size(theme::TITLE_SIZE)
-                .line_height(Pixels(theme::TITLE_LINE_HEIGHT))
-                .color(palette.text_bright)
-                .width(Fill),
+            page_title(palette, message::ui_plugin()),
             iced_controls::interaction::lock_input(
                 refreshing,
                 button::view(
@@ -72,11 +61,10 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced_controls::layout::Center);
-        let header = column![
+        let header = panel_header(
             control_text::caption(palette, message::plugin_breadcrumb()),
-            title
-        ]
-        .spacing(5);
+            title,
+        );
         // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
         let (filters, list) = self.local_view(palette);
         let content = column![header, filters.map(MainMessage::Plugin)].spacing(20);

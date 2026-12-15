@@ -27,7 +27,23 @@ use crate::assets::action;
 use crate::assets::status;
 use crate::ui::display::localized_text;
 use crate::ui::display::plugin_name;
+use crate::ui::pages::main::panel_header;
 use crate::ui::theme::Palette;
+
+pub(super) fn details_header<'a>(
+    palette: Palette,
+    summary: impl Into<Element<'a, Message>>,
+) -> control_layout::Column<'a, Message> {
+    let heading = row![
+        control_text::label(palette, message::plugin_details())
+            .color(palette.text_bright)
+            .width(Fill),
+        operation_icon(status::INFO, 15, palette.text),
+    ]
+    .spacing(8)
+    .align_y(control_layout::Center);
+    panel_header(heading, summary)
+}
 
 impl Page {
     fn configuration_view<'a>(
@@ -74,14 +90,6 @@ impl Page {
         {
             return self.online_properties(palette, source, plugin);
         }
-        let heading = row![
-            control_text::label(palette, message::plugin_details())
-                .color(palette.text_bright)
-                .width(Fill),
-            operation_icon(status::INFO, 15, palette.text),
-        ]
-        .spacing(8)
-        .align_y(iced_controls::layout::Center);
         let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
             self.installed(guid)
         } else {
@@ -92,11 +100,10 @@ impl Page {
         }) else {
             return control_layout::property_panel(
                 palette,
-                column![
-                    heading,
-                    control_text::caption(palette, message::plugin_select_hint())
-                ]
-                .spacing(14),
+                details_header(
+                    palette,
+                    control_text::caption(palette, message::plugin_select_hint()),
+                ),
                 space(),
             );
         };
@@ -214,8 +221,7 @@ impl Page {
             state = state.push(message);
         }
         let mut content = column![
-            heading,
-            summary,
+            details_header(palette, summary),
             control_layout::divider(palette),
             integration,
             control_layout::divider(palette),

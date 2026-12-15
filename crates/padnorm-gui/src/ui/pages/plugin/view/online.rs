@@ -38,11 +38,11 @@ use super::components::plugin_logo;
 use super::components::search_input;
 use super::components::sort_menu;
 use super::properties::capabilities;
+use super::properties::details_header;
 use super::properties::integration;
 use super::properties::online_source_name;
 use crate::assets::action;
 use crate::assets::navigation;
-use crate::assets::status;
 use crate::ui::display::elapsed_since;
 use crate::ui::display::localized_text;
 use crate::ui::display::plugin_name;
@@ -424,24 +424,17 @@ impl Page {
         source: &'a Source,
         plugin: &'a Plugin,
     ) -> Element<'a, Message> {
-        let content = column![
-            row![
-                control_text::label(palette, message::plugin_details())
-                    .color(palette.text_bright)
-                    .width(Fill),
-                operation_icon(status::INFO, 15, palette.text)
-            ]
-            .spacing(8)
-            .align_y(iced_controls::layout::Center),
-            control_layout::selection_summary(
-                palette,
-                plugin_logo(self.online_logos.get(plugin.release()), 42, palette.curve),
-                localized_text(
-                    &plugin.listing().name,
-                    plugin.listing().default_language.as_deref()
-                ),
-                Some(plugin_id(&plugin.listing().id)),
+        let summary = control_layout::selection_summary(
+            palette,
+            plugin_logo(self.online_logos.get(plugin.release()), 42, palette.curve),
+            localized_text(
+                &plugin.listing().name,
+                plugin.listing().default_language.as_deref(),
             ),
+            Some(plugin_id(&plugin.listing().id)),
+        );
+        let content = column![
+            details_header(palette, summary),
             control_layout::divider(palette),
             integration(
                 palette,
