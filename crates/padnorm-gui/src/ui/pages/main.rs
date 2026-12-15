@@ -455,8 +455,7 @@ impl MainPage {
         }
     }
 
-    pub(in crate::ui) fn profiles(&self) -> Element<'_, Message> {
-        let palette = self.palette();
+    pub(in crate::ui) fn profiles(&self, palette: Palette) -> Element<'_, Message> {
         let Some(selected) = self.catalog.selected() else {
             return space().into();
         };

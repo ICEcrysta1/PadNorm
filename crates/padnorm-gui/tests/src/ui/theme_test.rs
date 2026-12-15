@@ -76,6 +76,8 @@ fn theme_radii_apply_to_each_component_group() {
 #[test]
 fn motion_reaches_buttons_reordering_and_controller_effects() {
     let mut theme = Theme::default();
+    theme.motion.theme_duration_ms = 400;
+    theme.motion.theme_easing = padnorm_theme::Easing::Linear;
     theme.motion.selection_duration_ms = 250;
     theme.motion.selection_easing = padnorm_theme::Easing::Linear;
     theme.motion.toggle_duration_ms = 210;
@@ -89,6 +91,8 @@ fn motion_reaches_buttons_reordering_and_controller_effects() {
     let mut palette = Palette::default();
     palette.apply(Palette::from_theme(theme));
     assert_eq!(palette.revision(), 1);
+    assert_eq!(palette.theme_transition().duration.as_millis(), 400);
+    assert_eq!(palette.theme_transition().easing, Easing::Linear);
     let style = Style::from(palette);
     assert_eq!(style.selection_transition.duration.as_millis(), 250);
     assert_eq!(style.selection_transition.easing, Easing::Linear);

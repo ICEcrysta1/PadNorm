@@ -71,6 +71,10 @@ impl Palette {
         self.revision
     }
 
+    pub(super) fn theme_transition(self) -> Transition {
+        transition(self.motion.theme_duration_ms, self.motion.theme_easing)
+    }
+
     pub(in crate::ui) fn scale_alpha(self, opacity: f32) -> Self {
         Self {
             theme: self.theme.map_colors(|color| color.scale_alpha(opacity)),
@@ -134,6 +138,7 @@ fn transition(duration_ms: u32, easing: padnorm_theme::Easing) -> Transition {
         duration: Duration::from_millis(duration_ms.into()),
         easing: match easing {
             padnorm_theme::Easing::Linear => Easing::Linear,
+            padnorm_theme::Easing::EaseInOut => Easing::EaseInOut,
             padnorm_theme::Easing::EaseOutCubic => Easing::EaseOutCubic,
         },
     }

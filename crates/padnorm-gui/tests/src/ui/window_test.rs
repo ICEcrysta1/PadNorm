@@ -749,6 +749,7 @@ fn test_window(debug: bool) -> Window {
         output: display.output.clone(),
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
+        theme_change: None,
         left_sidebar: left::Sidebar::new(commands.clone(), debug, wake.clone()),
         main_page: main::MainPage::new(
             directory.clone(),

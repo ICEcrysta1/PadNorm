@@ -18,6 +18,7 @@ pub const TITLE_LINE_HEIGHT: f32 = 35.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Easing {
     Linear,
+    EaseInOut,
     EaseOutCubic,
 }
 
@@ -154,6 +155,9 @@ radii! {
 }
 
 motion! {
+    /// 新配色从鼠标位置扩散到窗口最远角的时长。
+    theme_duration_ms: u32 = 460;
+    theme_easing: Easing = Easing::EaseInOut;
     /// 分段按钮和纵向导航的选中底色滑动时长。
     selection_duration_ms: u32 = 180;
     selection_easing: Easing = Easing::EaseOutCubic;

@@ -38,6 +38,8 @@ use crate::render::image::Renderer as _;
 use crate::render::layout;
 use crate::render::renderer;
 use crate::render::shader;
+use crate::render::texture_pipeline;
+use crate::render::upload_texture;
 use crate::render::wgpu;
 use crate::render::widget::Tree;
 use crate::render::widget::tree;
@@ -543,31 +545,8 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
 }
 "#).into()),
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("SVG 流光"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview: None,
-            cache: None,
-        });
+        let pipeline =
+            texture_pipeline(device, format, "SVG 流光", Some(&pipeline_layout), &shader);
         Self {
             pipeline,
             layout,
@@ -583,7 +562,6 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
                 [1, 1],
                 wgpu::TextureFormat::Rgba8Unorm,
                 &[0; 4],
-                4,
             ),
             draws: Vec::new(),
             next_draw: 0,
@@ -628,7 +606,6 @@ impl shader::Primitive for FlowPrimitive {
                 [self.map.width, self.map.height],
                 wgpu::TextureFormat::R32Uint,
                 self.map.pixels.as_flattened(),
-                4,
             );
             pipeline.phases.push_front((self.map.clone(), view));
         }
@@ -643,7 +620,6 @@ impl shader::Primitive for FlowPrimitive {
                 size,
                 wgpu::TextureFormat::R8Unorm,
                 &self.mask.pixels,
-                1,
             );
             let blurred = pipeline.blur.render(device, queue, &mask, size);
             pipeline.loaded.push_front(LoadedGlow {
@@ -668,7 +644,6 @@ impl shader::Primitive for FlowPrimitive {
                 [256, 1],
                 wgpu::TextureFormat::Rg32Float,
                 &bytes,
-                8,
             );
             pipeline.falloff.push_front((colors, texture));
         }
@@ -835,7 +810,6 @@ fn load_image(
             [*width, *height],
             wgpu::TextureFormat::Rgba8Unorm,
             pixels,
-            4,
         );
         cache.push_front((id, view));
     }
@@ -852,58 +826,6 @@ fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
         },
         count: None,
     }
-}
-
-fn upload_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    size: [u32; 2],
-    format: wgpu::TextureFormat,
-    pixels: &[u8],
-    bytes_per_pixel: u32,
-) -> wgpu::TextureView {
-    let size = wgpu::Extent3d {
-        width: size[0],
-        height: size[1],
-        depth_or_array_layers: 1,
-    };
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    write_texture(queue, &texture, pixels, bytes_per_pixel);
-    texture.create_view(&Default::default())
-}
-
-fn write_texture(
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    pixels: &[u8],
-    bytes_per_pixel: u32,
-) {
-    let size = texture.size();
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        pixels,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size.width * bytes_per_pixel),
-            rows_per_image: Some(size.height),
-        },
-        size,
-    );
 }
 
 /// 六次分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。

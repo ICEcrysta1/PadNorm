@@ -47,6 +47,10 @@ impl Titlebar {
         }
     }
 
+    pub(in crate::ui) fn is_ready(&self) -> bool {
+        matches!(self.opening, Opening::Ready)
+    }
+
     pub(in crate::ui) fn update_theme(
         &mut self,
         palette: Palette,
