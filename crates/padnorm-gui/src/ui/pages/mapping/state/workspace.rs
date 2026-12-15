@@ -18,6 +18,7 @@ use crate::ui::pages::main;
 pub(in crate::ui) struct Workspace {
     output: Output,
     pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
+    pub(in crate::ui::pages::mapping) previous: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
     capabilities: Option<InputCapabilities>,
 }
@@ -32,6 +33,7 @@ impl Workspace {
         Self {
             output,
             selected: None,
+            previous: None,
             pages: BTreeMap::new(),
             capabilities: None,
         }
@@ -44,7 +46,20 @@ impl Workspace {
         capabilities: Option<InputCapabilities>,
         catalog: &Catalog,
     ) {
-        self.selected = device.map(|device| device.id);
+        let selected = device.map(|device| device.id);
+        // 快速连切时，尚未出图的中间设备不能取代最后可见的设备。
+        if selected.is_none() {
+            self.previous = None;
+        } else if self.selected != selected
+            && let Some(id) = self.selected
+            && self
+                .pages
+                .get(id)
+                .is_some_and(|page| page.diagram.has_frame())
+        {
+            self.previous = Some(id);
+        }
+        self.selected = selected;
         self.capabilities = capabilities;
         if let Some(device) = device
             && let Some(baseline) = catalog.snapshot(device.id)

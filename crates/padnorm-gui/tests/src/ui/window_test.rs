@@ -507,18 +507,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         )));
         for width in [MIN_MAIN_WIDTH, MIN_MAIN_WIDTH + 0.5, 800.0, 900.0] {
             check(
-                mapping.view(palette, &snapshot, &profiles, &plugins.button_icons),
+                mapping.view(palette, &snapshot, &profiles, &plugins.button_icons, None),
                 &mut renderer,
                 Size::new(width, 720.0),
             );
         }
         check(
-            saved.view(palette, &snapshot, &profiles, &plugins.button_icons),
+            saved.view(palette, &snapshot, &profiles, &plugins.button_icons, None),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );
         check(
-            dirty.view(palette, &snapshot, &profiles, &plugins.button_icons),
+            dirty.view(palette, &snapshot, &profiles, &plugins.button_icons, None),
             &mut renderer,
             Size::new(MIN_MAIN_WIDTH, 720.0),
         );

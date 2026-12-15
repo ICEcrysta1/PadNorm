@@ -3,6 +3,7 @@
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
+use iced_controls::interaction::lock_input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Center;
 use iced_controls::layout::Container;
@@ -46,6 +47,7 @@ impl Page {
         baseline: &'a Snapshot,
         catalog: &Catalog,
         icons: &'a ButtonIcons,
+        previous: Option<&'a Page>,
     ) -> Element<'a, WorkspaceMessage> {
         let id = self.device.id;
         let device = crate::ui::pages::input_name(self.device);
@@ -58,24 +60,31 @@ impl Page {
             catalog,
         );
         let bar = profile_bar(palette, profile, Some((id, self.layer)));
+        let visible = previous.unwrap_or(self);
+        let content = visible.diagram.view(
+            palette,
+            visible.selected,
+            visible.draft.touchpad_split,
+            &visible.draft.layers[visible.layer],
+            visible.layer_changes(),
+            visible.capabilities,
+            visible.draft.output_kind(visible.device),
+            icons,
+        );
         let diagram = self
             .diagram
-            .view(
+            .observe(
                 palette,
                 self.selected,
                 self.draft.touchpad_split,
-                &self.draft.layers[self.layer],
-                self.layer_changes(),
-                self.capabilities,
-                self.draft.output_kind(self.device),
-                icons,
+                lock_input(previous.is_some(), content),
             )
             .map(move |message| WorkspaceMessage::ButtonMapping(id, message));
         let body = column![header, bar, diagram]
             .spacing(20)
             .width(Fill)
             .height(Fill);
-        iced_controls::interaction::lock_input(
+        lock_input(
             catalog.mapping_busy(),
             control_layout::panel(palette, body, palette.background).padding(20),
         )
@@ -146,7 +155,7 @@ pub(super) fn header(
             button::Tone::Success,
         )
         .on_press_maybe(save.clone());
-        let save = iced_controls::interaction::lock_input(saving_locked, save);
+        let save = lock_input(saving_locked, save);
         let actions: Element<'_, WorkspaceMessage> = if size.width < 300.0 {
             column![discard, save].spacing(8).into()
         } else {
@@ -211,12 +220,20 @@ impl Workspace {
         catalog: &'a Catalog,
         icons: &'a ButtonIcons,
     ) -> Element<'a, WorkspaceMessage> {
-        if let Some((id, page)) = self
-            .selected
-            .and_then(|id| self.pages.get(id).map(|page| (id, page)))
-            && let Some(baseline) = catalog.snapshot(id)
-        {
-            return page.view(palette, baseline, catalog, icons);
+        let previous = self.previous.and_then(|id| self.pages.get(id));
+        if let Some(id) = self.selected {
+            if let Some(page) = self.pages.get(id)
+                && let Some(baseline) = catalog.snapshot(id)
+            {
+                let fallback = previous.filter(|_| !page.diagram.has_frame());
+                return page.view(palette, baseline, catalog, icons, fallback);
+            }
+            // 首次加载配置期间保留原布局，旧设备的操作不能再生效。
+            if let Some(page) = previous
+                && let Some(baseline) = catalog.snapshot(page.device.id)
+            {
+                return lock_input(true, page.view(palette, baseline, catalog, icons, None));
+            }
         }
         // 选中但无快照时显示加载中；加载失败经 messages 原生弹窗，不再内联报错。
         let text = if self.selected.is_some() {

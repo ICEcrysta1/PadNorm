@@ -647,6 +647,33 @@ impl Diagram {
         })
     }
 
+    pub(in crate::ui::pages::mapping) fn has_frame(&self) -> bool {
+        self.frame.is_some()
+    }
+
+    /// 切换型号时可以沿用旧图，尺寸和选区请求始终发给当前型号。
+    pub(super) fn observe<'a>(
+        &self,
+        palette: Palette,
+        selected: Selection,
+        touchpad_split: Touchpads<bool>,
+        content: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        let request = move |size| {
+            Message::DiagramRequested(Box::new(Request::for_view(
+                size,
+                selected,
+                palette,
+                touchpad_split,
+            )))
+        };
+        sensor(content)
+            .key((self.device.id, selected, palette.revision(), touchpad_split))
+            .on_show(request)
+            .on_resize(request)
+            .into()
+    }
+
     #[expect(clippy::too_many_arguments, reason = "分别传入实体能力和虚拟输出型号")]
     pub(super) fn view<'a>(
         &'a self,
@@ -659,116 +686,99 @@ impl Diagram {
         output: OutputKind,
         icons: &'a crate::ui::pages::plugin::ButtonIcons,
     ) -> Element<'a, Message> {
-        let theme = palette;
-        let request = move |size| {
-            Message::DiagramRequested(Box::new(Request::for_view(
-                size,
-                selected,
-                theme,
-                touchpad_split,
-            )))
-        };
-        sensor(
-            responsive(move |size| {
-                // 新分区的布局准备好前继续显示上一帧，保持底图和流光连续。
-                let Some(frame) = self.frame.as_ref() else {
-                    return space().width(Fill).height(Fill).into();
-                };
-                if size.width <= 0.0 || size.height <= 0.0 {
-                    return space().width(Fill).height(Fill).into();
-                }
-                let (presented, links) = frame.presentation(size);
-                let Layout { image, targets, .. } = presented.as_ref();
-                let offset = Vector::new(
-                    (size.width - presented.size.width) / 2.0,
-                    (size.height - presented.size.height) / 2.0,
+        responsive(move |size| {
+            // 新布局准备好前继续显示上一帧，保持底图和流光连续。
+            let Some(frame) = self.frame.as_ref() else {
+                return space().width(Fill).height(Fill).into();
+            };
+            if size.width <= 0.0 || size.height <= 0.0 {
+                return space().width(Fill).height(Fill).into();
+            }
+            let (presented, links) = frame.presentation(size);
+            let Layout { image, targets, .. } = presented.as_ref();
+            let offset = Vector::new(
+                (size.width - presented.size.width) / 2.0,
+                (size.height - presented.size.height) / 2.0,
+            );
+            let image_position = image.position() + offset;
+            let padding = frame.controller.display_padding(image.width);
+            let draw_links = |layer| -> Element<'a, Message> {
+                pin(Element::new(Links {
+                    size: presented.size,
+                    layer,
+                }))
+                .position(Point::ORIGIN + offset)
+                .into()
+            };
+            let mut content = vec![
+                pin(frame.controller.view_with_animation(
+                    image.size(),
+                    Some(crate::ui::window::svg_animation_status),
+                ))
+                .position(image_position - Vector::new(padding, padding))
+                .into(),
+                draw_links(links.overlay),
+            ];
+            let selectable = |target: &Target| {
+                target.selection.is_supported(capabilities)
+                    && target.selection.is_active(touchpad_split)
+            };
+            // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
+            let mut hits: Vec<_> = targets
+                .iter()
+                .filter(|target| target.interactive && selectable(target))
+                .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
+                .collect();
+            hits.sort_by(|(_, a), (_, b)| {
+                let a = a.bounds();
+                let b = b.bounds();
+                (b.width * b.height).total_cmp(&(a.width * a.height))
+            });
+            for (target, shape) in hits {
+                let hit = shape.hit_area(
+                    frame.builtin.geometry.bounds,
+                    image.size(),
+                    Some(Message::Select(target.selection)),
                 );
-                let image_position = image.position() + offset;
-                let padding = frame.controller.display_padding(image.width);
-                let draw_links = |layer| -> Element<'a, Message> {
-                    pin(Element::new(Links {
-                        size: presented.size,
-                        layer,
-                    }))
-                    .position(Point::ORIGIN + offset)
-                    .into()
+                content.push(pin(hit).position(image_position).into());
+            }
+            let stick_model = if output == self.device.default_output {
+                self.device
+            } else {
+                output.model()
+            };
+            for target in targets {
+                let icon = match target.selection {
+                    Selection::Button(source) => {
+                        #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
+                        let binding = draft.binding(source).expect("映射草稿包含图中的按钮绑定");
+                        target_icon(palette, &binding.target, output, self.device, icons)
+                    }
+                    Selection::Touchpad(_) => target.selection.icon(palette, self.device).into(),
+                    _ => target.selection.icon(palette, stick_model).into(),
                 };
-                let mut content = vec![
-                    pin(frame.controller.view_with_animation(
-                        image.size(),
-                        Some(crate::ui::window::svg_animation_status),
-                    ))
-                    .position(image_position - Vector::new(padding, padding))
-                    .into(),
-                    draw_links(links.overlay),
-                ];
-                let selectable = |target: &Target| {
-                    target.selection.is_supported(capabilities)
-                        && target.selection.is_active(touchpad_split)
-                };
-                // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
-                let mut hits: Vec<_> = targets
-                    .iter()
-                    .filter(|target| target.interactive && selectable(target))
-                    .filter_map(|target| target.shape.as_ref().map(|shape| (target, shape)))
-                    .collect();
-                hits.sort_by(|(_, a), (_, b)| {
-                    let a = a.bounds();
-                    let b = b.bounds();
-                    (b.width * b.height).total_cmp(&(a.width * a.height))
-                });
-                for (target, shape) in hits {
-                    let hit = shape.hit_area(
-                        frame.builtin.geometry.bounds,
-                        image.size(),
-                        Some(Message::Select(target.selection)),
-                    );
-                    content.push(pin(hit).position(image_position).into());
-                }
-                let stick_model = if output == self.device.default_output {
-                    self.device
-                } else {
-                    output.model()
-                };
-                for target in targets {
-                    let icon = match target.selection {
-                        Selection::Button(source) => {
-                            #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
-                            let binding =
-                                draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                            target_icon(palette, &binding.target, output, self.device, icons)
-                        }
-                        Selection::Touchpad(_) => {
-                            target.selection.icon(palette, self.device).into()
-                        }
-                        _ => target.selection.icon(palette, stick_model).into(),
-                    };
-                    let control = button::mapping(
-                        palette,
-                        icon,
-                        selected == target.selection,
-                        changed.contains(&target.selection),
-                        selectable(target).then_some(Message::Select(target.selection)),
-                    );
-                    content.push(
-                        pin(control)
-                            .position(target.button.position() + offset)
-                            .into(),
-                    );
-                }
-                // 下层引线始终占位，选区切换时保留流光状态。光晕沿用页面的裁剪范围。
-                let underlay = links.underlay.map_or_else(|| space().into(), draw_links);
-                stack(content)
-                    .push_under(underlay)
-                    .width(size.width)
-                    .height(size.height)
-                    .into()
-            })
-            .height(Fill),
-        )
-        .key((self.device.id, selected, theme.revision(), touchpad_split))
-        .on_show(request)
-        .on_resize(request)
+                let control = button::mapping(
+                    palette,
+                    icon,
+                    selected == target.selection,
+                    changed.contains(&target.selection),
+                    selectable(target).then_some(Message::Select(target.selection)),
+                );
+                content.push(
+                    pin(control)
+                        .position(target.button.position() + offset)
+                        .into(),
+                );
+            }
+            // 下层引线始终占位，选区切换时保留流光状态。光晕沿用页面的裁剪范围。
+            let underlay = links.underlay.map_or_else(|| space().into(), draw_links);
+            stack(content)
+                .push_under(underlay)
+                .width(size.width)
+                .height(size.height)
+                .into()
+        })
+        .height(Fill)
         .into()
     }
 }
