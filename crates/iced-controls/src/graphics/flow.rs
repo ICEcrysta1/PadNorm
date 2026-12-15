@@ -216,6 +216,7 @@ fn software_image(
                 pixels: patch,
                 ..
             },
+        ..
     }) = highlight
     {
         // 高亮已与局部底图合成，替换对应像素以保留原有透明度。
@@ -247,6 +248,7 @@ pub struct AnimationStatus {
 pub(super) struct HighlightPatch {
     pub(super) origin: [u32; 2],
     pub(super) image: image::Handle,
+    pub(super) unlit: image::Handle,
 }
 
 pub(super) struct FlowAnimation {
@@ -328,9 +330,13 @@ impl<Message> shader::Program<Message> for FlowProgram {
             color: color::pack(self.color).components(),
             falloff_colors: self.falloff_colors,
             phase: (state.elapsed / FLOW_PERIOD_SECONDS).fract(),
-            breath: BREATH_BASE
-                + BREATH_AMPLITUDE
-                    * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin(),
+            breath: if self.color.a > 0.0 {
+                BREATH_BASE
+                    + BREATH_AMPLITUDE
+                        * (state.elapsed * std::f32::consts::TAU / BREATH_PERIOD_SECONDS).sin()
+            } else {
+                1.0
+            },
             visible_uv: self.full_width.map_or([1.0; 2], |full_width| {
                 // 纹理高度向上取整，横纵都按同一个纹理像素比例采样。
                 let pixels_per_unit = self.mask.width as f32 / full_width;
@@ -375,7 +381,7 @@ pub(super) struct FlowPipeline {
 
 struct DrawBinding {
     uniform: wgpu::Buffer,
-    textures: [wgpu::TextureView; 6],
+    textures: [wgpu::TextureView; 7],
     group: wgpu::BindGroup,
 }
 
@@ -405,6 +411,7 @@ impl shader::Pipeline for FlowPipeline {
                 texture_entry(4, false),
                 texture_entry(5, true),
                 texture_entry(7, false),
+                texture_entry(8, false),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -442,12 +449,13 @@ struct Parameters { color: vec4<f32>, glow_color: vec4<f32>, animation: vec4<f32
 @group(0) @binding(5) var artwork: texture_2d<f32>;
 @group(0) @binding(6) var linear_sampler: sampler;
 @group(0) @binding(7) var highlight: texture_2d<f32>;
+@group(0) @binding(8) var unlit: texture_2d<f32>;
 
 fn artwork_pixel(point: vec2<i32>, origin: vec2<i32>, extent: vec2<i32>, size: vec2<i32>) -> vec4<f32> {
     let texel = clamp(point, vec2<i32>(0), size - 1);
     let local = texel - origin;
     if all(local >= vec2<i32>(0)) && all(local < extent) {
-        return textureLoad(highlight, local, 0);
+        return mix(textureLoad(unlit, local, 0), textureLoad(highlight, local, 0), parameters.animation.y);
     }
     return textureLoad(artwork, texel, 0);
 }
@@ -590,7 +598,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
         self.loaded.truncate(capacity);
         self.falloff.truncate(capacity);
         self.image.truncate(capacity);
-        self.highlights.truncate(capacity);
+        self.highlights.truncate(2 * capacity);
         self.draws.truncate(self.next_draw);
         self.next_draw = 0;
     }
@@ -662,17 +670,22 @@ impl shader::Primitive for FlowPrimitive {
         }
 
         load_image(&mut pipeline.image, device, queue, &self.image, "SVG 底图");
-        let highlight = if let Some(patch) = &self.highlight {
-            load_image(
-                &mut pipeline.highlights,
-                device,
-                queue,
-                &patch.image,
-                "SVG 局部高亮",
-            );
-            &pipeline.highlights[0].1
+        let [highlight, unlit] = if let Some(patch) = &self.highlight {
+            [&patch.image, &patch.unlit].map(|image| {
+                load_image(
+                    &mut pipeline.highlights,
+                    device,
+                    queue,
+                    image,
+                    "SVG 局部高亮",
+                );
+                pipeline.highlights[0].1.clone()
+            })
         } else {
-            &pipeline.empty_highlight
+            [
+                pipeline.empty_highlight.clone(),
+                pipeline.empty_highlight.clone(),
+            ]
         };
         let loaded = &pipeline.loaded[0];
         let textures = [
@@ -681,7 +694,8 @@ impl shader::Primitive for FlowPrimitive {
             &loaded.blurred,
             &pipeline.falloff[0].1,
             &pipeline.image[0].1,
-            highlight,
+            &highlight,
+            &unlit,
         ];
         // Iced 会先准备整帧，再按各图元的视口绘制。
         let slot = pipeline.next_draw;
@@ -704,7 +718,7 @@ impl shader::Primitive for FlowPrimitive {
                 },
                 |draw| draw.uniform.clone(),
             );
-            let mut entries: Vec<_> = [0, 2, 3, 4, 5, 7]
+            let mut entries: Vec<_> = [0, 2, 3, 4, 5, 7, 8]
                 .into_iter()
                 .zip(textures)
                 .map(|(binding, view)| wgpu::BindGroupEntry {
