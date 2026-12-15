@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 
-use files::copy_if_changed;
+use fs_kit::copy_if_changed;
 
 const STANDARD_LIBRARY: [&str; 4] = ["-I", "-S", "-X", "utf8"];
 

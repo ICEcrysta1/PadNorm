@@ -29,13 +29,14 @@ PadNorm/
 │   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
 │   │   ├── Cargo.toml                  主题包元信息，仅依赖 padnorm-plugin-api
 │   │   └── src/lib.rs                  RGB 通道配色、语义圆角、默认字号与行高及可覆盖的字体族名，将插件主题覆盖与默认值合并为框架无关数据
-│   ├── files/                          通用文件包，原生通知由调用方提供
+│   ├── fs-kit/                         仅依赖标准库的文件与等待工具，原生目录通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
-│   │   ├── src/lib.rs                  导出文件操作、监视和结构化错误
+│   │   ├── src/lib.rs                  导出文件操作、监视、等待和结构化错误
 │   │   ├── src/io.rs                   文本与字节读取、缺失时排他创建默认文本、同目录替换、流式写入、配置读改写和修复写回、校验目标后按内容复制产物
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
+│   │   ├── src/wait.rs                 文件监视、SDL 与 Windows 支持包共用的限时重试、就绪探测、可中断延时和事件等待
 │   │   ├── src/watch.rs                文件和目录监视、字节快照比较、同一快照的 UTF-8 解码、可中断等待及失败重试
-│   │   └── tests/src/                  文件操作和监视循环的单元测试
+│   │   └── tests/src/                  文件操作、监视循环、探测间隔、截止时间、中断与错误返回测试
 │   ├── iced-controls/                 独立的 Iced 控件、SVG 光效及引线路由包，调用方提供内容、样式、消息及可选动画状态
 │   │   ├── src/
 │   │   │   ├── lib.rs                声明职责模块并重导出公开接口
@@ -103,9 +104,6 @@ PadNorm/
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
 │   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
-│   ├── padnorm-wait/                   SDL、files 与 Windows 支持包共用的同步等待原语
-│   │   ├── src/lib.rs                  限时重试、就绪探测、可中断延时和事件等待
-│   │   └── tests/src/lib_test.rs        探测间隔、截止时间、中断与错误返回
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
@@ -167,7 +165,7 @@ crates/padnorm-core/
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
 │   │   ├── mod.rs                      宿主适配模块的声明
-│   │   ├── errors.rs                   将 files 的文件和路径错误及其他 I/O 错误转换为结构化 Text，保留原始诊断
+│   │   ├── errors.rs                   将 fs-kit 的文件和路径错误及其他 I/O 错误转换为结构化 Text，保留原始诊断
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
@@ -227,18 +225,18 @@ crates/padnorm-core/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                定义配置、映射和界面共用的 Shift 层列表，处理层级捕获、优先级、放行和解除状态
 │   ├── files/
-│   │   ├── mod.rs                     核心配置持久化模块入口，底层文件操作直接使用 files 包
+│   │   ├── mod.rs                     核心配置持久化模块入口，底层文件操作直接使用 fs-kit 包
 │   │   ├── background.rs              后台任务、保存登记、向传入的出口投递保存错误及退出等待
 │   │   ├── store.rs                   EXE 同级配置路径、按类型默认值生成 settings.yaml、有效设置缓存、热加载及原子保存、生效后同步插件语言
 │   │   ├── catalog.rs                 按型号加载、管理和导入导出映射配置，处理跨文件冲突与回滚
 │   │   └── catalog/
-│   │       └── watch.rs               从 files 接收目录通知，更新核心设置与映射，向设备和前端发布快照
+│   │       └── watch.rs               从 fs-kit 接收目录通知，更新核心设置与映射，向设备和前端发布快照
 │   └── settings/
 │       ├── mod.rs                     设置与映射配置模型的声明和导出
 │       ├── configuration.rs           核心设置、设备记忆和映射配置目录的 YAML 模型及默认值、按平台规则合并和更新设备记录、校验与字段修复、系统语言和插件语言切换通知
 │       └── profile.rs                 各型号共用的四层按键与轴、触摸板和局部插件参数，按当前输入型号解析默认输出，负责 YAML 编解码、逐项修复与三方合并
 └── tests/                                     正式模块单元测试，文件名加_test后缀
-    ├── build_test.rs                          验证 files 的原生产物复制和目录链接拒绝规则
+    ├── build_test.rs                          验证 fs-kit 的原生产物复制和目录链接拒绝规则
     └── src/                                   目录同src一一对应，测试用例与辅助实现经#[path]声明挂回所属模块，仅测试构建编译
         ├── app_test.rs                         验证设备退出前后等待已登记的后台保存
         ├── integrations/
@@ -291,7 +289,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 三栏布局与属性栏、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 files 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
+│   │   ├── window.rs                   Iced 三栏布局与属性栏、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 fs-kit 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明

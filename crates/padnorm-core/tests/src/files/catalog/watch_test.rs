@@ -7,8 +7,8 @@ use std::fs;
 use std::thread;
 use std::time::Duration;
 
-use ::files::WriteMode;
-use ::files::save_file;
+use fs_kit::WriteMode;
+use fs_kit::save_file;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_plugin_api::ButtonState;
 

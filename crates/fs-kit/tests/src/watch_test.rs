@@ -19,7 +19,7 @@ impl<const CHANGED: bool> DirectoryNotifications for Notifications<CHANGED> {
         if CHANGED {
             return Ok(Some(()));
         }
-        padnorm_wait::pause(Instant::now() + timeout, WAIT_SLICE, || false);
+        wait::pause(Instant::now() + timeout, WAIT_SLICE, || false);
         Ok(None)
     }
 
@@ -66,10 +66,8 @@ fn watch_file_reports_snapshots_retry_and_recovery() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let directory = std::env::temp_dir().join(format!(
-        "padnorm-watch-file-{}-{unique}",
-        std::process::id()
-    ));
+    let directory =
+        std::env::temp_dir().join(format!("fs-kit-watch-file-{}-{unique}", std::process::id()));
     fs::create_dir(&directory).unwrap();
     let relative = Path::new("gui.yaml");
     let path = directory.join(relative);

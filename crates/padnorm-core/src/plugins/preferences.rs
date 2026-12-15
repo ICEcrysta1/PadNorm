@@ -40,8 +40,8 @@ pub(super) fn preferences_path() -> io::Result<PathBuf> {
 }
 
 pub(super) fn read_preferences(path: &Path, registry: &Registry) -> io::Result<Preferences> {
-    use files::read_if_present;
-    use files::repair_file;
+    use fs_kit::read_if_present;
+    use fs_kit::repair_file;
 
     let Some(text) = read_if_present(path)? else {
         return Ok(Preferences::new());

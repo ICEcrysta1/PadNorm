@@ -11,10 +11,10 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use files::WriteMode;
-use files::checked_target;
-use files::save_file;
-use files::save_stream;
+use fs_kit::WriteMode;
+use fs_kit::checked_target;
+use fs_kit::save_file;
+use fs_kit::save_stream;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;

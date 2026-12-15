@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use files::watch;
-use files::watch::Refresh;
+use fs_kit::watch;
+use fs_kit::watch::Refresh;
 use iced_controls::Element;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;

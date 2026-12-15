@@ -20,7 +20,7 @@ padnorm-build = { workspace = true }
 padnorm-gamepad = { workspace = true }
 padnorm-sdl = { workspace = true }
 libloading = { workspace = true }
-padnorm-wait = { workspace = true }
+fs-kit = { workspace = true }
 raw-window-handle = { version = "0.6.2", features = ["std"] }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }

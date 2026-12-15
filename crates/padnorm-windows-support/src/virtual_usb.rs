@@ -6,10 +6,10 @@ use std::process::Command;
 use std::process::Stdio;
 use std::time::Duration;
 
+use fs_kit::wait::wait_for;
 use libloading::os::windows::Library;
 use padnorm_gamepad::OutputError;
 use padnorm_gamepad::models::OutputKind;
-use padnorm_wait::wait_for;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 
 use crate::discovery;

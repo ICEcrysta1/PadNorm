@@ -6,12 +6,12 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use ::files::WriteMode;
-use ::files::read_or_create_text;
-use ::files::read_text;
-use ::files::repair_file;
-use ::files::save_config;
-use ::files::save_file;
+use fs_kit::WriteMode;
+use fs_kit::read_or_create_text;
+use fs_kit::read_text;
+use fs_kit::repair_file;
+use fs_kit::save_config;
+use fs_kit::save_file;
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::message;
 

@@ -11,7 +11,7 @@ padnorm-core = { workspace = true }
 padnorm-i18n = { workspace = true }
 padnorm-message = { workspace = true }
 padnorm-platform = { workspace = true }
-files = { workspace = true }
+fs-kit = { workspace = true }
 iced-controls = { workspace = true }
 padnorm-plugin-api = { workspace = true }
 padnorm-theme = { workspace = true }

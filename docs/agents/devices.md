@@ -38,7 +38,7 @@ crates/
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
 │   └── wait.rs                      eventfd 唤醒及可中断等待
-├── padnorm-wait/src/lib.rs           Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
+├── fs-kit/src/wait.rs               Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
     ├── patch/raw.patch              分离端口绑定和设备发布、查询实际端口、同步总线访问、修正高速轮询间隔及验证 DualSense 产品标识

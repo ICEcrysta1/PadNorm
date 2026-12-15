@@ -101,7 +101,7 @@ fn load_icon(
     previous: Option<&(Option<Stamp>, image::Handle)>,
 ) -> io::Result<(Option<Stamp>, image::Handle)> {
     // 即使能复用纹理，也要重新检查目录和资源是否被替换成链接。
-    let path = files::checked_target(Some(directory), relative)?;
+    let path = fs_kit::checked_target(Some(directory), relative)?;
     let metadata = fs::metadata(&path)?;
     let stamp = metadata
         .modified()
@@ -113,5 +113,5 @@ fn load_icon(
     {
         return Ok((stamp, icon.clone()));
     }
-    Ok((stamp, decode_png(&files::read_bytes(&path)?)?))
+    Ok((stamp, decode_png(&fs_kit::read_bytes(&path)?)?))
 }

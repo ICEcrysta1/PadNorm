@@ -34,7 +34,7 @@ impl GuiSettings {
 
     /// 首次启动创建本文件。界面配置只取自本文件。
     pub(in crate::ui) fn load_at(path: &Path) -> io::Result<Self> {
-        let text = files::read_or_create_text(path, || Self::default().serialize())?;
+        let text = fs_kit::read_or_create_text(path, || Self::default().serialize())?;
         Self::parse_at(path, &text)
     }
 
@@ -43,7 +43,7 @@ impl GuiSettings {
         path: &Path,
         apply: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        files::save_config(
+        fs_kit::save_config(
             path,
             |original| {
                 original.map_or_else(|| Ok(Self::default()), |text| Self::parse_at(path, text))
@@ -56,7 +56,7 @@ impl GuiSettings {
     }
 
     pub(in crate::ui) fn read_at(path: &Path) -> io::Result<Self> {
-        Self::parse_at(path, &files::read_text(path)?)
+        Self::parse_at(path, &fs_kit::read_text(path)?)
     }
 
     pub(super) fn parse_at(path: &Path, text: &str) -> io::Result<Self> {

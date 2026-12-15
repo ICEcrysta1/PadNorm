@@ -609,13 +609,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "files"
-version = "0.1.0"
-dependencies = [
- "padnorm-wait",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -723,6 +716,10 @@ name = "foreign-types-shared"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+
+[[package]]
+name = "fs-kit"
+version = "0.1.0"
 
 [[package]]
 name = "futures"
@@ -1062,7 +1059,7 @@ name = "iced-controls"
 version = "0.1.0"
 dependencies = [
  "deunicode",
- "files",
+ "fs-kit",
  "iced",
  "resvg",
  "serde",
@@ -2116,14 +2113,14 @@ dependencies = [
 name = "padnorm-build"
 version = "0.1.0"
 dependencies = [
- "files",
+ "fs-kit",
 ]
 
 [[package]]
 name = "padnorm-core"
 version = "0.1.0"
 dependencies = [
- "files",
+ "fs-kit",
  "mlua",
  "padnorm-gamepad",
  "padnorm-i18n",
@@ -2150,7 +2147,7 @@ dependencies = [
 name = "padnorm-gui"
 version = "0.1.0"
 dependencies = [
- "files",
+ "fs-kit",
  "iced-controls",
  "padnorm-core",
  "padnorm-i18n",
@@ -2194,7 +2191,7 @@ dependencies = [
 name = "padnorm-platform"
 version = "0.1.0"
 dependencies = [
- "files",
+ "fs-kit",
  "padnorm-gamepad",
  "padnorm-linux-support",
  "padnorm-sdl",
@@ -2212,11 +2209,11 @@ dependencies = [
 name = "padnorm-sdl"
 version = "0.1.0"
 dependencies = [
+ "fs-kit",
  "libloading",
  "padnorm-build",
  "padnorm-gamepad",
  "padnorm-plugin-api",
- "padnorm-wait",
  "sdl3-sys",
 ]
 
@@ -2238,18 +2235,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "padnorm-wait"
-version = "0.1.0"
-
-[[package]]
 name = "padnorm-windows-support"
 version = "0.1.0"
 dependencies = [
+ "fs-kit",
  "libloading",
  "padnorm-build",
  "padnorm-gamepad",
  "padnorm-sdl",
- "padnorm-wait",
  "raw-window-handle",
  "serde",
  "serde-saphyr",

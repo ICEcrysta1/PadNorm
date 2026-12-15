@@ -3,8 +3,8 @@
 use std::io;
 use std::path::Path;
 
-use files::FileError;
-use files::PathError;
+use fs_kit::FileError;
+use fs_kit::PathError;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
