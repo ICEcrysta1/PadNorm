@@ -1,5 +1,6 @@
 //! 锚定弹层的公共状态、事件委托与鼠标隔离；调用方提供内容、定位和自身快捷操作。
 
+use iced::Animation;
 use iced::Element;
 use iced::Event;
 use iced::Length;
@@ -21,15 +22,18 @@ use iced::border::Radius;
 use iced::keyboard;
 use iced::touch;
 use iced::widget::Button;
+use iced::window;
 
 use super::scrollbar::ScrollState;
 use super::scrollbar::Scrollbar;
 use crate::interaction::forward_requests;
+use crate::style::Transition;
 
 #[derive(Clone, Copy)]
 pub(super) struct Anchor {
     pub(super) bounds: Rectangle,
     pub(super) content: Rectangle,
+    pub(super) opacity: f32,
 }
 
 impl Anchor {
@@ -55,7 +59,7 @@ type ContentLayout<'a, Message> = dyn Fn(
     + 'a;
 type Shortcut<'a, Message> = dyn Fn(&Event, keyboard::Modifiers, Rectangle, mouse::Cursor, &mut Shell<'_, Message>) -> bool
     + 'a;
-type ContentBuilder<'a, Message> = dyn FnOnce(Anchor) -> Content<'a, Message> + 'a;
+type ContentBuilder<'a, Message> = dyn Fn(Anchor) -> Content<'a, Message> + 'a;
 
 pub(super) struct Content<'a, Message> {
     pub(super) element: Element<'a, Message>,
@@ -65,21 +69,43 @@ pub(super) struct Content<'a, Message> {
 #[derive(Default)]
 struct State {
     open: bool,
+    animation: Option<Animation<bool>>,
+    opacity: f32,
     modifiers: keyboard::Modifiers,
     scroll: ScrollState,
 }
 
 impl State {
+    fn open(&mut self, transition: Option<Transition>) {
+        self.open = true;
+        if let Some(transition) = transition.filter(|t| !t.duration.is_zero()) {
+            self.animation.get_or_insert_with(|| {
+                Animation::new(false)
+                    .duration(transition.duration)
+                    .easing(transition.easing)
+            });
+        } else {
+            self.animation = None;
+            self.opacity = 1.0;
+        }
+    }
+
     fn close(&mut self) {
         self.open = false;
         self.scroll = ScrollState::default();
+        if self.opacity == 0.0 {
+            self.animation = None;
+        } else if self.animation.is_none() {
+            self.opacity = 0.0;
+        }
     }
 }
 
 pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
     content: Option<Content<'a, Message>>,
-    build_content: Option<Box<ContentBuilder<'a, Message>>>,
+    build_content: Box<ContentBuilder<'a, Message>>,
+    transition: Option<Transition>,
     position: Box<ContentLayout<'a, Message>>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
     enabled: bool,
@@ -87,7 +113,7 @@ pub(super) struct Anchored<'a, Message> {
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
         trigger: Button<'a, ()>,
-        content: impl FnOnce(Anchor) -> Content<'a, Message> + 'a,
+        content: impl Fn(Anchor) -> Content<'a, Message> + 'a,
         position: impl Fn(
             &mut dyn Widget<Message, Theme, Renderer>,
             &mut widget::Tree,
@@ -100,7 +126,8 @@ impl<'a, Message> Anchored<'a, Message> {
         Self {
             trigger: trigger.into(),
             content: None,
-            build_content: Some(Box::new(content)),
+            build_content: Box::new(content),
+            transition: None,
             position: Box::new(position),
             on_shortcut: None,
             enabled: true,
@@ -109,6 +136,11 @@ impl<'a, Message> Anchored<'a, Message> {
 
     pub(super) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    pub(super) fn transition(mut self, transition: Transition) -> Self {
+        self.transition = Some(transition);
         self
     }
 
@@ -252,7 +284,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
                 .map_or_else(widget::Tree::empty, |content| {
                     widget::Tree::new(&content.element)
                 });
-            state.open = true;
+            state.open(self.transition);
             shell.request_redraw();
             shell.invalidate_layout();
         }
@@ -284,7 +316,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         translation: Vector,
     ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
         let state = tree.state.downcast_mut::<State>();
-        if !state.open {
+        if !state.open && state.opacity == 0.0 {
             return None;
         }
         #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
@@ -295,16 +327,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         let anchor = Anchor {
             bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
             content: trigger.bounds() + translation,
+            opacity: state.opacity,
         };
         let tree = &mut tree.children[1];
-        if let Some(build_content) = self.build_content.take() {
-            let content = build_content(anchor);
+        if self.content.is_none() {
+            let content = (self.build_content)(anchor);
             tree.diff(&content.element);
             self.content = Some(content);
         }
         let content = self.content.as_mut()?;
         Some(overlay::Element::new(Box::new(Panel {
             content: &mut content.element,
+            build_content: self.build_content.as_ref(),
             tree,
             state,
             scrollbar: content.scrollbar,
@@ -317,6 +351,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
 
 struct Panel<'a, 'b, Message> {
     content: &'a mut Element<'b, Message>,
+    build_content: &'a ContentBuilder<'b, Message>,
     tree: &'a mut widget::Tree,
     state: &'a mut State,
     scrollbar: Option<Scrollbar>,
@@ -391,6 +426,29 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let Some(animation) = &mut self.state.animation
+        {
+            animation.go_mut(self.state.open, *now);
+            let opacity = animation.interpolate(0.0, 1.0, *now);
+            if animation.is_animating(*now) {
+                shell.request_redraw();
+            } else if !self.state.open {
+                self.state.animation = None;
+            }
+            if opacity != self.state.opacity {
+                // 位移、命中范围和内容配色使用同一帧的进度。
+                self.state.opacity = opacity;
+                self.anchor.opacity = opacity;
+                *self.content = (self.build_content)(self.anchor).element;
+                self.tree.diff(&*self.content);
+                shell.invalidate_layout();
+            }
+        }
+        // 淡出期间只保留画面，菜单项不能再次发送消息。
+        if !self.state.open {
+            return;
+        }
         let outside_press = match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 !cursor.is_over(layout.bounds())
@@ -461,7 +519,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        if !cursor.is_over(layout.bounds()) {
+        if !self.state.open || !cursor.is_over(layout.bounds()) {
             return mouse::Interaction::None;
         }
         // None 会让 Iced 继续查询底层分栏；弹层留白也必须明确占用普通箭头。

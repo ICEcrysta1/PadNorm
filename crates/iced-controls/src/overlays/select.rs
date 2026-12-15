@@ -322,7 +322,7 @@ where
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
     let build_menu = move |anchor: Anchor| {
-        let Some(menu_select) = menu_select else {
+        let Some(menu_select) = &menu_select else {
             return Content {
                 element: space().into(),
                 scrollbar: None,
@@ -332,7 +332,7 @@ where
         let mut labels = Vec::with_capacity(menu_options.len());
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
-            let select = Rc::clone(&menu_select);
+            let select = Rc::clone(menu_select);
             let (label, row) = row(option);
             labels.push(label);
             let focused = Rc::clone(&focus);
@@ -358,9 +358,9 @@ where
             selected: menu_options
                 .iter()
                 .position(|option| Some(option) == menu_selection.as_ref()),
-            options: menu_options,
+            options: Rc::clone(&menu_options),
             focus,
-            on_select: menu_select,
+            on_select: menu_select.clone(),
         });
         content
     };

@@ -71,6 +71,13 @@ impl Palette {
         self.revision
     }
 
+    pub(in crate::ui) fn scale_alpha(self, opacity: f32) -> Self {
+        Self {
+            theme: self.theme.map_colors(|color| color.scale_alpha(opacity)),
+            ..self
+        }
+    }
+
     #[expect(clippy::disallowed_methods, reason = "将共享主题的字体族转换为 Iced 字体")]
     pub(in crate::ui) fn font(&self) -> Font {
         Font::with_name(self.theme.font_family)
@@ -140,6 +147,7 @@ impl From<Palette> for Style {
         let motion = palette.motion;
         Self {
             selection_transition: transition(motion.selection_duration_ms, motion.selection_easing),
+            popup_transition: transition(motion.popup_duration_ms, motion.popup_easing),
             reorder_transition: transition(motion.reorder_duration_ms, motion.reorder_easing),
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,

@@ -34,6 +34,24 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         ))
         .expect("配置菜单回归需要可用的GPU");
     let viewport = Rectangle::with_size(Size::new(480.0, 320.0));
+    let mut now = std::time::Instant::now();
+    let mut finish_transition =
+        |panel: &mut dyn iced_controls::render::overlay::Overlay<Message, Theme, Renderer>,
+         renderer: &Renderer| {
+            let duration = std::time::Duration::from_millis(palette.motion.popup_duration_ms.into());
+            for instant in [now, now + duration] {
+                let node = panel.layout(renderer, viewport.size());
+                panel.update(
+                    &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(instant)),
+                    Layout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut Vec::new()),
+                );
+            }
+            now += duration;
+        };
     let mut menu_size = Size::ZERO;
     for (index, expected) in [
         (0, Action::Rename),
@@ -93,6 +111,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 )
                 .expect("点击三点应打开菜单");
             let panel = overlay.as_overlay_mut();
+            finish_transition(panel, &renderer);
             let panel_node = panel.layout(&renderer, viewport.size());
             menu_size = panel_node.size();
             let content = Layout::new(&panel_node).children().next().unwrap();
@@ -219,6 +238,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut Shell::new(&mut messages),
                 );
             }
+            finish_transition(panel, &renderer);
         }
         assert!(
             matches!(&messages[..], [Message::ProfileAction(name, action)]
@@ -278,6 +298,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
         ) {
             assert!(enabled);
             let panel = overlay.as_overlay_mut();
+            finish_transition(panel, &renderer);
             let panel_node = panel.layout(&renderer, viewport.size());
             assert_eq!(panel_node.size().width, menu_size.width);
             assert!(panel_node.size().height < menu_size.height);
@@ -303,6 +324,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut Shell::new(&mut messages),
                 );
             }
+            finish_transition(panel, &renderer);
         } else {
             assert!(!enabled);
         }

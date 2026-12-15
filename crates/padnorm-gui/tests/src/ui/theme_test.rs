@@ -78,6 +78,8 @@ fn motion_reaches_buttons_reordering_and_controller_effects() {
     let mut theme = Theme::default();
     theme.motion.selection_duration_ms = 250;
     theme.motion.selection_easing = padnorm_theme::Easing::Linear;
+    theme.motion.popup_duration_ms = 120;
+    theme.motion.popup_easing = padnorm_theme::Easing::Linear;
     theme.motion.reorder_duration_ms = 320;
     theme.motion.reorder_easing = padnorm_theme::Easing::EaseOutCubic;
     theme.motion.controller_flow_period_ms = 9_000;
@@ -88,6 +90,8 @@ fn motion_reaches_buttons_reordering_and_controller_effects() {
     let style = Style::from(palette);
     assert_eq!(style.selection_transition.duration.as_millis(), 250);
     assert_eq!(style.selection_transition.easing, Easing::Linear);
+    assert_eq!(style.popup_transition.duration.as_millis(), 120);
+    assert_eq!(style.popup_transition.easing, Easing::Linear);
     assert_eq!(style.reorder_transition.duration.as_millis(), 320);
     assert_eq!(style.reorder_transition.easing, Easing::EaseOutCubic);
     let svg = controller_style(palette);
