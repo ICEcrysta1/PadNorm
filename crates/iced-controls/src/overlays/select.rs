@@ -434,10 +434,11 @@ where
         });
         content
     };
-    let header = header.on_press_maybe(enabled.then_some(()));
     let menu_bounds = palette.dimensions.select_menu_bounds;
     let dropdown = Anchored::new(
         header,
+        enabled,
+        palette.popup_transition,
         build_menu,
         move |content, tree, renderer, anchor, bounds| {
             let window = Rectangle::with_size(bounds);
@@ -449,8 +450,6 @@ where
     );
     Element::new(
         dropdown
-            .enabled(enabled)
-            .transition(palette.popup_transition)
             // 只有组合键滚轮切换选项，普通滚轮仍交给外层列表。
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {

@@ -1,5 +1,3 @@
-#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
-
 use iced_controls::interaction::Event;
 use iced_controls::interaction::Shell;
 use iced_controls::interaction::clipboard;
@@ -218,16 +216,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     1.5,
                     palette.background,
                 );
-                let path = std::env::temp_dir()
-                    .join(format!("padnorm-profile-menu-{}.png", std::process::id()));
-                resvg::tiny_skia::Pixmap::from_vec(
-                    pixels,
-                    resvg::tiny_skia::IntSize::from_wh(720, 480).unwrap(),
-                )
-                .unwrap()
-                .save_png(&path)
-                .unwrap();
-                println!("配置菜单预览：{}", path.display());
+                assert_eq!(pixels.len(), 720 * 480 * 4);
             }
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),

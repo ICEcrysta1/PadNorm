@@ -77,17 +77,17 @@ struct State {
 }
 
 impl State {
-    fn open(&mut self, transition: Option<Transition>) {
+    fn open(&mut self, transition: Transition) {
         self.open = true;
-        if let Some(transition) = transition.filter(|t| !t.duration.is_zero()) {
+        if transition.duration.is_zero() {
+            self.animation = None;
+            self.opacity = 1.0;
+        } else {
             self.animation.get_or_insert_with(|| {
                 Animation::new(false)
                     .duration(transition.duration)
                     .easing(transition.easing)
             });
-        } else {
-            self.animation = None;
-            self.opacity = 1.0;
         }
     }
 
@@ -106,7 +106,7 @@ pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
     content: Option<Content<'a, Message>>,
     build_content: Box<ContentBuilder<'a, Message>>,
-    transition: Option<Transition>,
+    transition: Transition,
     position: Box<ContentLayout<'a, Message>>,
     on_shortcut: Option<Box<Shortcut<'a, Message>>>,
     enabled: bool,
@@ -114,6 +114,8 @@ pub(super) struct Anchored<'a, Message> {
 impl<'a, Message> Anchored<'a, Message> {
     pub(super) fn new(
         trigger: Button<'a, ()>,
+        enabled: bool,
+        transition: Transition,
         content: impl Fn(Anchor) -> Content<'a, Message> + 'a,
         position: impl Fn(
             &mut dyn Widget<Message, Theme, Renderer>,
@@ -125,24 +127,14 @@ impl<'a, Message> Anchored<'a, Message> {
         + 'a,
     ) -> Self {
         Self {
-            trigger: trigger.into(),
+            trigger: trigger.on_press_maybe(enabled.then_some(())).into(),
             content: None,
             build_content: Box::new(content),
-            transition: None,
+            transition,
             position: Box::new(position),
             on_shortcut: None,
-            enabled: true,
+            enabled,
         }
-    }
-
-    pub(super) fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    pub(super) fn transition(mut self, transition: Transition) -> Self {
-        self.transition = Some(transition);
-        self
     }
 
     pub(super) fn on_shortcut(
@@ -171,14 +163,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     }
 
     fn children(&self) -> Vec<widget::Tree> {
-        vec![
-            widget::Tree::new(&self.trigger),
-            self.content
-                .as_ref()
-                .map_or_else(widget::Tree::empty, |content| {
-                    widget::Tree::new(&content.element)
-                }),
-        ]
+        vec![widget::Tree::new(&self.trigger), widget::Tree::empty()]
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
@@ -186,9 +171,6 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             tree.state.downcast_mut::<State>().close();
         }
         tree.children[0].diff(&self.trigger);
-        if let Some(content) = &self.content {
-            tree.children[1].diff(&content.element);
-        }
     }
 
     fn size(&self) -> Size<Length> {
@@ -293,7 +275,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         );
         forward_requests(&local, shell);
         if !local.is_empty() {
-            // 每次展开从新的内容状态开始，关闭的菜单不保留键盘焦点或滚动位置。
+            // 复用已构建的选项，重新展开时重建焦点和滚动状态。
             tree.children[1] = self
                 .content
                 .as_ref()
@@ -333,25 +315,20 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     ) -> Option<overlay::Element<'a, Message, Theme, Renderer>> {
         let state = tree.state.downcast_mut::<State>();
         if !state.open && state.opacity == 0.0 {
+            tree.children[1] = widget::Tree::empty();
             return None;
         }
-        #[expect(clippy::expect_used, reason = "触发器的 layout 固定创建一个内容节点")]
-        let trigger = layout
-            .children()
-            .next()
-            .expect("弹层触发器布局必须包含内容节点");
         let anchor = Anchor {
             bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
-            content: trigger.bounds() + translation,
+            content: layout.child(0).bounds() + translation,
             opacity: state.opacity,
         };
         let tree = &mut tree.children[1];
-        if self.content.is_none() {
+        let content = self.content.get_or_insert_with(|| {
             let content = (self.build_content)(anchor);
             tree.diff(&content.element);
-            self.content = Some(content);
-        }
-        let content = self.content.as_mut()?;
+            content
+        });
         Some(overlay::Element::new(Box::new(Panel {
             content: &mut content.element,
             build_content: self.build_content.as_ref(),

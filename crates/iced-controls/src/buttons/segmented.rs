@@ -139,21 +139,20 @@ pub fn navigation<'a, Message: Clone + 'a>(
         .into_iter()
         .enumerate()
         .map(|(index, (active, content, message))| {
-            let tone = if active {
+            let button = if active {
                 selected.push(index);
-                Tone::Navigation
+                button::raw(content).style(move |_, _| button::Style {
+                    text_color: palette.blue_text,
+                    ..button::Style::default()
+                })
             } else {
-                Tone::Text
+                button::view(palette, content, Tone::Text)
             };
-            button::raw(content)
+            button
                 .width(Fill)
                 .height(palette.dimensions.control_height)
                 .padding(padding)
                 .on_press(message)
-                .style(move |_, status| button::Style {
-                    text_color: button::style(palette, tone, status).text_color,
-                    ..button::Style::default()
-                })
                 .into()
         });
     Element::new(Group {
@@ -161,7 +160,11 @@ pub fn navigation<'a, Message: Clone + 'a>(
         selected,
         background: palette.navigation_background,
         hover: None,
-        border: button::style(palette, Tone::Navigation, button::Status::Active).border,
+        border: Border {
+            color: palette.navigation_background,
+            width: palette.dimensions.outline_width,
+            radius: palette.button_radius,
+        },
         transition: palette.selection_transition,
     })
 }

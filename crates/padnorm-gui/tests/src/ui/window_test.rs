@@ -1,4 +1,3 @@
-#![expect(clippy::disallowed_macros, reason = "测试输出截图、性能或失败诊断")]
 #![expect(
     clippy::disallowed_methods,
     reason = "测试直接构造外部写入或独立核对磁盘内容"
@@ -374,20 +373,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
         );
-        if plugin_headers.len() == 2
-            && padnorm_i18n::language() == padnorm_core::settings::Language::ZhHans
-        {
-            let path = std::env::temp_dir()
-                .join(format!("padnorm-plugin-search-layout-{}.png", size.width));
-            resvg::tiny_skia::Pixmap::from_vec(
-                pixels,
-                resvg::tiny_skia::IntSize::from_wh(physical.width, physical.height).unwrap(),
-            )
-            .unwrap()
-            .save_png(&path)
-            .unwrap();
-            println!("插件页绘制截图：{}", path.display());
-        }
     }
 
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();

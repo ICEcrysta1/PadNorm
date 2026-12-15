@@ -26,40 +26,36 @@ pub fn panel<'a, Message: 'a, T: Into<Element<'a, Message>>>(
     content: impl Fn(f32) -> T + 'a,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let trigger = button::view(palette, trigger, button::Tone::Text)
-        .padding(trigger_padding)
-        .on_press_maybe(enabled.then_some(()));
+    let trigger = button::view(palette, trigger, button::Tone::Text).padding(trigger_padding);
     let padding = palette.dimensions.popup_padding;
     let gap = palette.dimensions.popup_gap;
-    Element::new(
-        Anchored::new(
-            trigger,
-            move |anchor| {
-                let opacity = anchor.opacity;
-                let style = Style {
-                    outline: palette.outline.scale_alpha(opacity),
-                    ..palette
-                };
-                Content {
-                    element: crate::layout::panel(
-                        style,
-                        content(opacity),
-                        palette.panel.scale_alpha(opacity),
-                    )
-                    .width(Length::Shrink)
-                    .height(Length::Shrink)
-                    .padding(padding)
-                    .into(),
-                    dropdown: None,
-                }
-            },
-            move |content, tree, renderer, anchor, bounds| {
-                position(content, tree, renderer, anchor, bounds, padding, gap)
-            },
-        )
-        .enabled(enabled)
-        .transition(palette.popup_transition),
-    )
+    Element::new(Anchored::new(
+        trigger,
+        enabled,
+        palette.popup_transition,
+        move |anchor| {
+            let opacity = anchor.opacity;
+            let style = Style {
+                outline: palette.outline.scale_alpha(opacity),
+                ..palette
+            };
+            Content {
+                element: crate::layout::panel(
+                    style,
+                    content(opacity),
+                    palette.panel.scale_alpha(opacity),
+                )
+                .width(Length::Shrink)
+                .height(Length::Shrink)
+                .padding(padding)
+                .into(),
+                dropdown: None,
+            }
+        },
+        move |content, tree, renderer, anchor, bounds| {
+            position(content, tree, renderer, anchor, bounds, padding, gap)
+        },
+    ))
 }
 
 fn position<Message>(
