@@ -651,6 +651,9 @@ impl Window {
 
     fn view(&self) -> Element<'_, Message> {
         let palette = self.main_page.palette();
+        let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
+        let body_padding = Padding::new(BODY_PADDING).top(0.0);
+        let panel_insets = body_padding.top(titlebar.map_or(0.0, |bar| bar.height));
         let panels = responsive(move |size| {
             let two_panel = matches!(
                 self.main_page.active,
@@ -672,7 +675,7 @@ impl Window {
                     Panel::Main => self.main_page.view().map(Message::MainPage),
                     Panel::Right => Element::from(control_panel(
                         palette,
-                        self.main_page.properties(),
+                        self.main_page.properties(panel_insets),
                         palette.panel,
                     ))
                     .map(Message::MainPage),
@@ -698,14 +701,11 @@ impl Window {
         let body = container(sensor(panels).on_resize(Message::PanelsSizeChanged))
             .width(Fill)
             .height(Fill)
-            .padding(Padding {
-                top: 0.0,
-                ..Padding::new(BODY_PADDING)
-            })
+            .padding(body_padding)
             .style(move |_| container::background(palette.background));
-        let content: Element<'_, Message> = if padnorm_platform::window::CLIENT_TITLEBAR {
+        let content: Element<'_, Message> = if let Some(titlebar) = titlebar {
             column![
-                self.titlebar
+                titlebar
                     .view(palette, self.title(), BODY_PADDING)
                     .map(Message::Titlebar),
                 body,

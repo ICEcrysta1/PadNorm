@@ -4,6 +4,7 @@ use std::io;
 use std::ops::Deref;
 
 use iced_controls::graphics::SvgStyle;
+use iced_controls::layout::Padding;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
@@ -30,6 +31,7 @@ pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
 pub(in crate::ui) struct Palette {
     revision: u64,
     theme: Theme<'static, Color>,
+    pub(in crate::ui) select_menu_insets: Padding,
 }
 
 impl Default for Palette {
@@ -52,6 +54,7 @@ impl Palette {
         Self {
             revision: 0,
             theme: theme.map_colors(|[r, g, b]| Color::from_rgb8(r, g, b)),
+            select_menu_insets: Padding::ZERO,
         }
     }
 
@@ -116,7 +119,8 @@ mod tests;
 
 impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
-        let defaults = Self::default();
+        let mut defaults = Self::default();
+        defaults.dimensions.select_menu_insets = palette.select_menu_insets;
         let radii = palette.radii;
         Self {
             accent_background: palette.accent_background,

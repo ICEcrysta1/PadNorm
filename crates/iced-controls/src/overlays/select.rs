@@ -365,9 +365,18 @@ where
         content
     };
     let header = header.on_press_maybe(enabled.then_some(()));
+    let insets = palette.dimensions.select_menu_insets;
+    let dropdown = Anchored::new(
+        header,
+        build_menu,
+        move |content, tree, renderer, anchor, bounds| {
+            position_dropdown(content, tree, renderer, anchor, bounds, insets)
+        },
+    );
     Element::new(
-        Anchored::new(header, build_menu, position_dropdown)
+        dropdown
             .enabled(enabled)
+            // 只有组合键滚轮切换选项，普通滚轮仍交给外层列表。
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { y, .. },
@@ -620,9 +629,10 @@ fn position_dropdown<Message>(
     renderer: &Renderer,
     anchor: Anchor,
     bounds: Size,
+    insets: Padding,
 ) -> layout::Node {
-    let above = anchor.bounds.y.max(0.0);
-    let below = (bounds.height - anchor.bounds.y - anchor.bounds.height).max(0.0);
+    let above = (anchor.bounds.y - insets.top).max(0.0);
+    let below = (bounds.height - insets.bottom - anchor.bounds.y - anchor.bounds.height).max(0.0);
     let down = below >= above;
     let width = anchor.bounds.width.min(bounds.width);
     let limits = layout::Limits::new(

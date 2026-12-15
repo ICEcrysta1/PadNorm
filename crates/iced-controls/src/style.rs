@@ -67,6 +67,8 @@ pub struct Dimensions {
     pub icon_select_arrow_size: f32,
     pub icon_select_padding: Padding,
     pub select_panel_padding: Padding,
+    /// 下拉菜单相对窗口上下边缘的留白。
+    pub select_menu_insets: Padding,
     /// 滑块与选项边缘、右侧描边内缘和上下滚动端的最小间距。
     pub select_scrollbar_spacing: f32,
 
@@ -127,6 +129,7 @@ impl Default for Dimensions {
             icon_select_arrow_size: 12.0,
             icon_select_padding: [4, 12].into(),
             select_panel_padding: 1.into(),
+            select_menu_insets: Padding::ZERO,
             select_scrollbar_spacing: 4.0,
             slider_height: 14.0,
             slider_rail_thickness: 4.0,
