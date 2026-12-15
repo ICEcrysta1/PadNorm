@@ -9,7 +9,7 @@ PadNorm 采用 GNU GPL v3。下列第三方软件与素材保留各自的许可�
 | [HidHide](https://github.com/nefarius/HidHide) | 1.5.230；许可声明采用官方 master 原文 | [MIT](https://github.com/nefarius/HidHide/blob/master/LICENSE) |
 | [USBip](https://github.com/vadimgrn/usbip-win2) | 0.9.8.1 | [BSD-2-Clause](https://github.com/vadimgrn/usbip-win2/blob/55e1fa7f0c2157017b02dc1f3236e98169a535e4/LICENSE.txt) |
 | [VIIPER](https://github.com/Alia5/VIIPER) | 官方 0.10.0，原生扩展基于 84adecba3a7e109a02a76a8c4ba63192adb9080a | [GPL v3](https://github.com/Alia5/VIIPER/blob/84adecba3a7e109a02a76a8c4ba63192adb9080a/LICENSE.txt)，附带 Go 模块保留 BSD 声明 |
-| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x64 和 Linux x86_64 | 两平台均随附 SDL3 的 [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt) 许可，以及 [HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/hidapi/LICENSE-bsd.txt) 与 [yuv2rgb](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/yuv2rgb/LICENSE) 的声明，位于 `licenses/SDL3/` |
+| [SDL3](https://github.com/libsdl-org/SDL) | 3.4.22 Windows x86_64 和 Linux x86_64 | 两平台均随附 SDL3 的 [Zlib](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt) 许可，以及 [HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/hidapi/LICENSE-bsd.txt) 与 [yuv2rgb](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/video/yuv2rgb/LICENSE) 的声明，位于 `licenses/SDL3/` |
 | LLVM-MinGW 运行库 | 20261020 UCRT | [LLVM](#notice-176)；[MinGW-w64 runtime](#notice-177) |
 
 Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚本将项目 LICENSE、本文和对应平台的组件声明一并打包。
@@ -23,7 +23,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 
 ## Rust 依赖
 
-以下清单根据 Cargo.lock 汇总 padnorm-app 的直接、传递及构建依赖。Windows x64 GNULLVM 包含 260 个第三方包，Linux x86_64 GNU 包含 259 个，按包名和版本去重后共 279 个。部分依赖仅在构建时使用。更改依赖后，应同步更新本清单。
+以下清单根据 Cargo.lock 汇总 padnorm-app 的直接、传递及构建依赖。Windows x86_64 GNULLVM 包含 260 个第三方包，Linux x86_64 GNU 包含 259 个，按包名和版本去重后共 279 个。部分依赖仅在构建时使用。更改依赖后，应同步更新本清单。
 
 上游链接用于查询来源；随二进制分发所需的版权和许可文本集中保存在本文附录。OR 表示可以选择一种许可，AND 表示同时适用；在存在独立 MIT 原文的 OR 依赖中优先采用 MIT，并保留附加声明。相同文本合并展示，无须逐包保留独立文件。
 

@@ -1,4 +1,4 @@
-"""准备 SDL3 Windows x64 和 Linux x86_64 运行库及许可证。"""
+"""准备 SDL3 Windows x86_64 和 Linux x86_64 运行库及许可证。"""
 
 from __future__ import annotations
 

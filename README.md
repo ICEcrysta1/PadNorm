@@ -27,7 +27,7 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 
 | 项目 | 要求 |
 |---|---|
-| Windows 11 x64 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
+| Windows 11 x86_64 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
 | Linux x86_64 | X11 或 XWayland 桌面、`libxkbcommon-x11` 运行库、系统 `usbip` 客户端及内核 `vhci_hcd` 模块 |
 
 Linux 上，虚拟手柄挂接需要当前用户有权操作 `vhci_hcd`，键鼠输出需要访问 `/dev/uinput`。实体手柄接管需要访问该设备的 evdev 节点，HIDAPI 手柄还需要访问对应的 hidraw 节点。evdev 隔离会阻止其他 evdev 客户端同时接收实体输入，直接读取 hidraw 的程序仍可访问原始报告。文件选择和消息对话框使用 `zenity`，错误、警告及信息提示会等待用户关闭。
@@ -84,7 +84,7 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端用于提供虚�
 
 编译环境：
 
-- Windows x64
+- Windows x86_64
 - Rust **1.100.1**，使用 `x86_64-pc-windows-gnullvm` 工具链。
 - LLVM-MinGW（UCRT）和 GNU Make。
 - Git、Python 3.11 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。

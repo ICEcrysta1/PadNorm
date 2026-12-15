@@ -22,7 +22,7 @@ def assemble(artifacts: Path, output: Path) -> None:
         "amd64",
         "x86_64",
     }:
-        raise ValueError("当前仅支持 Windows x64 或 Linux x86_64 发行包")
+        raise ValueError("当前仅支持 Windows x86_64 或 Linux x86_64 发行包")
     output = check_path(output)
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError(f"发行目录须为空或尚未创建：{output}")

@@ -139,16 +139,16 @@ PadNorm/
 ├── third_party/                        第三方分发依赖及其原始许可证
 │   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
 │   ├── viiper/                         libVIIPER 0.10.0 原始分发文件，raw扩展单独构建
-│   │   ├── libVIIPER.dll               Windows x64 动态库
+│   │   ├── libVIIPER.dll               Windows x86_64 动态库
 │   │   ├── libVIIPER.h                 原始 C 接口头文件
 │   │   ├── libVIIPER.def               DLL 导出符号定义
 │   │   ├── LICENSE.txt                 与官方分发包 licenses.txt 逐字节一致的组件及依赖声明
 │   │   └── COPYING.txt                 VIIPER 固定源码版本的 GPL v3 全文
 │   ├── hidhide/                        HidHide实体HID隔离驱动安装包与许可证
-│   │   ├── HidHide_1.5.230_x64.exe     Windows x64 安装包
+│   │   ├── HidHide_1.5.230_x64.exe     Windows x86_64 安装包
 │   │   └── LICENSE.txt                 项目许可证
 │   └── usbip-win2/                     USBip 0.9.8.1 驱动安装包与许可证
-│       ├── USBip-0.9.8.1-x64.exe       Windows x64 安装包
+│       ├── USBip-0.9.8.1-x64.exe       Windows x86_64 安装包
 │       └── LICENSE.txt                 项目许可证
 ├── .venv/                              本地 Python 虚拟环境，不入库
 ├── target/                             Cargo 产物、组件独立构建输出和本地发行目录，不入库
