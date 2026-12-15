@@ -15,7 +15,7 @@ use serde::Deserialize;
 use super::flow::AnimationStatus;
 use super::flow::FlowProgram;
 use super::flow::HighlightPatch;
-use super::flow::RESIDENT_SIZES;
+use super::flow::RESIDENT_VARIANTS;
 use super::flow::promote;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
@@ -416,6 +416,22 @@ impl SvgGeometry {
         pixmap
     }
 
+    /// 多张图分摊缓存时，只保留仍在显示的底图和对应的高亮。
+    pub fn retain_image(&self, image: &SvgImage) {
+        if let Ok(mut textures) = self.textures.lock() {
+            textures
+                .base
+                .retain(|base| base.image.id() == image.0.image.id());
+            textures.highlights.retain(|entry| {
+                image
+                    .0
+                    .highlight
+                    .as_ref()
+                    .is_some_and(|patch| entry.patch.image.id() == patch.image.id())
+            });
+        }
+    }
+
     /// 准备指定宽度的纹理和选区。多次调用会复用相同尺寸的底图和流光参考场，可在后台执行。
     pub fn prepare(
         &self,
@@ -465,7 +481,7 @@ impl SvgGeometry {
                 inner_glow,
                 image: rgba_handle(artwork.width(), artwork.height(), artwork.take()),
             });
-            textures.base.truncate(RESIDENT_SIZES);
+            textures.base.truncate(RESIDENT_VARIANTS);
         }
         #[expect(clippy::expect_used, reason = "基础纹理已插入或移动到缓存首位")]
         let base = textures.base.front().expect("基础纹理已生成或移到缓存首位");
@@ -529,7 +545,7 @@ impl SvgGeometry {
                             unlit,
                         },
                     });
-                    textures.highlights.truncate(2 * RESIDENT_SIZES);
+                    textures.highlights.truncate(RESIDENT_VARIANTS);
                 }
                 #[expect(clippy::expect_used, reason = "本次高亮已插入或移动到缓存首位")]
                 let highlight = textures

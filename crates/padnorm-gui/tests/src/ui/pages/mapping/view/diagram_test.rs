@@ -1389,6 +1389,7 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         if let Some(late) = delayed.take() {
             drop(workspace.update(late, &mut catalog, &registry));
             assert!(draw(&workspace, &catalog).0 == waiting);
+            assert!(!workspace.pages[models::XBOX_360.id].diagram.has_frame());
         }
         drop(workspace.update(result, &mut catalog, &registry));
         let (updated, _) = draw(&workspace, &catalog);
@@ -1402,7 +1403,25 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         draw(&workspace, &catalog).0 == ready,
         "返回有缓存的设备应直接出图"
     );
+    // 访问第三个型号时只淘汰最早的手柄图，草稿页仍在。
+    let old = Arc::downgrade(
+        workspace.pages[models::STEAM_CONTROLLER.id]
+            .diagram
+            .frame
+            .as_ref()
+            .unwrap(),
+    );
+    workspace.select(Some(&models::XBOX_360), None, &catalog);
+    assert!(old.upgrade().is_none());
+    assert_eq!(workspace.pages.len(), 3);
+    assert!(draw(&workspace, &catalog).0 == ready);
     workspace.select(None, None, &catalog);
+    assert!(
+        workspace
+            .pages
+            .values()
+            .all(|page| !page.diagram.has_frame())
+    );
     assert!(
         draw(&workspace, &catalog).0 != ready,
         "无设备时应恢复连接提示"

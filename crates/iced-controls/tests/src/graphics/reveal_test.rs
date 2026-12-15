@@ -81,5 +81,11 @@ fn reveal_keeps_the_initial_cursor_and_reaches_every_corner_at_high_dpi() {
                 assert_eq!(pixel(130, 130), 32);
             }
         }
+        let binding = Arc::downgrade(&tree.children[1].state.downcast_ref::<State>().texture);
+        let content: Element<'_, ()> =
+            stack![crate::layout::space().width(Fill).height(Fill)].into();
+        tree.diff(&content);
+        assert!(binding.upgrade().is_none(), "扩散结束后应释放旧纹理");
+        assert!(old.rgba.is_unique(), "渲染器不应保留上一主题的截图");
     }
 }

@@ -240,7 +240,7 @@ impl Builtin {
                 Arc::new(reference.project(size))
             });
         layouts.push_front(layout.clone());
-        layouts.truncate(4);
+        layouts.truncate(2);
         layout
     }
 }
@@ -649,6 +649,31 @@ impl Diagram {
 
     pub(in crate::ui::pages::mapping) fn has_frame(&self) -> bool {
         self.frame.is_some()
+    }
+
+    pub(in crate::ui::pages::mapping) fn deactivate(&mut self, keep_frame: bool) {
+        // 取消待显示的请求，在途任务仍由 ready 收尾，迟到的结果不会重新占用缓存。
+        self.requested = None;
+        if keep_frame {
+            self.retain_frame();
+        } else {
+            self.frame = None;
+        }
+    }
+
+    pub(in crate::ui::pages::mapping) fn retain_frame(&self) {
+        // 后台线程准备纹理时持锁，等回执到达后再清理，避免阻塞界面线程。
+        if !self.prepare.running()
+            && let Some(frame) = &self.frame
+        {
+            frame.builtin.geometry.retain_image(&frame.controller);
+            if let Ok(mut layouts) = frame.builtin.layouts.lock() {
+                layouts.retain(|layout| Arc::ptr_eq(layout, &frame.layout));
+            }
+            if let Ok(mut presentation) = frame.presentation.lock() {
+                *presentation = None;
+            }
+        }
     }
 
     /// 切换型号时可以沿用旧图，尺寸和选区请求始终发给当前型号。
