@@ -32,17 +32,19 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `guid` | 字符串 | 必填 | 唯一身份，格式 `8-4-4-4-12` 位十六进制。宿主统一转为小写。新插件生成自己的 GUID，更新时沿用。 |
 | `name` | 语言表 | 必填 | 显示名称，默认语言译文必填。 |
 | `default_language` | 字符串 | `en` | 缺少当前语言译文时使用。 |
-| `version` | 字符串 | 空 | 展示版本。 |
+| `version` | 字符串 | 空 | 插件自身的版本号。 |
 | `author` | 字符串 | 空 | 作者。在线插件可回退到索引声明。 |
 | `license` | 字符串 | 空 | 许可证，例如 `MIT`。在线插件可回退到索引声明。 |
 | `description` | 语言表 | 空表 | 插件简介。 |
-| `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。列表为空时 Lua 中的 `manifest.files` 为 `nil`。 |
+| `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。 |
 | `logo` | PNG 路径 | 省略 | 插件列表图标。 |
 | `config_file` | YAML 路径 | 省略 | 配置字段声明文件。 |
 | `buttons` | 控件列表 | `[]` | 按钮映射的插件目标。 |
 | `sticks` | 控件列表 | `[]` | 摇杆属性的附加插件。 |
 | `triggers` | 控件列表 | `[]` | 扳机属性的附加插件。 |
 | `themes` | 主题列表 | `[]` | 设置页可选主题。 |
+
+上表列出宿主的默认值。Lua 的 `init` 收到的 `manifest` 中，未声明的 `default_language` 和内容为空的 `version`、`author`、`license`、`description`、`files`、`themes` 均为 `nil`。
 
 | 条目字段 | 适用 | 类型 | 必填 / 默认 | 用途 |
 | --- | --- | --- | --- | --- |
@@ -61,7 +63,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | 语言代码 | `de`、`en`、`fr`、`ja`、`ko`、`zh-hans`、`zh-hant` |
 | 语言表 | `{en: Example, zh-hans: 示例}`。单语言也使用语言表。 |
 | 显示回退 | 当前界面语言 → 插件默认语言。缺失或全空白的译文视为未填写，必填名称需要提供非空白的默认语言译文。 |
-| Lua 读取 | `manifest.name` 和 `manifest.description` 是原始语言表，`host.language` 是当前语言。 |
+| Lua 读取 | `manifest.name` 和非空的 `manifest.description` 保留原始语言表，`host.language` 是当前语言。 |
 
 ## 配置项
 
@@ -247,16 +249,16 @@ return {
 | 字段 / 方法 | 类型 / 参数 | 用途 |
 | --- | --- | --- |
 | `host.config` | 表 | 全局配置生效值，按字段 ID 索引。 |
-| `host.curves` | 表 | 控件 ID → 稳定曲线函数；Init 建立，Process 更新函数使用的当前有效曲线数据。 |
+| `host.curves` | 表 | 按声明的摇杆和扳机 ID 查找曲线函数。 |
 | `host.language` | 字符串 | 当前界面语言。 |
 | `host.directory` | 字符串 | 插件目录。 |
 | `host.spawn(fn)` | 函数 | 启动本会话的后台任务，复位或停止时取消。 |
 | `host.sleep(ms)` | 毫秒整数 | 异步等待，供异步回调和后台任务使用。 |
-| `host.request_update()` | 无参数 | 通知宿主用最近输入重跑 `process`。在途输入先按序处理，已覆盖的重算请求可合并。 |
-| `host.warn(message)` | 字符串 | 提交警告，继续执行。 |
+| `host.request_update()` | 无参数 | 输入会话中通知宿主用最近输入重跑 `process`。在途输入先按序处理，已覆盖的重算请求可合并。 |
+| `host.warn(message)` | 字符串 | 输入会话中提交警告并继续执行。主题回调的警告不会转发。 |
 | `host.error(message)` | 字符串 | 抛出错误，终止会话并撤销输出。 |
 
-`host.curves` 在 Init 时建立稳定的控件曲线函数；Process 只更新函数使用的当前有效曲线数据，不重新声明函数，也不向插件暴露层号。插件应在 Init 保存函数引用，后续直接调用。
+可在 `init` 中保存 `host.curves[id]` 的函数引用。宿主在 `reset` 和 `process` 前更新曲线数据。当前层未绑定该轴时，调用曲线函数会报错。
 
 ## 输入输出
 
@@ -388,4 +390,4 @@ Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求�
 | 空闲更新 | 无待处理请求时按设备输入节奏续发最近帧。后台任务可主动调用 `host.request_update()`。 |
 | 故障 | 出错或超时会停止该会话并撤销其输出。重新接管设备可重建会话。 |
 
-[官方直通示例](https://github.com/ICEcrysta1/padnorm_plugins/tree/main/plugins/ICE_crystal/passthrough_example) · [Rust 数据类型](../../crates/padnorm-plugin-api/src/lib.rs)
+[摇杆缩放示例](./example/main.lua) · [Rust 数据类型](../../crates/padnorm-plugin-api/src/lib.rs)

@@ -81,7 +81,7 @@ pub struct Manifest {
     /// 多语言展示文字的默认语言；省略时使用英语。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_language: Option<String>,
-    /// 仅供列表展示，不参与兼容性判断。
+    /// 插件自身的版本号。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
