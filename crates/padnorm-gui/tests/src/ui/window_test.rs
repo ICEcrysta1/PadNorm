@@ -529,7 +529,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             merged,
         );
         for (model, page) in &other_configs {
-            check_device(page.view(), &mut renderer, merged, model);
+            check_device(page.view(page.palette()), &mut renderer, merged, model);
         }
         for size in [
             merged,

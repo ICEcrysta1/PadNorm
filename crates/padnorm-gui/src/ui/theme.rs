@@ -5,7 +5,7 @@ use std::ops::Deref;
 use std::time::Duration;
 
 use iced_controls::graphics::SvgStyle;
-use iced_controls::layout::Padding;
+use iced_controls::layout::Rectangle;
 use iced_controls::style::Color;
 use iced_controls::style::Easing;
 use iced_controls::style::Font;
@@ -34,7 +34,7 @@ pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
 pub(in crate::ui) struct Palette {
     revision: u64,
     theme: Theme<'static, Color>,
-    pub(in crate::ui) select_menu_insets: Padding,
+    pub(in crate::ui) select_menu_bounds: Option<Rectangle>,
 }
 
 impl Default for Palette {
@@ -57,7 +57,7 @@ impl Palette {
         Self {
             revision: 0,
             theme: theme.map_colors(|[r, g, b]| Color::from_rgb8(r, g, b)),
-            select_menu_insets: Padding::ZERO,
+            select_menu_bounds: None,
         }
     }
 
@@ -142,7 +142,7 @@ fn transition(duration_ms: u32, easing: padnorm_theme::Easing) -> Transition {
 impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
         let mut defaults = Self::default();
-        defaults.dimensions.select_menu_insets = palette.select_menu_insets;
+        defaults.dimensions.select_menu_bounds = palette.select_menu_bounds;
         let radii = palette.radii;
         let motion = palette.motion;
         Self {

@@ -117,6 +117,55 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
 }
 
 #[test]
+#[ignore = "需要 GPU 的下拉菜单边界回归"]
+fn long_menu_fits_the_panel_and_responds_to_window_clipping() {
+    let renderer = headless_renderer();
+    let size = Size::new(320.0, 240.0);
+    let mut style = Style::default();
+    let area = Rectangle::new(Point::new(40.0, 50.0), Size::new(180.0, 160.0));
+    style.dimensions.select_menu_bounds = Some(area);
+    let options: Vec<_> = (0..30).collect();
+    for (y, down) in [(60.0, true), (110.0, true), (170.0, false)] {
+        let control = view(
+            style,
+            &options,
+            Some(0),
+            Some(std::convert::identity),
+            ToString::to_string,
+            7,
+            (13.0, 16.0),
+        );
+        let mut root = View::new(
+            container(control).width(200).into(),
+            &renderer,
+            size,
+            Point::new(35.0, y),
+        );
+        let trigger = root.node.bounds();
+        for event in [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ] {
+            root.update(&renderer, Event::Mouse(event), trigger.center());
+        }
+        let mut overlay = root.overlay(&renderer).unwrap();
+        let menu = overlay.as_overlay_mut();
+        let bounds = menu.layout(&renderer, size).bounds();
+        assert_eq!((bounds.x, bounds.width), (area.x, area.width));
+        if down {
+            assert_eq!(bounds.y, trigger.y + trigger.height);
+            assert_eq!(bounds.y + bounds.height, area.y + area.height);
+        } else {
+            assert_eq!(bounds.y, area.y);
+            assert_eq!(bounds.y + bounds.height, trigger.y);
+        }
+        let small = menu.layout(&renderer, Size::new(200.0, 190.0)).bounds();
+        assert_eq!(small.x + small.width, 200.0);
+        assert!(small.y >= area.y && small.y + small.height <= 190.0);
+    }
+}
+
+#[test]
 #[ignore = "需要 GPU 的下拉选择事件回归"]
 fn command_wheel_and_menu_click_send_values_to_the_caller() {
     let mut renderer = headless_renderer();

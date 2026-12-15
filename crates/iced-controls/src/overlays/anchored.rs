@@ -428,7 +428,12 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             if visible.height <= 0.0 {
                 return;
             }
-            dropdown.frame(renderer, visible.union(&self.anchor.bounds), visible);
+            let frame = Rectangle {
+                x: visible.x,
+                width: visible.width,
+                ..visible.union(&self.anchor.bounds)
+            };
+            dropdown.frame(renderer, frame, visible);
             let clip = visible.shrink(dropdown.insets);
             if clip.height > 0.0 {
                 renderer.with_layer(clip, |renderer| draw(renderer, clip));

@@ -16,6 +16,7 @@ use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Size;
+use iced_controls::layout::Vector;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
@@ -29,6 +30,7 @@ use iced_controls::runtime::futures::StreamExt;
 use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
 use iced_controls::style::Color;
+use iced_controls::style::Style;
 use iced_controls::style::Theme;
 use padnorm_core::app::Session;
 use padnorm_core::app::Shutdown;
@@ -653,7 +655,7 @@ impl Window {
         let palette = self.main_page.palette();
         let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
         let body_padding = Padding::new(BODY_PADDING).top(0.0);
-        let panel_insets = body_padding.top(titlebar.map_or(0.0, |bar| bar.height));
+        let origin = Vector::new(body_padding.left, titlebar.map_or(0.0, |bar| bar.height));
         let panels = responsive(move |size| {
             let two_panel = matches!(
                 self.main_page.active,
@@ -664,7 +666,17 @@ impl Window {
             } else {
                 &self.panels.state
             };
-            pane_grid(state, |_, panel, _| {
+            let min_size = MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH);
+            let regions = state.layout().pane_regions(PANE_SPACING, min_size, size);
+            let dimensions = Style::from(palette).dimensions;
+            pane_grid(state, |pane, panel, _| {
+                // 下拉可覆盖同一面板的固定标题和页脚，不能越过面板内容边缘。
+                let padding = match panel {
+                    Panel::Left | Panel::Main => dimensions.list_padding,
+                    Panel::Right => dimensions.property_padding,
+                };
+                let mut palette = palette;
+                palette.select_menu_bounds = Some((regions[&pane] + origin).shrink(padding));
                 let content = match panel {
                     Panel::Left => self.left_sidebar.view(
                         palette,
@@ -672,10 +684,10 @@ impl Window {
                         self.main_page.profiles().map(Message::MainPage),
                         Message::LeftSidebar,
                     ),
-                    Panel::Main => self.main_page.view().map(Message::MainPage),
+                    Panel::Main => self.main_page.view(palette).map(Message::MainPage),
                     Panel::Right => Element::from(control_panel(
                         palette,
-                        self.main_page.properties(panel_insets),
+                        self.main_page.properties(palette),
                         palette.panel,
                     ))
                     .map(Message::MainPage),
@@ -683,7 +695,7 @@ impl Window {
                 pane_grid::Content::new(content)
             })
             .spacing(PANE_SPACING)
-            .min_size(MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH))
+            .min_size(min_size)
             .style(move |iced_theme| {
                 let mut style = pane_grid::default(iced_theme);
                 style.hovered_split.color = palette.drag_handle;

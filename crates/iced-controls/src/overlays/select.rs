@@ -435,12 +435,16 @@ where
         content
     };
     let header = header.on_press_maybe(enabled.then_some(()));
-    let insets = palette.dimensions.select_menu_insets;
+    let menu_bounds = palette.dimensions.select_menu_bounds;
     let dropdown = Anchored::new(
         header,
         build_menu,
         move |content, tree, renderer, anchor, bounds| {
-            position_dropdown(content, tree, renderer, anchor, bounds, insets)
+            let window = Rectangle::with_size(bounds);
+            let area = menu_bounds.map_or(window, |area| {
+                window.intersection(&area).unwrap_or_default()
+            });
+            position_dropdown(content, tree, renderer, anchor.bounds, area)
         },
     );
     Element::new(
@@ -693,30 +697,32 @@ impl widget::Operation for Reveal {
     }
 }
 
-/// 下拉面板与触发器等宽，优先向空间较充足的一侧展开。
+/// 在指定区域内选择空间较充足的一侧，长列表在剩余高度内滚动。
 fn position_dropdown<Message>(
     content: &mut dyn Widget<Message, Theme, Renderer>,
     tree: &mut widget::Tree,
     renderer: &Renderer,
-    anchor: Anchor,
-    bounds: Size,
-    insets: Padding,
+    anchor: Rectangle,
+    area: Rectangle,
 ) -> layout::Node {
-    let above = (anchor.bounds.y - insets.top).max(0.0);
-    let below = (bounds.height - insets.bottom - anchor.bounds.y - anchor.bounds.height).max(0.0);
+    let bottom = area.y + area.height;
+    let top_edge = anchor.y.clamp(area.y, bottom);
+    let bottom_edge = (anchor.y + anchor.height).clamp(area.y, bottom);
+    let above = top_edge - area.y;
+    let below = bottom - bottom_edge;
     let down = below >= above;
-    let width = anchor.bounds.width.min(bounds.width);
+    let width = anchor.width.min(area.width);
     let limits = layout::Limits::new(
         Size::new(width, 0.0),
         Size::new(width, if down { below } else { above }),
     );
     let node = content.layout(tree, renderer, &limits);
     let position = Point::new(
-        anchor.bounds.x.clamp(0.0, (bounds.width - width).max(0.0)),
+        anchor.x.clamp(area.x, area.x + (area.width - width)),
         if down {
-            anchor.bounds.y + anchor.bounds.height
+            bottom_edge
         } else {
-            anchor.bounds.y - node.size().height
+            top_edge - node.size().height
         },
     );
     node.move_to(position)
