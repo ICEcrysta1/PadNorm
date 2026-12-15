@@ -3,18 +3,18 @@
 use std::io;
 
 pub(in crate::mapping::gamepad) use padnorm_gamepad::AxisTable;
+use padnorm_gamepad::Quantization;
+use padnorm_gamepad::StickBoundary;
+use padnorm_gamepad::StickOutput;
 use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisKind;
-use padnorm_plugin_api::Quantization;
-use padnorm_plugin_api::StickBoundary;
 use padnorm_plugin_api::StickContribution;
 use padnorm_plugin_api::StickInput;
 use padnorm_plugin_api::StickMix;
-use padnorm_plugin_api::StickOutput;
 use serde::Deserialize;
 use serde::Serialize;
 

@@ -21,7 +21,7 @@ use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository;
 use padnorm_platform::wait::Wake;
-use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::ConfigForm;
 
 use super::super::images::ButtonIcons;
 use super::super::images::IconCache;
@@ -62,7 +62,7 @@ pub(in crate::ui) struct Page {
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
         padnorm_core::mapping::gamepad::models::InputCapabilities,
     )>,
-    pub(in crate::ui::pages::plugin) configurations: BTreeMap<PathBuf, Configuration>,
+    pub(in crate::ui::pages::plugin) configurations: BTreeMap<PathBuf, ConfigForm>,
 }
 
 impl Page {
@@ -140,10 +140,10 @@ impl Page {
             else {
                 return false;
             };
-            let baseline = self.registry.configuration(&previous.guid);
+            let baseline = self.registry.global_config(&previous.guid);
             previous.guid == manifest.guid
-                && previous.config == manifest.config
-                && baseline == registry.configuration(&manifest.guid)
+                && previous.config_file == manifest.config_file
+                && baseline == registry.global_config(&manifest.guid)
                 && baseline != *draft
         });
         self.registry = registry.clone();
@@ -289,7 +289,7 @@ impl Page {
                     let draft = self
                         .configurations
                         .entry(path)
-                        .or_insert_with(|| self.registry.configuration(&manifest.guid));
+                        .or_insert_with(|| self.registry.global_config(&manifest.guid));
                     if let Some(field) = draft.fields.get_mut(index) {
                         field.control = control;
                     }

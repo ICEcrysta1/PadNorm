@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
+use padnorm_gamepad::AxisOutput;
 use padnorm_gamepad::GamepadOutput;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_gamepad::models::InputCapabilities;
-use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::OutputFrame;
 

@@ -7,7 +7,7 @@ use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigControl;
-use padnorm_plugin_api::Configuration;
+use padnorm_plugin_api::ConfigForm;
 
 use super::super::images::LocalIcons;
 
@@ -44,5 +44,5 @@ pub(in crate::ui) enum Message {
     Finished,
     LocalIcons(Arc<Registry>, Result<Box<LocalIcons>, Text>),
     Configure(PathBuf, usize, ConfigControl),
-    SaveConfiguration(PathBuf, Configuration, Configuration),
+    SaveConfiguration(PathBuf, ConfigForm, ConfigForm),
 }

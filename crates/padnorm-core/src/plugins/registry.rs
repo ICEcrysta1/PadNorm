@@ -18,16 +18,16 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
+use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ConfigValues;
 use padnorm_plugin_api::ControlDeclaration;
-use padnorm_plugin_api::ControlId;
-use padnorm_plugin_api::DiagnosticLevel;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 
 use super::manifest::PluginCapabilities;
 use super::manifest::invalid;
 use super::manifest::read_configuration;
-use super::manifest::validate_control_id;
+use super::manifest::validate_item_ref;
 use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
@@ -36,6 +36,40 @@ use crate::integrations::errors::to_text;
 use crate::integrations::output::Event;
 #[cfg(padnorm_desktop)]
 use crate::integrations::output::Output;
+
+/// 宿主保存的插件控件或主题引用。名称和声明顺序不参与身份判断。
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginItemRef {
+    /// 所属插件的固定 GUID。
+    pub plugin: String,
+    /// 控件或主题在所属插件内的声明 ID。
+    pub id: String,
+}
+
+impl PluginItemRef {
+    /// GUID 统一转为小写，控件和主题的声明 ID 保留大小写。
+    pub fn normalized(mut self) -> io::Result<Self> {
+        validate_item_ref(&self.plugin, &self.id)?;
+        self.plugin.make_ascii_lowercase();
+        Ok(self)
+    }
+
+    pub(crate) fn deserialize_normalized<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Self, D::Error> {
+        Self::deserialize(deserializer)?
+            .normalized()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// 警告保留插件运行，错误拒绝初始化或终止当前插件会话。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiagnosticLevel {
+    Warning,
+    Error,
+}
 
 /// 宿主的插件诊断，携带可在显示时翻译的正文。
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -55,7 +89,7 @@ pub struct Registry {
     pub(super) directories: Vec<PathBuf>,
     sticks: Vec<StickTarget>,
     triggers: Vec<TriggerTarget>,
-    pub(super) configurations: BTreeMap<String, padnorm_plugin_api::Configuration>,
+    pub(super) configurations: BTreeMap<String, padnorm_plugin_api::ConfigForm>,
     button_locations: BTreeMap<ButtonTarget, (usize, usize)>,
     stick_locations: BTreeMap<StickTarget, (usize, usize)>,
     trigger_locations: BTreeMap<TriggerTarget, (usize, usize)>,
@@ -182,33 +216,20 @@ pub(crate) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
     Ok(())
 }
 
-/// 绑定、局部配置与主题共用规范化的 GUID，控件 ID 区分大小写。
-pub fn normalize_control_id(mut key: ControlId) -> io::Result<ControlId> {
-    validate_control_id(&key.plugin, &key.id)?;
-    key.plugin.make_ascii_lowercase();
-    Ok(key)
-}
-
-pub(crate) fn deserialize_control_id<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<ControlId, D::Error> {
-    normalize_control_id(ControlId::deserialize(deserializer)?).map_err(serde::de::Error::custom)
-}
-
 // 三类引用共享读写；未加载声明只停用绑定，不阻止整份配置读取。
 macro_rules! control_target {
     ($name:ident, $field:ident, $list:ident, $locations:ident) => {
         #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
-        pub struct $name(Arc<ControlId>);
+        pub struct $name(Arc<PluginItemRef>);
 
         impl $name {
-            pub fn key(&self) -> &ControlId {
+            pub fn key(&self) -> &PluginItemRef {
                 &self.0
             }
             fn register(registry: &mut Registry, manifest: &Manifest) {
                 let plugin = registry.manifests.len();
                 for (control, item) in manifest.$field.iter().enumerate() {
-                    let target = Self(Arc::new(ControlId {
+                    let target = Self(Arc::new(PluginItemRef {
                         plugin: manifest.guid.clone(),
                         id: item.id.clone(),
                     }));
@@ -221,7 +242,7 @@ macro_rules! control_target {
             fn location(&self, registry: &Registry) -> Option<(usize, usize)> {
                 registry.$locations.get(self).copied()
             }
-            pub(crate) fn plugin(&self, registry: &Registry) -> Option<usize> {
+            pub(crate) fn plugin_index(&self, registry: &Registry) -> Option<usize> {
                 self.location(registry).map(|(plugin, _)| plugin)
             }
             #[cfg(padnorm_desktop)]
@@ -241,7 +262,7 @@ macro_rules! control_target {
         }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let key = deserialize_control_id(deserializer)?;
+                let key = PluginItemRef::deserialize_normalized(deserializer)?;
                 Ok(Self(Arc::new(key)))
             }
         }
@@ -253,8 +274,8 @@ macro_rules! control_target {
     };
 }
 control_target!(ButtonTarget, buttons, button_targets, button_locations);
-control_target!(StickTarget, sticks, sticks, stick_locations);
-control_target!(TriggerTarget, triggers, triggers, trigger_locations);
+control_target!(StickTarget, sticks, stick_targets, stick_locations);
+control_target!(TriggerTarget, triggers, trigger_targets, trigger_locations);
 
 impl ButtonTarget {
     /// 返回由当前注册快照选中的插件声明所指定的图标路径。
@@ -376,7 +397,7 @@ impl Registry {
                 let cached = owner
                     .filter(|item| {
                         item.manifest_text == content
-                            && (manifest.config.is_none() || stamp.is_some())
+                            && (manifest.config_file.is_none() || stamp.is_some())
                             && item.configuration_stamp == stamp
                     })
                     .and_then(|_| self.configurations.get(&manifest.guid));
@@ -496,7 +517,7 @@ impl Registry {
         self.preferences.get(guid).map_or(0, |item| item.last_used)
     }
 
-    pub(crate) fn theme_plugin(&self, selection: &ControlId) -> Option<usize> {
+    pub(crate) fn theme_plugin(&self, selection: &PluginItemRef) -> Option<usize> {
         self.manifests.iter().position(|manifest| {
             manifest.guid == selection.plugin
                 && self.enabled(&manifest.guid)
@@ -504,7 +525,7 @@ impl Registry {
         })
     }
 
-    pub fn has_theme(&self, selection: &ControlId) -> bool {
+    pub fn has_theme(&self, selection: &PluginItemRef) -> bool {
         self.theme_plugin(selection).is_some()
     }
 
@@ -519,7 +540,7 @@ impl Registry {
         Some(&self.entries[index])
     }
 
-    pub fn configuration(&self, guid: &str) -> padnorm_plugin_api::Configuration {
+    pub fn global_config(&self, guid: &str) -> padnorm_plugin_api::ConfigForm {
         let mut configuration = self.configurations.get(guid).cloned().unwrap_or_default();
         configuration
             .fields
@@ -534,7 +555,16 @@ impl Registry {
         configuration
     }
 
-    pub(crate) fn local_fields<'a>(
+    #[cfg(padnorm_desktop)]
+    pub(super) fn global_values(&self, guid: &str) -> ConfigValues {
+        self.global_config(guid)
+            .fields
+            .into_iter()
+            .map(|field| (field.id, ConfigValue::from(&field.control)))
+            .collect()
+    }
+
+    pub(crate) fn binding_fields<'a>(
         &'a self,
         guid: &str,
     ) -> impl Iterator<Item = &'a ConfigField> + use<'a> {
@@ -550,7 +580,7 @@ fn configuration_stamp(
     manifest: &Manifest,
     directory: &Path,
 ) -> Option<(std::time::SystemTime, u64)> {
-    let path = Path::new(manifest.config.as_deref()?);
+    let path = Path::new(manifest.config_file.as_deref()?);
     let metadata = checked_target(Some(directory), path)
         .and_then(fs::metadata)
         .ok()?;

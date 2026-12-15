@@ -113,9 +113,9 @@ PadNorm/
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
 │   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
-│   └── padnorm-plugin-api/             主程序和第三方插件共同依赖的独立对接契约，详见plugins.md
+│   └── padnorm-plugin-api/             插件声明和宿主与 Lua 交换的数据契约，详见 plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/lib.rs                  抽象控件、固定GUID、主题声明与含成功警告危险状态色及映射连接线和按钮提示图标及主手柄独立前景色及内外光晕、选区填充与动态流光色的RGB颜色表、可选的主题圆角覆盖、声明式配置控件与值应用规则、统一语言映射的插件展示文字及默认语言回退、相对文件列表和图标、诊断等级、含多板原始触点、压力、按压及体感的输入帧及输出帧
+│       └── src/                        lib.rs 统一导出，manifest.rs 清单和多语言、config.rs 配置表单与值、input.rs 实体输入快照、frame.rs 输入输出帧和复位原因、theme.rs 配色与圆角覆盖
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 ├── scripts/                            本地工具脚本
 │   └── package_release.py             供 CI 从已有 Cargo 产物（含第三方许可清单）组装 Windows/Linux 发行目录，复用 path_safety.py 检查路径

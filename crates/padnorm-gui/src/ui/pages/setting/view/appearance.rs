@@ -8,10 +8,10 @@ use iced_controls::layout::container;
 use iced_controls::select;
 use iced_controls::style::system_font_families;
 use iced_controls::text as control_text;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::Registry;
 use padnorm_core::settings::Language;
 use padnorm_i18n::message;
-use padnorm_plugin_api::ControlId;
 
 use super::super::Message;
 use super::setting_row;
@@ -20,7 +20,7 @@ use crate::ui::theme::Palette;
 
 #[derive(Clone, PartialEq)]
 struct ThemeChoice {
-    selection: Option<ControlId>,
+    selection: Option<PluginItemRef>,
     name: String,
 }
 
@@ -34,7 +34,7 @@ pub(super) fn view<'a>(
     palette: Palette,
     registry: &Registry,
     language: Language,
-    selected_theme: Option<&'a ControlId>,
+    selected_theme: Option<&'a PluginItemRef>,
     selected_font: Option<&str>,
 ) -> Element<'a, Message> {
     let mut themes = vec![ThemeChoice {
@@ -43,7 +43,7 @@ pub(super) fn view<'a>(
     }];
     themes.extend(registry.themes().map(|(manifest, item)| {
         ThemeChoice {
-            selection: Some(ControlId {
+            selection: Some(PluginItemRef {
                 plugin: manifest.guid.clone(),
                 id: item.id.clone(),
             }),

@@ -3,8 +3,8 @@
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::AxisInput;
 use padnorm_plugin_api::ButtonState;
-use padnorm_plugin_api::Control;
-use padnorm_plugin_api::InputState;
+use padnorm_plugin_api::PhysicalControl;
+use padnorm_plugin_api::RawInputSnapshot;
 use padnorm_plugin_api::TouchpadContact;
 use padnorm_plugin_api::TouchpadState;
 
@@ -101,7 +101,7 @@ impl InputKey for GamepadButton {
 }
 
 /// 插件边界仍使用映射表快照；不支持的控件不出现在表中。
-impl From<&RawInput> for InputState {
+impl From<&RawInput> for RawInputSnapshot {
     fn from(raw: &RawInput) -> Self {
         let mut state = Self {
             touchpads: TouchpadId::ALL.map(|id| {
@@ -118,7 +118,7 @@ impl From<&RawInput> for InputState {
         };
         let capabilities = raw.capabilities();
         for source in capabilities.press_sources() {
-            if let Control::Button(button) = source.control() {
+            if let PhysicalControl::Button(button) = source.control() {
                 state
                     .buttons
                     .insert(button, raw.press_state(source, &capabilities));

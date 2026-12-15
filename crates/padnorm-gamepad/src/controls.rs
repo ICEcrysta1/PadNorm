@@ -2,7 +2,7 @@
 
 use padnorm_plugin_api::Axis;
 use padnorm_plugin_api::Button;
-use padnorm_plugin_api::Control;
+use padnorm_plugin_api::PhysicalControl;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -30,8 +30,8 @@ macro_rules! gamepad_buttons {
                 }
             }
 
-            fn control(self) -> Control {
-                match self { $(Self::$button => Control::$kind($kind::$button)),+ }
+            fn control(self) -> PhysicalControl {
+                match self { $(Self::$button => PhysicalControl::$kind($kind::$button)),+ }
             }
         }
     };
@@ -219,7 +219,7 @@ impl PressSource {
     }
 
     /// 配置表单和原始帧共用同一组插件控件 ID。
-    pub fn control(self) -> Control {
+    pub fn control(self) -> PhysicalControl {
         use Button::*;
         use TouchpadAction::*;
         use TouchpadId::*;
@@ -227,7 +227,7 @@ impl PressSource {
         let Self::Touchpad(region, action) = self else {
             return self.output_button().control();
         };
-        Control::Button(match (region.pad, region.side, action) {
+        PhysicalControl::Button(match (region.pad, region.side, action) {
             (First, Whole, Touch) => TouchpadFirstWholeTouch,
             (First, Whole, Press) => TouchpadFirstWholePress,
             (First, Left, Touch) => TouchpadFirstLeftTouch,

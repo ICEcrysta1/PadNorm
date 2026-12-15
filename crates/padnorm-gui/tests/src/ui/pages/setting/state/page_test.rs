@@ -14,14 +14,14 @@ fn preferences(sources: Sources, language: Language, restore_mapping: bool) -> S
     settings
 }
 
-fn applied(core: Settings, selection: Option<ControlId>) -> Box<AppliedPreferences> {
+fn applied(core: Settings, selection: Option<PluginItemRef>) -> Box<AppliedPreferences> {
     Box::new(AppliedPreferences {
         core: Some(core),
         appearance: Ok(appearance(selection, None)),
     })
 }
 
-fn appearance(selection: Option<ControlId>, font: Option<String>) -> Appearance {
+fn appearance(selection: Option<PluginItemRef>, font: Option<String>) -> Appearance {
     Appearance {
         font,
         theme: Ok((selection, Box::default())),
@@ -62,7 +62,7 @@ fn newer_preferences_reject_stale_theme_loads() {
     let registry = Arc::new(Registry::load(&root).unwrap());
     let selections: Vec<_> = registry
         .themes()
-        .map(|(manifest, theme)| padnorm_plugin_api::ControlId {
+        .map(|(manifest, theme)| padnorm_core::plugins::PluginItemRef {
             plugin: manifest.guid.clone(),
             id: theme.id.clone(),
         })
@@ -360,7 +360,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         Language::Fr
     };
     drop(page.update(Message::Language(language)));
-    let selected_theme = padnorm_plugin_api::ControlId {
+    let selected_theme = padnorm_core::plugins::PluginItemRef {
         plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: "violet".into(),
     };
@@ -432,7 +432,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
         &GuiSettings::default(),
         output,
     );
-    let selection = ControlId {
+    let selection = PluginItemRef {
         plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
         id: "violet".into(),
     };

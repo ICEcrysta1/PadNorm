@@ -5,9 +5,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use padnorm_core::integrations::errors::error_at;
-use padnorm_core::plugins::normalize_control_id;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_message::message;
-use padnorm_plugin_api::ControlId;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -22,7 +21,7 @@ pub(in crate::ui) struct GuiSettings {
         serialize_with = "serialize_theme",
         deserialize_with = "deserialize_theme"
     )]
-    pub(in crate::ui) theme: Option<ControlId>,
+    pub(in crate::ui) theme: Option<PluginItemRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in crate::ui) font: Option<String>,
     pub(in crate::ui) window: WindowLayout,
@@ -76,7 +75,7 @@ impl GuiSettings {
 
     fn validate(&mut self) -> io::Result<()> {
         // 无效的插件标识只重置主题，保留字体和窗口布局。
-        self.theme = self.theme.take().and_then(|theme| normalize_control_id(theme).ok());
+        self.theme = self.theme.take().and_then(|theme| theme.normalized().ok());
         for (name, value) in [
             ("left_width", self.window.left_width),
             ("main_width", self.window.main_width),
@@ -100,7 +99,7 @@ impl GuiSettings {
 }
 
 fn serialize_theme<S: serde::Serializer>(
-    theme: &Option<ControlId>,
+    theme: &Option<PluginItemRef>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     match theme {
@@ -111,12 +110,12 @@ fn serialize_theme<S: serde::Serializer>(
 
 fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<ControlId>, D::Error> {
+) -> Result<Option<PluginItemRef>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Selection {
         BuiltIn(String),
-        Plugin(ControlId),
+        Plugin(PluginItemRef),
     }
     match Selection::deserialize(deserializer)? {
         Selection::BuiltIn(name) if name == "default" => Ok(None),

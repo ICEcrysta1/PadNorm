@@ -103,7 +103,7 @@ impl Status {
         &mut self,
         diagnostics: impl IntoIterator<Item = Diagnostic>,
     ) {
-        use padnorm_plugin_api::DiagnosticLevel;
+        use crate::plugins::DiagnosticLevel;
 
         const WARNING_LIMIT: usize = 64;
         let mut changed = false;

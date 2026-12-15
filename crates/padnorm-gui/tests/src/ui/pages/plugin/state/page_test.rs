@@ -22,7 +22,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     let root = std::env::temp_dir().join(format!("padnorm-plugin-drafts-{}", std::process::id()));
     let directory = root.join("online/example");
     std::fs::create_dir_all(&directory).unwrap();
-    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\nlogo: icon.png\n";
+    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig_file: config.yaml\nlogo: icon.png\n";
     let original = "fields: [{id: strength, name: {en: 强度}, type: slider, min: 0, max: 100, step: 1, value: 5}]\n";
     std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
     std::fs::write(directory.join("config.yaml"), original).unwrap();
@@ -171,7 +171,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
 #[test]
 fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
     use iced_controls::render::image::Handle;
-    use padnorm_plugin_api::DiagnosticLevel;
+    use padnorm_core::plugins::DiagnosticLevel;
 
     let root = std::env::temp_dir().join(format!("padnorm-gui-png-{}", std::process::id()));
     let directory = root.join("offline/plugin");

@@ -2,9 +2,9 @@
 
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
+use padnorm_gamepad::StickOutput;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_plugin_api::Axis;
-use padnorm_plugin_api::StickOutput;
 
 use crate::quantization::quantize;
 use crate::server::FeedbackTarget;

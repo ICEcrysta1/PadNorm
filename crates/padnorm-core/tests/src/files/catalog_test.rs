@@ -5,12 +5,12 @@
 
 use padnorm_gamepad::models;
 use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
 
 use super::*;
 use crate::mapping::GamepadButton;
 use crate::mapping::Target;
 use crate::mapping::keyboard::Key;
+use crate::plugins::PluginItemRef;
 
 fn device() -> &'static DeviceDefinition {
     padnorm_gamepad::models::find("dualsense_edge").unwrap()
@@ -1251,7 +1251,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
         layer.plugin_config_mut().insert(
             crate::settings::profile::PluginSlot::Button(GamepadButton::Misc6.into()).key(),
             PluginOverride {
-                target: ControlId {
+                target: PluginItemRef {
                     plugin: "00000000-0000-4000-8000-000000000099".into(),
                     id: "action".into(),
                 },

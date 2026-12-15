@@ -13,6 +13,7 @@ use padnorm_core::files::background::Background;
 use padnorm_core::integrations::errors::to_text;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository::Sources;
 use padnorm_core::settings::Language;
@@ -20,7 +21,6 @@ use padnorm_core::settings::PreferenceChanges;
 use padnorm_core::settings::Settings;
 use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
-use padnorm_plugin_api::ControlId;
 
 use super::Message;
 use super::message::Appearance;
@@ -42,7 +42,7 @@ struct DraftPreferences {
     sources: Sources,
     changes: PreferenceChanges,
     removed_mappings: BTreeSet<String>,
-    theme: Option<Option<ControlId>>,
+    theme: Option<Option<PluginItemRef>>,
     font: Option<Option<String>>,
 }
 
@@ -55,8 +55,8 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) draft: Sources,
     saved_language: Language,
     pub(in crate::ui::pages::setting) draft_language: Language,
-    saved_theme: Option<ControlId>,
-    pub(in crate::ui::pages::setting) draft_theme: Option<ControlId>,
+    saved_theme: Option<PluginItemRef>,
+    pub(in crate::ui::pages::setting) draft_theme: Option<PluginItemRef>,
     saved_font: Option<String>,
     pub(in crate::ui::pages::setting) draft_font: Option<String>,
     registry: Option<Arc<Registry>>,
@@ -136,7 +136,7 @@ impl Page {
             || !self.theme_available(self.draft_theme.as_ref())
     }
 
-    fn theme_available(&self, selection: Option<&ControlId>) -> bool {
+    fn theme_available(&self, selection: Option<&PluginItemRef>) -> bool {
         selection.is_none_or(|selection| {
             self.registry
                 .as_ref()
@@ -178,7 +178,7 @@ impl Page {
         let request = self.theme_request;
         // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
         if let Some(registry) = &self.registry {
-            let missing = |selection: &ControlId| !registry.has_theme(selection);
+            let missing = |selection: &PluginItemRef| !registry.has_theme(selection);
             if self.saved_theme.as_ref().is_some_and(missing) {
                 self.saved_theme = None;
                 self.palette.apply(theme::Palette::default());
@@ -565,7 +565,7 @@ impl DraftPreferences {
     }
 }
 
-fn available_theme(selection: Option<ControlId>) -> io::Result<Option<ControlId>> {
+fn available_theme(selection: Option<PluginItemRef>) -> io::Result<Option<PluginItemRef>> {
     let Some(selection) = selection else {
         return Ok(None);
     };
@@ -592,7 +592,7 @@ fn applied_appearance(gui: GuiSettings, palette: io::Result<theme::Palette>) -> 
 fn reconcile_theme(
     path: &Path,
     gui: &mut GuiSettings,
-    available: impl Fn(Option<ControlId>) -> io::Result<Option<ControlId>>,
+    available: impl Fn(Option<PluginItemRef>) -> io::Result<Option<PluginItemRef>>,
 ) -> io::Result<()> {
     if available(gui.theme.clone())? != gui.theme {
         // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。

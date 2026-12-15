@@ -16,7 +16,7 @@ use padnorm_message::message;
 use padnorm_platform::process::WorkerListener;
 use padnorm_platform::process::spawn_worker;
 use padnorm_platform::wait::Wake;
-use padnorm_plugin_api::DiagnosticLevel;
+use padnorm_plugin_api::ConfigValues;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
@@ -24,9 +24,11 @@ use tokio::sync::mpsc as async_mpsc;
 use tokio::sync::oneshot;
 
 use super::Diagnostic;
+use super::DiagnosticLevel;
 use super::PluginCapabilities;
 use super::PluginEntry;
 use super::PluginInput;
+use super::PluginItemRef;
 use super::Registry;
 use super::manifest::name_text;
 use super::protocol::ipc::Request;
@@ -46,8 +48,8 @@ enum Initialization {
 struct Worker {
     directory: std::path::PathBuf,
     manifest: Arc<Manifest>,
-    configuration: padnorm_plugin_api::Configuration,
-    init: padnorm_plugin_api::Configuration,
+    desired_config: ConfigValues,
+    sent_config: ConfigValues,
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<WorkerEvent>,
     warnings: Receiver<String>,
@@ -65,12 +67,12 @@ impl Worker {
     fn start(
         registry: &Registry,
         index: usize,
-        configuration: padnorm_plugin_api::Configuration,
         wake: Wake,
         theme: Option<(&str, crate::settings::Language)>,
     ) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
+        let configuration = registry.global_values(&manifest.guid);
         let (requests, receiver) = async_mpsc::channel(256);
         let (sender, responses) = mpsc::sync_channel(256);
         let (warnings, notices) = mpsc::sync_channel(64);
@@ -113,8 +115,8 @@ impl Worker {
         Self {
             directory: worker_directory,
             manifest,
-            init: configuration.clone(),
-            configuration,
+            sent_config: configuration.clone(),
+            desired_config: configuration,
             requests,
             responses,
             warnings: notices,
@@ -134,11 +136,14 @@ impl Worker {
     }
 
     fn send_init(&mut self, output: &mut OutputFrame) -> bool {
-        let init = self.configuration.clone();
-        if self.requests.try_send(Request::Init(init.clone())).is_err() {
+        if self
+            .requests
+            .try_send(Request::Init(self.desired_config.clone()))
+            .is_err()
+        {
             return false;
         }
-        self.init = init;
+        self.sent_config.clone_from(&self.desired_config);
         self.initialization = Initialization::Pending(Instant::now());
         self.last_sources.clear();
         self.context += 1;
@@ -176,9 +181,9 @@ impl Worker {
         let reset = if self.last_sent.is_none() {
             Some(ResetReason::Session)
         } else {
-            source_changed.then_some(ResetReason::InputChanged)
+            source_changed.then_some(ResetReason::BindingSourceChanged)
         };
-        let changed = reset == Some(ResetReason::InputChanged);
+        let changed = reset == Some(ResetReason::BindingSourceChanged);
         if changed {
             // 来源交接撤销离散贡献，并让更早的在途结果失效。
             self.context += 1;
@@ -208,18 +213,15 @@ impl Worker {
 /// 主题回调复用插件工作进程和超时回收，不占用窗口线程或依赖手柄连接。
 pub fn load_theme(
     registry: &Registry,
-    selection: &padnorm_plugin_api::ControlId,
+    selection: &PluginItemRef,
     language: crate::settings::Language,
 ) -> io::Result<padnorm_plugin_api::ThemeAppearance> {
     let index = registry
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(message::err_theme_unavailable(&selection.id)))?;
-    let manifest = &registry.manifests()[index];
-    let configuration = registry.configuration(&manifest.guid);
     let worker = Worker::start(
         registry,
         index,
-        configuration,
         Wake::new()?,
         Some((&selection.id, language)),
     );
@@ -483,15 +485,8 @@ impl Runtime {
                 {
                     return (Some(worker), std::mem::take(&mut previous_outputs[old]));
                 }
-                let worker = (!self.failures.contains(&manifest.guid)).then(|| {
-                    Worker::start(
-                        registry,
-                        index,
-                        registry.configuration(&manifest.guid),
-                        self.wake.clone(),
-                        None,
-                    )
-                });
+                let worker = (!self.failures.contains(&manifest.guid))
+                    .then(|| Worker::start(registry, index, self.wake.clone(), None));
                 (worker, OutputFrame::default())
             })
             .unzip();
@@ -514,12 +509,12 @@ impl Runtime {
                 }
                 continue;
             };
-            let configuration = registry.configuration(&worker.manifest.guid);
-            if worker.configuration != configuration {
-                worker.configuration = configuration;
+            let configuration = registry.global_values(&worker.manifest.guid);
+            if worker.desired_config != configuration {
+                worker.desired_config = configuration;
                 changed = true;
             }
-            if worker.ready() && worker.init != worker.configuration {
+            if worker.ready() && worker.sent_config != worker.desired_config {
                 if !worker.send_init(&mut self.outputs[index]) {
                     self.fail(index, message::err_plugin_input_overload());
                 }
@@ -663,7 +658,7 @@ impl Runtime {
                     }
                     WorkerEvent::Ready => {
                         self.phases_dirty = true;
-                        if worker.init != worker.configuration {
+                        if worker.sent_config != worker.desired_config {
                             if !worker.send_init(&mut self.outputs[index]) {
                                 failure = Some(message::err_plugin_input_overload());
                                 break;
@@ -721,7 +716,7 @@ impl Runtime {
             .flatten();
             if let Some(input) = replay {
                 match worker.input(input, &mut self.outputs[index]) {
-                    Ok(input_changed) => changed |= input_changed,
+                    Ok(source_changed) => changed |= source_changed,
                     Err(error) => failure = Some(error),
                 }
             }

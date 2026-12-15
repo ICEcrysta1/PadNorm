@@ -381,7 +381,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     for color in [[0x23, 0x45, 0x67, 255], [0xe7, 0x32, 0x46, 255]] {
         assert!(pixmap.data().as_chunks::<4>().0.contains(&color));
     }
-    let selection = ControlId {
+    let selection = PluginItemRef {
         plugin: "4d6a812c-2fc9-48e5-9084-7288db269218".into(),
         id: "sample".into(),
     };

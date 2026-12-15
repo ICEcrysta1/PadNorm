@@ -6,7 +6,7 @@
 use padnorm_i18n::render_in;
 use padnorm_message::Language;
 use padnorm_plugin_api::ConfigControl;
-use padnorm_plugin_api::Control;
+use padnorm_plugin_api::PhysicalControl;
 
 use super::*;
 use crate::integrations::output::Event;
@@ -33,7 +33,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         fs::write(
                 source.join("manifest.yaml"),
-                format!("{manifest}default_language: fr\nconfig: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\nthemes: [{{id: colors, name: {{en: Colors, fr: Couleurs}}}}]\n"),
+                format!("{manifest}default_language: fr\nconfig_file: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\nthemes: [{{id: colors, name: {{en: Colors, fr: Couleurs}}}}]\n"),
             )
             .unwrap();
         fs::create_dir(source.join("settings")).unwrap();
@@ -101,7 +101,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(installed.entries()[0].is_registered());
         assert!(installed.entries()[0].diagnostics.is_empty());
         assert!(!installed.enabled(GUID));
-        let expected = installed.configuration(GUID);
+        let expected = installed.global_config(GUID);
         assert_eq!(expected.fields.len(), 3);
         assert_eq!(installed.configurations[GUID].fields.len(), 4);
         let mut configuration = expected.clone();
@@ -111,7 +111,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         };
         *value = 50.0;
         configuration.fields[2].control = ConfigControl::Button {
-            value: Some(Control::Button(
+            value: Some(PhysicalControl::Button(
                 padnorm_plugin_api::Button::TouchpadSecondRightPress,
             )),
         };
@@ -124,11 +124,11 @@ fn local_install_preferences_refresh_and_uninstall() {
             &output,
         )
         .unwrap();
-        assert_eq!(registry().unwrap().configuration(GUID), configuration);
+        assert_eq!(registry().unwrap().global_config(GUID), configuration);
         assert_eq!(
             with_preferences(Registry::load(&directory().unwrap()).unwrap())
                 .unwrap()
-                .configuration(GUID),
+                .global_config(GUID),
             configuration
         );
         assert_eq!(
@@ -176,7 +176,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                 .config
                 .contains_key("strength")
         );
-        assert_eq!(registry().unwrap().configuration(GUID), reset);
+        assert_eq!(registry().unwrap().global_config(GUID), reset);
         let target = installed.button_targets()[0].clone();
         assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
         let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
@@ -281,7 +281,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         set_enabled(GUID, false, &commands, &wake, &output).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().themes().count(), 0);
-        assert!(target.plugin(&registry().unwrap()).is_some());
+        assert!(target.plugin_index(&registry().unwrap()).is_some());
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
@@ -345,7 +345,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(earlier.join("settings/options.yaml"), declaration).unwrap();
         let refreshed = online.reload(&directory().unwrap(), None).unwrap();
         crate::plugins::publish(with_preferences(refreshed).unwrap(), &output).unwrap();
-        let expected_online = online.configuration(ONLINE_GUID);
+        let expected_online = online.global_config(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
         edited_online.fields[0].control = ConfigControl::Toggle { value: false };
         let ConfigControl::Slider { value, .. } = &mut edited_online.fields[1].control else {
@@ -415,7 +415,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert!(updated.enabled(ONLINE_GUID));
         assert_eq!(updated.last_used(ONLINE_GUID), used);
-        let fields = updated.configuration(ONLINE_GUID).fields;
+        let fields = updated.global_config(ONLINE_GUID).fields;
         assert_eq!(fields[0].control, ConfigControl::Toggle { value: false });
         assert!(matches!(
             fields[1].control,
@@ -425,7 +425,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             updated.preferences[ONLINE_GUID].config["strength"],
             ConfigValue::Slider(50.0)
         );
-        assert!(target.plugin(&updated).is_some());
+        assert!(target.plugin_index(&updated).is_some());
         assert!(!updated.enabled(SECOND_GUID));
         assert_eq!(
             fs::read_to_string(installed.entries()[0].directory.join("manifest.yaml")).unwrap(),
@@ -454,12 +454,12 @@ fn local_install_preferences_refresh_and_uninstall() {
         stopped.join().unwrap();
         assert!(registry().unwrap().entries().is_empty());
         assert!(source.join("main.lua").is_file());
-        assert!(target.plugin(&registry().unwrap()).is_none());
+        assert!(target.plugin_index(&registry().unwrap()).is_none());
         // 重新安装、控制表重排后，保留在草稿中的引用仍指向原 GUID 和控件 ID。
         install(&source.join("manifest.yaml"), &wake, &output).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
-        assert_eq!(registry().unwrap().configuration(GUID), reset);
+        assert_eq!(registry().unwrap().global_config(GUID), reset);
         fs::write(
                 source.join("manifest.yaml"),
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",

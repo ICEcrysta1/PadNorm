@@ -13,12 +13,11 @@ use iced_controls::render::image;
 use padnorm_core::integrations::errors::to_text;
 use padnorm_core::plugins::ButtonTarget;
 use padnorm_core::plugins::Diagnostic;
+use padnorm_core::plugins::DiagnosticLevel;
 use padnorm_core::plugins::Registry;
-use padnorm_core::plugins::declared_controls;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
-use padnorm_plugin_api::DiagnosticLevel;
 
 pub(in crate::ui) type ButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
 type Stamp = (SystemTime, u64);
@@ -43,7 +42,7 @@ impl LocalIcons {
                 .logo
                 .iter()
                 .chain(
-                    declared_controls(manifest).filter_map(|(_, control)| control.icon.as_ref()),
+                    manifest.controls().filter_map(|(_, control)| control.icon.as_ref()),
                 )
                 .collect();
             for path in paths {

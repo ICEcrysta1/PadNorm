@@ -3,17 +3,17 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::Language;
 use padnorm_core::settings::Settings;
 use padnorm_message::Text;
-use padnorm_plugin_api::ControlId;
 
 use crate::ui::theme;
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Appearance {
     pub(in crate::ui) font: Option<String>,
-    pub(in crate::ui) theme: Result<(Option<ControlId>, Box<theme::Palette>), Text>,
+    pub(in crate::ui) theme: Result<(Option<PluginItemRef>, Box<theme::Palette>), Text>,
 }
 
 #[derive(Clone, Debug)]
@@ -29,7 +29,7 @@ pub(in crate::ui) enum Message {
     Remove(String),
     Toggle(String, bool),
     Language(Language),
-    Theme(Option<ControlId>),
+    Theme(Option<PluginItemRef>),
     Font(Option<String>),
     ThemeLoaded(u64, Result<Appearance, Text>),
     RestoreMapping(bool),

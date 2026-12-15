@@ -5,10 +5,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PluginInput {
-    pub(crate) frame: padnorm_plugin_api::InputFrameData<
-        Arc<padnorm_plugin_api::InputState>,
-        Arc<padnorm_plugin_api::BindingConfig>,
-    >,
+    pub(crate) frame: padnorm_plugin_api::InputFrame,
     /// 当前有效曲线；Lua 的 host.curves 只保留稳定函数，这里更新其求值数据。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) curves: BTreeMap<String, Arc<crate::mapping::gamepad::AxisConfig>>,
@@ -22,6 +19,7 @@ pub(super) mod ipc {
     use std::io;
     use std::sync::Arc;
 
+    use padnorm_plugin_api::ConfigValues;
     use padnorm_plugin_api::Manifest;
 
     use super::PluginInput;
@@ -30,16 +28,12 @@ pub(super) mod ipc {
     pub(in crate::plugins) enum Request {
         Theme(
             Arc<Manifest>,
-            padnorm_plugin_api::Configuration,
+            ConfigValues,
             crate::settings::Language,
             String,
         ),
-        Start(
-            Arc<Manifest>,
-            padnorm_plugin_api::Configuration,
-            crate::settings::Language,
-        ),
-        Init(padnorm_plugin_api::Configuration),
+        Start(Arc<Manifest>, ConfigValues, crate::settings::Language),
+        Init(ConfigValues),
         Language(crate::settings::Language),
         Input {
             context: u64,

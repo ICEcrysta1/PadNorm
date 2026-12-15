@@ -15,10 +15,10 @@ use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::OutputKind;
+use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::profile::PluginSlot;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigValue;
-use padnorm_plugin_api::ControlId;
 
 use super::super::view::diagram;
 use super::Selection;
@@ -40,7 +40,7 @@ pub(in crate::ui) enum Message {
     Circular(bool),
     StickPlugin(Option<padnorm_core::plugins::StickTarget>),
     TriggerPlugin(Option<padnorm_core::plugins::TriggerTarget>),
-    PluginConfig(usize, PluginSlot, ControlId, String, ConfigValue),
+    PluginConfig(usize, PluginSlot, PluginItemRef, String, ConfigValue),
     TriggerOutput(TriggerOutput),
     DefaultActuation(bool),
     QuickTrigger(bool),

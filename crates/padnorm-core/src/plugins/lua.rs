@@ -14,9 +14,10 @@ use mlua::Lua;
 use mlua::LuaSerdeExt;
 use mlua::LuaString;
 use mlua::Table;
+use mlua::serde::SerializeOptions;
 use padnorm_message::message;
 use padnorm_platform::filesystem::lua_path_bytes;
-use padnorm_plugin_api::ConfigValue;
+use padnorm_plugin_api::ConfigValues;
 use padnorm_plugin_api::Manifest;
 use padnorm_plugin_api::OutputFrame;
 use padnorm_plugin_api::ResetReason;
@@ -28,6 +29,9 @@ use crate::integrations::output::Output;
 use crate::mapping::gamepad::AxisConfig;
 
 type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
+
+// 未选择的按钮和缺失的输入统一映射为 Lua nil。
+const LUA_OPTIONS: SerializeOptions = SerializeOptions::new().serialize_none_to_null(false);
 
 pub(super) enum Notification {
     Warning(String),
@@ -163,7 +167,7 @@ impl Session {
     pub(super) async fn init(
         &mut self,
         manifest: &Manifest,
-        configuration: &padnorm_plugin_api::Configuration,
+        configuration: &ConfigValues,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
         // 配置变化复用同一 Lua VM；旧任务必须先停止，init 负责重建缓存。
@@ -186,17 +190,14 @@ impl Session {
 
     fn configure(
         &self,
-        configuration: &padnorm_plugin_api::Configuration,
+        configuration: &ConfigValues,
         language: crate::settings::Language,
     ) -> mlua::Result<()> {
         self.set_language(language)?;
-        let values = self.lua.create_table()?;
-        for field in &configuration.fields {
-            let value = self.lua.to_value(&ConfigValue::from(&field.control))?;
-            values.set(field.id.as_str(), value)?;
-        }
-        self.host.set("config", values)?;
-        Ok(())
+        self.host.set(
+            "config",
+            self.lua.to_value_with(configuration, LUA_OPTIONS)?,
+        )
     }
 
     fn build_curves(&self, manifest: &Manifest) -> mlua::Result<CurveStates> {
@@ -237,7 +238,7 @@ impl Session {
     pub(super) async fn theme(
         &self,
         id: &str,
-        configuration: &padnorm_plugin_api::Configuration,
+        configuration: &ConfigValues,
         language: crate::settings::Language,
     ) -> mlua::Result<padnorm_plugin_api::ThemeAppearance> {
         self.configure(configuration, language)?;
@@ -276,7 +277,7 @@ impl Session {
         self.entry
             .get::<Function>("reset")?
             .call_async((
-                self.input_table(baseline)?,
+                self.lua.to_value_with(&baseline.frame, LUA_OPTIONS)?,
                 self.host.clone(),
                 self.lua.to_value(&reason)?,
             ))
@@ -294,7 +295,7 @@ impl Session {
         let value = self
             .entry
             .get::<Function>("process")?
-            .call((self.input_table(input)?, now_ms))?;
+            .call((self.lua.to_value_with(&input.frame, LUA_OPTIONS)?, now_ms))?;
         let mut output: OutputFrame = self.lua.from_value(value)?;
         // JSON 不表示 NaN/无穷值；在唯一的 Lua 返回值转换处归零，范围仍由轴编码处理。
         for stick in output.sticks.values_mut() {
@@ -310,35 +311,6 @@ impl Session {
             }
         }
         Ok(output)
-    }
-
-    fn input_table(&self, input: &PluginInput) -> mlua::Result<Table> {
-        let frame: Table = self.lua.unpack(self.lua.to_value_with(
-            &input.frame,
-            mlua::serde::SerializeOptions::new().serialize_none_to_null(false),
-        )?)?;
-        let controls: Table = frame.raw_get("controls")?;
-        let groups = [
-            controls.raw_get::<Table>("buttons")?,
-            controls.raw_get::<Table>("sticks")?,
-            controls.raw_get::<Table>("triggers")?,
-        ];
-        let Some(bindings) = frame.raw_get::<Option<Table>>("binding_config")? else {
-            return Ok(frame);
-        };
-        frame.raw_remove("binding_config")?;
-        // 局部参数每帧取当前有效绑定；切层只改变这里的内容。
-        for entry in bindings.pairs::<LuaString, Table>() {
-            let (id, binding) = entry?;
-            for group in &groups {
-                if let Some(control) = group.raw_get::<Option<Table>>(id.clone())? {
-                    control.raw_set("config", binding.raw_get::<Table>("values")?)?;
-                    control.raw_set("binding_source", binding.raw_get::<LuaString>("source")?)?;
-                    break;
-                }
-            }
-        }
-        Ok(frame)
     }
 
     pub(super) async fn notification(&mut self) -> mlua::Result<Notification> {

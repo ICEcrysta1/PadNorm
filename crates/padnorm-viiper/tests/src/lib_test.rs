@@ -1,6 +1,6 @@
+use padnorm_gamepad::AxisOutput;
 use padnorm_gamepad::GamepadButton;
 use padnorm_plugin_api::Axis;
-use padnorm_plugin_api::AxisOutput;
 use padnorm_plugin_api::ButtonState;
 use padnorm_plugin_api::TouchpadContact;
 
@@ -271,9 +271,9 @@ fn new_reports_use_their_native_button_masks_touch_and_sensor_units() {
 
 #[test]
 fn quantization_preserves_xbox_precision_and_never_rounds_outside_a_circle() {
-    use padnorm_plugin_api::Quantization;
-    use padnorm_plugin_api::StickBoundary;
-    use padnorm_plugin_api::StickOutput;
+    use padnorm_gamepad::Quantization;
+    use padnorm_gamepad::StickBoundary;
+    use padnorm_gamepad::StickOutput;
     let mut stick = StickOutput {
         position: [0.0; 2],
         boundary: StickBoundary::Square,

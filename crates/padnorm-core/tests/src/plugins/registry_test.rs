@@ -34,7 +34,7 @@ fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
 macro_rules! resolve_target {
     ($name:ident, $field:ident, $resolve:ident) => {
         impl Registry {
-            pub(super) fn $resolve(&self, key: &ControlId) -> Option<$name> {
+            pub(super) fn $resolve(&self, key: &PluginItemRef) -> Option<$name> {
                 self.$field
                     .iter()
                     .find(|target| target.key() == key)
@@ -60,7 +60,7 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig: config.yaml\nbuttons: [{id: action, name: {en: 按键}}]\n",
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nconfig_file: config.yaml\nbuttons: [{id: action, name: {en: 按键}}]\n",
     )
     .unwrap();
     let original = "fields: [{id: speed, name: {en: Speed}, scope: global, type: slider, min: 1, max: 10, value: 5, step: 1}]";
@@ -72,8 +72,8 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
         &refreshed.manifests()[0]
     ));
     assert_eq!(
-        registry.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
-        refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+        registry.global_config("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
+        refreshed.global_config("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
     );
     std::fs::write(
         directory.join("config.yaml"),
@@ -86,8 +86,8 @@ fn reload_reuses_manifest_and_refreshes_changed_configuration() {
         &changed.manifests()[0]
     ));
     assert_ne!(
-        refreshed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
-        changed.configuration("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+        refreshed.global_config("019b6bae-8fc4-49c9-aef2-2e392d022e7e"),
+        changed.global_config("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
     );
     let replaced = changed.reload(&root, Some(&directory)).unwrap();
     assert!(!Arc::ptr_eq(
@@ -109,7 +109,7 @@ fn reload_rejects_configuration_junction_even_when_it_points_inside_the_plugin()
     fs::create_dir_all(&assets).unwrap();
     fs::write(
         directory.join("manifest.yaml"),
-        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nconfig: assets/config.yaml\n",
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nconfig_file: assets/config.yaml\n",
     )
     .unwrap();
     fs::write(assets.join("config.yaml"), "fields: []").unwrap();
@@ -185,7 +185,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     assert_eq!(manifest.triggers[0].name.get("en", "fr"), "Gâchette");
     let wire = serde_json::to_string(&manifest).unwrap();
     assert_eq!(serde_json::from_str::<Manifest>(&wire).unwrap(), manifest);
-    let configuration: padnorm_plugin_api::Configuration = serde_saphyr::from_str(
+    let configuration: padnorm_plugin_api::ConfigForm = serde_saphyr::from_str(
             "fields: [{id: enabled, name: {fr: Activer, en: Enable, zh-hans: 启用}, description: {fr: Description}, type: toggle, value: true}, {id: fallback, name: {fr: Activer}, type: toggle, value: false}]",
         )
         .unwrap();
@@ -197,7 +197,7 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     assert_eq!(field.description.get("de", "fr"), "Description");
     let wire = serde_json::to_string(&configuration).unwrap();
     assert_eq!(
-        serde_json::from_str::<padnorm_plugin_api::Configuration>(&wire).unwrap(),
+        serde_json::from_str::<padnorm_plugin_api::ConfigForm>(&wire).unwrap(),
         configuration
     );
     let mut registry = Registry::default();
@@ -212,8 +212,8 @@ triggers: [{id: trigger, name: {fr: Gâchette}}]
     assert!(validate_configuration(&missing_default, "fr").is_err());
     registry.register(manifest).unwrap();
     assert_eq!(registry.button_targets()[0].key().id, "action");
-    assert_eq!(registry.sticks()[0].key().id, "stick");
-    assert_eq!(registry.triggers()[0].key().id, "trigger");
+    assert_eq!(registry.stick_targets()[0].key().id, "stick");
+    assert_eq!(registry.trigger_targets()[0].key().id, "trigger");
 }
 
 #[test]
@@ -224,8 +224,8 @@ fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
         .register(serde_saphyr::from_str(yaml).unwrap())
         .unwrap();
     let target = first.button_targets()[0].clone();
-    let stick = first.sticks()[0].clone();
-    let trigger = first.triggers()[0].clone();
+    let stick = first.stick_targets()[0].clone();
+    let trigger = first.trigger_targets()[0].clone();
     let saved_stick = serde_saphyr::to_string(stick.key()).unwrap();
     let saved_trigger = serde_saphyr::to_string(trigger.key()).unwrap();
     let saved = serde_saphyr::to_string(target.key()).unwrap();
@@ -251,21 +251,21 @@ fn declarations_resolve_stable_ids_after_registration_order_and_name_changes() {
         control.name.0.insert("en".into(), "改名后的控件".into());
     }
     registry.register(reordered).unwrap();
-    let key: ControlId = serde_saphyr::from_str(&saved).unwrap();
+    let key: PluginItemRef = serde_saphyr::from_str(&saved).unwrap();
     let resolved = registry.resolve_button(&key).unwrap();
     assert_eq!(resolved, target);
     assert_eq!(resolved.key(), &key);
-    let key: ControlId = serde_saphyr::from_str(&saved_stick).unwrap();
+    let key: PluginItemRef = serde_saphyr::from_str(&saved_stick).unwrap();
     let resolved = registry.resolve_stick(&key).unwrap();
     assert_eq!(resolved, stick);
     assert_eq!(resolved.key(), &key);
-    let key: ControlId = serde_saphyr::from_str(&saved_trigger).unwrap();
+    let key: PluginItemRef = serde_saphyr::from_str(&saved_trigger).unwrap();
     let resolved = registry.resolve_trigger(&key).unwrap();
     assert_eq!(resolved, trigger);
     assert_eq!(resolved.key(), &key);
     assert!(
         registry
-            .resolve_button(&ControlId {
+            .resolve_button(&PluginItemRef {
                 plugin: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
                 id: "axis".into()
             })
@@ -281,8 +281,7 @@ fields:
   - {id: enabled, name: {en: Enabled}, type: toggle, value: true, scope: binding}
   - {id: y, name: {en: Y}, type: slider, min: 0, max: 100, step: 1, value: 50}
 "#;
-    let mut configuration: padnorm_plugin_api::Configuration =
-        serde_saphyr::from_str(yaml).unwrap();
+    let mut configuration: padnorm_plugin_api::ConfigForm = serde_saphyr::from_str(yaml).unwrap();
     validate_configuration(&configuration, "en").unwrap();
     assert!(
         configuration.fields[0]
@@ -290,7 +289,7 @@ fields:
             .apply_value(&ConfigValue::Slider(25.5))
     );
     let saved = serde_saphyr::to_string(&configuration).unwrap();
-    let round_trip: padnorm_plugin_api::Configuration = serde_saphyr::from_str(&saved).unwrap();
+    let round_trip: padnorm_plugin_api::ConfigForm = serde_saphyr::from_str(&saved).unwrap();
     assert_eq!(configuration, round_trip);
     assert_eq!(
         ConfigValue::from(&configuration.fields[2].control),
@@ -454,7 +453,7 @@ fn external_declarations_are_required_sorted_and_reread_from_disk() {
     fs::remove_dir_all(root.join("online/conflict")).unwrap();
     fs::write(
         root.join("offline/a/manifest.yaml"),
-        "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\nconfig: missing.yaml\n",
+        "id: a\nguid: 00000000-0000-4000-8000-000000000001\nname: {en: A}\nconfig_file: missing.yaml\n",
     )
     .unwrap();
     let recovered = refreshed.reload(&root, None).unwrap();
@@ -477,7 +476,7 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
         panic!("应保留插件引用")
     };
     let identity = Arc::downgrade(&plugin.0);
-    assert!(plugin.plugin(&Registry::default()).is_none());
+    assert!(plugin.plugin_index(&Registry::default()).is_none());
     assert_eq!(plugin.key().plugin, "00000000-0000-4000-8000-000000000099");
     assert_eq!(serde_saphyr::from_str::<Target>(unknown).unwrap(), target);
     let stick: StickTarget =
@@ -485,8 +484,8 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
     let trigger: TriggerTarget =
         serde_saphyr::from_str("{plugin: 00000000-0000-4000-8000-000000000099, id: trigger}")
             .unwrap();
-    assert!(stick.plugin(&Registry::default()).is_none());
-    assert!(trigger.plugin(&Registry::default()).is_none());
+    assert!(stick.plugin_index(&Registry::default()).is_none());
+    assert!(trigger.plugin_index(&Registry::default()).is_none());
     let yaml = Profile::default().to_yaml().unwrap();
     let unknown = yaml.replacen(
         "gamepad: south",
@@ -516,9 +515,10 @@ fn mappings_preserve_unavailable_plugin_controls_when_reading_and_saving() {
 
 #[test]
 fn controls_preserve_plugin_declaration_order_and_names() {
-    use crate::plugins::PluginControlKind::*;
+    use padnorm_plugin_api::ControlKind::*;
     let declaration = manifest();
-    let controls: Vec<_> = crate::plugins::declared_controls(&declaration)
+    let controls: Vec<_> = declaration
+        .controls()
         .map(|(kind, item)| (kind, item.id.as_str(), item.name.get("en", "en")))
         .collect();
     assert_eq!(
@@ -592,7 +592,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
         "main.lua",
     ] {
         let mut invalid = manifest();
-        invalid.config = Some(path.into());
+        invalid.config_file = Some(path.into());
         assert!(registry.register(invalid).is_err(), "{path}");
     }
     for fields in [
@@ -610,7 +610,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
     }
     assert_eq!(registry.manifests().len(), 1);
     assert!(
-        serde_saphyr::from_str::<padnorm_plugin_api::Control>(
+        serde_saphyr::from_str::<padnorm_plugin_api::PhysicalControl>(
             "{button: {plugin: {plugin: abc, id: a}}}"
         )
         .is_err()
@@ -622,8 +622,16 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
                 .iter()
                 .map(ButtonTarget::key)
                 .collect::<BTreeSet<_>>(),
-            registry.sticks().iter().map(StickTarget::key).collect(),
-            registry.triggers().iter().map(TriggerTarget::key).collect(),
+            registry
+                .stick_targets()
+                .iter()
+                .map(StickTarget::key)
+                .collect(),
+            registry
+                .trigger_targets()
+                .iter()
+                .map(TriggerTarget::key)
+                .collect(),
         ] {
             assert_eq!(keys.len(), count);
         }
@@ -643,7 +651,7 @@ fn invalid_declarations_do_not_partially_register_and_plugin_guids_isolate_contr
     );
     check_targets(&registry, 3);
     for (index, target) in registry.button_targets().iter().enumerate() {
-        assert_eq!(target.plugin(&registry), Some(index));
+        assert_eq!(target.plugin_index(&registry), Some(index));
         assert_eq!(target.key().plugin, registry.manifests()[index].guid);
     }
     let uppercase: ButtonTarget =
