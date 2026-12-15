@@ -175,6 +175,7 @@ pub struct Transition {
 pub struct Style {
     pub dimensions: Dimensions,
     pub selection_transition: Transition,
+    pub toggle_transition: Transition,
     pub popup_transition: Transition,
     pub reorder_transition: Transition,
     pub accent_background: Color,
@@ -237,6 +238,10 @@ impl Default for Style {
             dimensions: Dimensions::default(),
             selection_transition: Transition {
                 duration: Duration::from_millis(180),
+                easing: Easing::EaseOutCubic,
+            },
+            toggle_transition: Transition {
+                duration: Duration::from_millis(150),
                 easing: Easing::EaseOutCubic,
             },
             popup_transition: Transition {

@@ -1,14 +1,35 @@
-//! 受控开关的轨道、滑块、状态外观与点击交互。
+//! 受控开关的轨道、滑块、切换动画与点击交互。
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use iced::Animation;
 use iced::Border;
 use iced::Element;
+use iced::Event;
 use iced::Fill;
-use iced::widget::container;
-use iced::widget::row;
+use iced::Length;
+use iced::Rectangle;
+use iced::Renderer;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Clipboard;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
+use iced::mouse;
+use iced::theme::palette::mix;
+use iced::window;
 
 use crate::button;
-use crate::layout::space;
+use crate::style::Radius;
 use crate::style::Style;
+use crate::style::Transition;
 
 /// 值由调用方维护；没有消息时轨道和滑块同时进入禁用样式。
 pub fn view<'a, Message: Clone + 'a>(
@@ -18,71 +39,131 @@ pub fn view<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let dimensions = palette.dimensions;
-    let enabled = on_press.is_some();
-    let opacity = if enabled { 1.0 } else { 0.45 };
-    // 用按钮组合使轨道与滑块可以独立设置宽高。
-    let thumb = container(
-        space()
-            .width(dimensions.toggle_thumb_size.width)
-            .height(dimensions.toggle_thumb_size.height),
-    )
-    .style(move |_| container::Style {
-        background: Some(
-            if value && enabled {
-                palette.active_thumb
-            } else {
-                palette.text
-            }
-            .scale_alpha(opacity)
-            .into(),
-        ),
-        border: Border {
-            radius: palette.toggle_thumb_radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    let spacer = space().width(Fill);
-    let content = if value {
-        row![spacer, thumb]
-    } else {
-        row![thumb, spacer]
+    // 原生按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
+    let progress = Rc::new(Cell::new(f32::from(value)));
+    let thumb = Thumb {
+        value,
+        transition: palette.toggle_transition,
+        size: dimensions.toggle_thumb_size,
+        radius: palette.toggle_thumb_radius,
+        progress: Rc::clone(&progress),
     };
 
-    button::raw(content)
+    button::raw(Element::new(thumb))
         .width(dimensions.toggle_track_size.width)
         .height(dimensions.toggle_track_size.height)
         .padding(dimensions.toggle_padding)
         .on_press_maybe(on_press)
         .style(move |_, status| {
-            let background = if value {
-                palette.accent_emphasis
-            } else {
-                palette.control_outline
+            let t = progress.get();
+            let background = match status {
+                button::Status::Disabled => palette.control_hover.scale_alpha(0.45),
+                button::Status::Hovered => mix(palette.outline, palette.blue, t),
+                button::Status::Active | button::Status::Pressed => {
+                    mix(palette.control_outline, palette.accent_emphasis, t)
+                }
             };
             button::Style {
-                background: Some(
-                    match status {
-                        button::Status::Disabled => palette.control_hover.scale_alpha(opacity),
-                        button::Status::Hovered => {
-                            if value {
-                                palette.blue
-                            } else {
-                                palette.outline
-                            }
-                        }
-                        button::Status::Active | button::Status::Pressed => background,
-                    }
-                    .into(),
-                ),
-                border: Border {
-                    radius: palette.toggle_track_radius,
-                    ..Border::default()
+                background: Some(background.into()),
+                text_color: if status == button::Status::Disabled {
+                    palette.text.scale_alpha(0.45)
+                } else {
+                    mix(palette.text, palette.active_thumb, t)
                 },
+                border: Border::default().rounded(palette.toggle_track_radius),
                 ..button::Style::default()
             }
         })
         .into()
+}
+
+struct Thumb {
+    value: bool,
+    transition: Transition,
+    size: Size,
+    radius: Radius,
+    progress: Rc<Cell<f32>>,
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for Thumb {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Animation<bool>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(Animation::new(self.value))
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Fill)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::atomic(limits, Fill, Fill)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            let animation = tree.state.downcast_mut::<Animation<bool>>();
+            if animation.value() != self.value {
+                *animation = animation
+                    .clone()
+                    .go(self.value, *now)
+                    .duration(self.transition.duration)
+                    .easing(self.transition.easing);
+            }
+            self.progress.set(animation.interpolate(0.0, 1.0, *now));
+            if animation.is_animating(*now) && layout.bounds().intersects(viewport) {
+                shell.request_redraw();
+            }
+        }
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        if !bounds.intersects(viewport) {
+            return;
+        }
+        let width = self.size.width.min(bounds.width);
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: Rectangle {
+                    x: bounds.x + (bounds.width - width) * self.progress.get(),
+                    y: bounds.y,
+                    width,
+                    height: self.size.height.min(bounds.height),
+                },
+                border: Border::default().rounded(self.radius),
+                snap: false,
+                ..renderer::Quad::default()
+            },
+            style.text_color,
+        );
+    }
 }
 
 #[cfg(test)]
