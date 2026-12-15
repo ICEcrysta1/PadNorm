@@ -74,6 +74,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let mut text = TextBounds::default();
         view.as_widget_mut()
             .operate(&mut tree, Layout::new(&node), renderer, &mut text);
+        let (heading, bounds) = text.0.first().unwrap();
+        assert_eq!(bounds.y, 20.0, "面包屑顶部未对齐：{heading}");
         let plugin_headers: Vec<_> = [
             message::plugin_local_library(),
             message::plugin_online_library(),
@@ -141,6 +143,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::mapping_reset_trigger(),
             message::mapping_reset_region(),
             message::ui_button(),
+            message::ui_workspace(),
             message::ui_keyboard(),
             message::ui_mouse(),
             message::ui_system(),
@@ -239,11 +242,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .any(|(label, _)| label.contains("VID_") || label.contains("\\\\?\\hid"))
             );
         }
-        if text
-            .0
-            .iter()
-            .any(|(label, _)| label == message::other_configuration_title())
-        {
+        if text.0.iter().any(|(label, bounds)| {
+            label == message::other_configuration_title()
+                && bounds.height == theme::TITLE_LINE_HEIGHT
+        }) {
             let (_, label) = text
                 .0
                 .iter()
@@ -455,6 +457,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     }
     let registry = Arc::new(padnorm_core::plugins::Registry::load(&plugins_directory).unwrap());
     let (commands, _) = mpsc::channel();
+    let sidebar = left::Sidebar::new(
+        commands.clone(),
+        true,
+        padnorm_platform::wait::Wake::new().unwrap(),
+    );
     let mut plugins = pages::plugin::Page::new(
         commands,
         padnorm_platform::wait::Wake::new().unwrap(),
@@ -473,6 +480,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         padnorm_core::settings::Language::De,
     ] {
         padnorm_i18n::set_language(language);
+        check(
+            sidebar.view(
+                palette,
+                main::Page::Mapping,
+                iced_controls::layout::space().into(),
+                |_| (),
+            ),
+            &mut renderer,
+            Size::new(MIN_LEFT_WIDTH, 720.0),
+        );
         let mut settings = pages::setting::Page::new(
             directory.clone(),
             Default::default(),

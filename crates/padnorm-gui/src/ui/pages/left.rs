@@ -312,7 +312,9 @@ impl Sidebar {
         ]
         .spacing(24)
         .into();
-        let (scrollbar_inset, content_inset) = control_layout::panel_scroll_insets(palette, 20.0);
+        let padding = 20.0;
+        let (scrollbar_inset, content_inset) =
+            control_layout::panel_scroll_insets(palette, padding);
         let settings = button::view(
             palette,
             row![
@@ -334,21 +336,13 @@ impl Sidebar {
         let content = control_layout::panel_scroll(
             palette,
             column![navigation.map(on_message), profiles].spacing(24),
-            Padding::ZERO
-                .top(content_inset)
-                .bottom(content_inset)
-                .left(20.0),
-        )
-        .width(Fill);
+            Padding::ZERO.vertical(content_inset).left(padding),
+            palette.panel,
+        );
         // 设置入口固定在底部，不随设备、导航和配置列表滚动。
-        let footer = container(settings).padding(Padding {
-            top: 0.0,
-            right: 20.0,
-            bottom: content_inset,
-            left: 20.0,
-        });
+        let footer = container(settings).padding(Padding::new(padding).top(SIDEBAR_NAV_PADDING));
         control_layout::panel(palette, column![content, footer], palette.panel)
-            .padding(Padding::ZERO.top(scrollbar_inset).bottom(scrollbar_inset))
+            .padding(Padding::ZERO.top(scrollbar_inset))
             .into()
     }
 
