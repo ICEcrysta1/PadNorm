@@ -7,7 +7,6 @@ use iced_controls::layout as control_layout;
 use iced_controls::layout::Center;
 use iced_controls::layout::Container;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::responsive;
@@ -15,8 +14,6 @@ use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::segmented;
 use iced_controls::style::Border;
-use iced_controls::style::Font;
-use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::text::caption;
 use iced_controls::text::label;
@@ -37,8 +34,9 @@ use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::check_icon;
 use crate::ui::pages::catalog::profile_icon;
 use crate::ui::pages::catalog::profile_name;
+use crate::ui::pages::main::page_title;
+use crate::ui::pages::main::panel_header;
 use crate::ui::pages::plugin::ButtonIcons;
-use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 impl Page {
@@ -118,16 +116,7 @@ pub(super) fn header(
         let breadcrumb =
             container(caption(palette, breadcrumb.clone()).wrapping(text::Wrapping::None))
                 .clip(true);
-        let title = || {
-            text(title)
-                .font(Font {
-                    weight: font::Weight::Semibold,
-                    ..palette.font()
-                })
-                .size(theme::TITLE_SIZE)
-                .line_height(Pixels(theme::TITLE_LINE_HEIGHT))
-                .color(palette.text_bright)
-        };
+        let title = page_title(palette, title);
         let discard = button::view(
             palette,
             row![
@@ -165,18 +154,11 @@ pub(super) fn header(
         };
         // 窄窗口让操作换行，避免压缩标题或遮挡图形。
         if size.width < 640.0 {
-            column![column![breadcrumb, title()].spacing(5), actions]
+            column![panel_header(breadcrumb, title), actions]
                 .spacing(10)
                 .into()
         } else {
-            column![
-                breadcrumb,
-                row![title().width(Fill), actions]
-                    .spacing(10)
-                    .align_y(iced_controls::layout::Center)
-            ]
-            .spacing(5)
-            .into()
+            panel_header(breadcrumb, row![title, actions].spacing(10).align_y(Center)).into()
         }
     })
     .height(iced_controls::layout::Shrink)

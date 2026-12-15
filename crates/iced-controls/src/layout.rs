@@ -13,14 +13,25 @@ pub use iced::Length;
 pub use iced::Padding;
 pub use iced::Pixels;
 pub use iced::Point;
+use iced::Radians;
 pub use iced::Rectangle;
+use iced::Renderer;
 pub use iced::Right;
 pub use iced::Shrink;
 pub use iced::Size;
+use iced::Theme;
 pub use iced::Transformation;
 pub use iced::Vector;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
 pub use iced::alignment;
 use iced::font;
+use iced::gradient;
+use iced::mouse;
 pub use iced::widget::Column;
 pub use iced::widget::Container;
 use iced::widget::Rule;
@@ -126,17 +137,78 @@ fn panel_scroll_gutter(palette: Style) -> f32 {
     palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
 }
 
+/// 渐变层与内容共用布局，只在视口外还有内容的方向绘制，不占用面板留白。
+struct ScrollFade {
+    background: Color,
+    height: f32,
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for ScrollFade {
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Fill)
+    }
+
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
+        layout::atomic(limits, Fill, Fill)
+    }
+
+    fn draw(
+        &self,
+        _: &Tree,
+        renderer: &mut Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        // Scrollable 传入内容坐标系中的视口，接近首尾时渐变随剩余滚动距离收窄。
+        let bounds = layout.bounds();
+        let limit = self.height.min(viewport.height / 2.0);
+        let end = viewport.y + viewport.height;
+        let top = (viewport.y - bounds.y).min(limit);
+        let bottom = (bounds.y + bounds.height - end).min(limit);
+        for (y, height, angle) in [
+            (viewport.y, top, Radians::PI),
+            (end - bottom, bottom, Radians(0.0)),
+        ] {
+            if height > 0.0 {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: Rectangle {
+                            y,
+                            height,
+                            ..bounds
+                        },
+                        ..renderer::Quad::default()
+                    },
+                    gradient::Linear::new(angle)
+                        .add_stop(0.0, self.background)
+                        .add_stop(1.0, self.background.scale_alpha(0.0)),
+                );
+            }
+        }
+    }
+}
+
 pub fn panel_scroll<'a, Message: 'a>(
     palette: impl Into<Style>,
     content: impl Into<Element<'a, Message>>,
     padding: Padding,
+    background: Color,
 ) -> scrollable::Scrollable<'a, Message> {
     let palette = palette.into();
+    let padding = padding.right(panel_scroll_gutter(palette));
+    let fade = Element::new(ScrollFade {
+        background,
+        height: palette.dimensions.panel_scroll_fade,
+    });
     scroll_column(
         palette,
-        container(content)
-            .width(Fill)
-            .padding(padding.right(panel_scroll_gutter(palette))),
+        stack![
+            container(content).width(Fill).padding(padding),
+            container(fade).padding(padding.vertical(0.0)),
+        ],
         scrollable::Scrollbar::default().margin(palette.dimensions.panel_scroll_inset),
     )
     .height(Fill)
@@ -171,7 +243,8 @@ pub fn list_panel<'a, Message: 'a>(
             panel_scroll(
                 palette,
                 content,
-                Padding::ZERO.bottom(content_inset).left(padding)
+                Padding::ZERO.bottom(content_inset).left(padding),
+                palette.background,
             ),
         ]
         .spacing(palette.dimensions.list_spacing)
@@ -181,38 +254,23 @@ pub fn list_panel<'a, Message: 'a>(
     .into()
 }
 
-/// 右栏内容随同留白滚动，页脚固定并与内容对齐。
+/// 右栏固定标题、选中项和页脚，仅中间的详情滚动并显示渐变。
 pub fn property_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
+    header: impl Into<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
-    let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
-    let editor = panel_scroll(
-        palette,
-        content,
-        Padding::ZERO.top(content_inset).left(padding),
-    )
-    .width(Fill);
+    let insets = Padding::new(padding).right(panel_scroll_gutter(palette));
     column![
-        editor,
+        container(header).padding(insets).width(Fill),
+        panel_scroll(palette, content, Padding::ZERO.left(padding), palette.panel),
         container(footer)
-            .padding(
-                Padding::ZERO
-                    .left(padding)
-                    .right(panel_scroll_gutter(palette))
-            )
+            .padding(insets.top(palette.dimensions.property_spacing))
             .width(Fill)
     ]
-    .spacing(palette.dimensions.property_spacing)
-    .padding(Padding {
-        top: scroll_inset,
-        right: 0.0,
-        bottom: padding,
-        left: 0.0,
-    })
     .width(Fill)
     .height(Fill)
     .into()

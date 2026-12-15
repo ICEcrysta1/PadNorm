@@ -13,8 +13,6 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::style::Border;
 use iced_controls::style::Color;
-use iced_controls::style::Font;
-use iced_controls::style::font;
 use iced_controls::text as control_text;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
@@ -27,7 +25,8 @@ use super::mappings;
 use super::repositories;
 use crate::assets::action;
 use crate::assets::navigation;
-use crate::ui::theme;
+use crate::ui::pages::main::page_title;
+use crate::ui::pages::main::panel_header;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui::pages) fn setting_row<'a, M: 'a>(
@@ -62,15 +61,7 @@ impl Page {
         registry: &padnorm_core::plugins::Registry,
     ) -> Element<'a, Message> {
         let title = row![
-            control_text::label(palette, message::settings_title())
-                .font(Font {
-                    weight: font::Weight::Semibold,
-                    ..palette.font()
-                })
-                .size(theme::TITLE_SIZE)
-                .line_height(Pixels(theme::TITLE_LINE_HEIGHT))
-                .color(palette.text_bright)
-                .width(Fill),
+            page_title(palette, message::settings_title()),
             button::view(
                 palette,
                 row![
@@ -99,11 +90,10 @@ impl Page {
         ]
         .spacing(8)
         .align_y(iced_controls::layout::Center);
-        let header = column![
+        let header = panel_header(
             control_text::caption(palette, message::settings_breadcrumb()),
-            title
-        ]
-        .spacing(5);
+            title,
+        );
         let work = self.preference_work();
         let (status, color) = match work {
             Some(Work::Save) => (message::ui_saving(), palette.warning_text),

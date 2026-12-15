@@ -8,9 +8,19 @@ use std::sync::atomic::AtomicU64;
 
 use iced_controls::Element;
 use iced_controls::graphics::decode_png;
+use iced_controls::layout::Column;
+use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::Pixels;
+use iced_controls::layout::column;
+use iced_controls::layout::container;
 use iced_controls::layout::space;
 use iced_controls::render::image;
 use iced_controls::runtime::Task;
+use iced_controls::style::Font;
+use iced_controls::style::Style;
+use iced_controls::style::font;
+use iced_controls::text::text;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
@@ -32,7 +42,31 @@ use super::setting;
 use crate::ui::configuration::GuiSettings;
 use crate::ui::task::Operation;
 use crate::ui::task::background_task;
+use crate::ui::theme;
 use crate::ui::theme::Palette;
+
+/// 三栏共用面包屑行高和下方留白，较高的标题只占用留白，不下推首张卡片或操作行。
+pub(super) fn panel_header<'a, M: 'a>(
+    heading: impl Into<Element<'a, M>>,
+    first_row: impl Into<Element<'a, M>>,
+) -> Column<'a, M> {
+    column![
+        container(heading).height(theme::CAPTION_LINE_HEIGHT + 14.0),
+        first_row.into(),
+    ]
+}
+
+pub(super) fn page_title(palette: Palette, title: &'static str) -> text::Text<'static> {
+    text(title)
+        .font(Font {
+            weight: font::Weight::Semibold,
+            ..palette.font()
+        })
+        .size(theme::TITLE_SIZE)
+        .line_height(Pixels(theme::TITLE_LINE_HEIGHT))
+        .color(palette.text_bright)
+        .width(Fill)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum Page {
@@ -405,8 +439,13 @@ impl MainPage {
         }
     }
 
-    pub(in crate::ui) fn properties(&self) -> Element<'_, Message> {
-        let palette = self.palette();
+    pub(in crate::ui) fn properties(&self, insets: Padding) -> Element<'_, Message> {
+        let mut palette = self.palette();
+        // 下拉菜单可覆盖固定页脚，展开范围与右栏内容的上下边缘对齐。
+        let padding = Style::from(palette).dimensions.property_padding;
+        palette.select_menu_insets = Padding::ZERO
+            .top(insets.top + padding)
+            .bottom(insets.bottom + padding);
         match self.active {
             Page::Mapping => self
                 .mapping

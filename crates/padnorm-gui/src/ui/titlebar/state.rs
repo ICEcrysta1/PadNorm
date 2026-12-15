@@ -10,7 +10,7 @@ use padnorm_platform::window as native;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) struct Titlebar {
-    pub(super) height: f32,
+    pub(in crate::ui) height: f32,
     pub(super) buttons_width: f32,
     opening: Opening,
 }

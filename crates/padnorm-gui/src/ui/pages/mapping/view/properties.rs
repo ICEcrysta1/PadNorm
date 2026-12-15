@@ -74,6 +74,7 @@ use crate::assets::action;
 use crate::assets::keys::button_label;
 use crate::assets::navigation;
 use crate::ui::display::localized_text;
+use crate::ui::pages::main::panel_header;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
@@ -226,9 +227,7 @@ pub(super) fn view<'a>(
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);
-    let mut content = column![heading, selected, control_layout::divider(palette),]
-        .spacing(14)
-        .width(Fill);
+    let mut content = Column::new().spacing(14).width(Fill);
     if let Some(axis) = selection.axis() {
         let others = profile.axes().filter(|(other, _)| *other != axis);
         content = match profile.axis(axis) {
@@ -372,6 +371,7 @@ pub(super) fn view<'a>(
 
     control_layout::property_panel(
         palette,
+        iced_controls::interaction::lock_input(locked, panel_header(heading, selected)),
         iced_controls::interaction::lock_input(locked, content),
         iced_controls::interaction::lock_input(locked, footer),
     )
