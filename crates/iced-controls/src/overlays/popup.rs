@@ -50,7 +50,7 @@ pub fn panel<'a, Message: 'a, T: Into<Element<'a, Message>>>(
                     .height(Length::Shrink)
                     .padding(padding)
                     .into(),
-                    scrollbar: None,
+                    dropdown: None,
                 }
             },
             move |content, tree, renderer, anchor, bounds| {

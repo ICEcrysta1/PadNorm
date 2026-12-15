@@ -157,7 +157,7 @@ motion! {
     /// 分段按钮和纵向导航的选中底色滑动时长。
     selection_duration_ms: u32 = 180;
     selection_easing: Easing = Easing::EaseOutCubic;
-    /// 操作菜单沿展开方向滑动并淡入、淡出的时长。
+    /// 操作菜单与下拉列表沿展开方向淡入、淡出的时长。
     popup_duration_ms: u32 = 150;
     popup_easing: Easing = Easing::EaseOutCubic;
     /// 配置列表和曲线控制点换位时长。

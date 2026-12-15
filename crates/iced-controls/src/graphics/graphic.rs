@@ -141,7 +141,7 @@ pub struct Graphic {
     source: Icon,
     size: Size,
     color: Option<[u8; 3]>,
-    opacity: f32,
+    opacity: Option<f32>,
 }
 
 impl Graphic {
@@ -150,7 +150,7 @@ impl Graphic {
             source: source.into(),
             size,
             color: None,
-            opacity: 1.0,
+            opacity: Some(1.0),
         }
     }
 
@@ -165,7 +165,13 @@ impl Graphic {
     }
 
     pub fn opacity(mut self, opacity: f32) -> Self {
-        self.opacity = opacity;
+        self.opacity = Some(opacity);
+        self
+    }
+
+    /// 跟随所在按钮的文字透明度，保留图标自身的配色。
+    pub(crate) fn inherit_opacity(mut self) -> Self {
+        self.opacity = None;
         self
     }
 
@@ -298,7 +304,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
         tree: &Tree,
         renderer: &mut Renderer,
         _: &Theme,
-        _: &renderer::Style,
+        style: &renderer::Style,
         layout: Layout<'_>,
         _: mouse::Cursor,
         viewport: &Rectangle,
@@ -319,7 +325,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
             renderer.draw_image(
                 image::Image::new(handle)
                     .filter_method(image::FilterMethod::Linear)
-                    .opacity(self.opacity),
+                    .opacity(self.opacity.unwrap_or(style.text_color.a)),
                 Rectangle::new(position, size),
                 bounds,
             );

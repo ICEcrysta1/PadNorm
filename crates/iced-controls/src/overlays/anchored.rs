@@ -11,6 +11,7 @@ use iced::Theme;
 use iced::Vector;
 use iced::advanced::Clipboard;
 use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
 use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
@@ -25,7 +26,7 @@ use iced::widget::Button;
 use iced::window;
 
 use super::scrollbar::ScrollState;
-use super::scrollbar::Scrollbar;
+use super::select::Dropdown;
 use crate::interaction::forward_requests;
 use crate::style::Transition;
 
@@ -63,7 +64,7 @@ type ContentBuilder<'a, Message> = dyn Fn(Anchor) -> Content<'a, Message> + 'a;
 
 pub(super) struct Content<'a, Message> {
     pub(super) element: Element<'a, Message>,
-    pub(super) scrollbar: Option<Scrollbar>,
+    pub(super) dropdown: Option<Dropdown>,
 }
 
 #[derive(Default)]
@@ -215,15 +216,30 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.trigger.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
+        let draw = |renderer: &mut Renderer| {
+            self.trigger.as_widget().draw(
+                &tree.children[0],
+                renderer,
+                theme,
+                style,
+                layout,
+                cursor,
+                viewport,
+            );
+        };
+        if let Some(dropdown) = self
+            .content
+            .as_ref()
+            .and_then(|content| content.dropdown.as_ref())
+            && tree.state.downcast_ref::<State>().opacity > 0.0
+            && let Some(clip) = layout.bounds().intersection(viewport)
+        {
+            dropdown.draw_join(renderer, layout.bounds(), clip);
+            // Iced 会先绘制父层，再绘制裁切层。触发器需要在连接处的底色之上。
+            renderer.with_layer(clip, draw);
+        } else {
+            draw(renderer);
+        }
     }
 
     fn operate(
@@ -341,7 +357,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             build_content: self.build_content.as_ref(),
             tree,
             state,
-            scrollbar: content.scrollbar,
+            dropdown: content.dropdown.as_mut(),
             anchor,
             position: self.position.as_ref(),
             parent_viewport: *viewport,
@@ -354,15 +370,23 @@ struct Panel<'a, 'b, Message> {
     build_content: &'a ContentBuilder<'b, Message>,
     tree: &'a mut widget::Tree,
     state: &'a mut State,
-    scrollbar: Option<Scrollbar>,
+    dropdown: Option<&'a mut Dropdown>,
     anchor: Anchor,
     position: &'a ContentLayout<'b, Message>,
     parent_viewport: Rectangle,
 }
 
 impl<Message> Panel<'_, '_, Message> {
+    fn visible(&self, layout: Layout<'_>) -> Rectangle {
+        self.dropdown
+            .as_deref()
+            .map_or(layout.bounds(), |dropdown| {
+                dropdown.visible(layout.bounds())
+            })
+    }
+
     fn update_scrollbar(&mut self, layout: Layout<'_>, renderer: &Renderer) {
-        if self.scrollbar.is_some() {
+        if self.dropdown.is_some() {
             self.state
                 .scroll
                 .refresh(self.content.as_widget_mut(), self.tree, layout, renderer);
@@ -379,6 +403,9 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
             self.anchor,
             bounds,
         );
+        if let Some(dropdown) = &mut self.dropdown {
+            dropdown.down = node.bounds().y >= self.anchor.bounds.y;
+        }
         self.update_scrollbar(Layout::new(&node), renderer);
         node
     }
@@ -391,17 +418,26 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
-        self.content.as_widget().draw(
-            self.tree,
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            &layout.bounds(),
-        );
-        if let Some(scrollbar) = self.scrollbar {
-            scrollbar.draw(&self.state.scroll, renderer, layout.bounds());
+        let visible = self.visible(layout);
+        let draw = |renderer: &mut Renderer, viewport: Rectangle| {
+            self.content
+                .as_widget()
+                .draw(self.tree, renderer, theme, style, layout, cursor, &viewport);
+        };
+        if let Some(dropdown) = self.dropdown.as_deref() {
+            if visible.height <= 0.0 {
+                return;
+            }
+            dropdown.frame(renderer, visible.union(&self.anchor.bounds), visible);
+            let clip = visible.shrink(dropdown.insets);
+            if clip.height > 0.0 {
+                renderer.with_layer(clip, |renderer| draw(renderer, clip));
+                dropdown
+                    .scrollbar
+                    .draw(&self.state.scroll, renderer, clip, self.state.opacity);
+            }
+        } else {
+            draw(renderer, visible);
         }
     }
 
@@ -440,21 +476,29 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
                 // 位移、命中范围和内容配色使用同一帧的进度。
                 self.state.opacity = opacity;
                 self.anchor.opacity = opacity;
-                *self.content = (self.build_content)(self.anchor).element;
-                self.tree.diff(&*self.content);
-                shell.invalidate_layout();
+                if let Some(dropdown) = &self.dropdown {
+                    dropdown.opacity.set(opacity);
+                    if opacity == 0.0 {
+                        shell.invalidate_layout();
+                    }
+                } else {
+                    *self.content = (self.build_content)(self.anchor).element;
+                    self.tree.diff(&*self.content);
+                    shell.invalidate_layout();
+                }
             }
         }
         // 淡出期间只保留画面，菜单项不能再次发送消息。
         if !self.state.open {
             return;
         }
+        let visible = self.visible(layout);
         let outside_press = match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                !cursor.is_over(layout.bounds())
+                !cursor.is_over(visible)
             }
             Event::Touch(touch::Event::FingerPressed { position, .. }) => {
-                !layout.bounds().contains(*position)
+                !visible.contains(*position)
             }
             _ => false,
         };
@@ -475,8 +519,15 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         }
         let mut messages = Vec::new();
         let mut local = Shell::new(&mut messages);
-        let content_cursor = self.scrollbar.map_or(cursor, |scrollbar| {
-            scrollbar.cursor(&mut self.state.scroll, event, cursor)
+        let content_cursor = self.dropdown.as_deref().map_or(cursor, |dropdown| {
+            let cursor = if cursor.is_over(layout.bounds()) && !cursor.is_over(visible) {
+                mouse::Cursor::Unavailable
+            } else {
+                cursor
+            };
+            dropdown
+                .scrollbar
+                .cursor(&mut self.state.scroll, event, cursor)
         });
         self.content.as_widget_mut().update(
             self.tree,
@@ -499,7 +550,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         for message in messages {
             shell.publish(message);
         }
-        if (cursor.is_over(layout.bounds()) && matches!(event, Event::Mouse(_) | Event::Touch(_)))
+        if (cursor.is_over(visible) && matches!(event, Event::Mouse(_) | Event::Touch(_)))
             || (cursor.is_over(self.parent_viewport)
                 && matches!(
                     event,
@@ -519,7 +570,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        if !self.state.open || !cursor.is_over(layout.bounds()) {
+        if !self.state.open || !cursor.is_over(self.visible(layout)) {
             return mouse::Interaction::None;
         }
         // None 会让 Iced 继续查询底层分栏；弹层留白也必须明确占用普通箭头。
