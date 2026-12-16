@@ -1906,22 +1906,27 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
     let playstation = |center_x: f32| {
         [
-            (center_x, 246.774, false, 2.0),
-            (center_x - 51.0, 279.684, false, 2.0),
-            (center_x + 51.0 + 13.473, 290.538, true, 2.0),
+            (center_x, 246.774, false),
+            (center_x - 51.0, 279.684, false),
+            (center_x + 51.0 + 13.473, 290.538, true),
         ]
     };
     // 垂直于笔画采样，避开交点和斜线。
     let xbox = [
-        (784.619, 231.693, true, 2.0),
-        (784.619, 324.693, false, 2.0),
-        (825.119, 278.693, true, 2.0),
+        (784.619, 231.693, true),
+        (784.619, 324.693, false),
+        (825.119, 278.693, true),
     ];
     let nintendo_switch_pro = [
-        (716.0, 293.177, true, 2.0),  // Y 的竖线
-        (822.0, 290.177, false, 2.0), // A 的横线
-        (761.5, 337.177, true, 2.0),  // B 的竖线
-        (595.75, 429.677, true, 1.5), // C 的左缘
+        (716.0, 293.177, true),  // Y 的竖线
+        (822.0, 290.177, false), // A 的横线
+        (761.5, 337.177, true),  // B 的竖线
+        (595.75, 429.677, true), // C 的左缘
+    ];
+    let steam = [
+        (815.66, 230.96, true),
+        (815.66, 309.681, false),
+        (849.972, 260.543, true),
     ];
     for (device, samples) in [
         (&models::DUALSENSE, playstation(817.349).as_slice()),
@@ -1930,6 +1935,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::XBOX_360, &xbox),
         (&models::NINTENDO_SWITCH_PRO, &nintendo_switch_pro[..3]),
         (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_pro),
+        (&models::STEAM_CONTROLLER, &steam),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1943,7 +1949,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
                 panic!("预期RGBA")
             };
             let scale = width / geometry.bounds.width;
-            for &(x, y, horizontal, expected) in samples {
+            for &(x, y, horizontal) in samples {
                 let x = ((RASTER_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
                 let y = ((RASTER_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
                 let coverage: f32 = (-4..=4)
@@ -1959,8 +1965,8 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
                     })
                     .sum();
                 assert!(
-                    (coverage - expected).abs() < 0.1,
-                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为{expected}px，实际{coverage}px",
+                    (coverage - 1.25).abs() < 0.1,
+                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为1.25px，实际{coverage}px",
                     device.id
                 );
             }
@@ -2087,6 +2093,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
+        (&models::STEAM_CONTROLLER, [380.0, 164.0], [380.0, 178.0]),
         (&models::NINTENDO_SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
         (
             &models::NINTENDO_SWITCH_2_PRO,

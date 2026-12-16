@@ -57,8 +57,8 @@ use super::pages::setting;
 use super::theme::Palette;
 use super::titlebar;
 
-const BODY_PADDING: f32 = 8.0;
-const PANE_SPACING: f32 = 8.0;
+const BODY_PADDING: f32 = 4.0;
+const PANE_SPACING: f32 = 4.0;
 const MIN_LEFT_WIDTH: f32 = 280.0;
 const MIN_MAIN_WIDTH: f32 = 680.0;
 const MIN_RIGHT_WIDTH: f32 = 400.0;
