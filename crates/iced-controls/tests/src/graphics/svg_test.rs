@@ -784,7 +784,7 @@ fn selected_inner_glow_fades_inside_the_shape_without_spilling() {
 #[test]
 fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
     let palette = test_style();
-    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g transform="translate(10 10)"><path id="outline" d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="3"/><path d="M20 50H80" fill="none" stroke="black" stroke-width="1.25"/></g></svg>"#;
+    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g transform="translate(10 10)"><path id="outline" d="M10 10H90V90H10Z" fill="none" stroke="black" stroke-width="3"/><path d="M20 50H80" fill="none" stroke="black" stroke-width="0.5"/></g></svg>"#;
     let geometry = SvgGeometry::from_svg(source).unwrap();
     let shape = geometry.shape(&["outline".into()], None).unwrap().unwrap();
     for width in [100.0, 200.0, 500.0, 800.0] {
@@ -807,7 +807,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
         );
         let pixels = linework.data();
         let x = ((IMAGE_PADDING + (60.0 - geometry.bounds.x) * scale) * 2.0) as u32;
-        for (source_y, expected) in [(20.0, 2.0), (60.0, 1.25)] {
+        for source_y in [20.0, 60.0] {
             let center = ((IMAGE_PADDING + (source_y - geometry.bounds.y) * scale) * 2.0) as i32;
             let coverage: f32 = (center - 8..=center + 8)
                 .filter(|&y| y >= 0 && y < height as i32)
@@ -816,8 +816,8 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
                 })
                 .sum();
             assert!(
-                (coverage - expected).abs() < 0.05,
-                "显示宽度{width}时描边应为{expected}px，实际{coverage}px"
+                (coverage - 1.25).abs() < 0.05,
+                "显示宽度{width}时描边应为1.25px，实际{coverage}px"
             );
         }
         let transform = tiny_skia::Transform::from_row(
@@ -844,7 +844,7 @@ fn outline_width_stays_in_logical_pixels_when_the_controller_scales() {
         let coverage: f32 = (center - 6..=center + 6)
             .map(|y| highlight.pixel(x, y as u32).unwrap().red() as f32 / 255.0 / 2.0)
             .sum();
-        assert!((coverage - 2.0).abs() < 0.05, "选中描边实际 {coverage}px");
+        assert!((coverage - 1.25).abs() < 0.05, "选中描边实际 {coverage}px");
     }
 }
 

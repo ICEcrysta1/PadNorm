@@ -53,11 +53,12 @@ use super::display::Screen;
 use super::pages::catalog;
 use super::pages::left;
 use super::pages::main;
+use super::pages::setting;
 use super::theme::Palette;
 use super::titlebar;
 
-const BODY_PADDING: f32 = 8.0;
-const PANE_SPACING: f32 = 8.0;
+const BODY_PADDING: f32 = 4.0;
+const PANE_SPACING: f32 = 4.0;
 const MIN_LEFT_WIDTH: f32 = 280.0;
 const MIN_MAIN_WIDTH: f32 = 680.0;
 const MIN_RIGHT_WIDTH: f32 = 400.0;
@@ -447,7 +448,7 @@ impl Window {
     fn visible_palette(&self) -> Palette {
         match &self.theme_change {
             Some(ThemeChange::Capturing(previous)) => **previous,
-            _ => self.main_page.palette(),
+            _ => self.main_page.theme().palette(),
         }
     }
 
@@ -462,7 +463,8 @@ impl Window {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        let previous = self.main_page.palette();
+        let generation = self.main_page.theme().generation();
+        let previous = self.main_page.theme().palette();
         let task = match message {
             Message::Exit if !self.closing => {
                 self.closing = true;
@@ -492,8 +494,8 @@ impl Window {
                     .chain(iced_controls::runtime::exit())
             }
             Message::Exit => Task::none(),
-            Message::ThemeFrame(revision, frame) => {
-                if revision == previous.revision() && !self.closing {
+            Message::ThemeFrame(captured, frame) => {
+                if captured == generation && !self.closing {
                     self.theme_change = frame.map(ThemeChange::Revealing);
                 }
                 Task::none()
@@ -559,9 +561,11 @@ impl Window {
                 }
             },
         };
-        let next = self.main_page.palette();
+        let current = self.main_page.theme().generation();
+        let next = self.main_page.theme().palette();
         let ready = self.titlebar.is_ready();
-        if self.closing || (ready && next.revision() == previous.revision()) {
+        let changed = next.revision() != previous.revision();
+        if self.closing || (ready && current == generation && !changed) {
             return task;
         }
         let titlebar = self
@@ -572,7 +576,11 @@ impl Window {
                 previous.background != next.background,
             )
             .map(Message::Titlebar);
-        if !ready || next.motion.theme_duration_ms == 0 {
+        // 同一主题的更新直接进入视图，不打断正在回读或扩散的画面。
+        if current == generation {
+            return Task::batch([task, titlebar]);
+        }
+        if !ready || !changed || next.motion.theme_duration_ms == 0 {
             self.theme_change = None;
             return Task::batch([task, titlebar]);
         }
@@ -580,12 +588,11 @@ impl Window {
         if !matches!(self.theme_change, Some(ThemeChange::Capturing(_))) {
             self.theme_change = Some(ThemeChange::Capturing(Box::new(previous)));
         }
-        let revision = next.revision();
         let capture = window::latest().then(move |id| match id {
             Some(id) => {
-                window::screenshot(id).map(move |frame| Message::ThemeFrame(revision, Some(frame)))
+                window::screenshot(id).map(move |frame| Message::ThemeFrame(current, Some(frame)))
             }
-            None => Task::done(Message::ThemeFrame(revision, None)),
+            None => Task::done(Message::ThemeFrame(current, None)),
         });
         Task::batch([task, titlebar, capture])
     }
@@ -685,6 +692,9 @@ impl Window {
                     (!events.is_empty()).then_some(Message::Display(events))
                 }),
             background_subscription(),
+            self.main_page.theme().subscription().map(|generation| {
+                Message::MainPage(main::Message::Setting(setting::Message::RefreshTheme(generation)))
+            }),
             Subscription::run_with(self.directory.clone(), |directory| {
                 gui_config_messages(directory)
             }),
@@ -757,9 +767,7 @@ impl Window {
             .style(move |_| container::background(palette.background));
         let content: Element<'_, Message> = if let Some(titlebar) = titlebar {
             column![
-                titlebar
-                    .view(palette, self.title(), BODY_PADDING)
-                    .map(Message::Titlebar),
+                titlebar.view(palette, self.title()).map(Message::Titlebar),
                 body,
             ]
             .into()
@@ -771,7 +779,7 @@ impl Window {
             layers = layers.push(theme_reveal(
                 frame,
                 palette.theme_transition(),
-                Message::ThemeFrame(palette.revision(), None),
+                Message::ThemeFrame(self.main_page.theme().generation(), None),
             ));
         }
         sensor(layers).on_resize(Message::WindowSizeChanged).into()

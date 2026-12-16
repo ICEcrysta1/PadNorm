@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unreadable_capabilities) => { "Cannot read capabilities" };
     (plugin_integration_status) => { "Integration Status" };
     (plugin_available_in_mapping) => { "Available in button mappings" };
-    (plugin_available_in_themes) => { "Color themes are available in Settings" };
+    (plugin_available_in_themes) => { "Choose a theme in Settings" };
     (plugin_identity_hint) => { "Settings use the GUID and control ID" };
     (plugin_disabled) => { "Disabled" };
     (plugin_running) => { "Running" };
@@ -289,12 +289,12 @@ macro_rules! message {
     (settings_other) => { "Other" };
     (settings_interface_language) => { "Interface language" };
     (settings_interface_language_hint) => { "Language used for the interface and messages" };
-    (settings_color_theme) => { "Color theme" };
+    (settings_interface_theme) => { "Interface theme" };
     (settings_default_theme) => { "Default theme" };
-    (settings_color_theme_hint) => { "Choose the interface color scheme" };
+    (settings_interface_theme_hint) => { "Themes set colors, corners, animations and fonts" };
     (settings_interface_font) => { "Interface Font" };
-    (settings_default_font) => { "Default Font" };
-    (settings_interface_font_hint) => { "Choose from installed system fonts" };
+    (settings_follow_theme) => { "Use theme font" };
+    (settings_interface_font_hint) => { "Select a system font to override the theme font" };
     (settings_status_reloading) => { "Reloading…" };
     (settings_status_dirty) => { "Changes pending" };
     (settings_status_loading_sources) => { "Loading repositories…" };
@@ -449,9 +449,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "Plugin worker is missing its directory" };
     (err_plugin_worker_endpoint) => { "Plugin worker is missing its connection endpoint" };
     (err_plugin_missing_start) => { "Missing plugin startup message" };
-    (err_theme_unavailable) => { "Color theme {} is unavailable" };
+    (err_theme_unavailable) => { "Theme {} is unavailable" };
     (err_theme_duplicate) => { "Duplicate theme ID in plugin {}: {}" };
-    (err_plugin_unexpected_theme) => { "An input session returned theme colors" };
+    (err_plugin_unexpected_theme) => { "An input session returned theme data" };
     (err_plugin_duplicate_start) => { "Duplicate plugin startup request" };
     (err_plugin_curve_argument) => { "curve(strength) requires a finite number" };
     (err_plugin_curve_unavailable) => { "Curve unavailable" };

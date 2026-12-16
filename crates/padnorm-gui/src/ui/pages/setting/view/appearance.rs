@@ -1,4 +1,4 @@
-//! 界面语言、配色与字体选择。
+//! 界面语言、主题与字体选择。
 
 use iced_controls::Element;
 use iced_controls::layout as control_layout;
@@ -54,7 +54,7 @@ pub(super) fn view<'a>(
             .to_owned(),
         }
     }));
-    // 默认配色固定在首位，其余配色按当前显示名称排序，忽略大小写。
+    // 默认主题固定在首位，其余主题按当前显示名称排序，忽略大小写。
     themes[1..].sort_by_cached_key(|theme| theme.name.to_lowercase());
     let selected_theme = themes
         .iter()
@@ -85,8 +85,8 @@ pub(super) fn view<'a>(
         control_layout::divider(palette),
         selection_row(
             palette,
-            message::settings_color_theme(),
-            message::settings_color_theme_hint(),
+            message::settings_interface_theme(),
+            message::settings_interface_theme_hint(),
             select::view(
                 palette,
                 &themes,
@@ -108,7 +108,7 @@ pub(super) fn view<'a>(
                 Some(selected_font),
                 Some(|font: Option<&str>| Message::Font(font.map(str::to_owned))),
                 |font| font
-                    .unwrap_or_else(message::settings_default_font)
+                    .unwrap_or_else(message::settings_follow_theme)
                     .to_owned(),
                 7,
                 (theme::CAPTION_SIZE, 16.0),

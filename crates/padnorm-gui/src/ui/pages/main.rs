@@ -280,8 +280,8 @@ impl MainPage {
         }
     }
 
-    pub(in crate::ui) fn palette(&self) -> Palette {
-        self.setting.palette
+    pub(in crate::ui) fn theme(&self) -> &theme::Runtime {
+        &self.setting.theme
     }
 
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
@@ -289,7 +289,7 @@ impl MainPage {
     }
 
     pub(in crate::ui) fn theme_loading(&self) -> bool {
-        self.setting.theme_loading
+        self.setting.theme_loading()
     }
 
     pub(in crate::ui) fn navigate(&mut self, page: Page) -> Task<Message> {

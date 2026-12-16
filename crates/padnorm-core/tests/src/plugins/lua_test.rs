@@ -27,7 +27,7 @@ fn lua_print_uses_the_session_output() {
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("main.lua"), "print('plugin', 42); return {}").unwrap();
     let (output, events) = Output::capture();
-    Session::load(&directory, &output).unwrap();
+    Session::load_input(&directory, &output).unwrap();
     let Event::Diagnostic { language, text } = events.try_recv().unwrap() else {
         panic!("Lua print 应向当前会话出口发送诊断");
     };
@@ -65,7 +65,7 @@ fn touchpad_contact_is_optional_in_transported_lua_input() {
         "#,
     )
     .unwrap();
-    let mut session = Session::load(&directory, &Output::discard()).unwrap();
+    let (mut session, _) = Session::load_input(&directory, &Output::discard()).unwrap();
     for point in [
         Some(TouchpadContact {
             id: 7,
@@ -119,7 +119,7 @@ fn curve_function_is_stable_and_follows_effective_config() {
             "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
         )
         .unwrap();
-        let mut session = Session::load(&directory, &Output::discard()).unwrap();
+        let (mut session, _) = Session::load_input(&directory, &Output::discard()).unwrap();
         let manifest: Manifest = serde_saphyr::from_str(
             "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Test}\nsticks: [{id: aim, name: {en: Aim}}]",
         )
@@ -212,7 +212,7 @@ fn external_jit_modules_ffi_async_and_reset() {
                     shutdown = function() end,
                 }
             "#).unwrap();
-            let mut session = Session::load(&directory, &Output::discard()).unwrap();
+            let (mut session, _) = Session::load_input(&directory, &Output::discard()).unwrap();
             let manifest: Manifest = serde_saphyr::from_str(
                 "id: test\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 测试}\nsticks: [{id: aim, name: {en: Aim}}]",
             ).unwrap();
@@ -220,10 +220,7 @@ fn external_jit_modules_ffi_async_and_reset() {
             assert_eq!(fs::read_to_string(directory.join("中文读写.txt")).unwrap(), "中文内容");
             let input = PluginInput::default();
             assert_eq!(session.process(&input, 0).unwrap().sticks["aim"].position[0], 0.0);
-            assert!(matches!(
-                tokio::time::timeout(Duration::from_secs(1), session.notification()).await.unwrap().unwrap(),
-                Notification::UpdateRequested
-            ));
+            tokio::time::timeout(Duration::from_secs(1), session.wait_for_update()).await.unwrap().unwrap();
             assert_eq!(session.process(&input, 10).unwrap().sticks["aim"].position, [0.7, 0.123456789012345]);
             let output = session.process(&input, 10).unwrap();
             assert_eq!(output.sticks["nonfinite"].position, [0.0, 0.0]);
@@ -248,7 +245,7 @@ fn external_jit_modules_ffi_async_and_reset() {
             // 同一路径脚本修改后创建新会话即生效，不涉及重新编译宿主。
             fs::write(directory.join("helper.lua"), "return { value = 9 }").unwrap();
             fs::write(directory.join("main.lua"), "return {init=function() end, reset=function() end, process=function() return {} end, shutdown=function() end}").unwrap();
-            let mut session = Session::load(&directory, &Output::discard()).unwrap();
+            let (mut session, _) = Session::load_input(&directory, &Output::discard()).unwrap();
             assert_eq!(session.lua.load("return require('helper').value").eval::<u32>().unwrap(), 9);
             session.init(&manifest, &Default::default(), crate::settings::Language::Fr).await.unwrap();
             session.language_changed(crate::settings::Language::De).await.unwrap();

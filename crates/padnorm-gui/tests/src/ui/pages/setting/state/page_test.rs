@@ -3,6 +3,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use padnorm_theme::Theme;
+
 use super::*;
 use crate::ui::test_helpers::capture_output;
 
@@ -24,7 +26,28 @@ fn applied(core: Settings, selection: Option<PluginItemRef>) -> Box<AppliedPrefe
 fn appearance(selection: Option<PluginItemRef>, font: Option<String>) -> Appearance {
     Appearance {
         font,
-        theme: Ok((selection, Box::default())),
+        selection,
+        theme: Ok(Box::default()),
+    }
+}
+
+impl Message {
+    pub(in crate::ui) fn loaded_theme(
+        request: u64,
+        selection: PluginItemRef,
+        theme: Theme<'static>,
+    ) -> Self {
+        Self::ThemeLoaded(
+            request,
+            Ok(Appearance {
+                font: None,
+                selection: Some(selection),
+                theme: Ok(Box::new(theme::Loaded {
+                    theme,
+                    session: None,
+                })),
+            }),
+        )
     }
 }
 
@@ -82,15 +105,16 @@ fn newer_preferences_reject_stale_theme_loads() {
             output.clone(),
         );
         page.set_registry(registry.clone());
+        drop(page.load_theme());
+        let request = page.theme_request;
         drop(page.update(Message::Theme(Some(selections[1].clone()))));
         drop(page.update(if reload {
             Message::Reload
         } else {
             Message::Save
         }));
-        // 插件操作在保存期间完成，启动仍持有主题 A 的加载请求。
-        drop(page.load_theme());
-        let request = page.theme_request;
+        // 插件操作在保存期间完成，等保存结束后再读取最新选择。
+        assert_eq!(page.load_theme().units(), 0);
         let result = Ok(applied(
             preferences(page.saved.clone(), page.saved_language, true),
             Some(selections[1].clone()),
@@ -158,24 +182,69 @@ fn newer_preferences_reject_stale_theme_loads() {
         page.theme_request,
         Ok(appearance(gui.theme.clone(), None)),
     )));
+    let generation = page.theme.generation();
+    // 保存失败后继续刷新原主题，求值失败也保留上次成功的外观和未保存草稿。
+    drop(page.update(Message::Theme(Some(selections[1].clone()))));
+    drop(page.update(Message::Save));
+    assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
+    assert!(page.update(Message::Saved(Err("保存失败".into()))).units() > 0);
+    let mut updated = Theme::default();
+    updated.radii.panel = 16.0;
+    drop(page.update(Message::ThemeRefreshed(
+        page.theme_request,
+        Ok(Box::new(updated)),
+    )));
+    assert!(page.update(Message::RefreshTheme(generation)).units() > 0);
+    drop(page.update(Message::ThemeRefreshed(
+        page.theme_request,
+        Err("求值失败".into()),
+    )));
+    assert_eq!(page.theme.palette().radii, updated.radii);
+    // 其他插件操作触发重新加载时，当前主题求值失败也不能丢掉等待中的刷新通知。
+    let previous = page.theme.palette();
+    drop(page.load_theme());
+    assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
+    let request = page.theme_request;
+    let failed = |gui| {
+        let appearance = applied_appearance(gui, Err(io::Error::other("主题求值失败")));
+        Message::ThemeLoaded(request, Ok(appearance))
+    };
+    // 同一次读取若发现磁盘上已切换主题，加载失败应回退，并丢弃旧主题的通知。
+    let mut switched = page.clone();
+    let mut other = gui.clone();
+    other.theme = Some(selections[1].clone());
+    assert_eq!(switched.update(failed(other)).units(), 0);
+    assert_eq!(switched.theme.selection(), None);
+    let retry = page.update(failed(gui.clone()));
+    assert_eq!(page.theme.palette(), previous);
+    assert_eq!(page.theme.generation(), generation);
+    assert!(retry.units() > 0);
+    updated.radii.panel = 9.0;
+    drop(page.update(Message::ThemeRefreshed(
+        page.theme_request,
+        Ok(Box::new(updated)),
+    )));
+    assert_eq!(page.theme.palette().radii, updated.radii);
+    assert_eq!(page.draft_theme.as_ref(), Some(&selections[1]));
+    assert_eq!(page.theme.selection(), Some(&selections[0]));
+    assert!(page.update(Message::RefreshTheme(generation)).units() > 0);
+    let refresh = page.theme_request;
     drop(page.load_theme());
     let before_disable = page.theme_request;
     let unavailable = Arc::new(Registry::default());
     assert!(page.set_registry(unavailable.clone()));
     drop(page.load_theme());
-    let defaults = page.palette;
-    let mut stale = defaults;
-    stale.blue = defaults.danger;
-    // 旧请求和停用前算完的主题都不能覆盖默认配色。
+    let defaults = page.theme.palette();
+    let mut stale = Theme::default();
+    stale.blue = stale.danger;
+    // 停用前发出的通知、刷新结果和设置加载结果都不能覆盖默认主题。
+    assert_ne!(generation, page.theme.generation());
+    assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
+    drop(page.update(Message::ThemeRefreshed(refresh, Ok(Box::new(stale)))));
+    assert_eq!(page.theme.palette(), defaults);
     for request in [before_disable, page.theme_request] {
-        drop(page.update(Message::ThemeLoaded(
-            request,
-            Ok(Appearance {
-                font: None,
-                theme: Ok((Some(selections[0].clone()), Box::new(stale))),
-            }),
-        )));
-        assert_eq!(page.palette.blue, defaults.blue);
+        drop(page.update(Message::loaded_theme(request, selections[0].clone(), stale)));
+        assert_eq!(page.theme.palette().blue, defaults.blue);
         assert_eq!(page.saved_theme, None);
     }
     reconcile_theme(&gui_path, &mut gui, |selection| {
@@ -218,8 +287,11 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     let expected = Family::Name(installed.unwrap_or(padnorm_theme::FONT_FAMILY));
     drop(page.update(Message::Font(Some(selection.into()))));
     assert!(page.draft_changed());
-    let revision = page.palette.revision();
-    assert_eq!(page.palette.font(), theme::Palette::default().font());
+    let revision = page.theme.palette().revision();
+    assert_eq!(
+        page.theme.palette().font(),
+        theme::Palette::default().font()
+    );
     let saved = page
         .draft_preferences()
         .save(&page.path, &gui_path, Language::En)
@@ -228,18 +300,21 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     assert_eq!(gui.font.as_deref(), Some(selection));
     assert!(saved.core.is_none());
     drop(page.update(Message::Saved(Ok(Box::new(saved)))));
-    assert_eq!(Style::from(page.palette).font.family, expected);
-    assert_eq!(page.palette.revision(), revision);
+    assert_eq!(Style::from(page.theme.palette()).font.family, expected);
+    assert_eq!(page.theme.palette().revision(), revision);
     assert!(!page.draft_changed());
 
     drop(page.update(Message::ThemeLoaded(
         page.theme_request,
         Ok(Appearance {
             font: gui.font,
+            selection: gui.theme,
             theme: Err("插件主题求值失败".into()),
         }),
     )));
-    let padnorm_core::integrations::output::Event::Notification(notice) = events.try_recv().unwrap() else {
+    let padnorm_core::integrations::output::Event::Notification(notice) =
+        events.try_recv().unwrap()
+    else {
         panic!("主题求值失败应发出设置错误通知");
     };
     assert_eq!(notice.category, Category::Settings);
@@ -249,8 +324,8 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
         Err("已由后台报告的读取错误".into()),
     )));
     assert!(events.try_recv().is_err());
-    assert_eq!(page.palette.font().family, expected);
-    assert_eq!(page.palette.revision(), revision);
+    assert_eq!(page.theme.palette().font().family, expected);
+    assert_eq!(page.theme.palette().revision(), revision);
 
     drop(page.update(Message::Font(None)));
     drop(page.gui_settings_changed(&GuiSettings {
@@ -259,7 +334,10 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     }));
     assert_eq!(page.draft_font, None);
     assert_eq!(page.saved_font.as_deref(), Some(MISSING));
-    assert_eq!(page.palette.font(), theme::Palette::default().font());
+    assert_eq!(
+        page.theme.palette().font(),
+        theme::Palette::default().font()
+    );
     let reset = page
         .draft_preferences()
         .save(&page.path, &gui_path, Language::En)
@@ -502,11 +580,12 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
 
     // 脏草稿：用户改了语言未保存；外部变更全局应用新语言但保留草稿。
     page.draft_language = Language::ZhHans;
-    drop(page.update(external_synced(preferences(
+    let task = page.update(external_synced(preferences(
         Sources::default(),
         Language::Ja,
         true,
-    ))));
+    )));
+    assert_eq!(task.units(), 0);
     assert_eq!(page.saved_language, Language::Ja);
     assert_eq!(page.draft_language, Language::ZhHans);
     assert_eq!(padnorm_i18n::language(), Language::Ja);

@@ -808,7 +808,7 @@ impl Diagram {
     }
 }
 
-const HIGHLIGHTED_LEADER_HALF_WIDTH: f32 = 1.0;
+const LEADER_HALF_WIDTH: f32 = 0.5;
 
 fn face_center_hull(targets: &[Target]) -> Option<Obstacle> {
     let mut centers = targets
@@ -833,11 +833,11 @@ fn route_obstacles(
         .flat_map(|other| {
             let same_source = other.anchor.distance(target.anchor) < 0.1;
             let mut source = other.source;
-            // 为高亮引线留出半个线宽，避免描边压到主键。
+            // 为引线留出半个线宽，避免描边压到主键。
             if other.selection.is_face_button()
                 && let Obstacle::Circle { radius, .. } = &mut source
             {
-                *radius += HIGHLIGHTED_LEADER_HALF_WIDTH;
+                *radius += LEADER_HALF_WIDTH;
             }
             [
                 (!same_source && other.shape.is_some()).then_some(source),
@@ -964,17 +964,10 @@ fn link_meshes(
         }
         let active = target.selection == selected;
         let tint = if active { accent } else { line };
-        let half_width = if active {
-            HIGHLIGHTED_LEADER_HALF_WIDTH
-        } else {
-            0.5
-        };
         let (cap, route) = if let Some(radius) = target.face_radius {
             // 高亮描边与引线同色，在描边外半部相接可避免两层抗锯齿之间露底。
             let contact = radius + if active { outline * 0.5 } else { outline };
-            let Some((cap, route)) =
-                clip_round_cap(route, target.anchor, contact, half_width, active)
-            else {
+            let Some((cap, route)) = clip_round_cap(route, target.anchor, contact, active) else {
                 continue;
             };
             (Some(cap), route)
@@ -1009,14 +1002,15 @@ fn link_meshes(
             };
             // 斜线的平端向按钮底下延长半个线宽，避免边缘露出三角形缝隙。
             let point = if index + 1 == route.len() && offset.x != 0.0 && offset.y != 0.0 {
-                point + Vector::new(offset.y, -offset.x) * half_width
+                point + Vector::new(offset.y, -offset.x) * LEADER_HALF_WIDTH
             } else {
                 point
             };
             // 实际线宽由网格定义，边缘覆盖率交给窗口的 MSAA。
             let ends = match cap {
                 Some(ends) if index == 0 => ends,
-                _ => [half_width, -half_width].map(|distance| point + offset * distance),
+                _ => [LEADER_HALF_WIDTH, -LEADER_HALF_WIDTH]
+                    .map(|distance| point + offset * distance),
             };
             for position in ends {
                 vertices.push(mesh::SolidVertex2D {
@@ -1059,7 +1053,6 @@ fn clip_round_cap(
     route: &[Point],
     center: Point,
     radius: f32,
-    half_width: f32,
     active: bool,
 ) -> Option<([Point; 2], &[Point])> {
     for (index, [from, to]) in route.array_windows::<2>().enumerate() {
@@ -1077,10 +1070,10 @@ fn clip_round_cap(
             let chord_squared = radius * radius - distance * distance;
             (chord_squared >= 0.0).then(|| along + chord_squared.sqrt())
         };
-        let nearest = (across.abs() - half_width).max(0.0);
+        let nearest = (across.abs() - LEADER_HALF_WIDTH).max(0.0);
         let exit = exit_at(nearest).unwrap_or(0.0);
         if exit < length - 1e-4 {
-            let cap = [half_width, -half_width].map(|side| {
+            let cap = [LEADER_HALF_WIDTH, -LEADER_HALF_WIDTH].map(|side| {
                 let end = if active {
                     // 折点刚露出时，一侧的交点可能在当前线段起点之前。
                     exit_at(across - side).unwrap_or(exit)

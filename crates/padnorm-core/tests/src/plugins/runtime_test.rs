@@ -52,17 +52,38 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let (mut registry, directory) = fixture(
         "theme-only",
         r#"
+            local started, duration = false, 150
             return { theme = function(id, host)
                 assert(id == 'violet')
                 assert(host.config.dark == true)
+                assert(host.request_update == nil and host.warn == nil)
+                if not started then
+                    started = true
+                    host.spawn(function()
+                        host.sleep(10)
+                        duration = 270
+                        host.request_theme_update()
+                        host.request_theme_update()
+                    end)
+                end
                 if host.language == 'en' then
                     return { blue = 0x919bcc }
                 end
                 if host.language == 'fr' then
                     return { radii = { select_option = 3 } }
                 end
+                if host.language == 'de' then
+                    return { motion = { popup_easing = 'invalid' } }
+                end
                 assert(host.language == 'ja')
+                if duration == 270 then
+                    return { blue = 0x112233, radii = { control = 9 },
+                             motion = { toggle_duration_ms = duration } }
+                end
                 return { background = 0x14151b, blue = 0x919bcc, active_thumb = 0x123456,
+                         font_family = 'Arial',
+                         motion = { toggle_duration_ms = duration, popup_easing = 'ease_in_out',
+                                    controller_flow_period_ms = 0 },
                          controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
                          controller_inner_glow = 0x2f81f7,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
@@ -101,7 +122,22 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert!(!PluginCapabilities::of(&registry.manifests[0]).needs_session());
     let runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert!(runtime.workers.iter().all(Option::is_none));
-    let appearance = load_theme(&registry, &selection, crate::settings::Language::Ja).unwrap();
+    let session = start_theme(&registry, &selection, Language::Ja).unwrap();
+    let appearance = session.evaluate(None).unwrap();
+    assert!(session.matches(&registry.clone(), &selection));
+    let mut replaced = registry.clone();
+    replaced.configurations.clear();
+    assert!(!session.matches(&replaced, &selection));
+    let mut replaced = registry.clone();
+    replaced.manifests[0] = Arc::new((*registry.manifests[0]).clone());
+    assert!(!session.matches(&replaced, &selection));
+    assert_eq!(appearance.font_family.as_deref(), Some("Arial"));
+    assert_eq!(appearance.motion.toggle_duration_ms, Some(150));
+    assert_eq!(appearance.motion.controller_flow_period_ms, Some(0));
+    assert_eq!(
+        appearance.motion.popup_easing,
+        Some(padnorm_plugin_api::Easing::EaseInOut)
+    );
     assert_eq!(appearance.background, Some(0x14151b));
     assert_eq!(appearance.blue, Some(0x919bcc));
     assert_eq!(appearance.controller_glow, Some(0x626eab));
@@ -126,12 +162,33 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
             ..Default::default()
         }
     );
-    let defaults = load_theme(&registry, &selection, crate::settings::Language::En).unwrap();
+    let mut updates = session.updates();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::time::timeout(TIMEOUT, updates.changed())
+                .await
+                .unwrap()
+                .unwrap();
+        });
+    let updated = session.refresh(Language::Ja).unwrap();
+    assert_eq!(updated.blue, Some(0x112233));
+    assert_eq!(updated.radii.control, Some(9.0));
+    assert_eq!(updated.motion.toggle_duration_ms, Some(270));
+    assert_eq!(updated.motion.popup_easing, None);
+    assert_eq!(updated.font_family, None);
+    assert!(!updates.has_changed().unwrap());
+    assert!(session.refresh(Language::De).is_err());
+    let defaults = session.refresh(Language::En).unwrap();
     assert_eq!(defaults.active_thumb, None);
     assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
-    let dropdown = load_theme(&registry, &selection, crate::settings::Language::Fr).unwrap();
+    let dropdown = session.refresh(Language::Fr).unwrap();
     assert_eq!(dropdown.radii.segment_option, None);
     assert_eq!(dropdown.radii.select_option, Some(3.0));
+    stop_themes(&directory).unwrap();
+    assert!(session.refresh(Language::Ja).is_err());
     registry.preferences.insert(
         selection.plugin.clone(),
         crate::plugins::preferences::Preference {
@@ -140,7 +197,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         },
     );
     assert_eq!(registry.themes().count(), 0);
-    assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+    assert!(start_theme(&registry, &selection, Language::Ja).is_err());
     registry
         .preferences
         .get_mut(&selection.plugin)
@@ -151,22 +208,28 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         id: "missing".into(),
         ..selection.clone()
     };
-    assert!(load_theme(&registry, &missing, crate::settings::Language::Ja).is_err());
-    std::fs::write(
-        directory.join("main.lua"),
-        "return {theme=function() return {unknown=1} end}",
-    )
-    .unwrap();
-    assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
-    // 非有限值必须在写入 JSON 前拒绝，否则会被当作未提供的圆角。
-    for invalid in ["-1", "0 / 0", "math.huge", "1e100"] {
+    assert!(start_theme(&registry, &missing, Language::Ja).is_err());
+    // 非有限值必须在写入 JSON 前拒绝，否则会被当作未提供的字段。
+    for invalid in [
+        "unknown=1",
+        "radii={control=-1}",
+        "radii={control=0 / 0}",
+        "radii={control=math.huge}",
+        "radii={control=1e100}",
+        "motion={toggle_duration_ms=-1}",
+        "motion={toggle_duration_ms=1.5}",
+        "motion={toggle_duration_ms=4294967296}",
+        "motion={unknown=1}",
+    ] {
         std::fs::write(
             directory.join("main.lua"),
-            format!("return {{theme=function() return {{radii={{control={invalid}}}}} end}}"),
+            format!("return {{theme=function() return {{{invalid}}} end}}"),
         )
         .unwrap();
-        assert!(load_theme(&registry, &selection, crate::settings::Language::Ja).is_err());
+        let session = start_theme(&registry, &selection, Language::Ja).unwrap();
+        assert!(session.evaluate(None).is_err(), "{invalid}");
     }
+    stop_themes(&directory).unwrap();
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -299,6 +362,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
     runtime.workers[0]
         .as_ref()
         .unwrap()
+        .channel
         .requests
         .try_send(Request::Start(
             registry.manifests[0].clone(),

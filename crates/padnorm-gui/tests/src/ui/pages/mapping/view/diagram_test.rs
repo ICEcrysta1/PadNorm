@@ -1632,18 +1632,26 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
         let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
-        // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
-        let mut highlighted = highlighted_mesh_points(&links.overlay.mesh, palette.blue);
-        let [start_a, start_b, next_a, next_b] =
-            std::array::from_fn(|_| highlighted.next().unwrap());
-        let origin = start_a + (start_b - start_a) * 0.5;
-        let next = next_a + (next_b - next_a) * 0.5;
-        let direction = (next - origin) / origin.distance(next);
-        let origin = origin
-            + Vector::new(
-                (size.width - layout.size.width) / 2.0,
-                (size.height - layout.size.height) / 2.0,
-            );
+        // 圆键裁剪后首段可能短于采样范围，越过折点时沿下一段继续采样。
+        let offset = Vector::new(
+            (size.width - layout.size.width) / 2.0,
+            (size.height - layout.size.height) / 2.0,
+        );
+        let vertices: Vec<_> = highlighted_mesh_points(&links.overlay.mesh, palette.blue).collect();
+        let along = |mut distance: f32| {
+            for &[[a, b], [c, d]] in vertices.as_chunks::<2>().0.array_windows::<2>() {
+                let start = a + (b - a) * 0.5;
+                let end = c + (d - c) * 0.5;
+                let length = start.distance(end);
+                if distance <= length {
+                    let direction = (end - start) / length;
+                    let normal = Vector::new(-direction.y, direction.x);
+                    return (start + offset + direction * distance, normal);
+                }
+                distance -= length;
+            }
+            panic!("{selected:?} 引线长度不足以覆盖接缝采样范围");
+        };
         let mut view = diagram.view(
             palette,
             selected,
@@ -1677,13 +1685,12 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
                 (size.height * dpi).ceil() as u32,
             );
             let pixels = Headless::screenshot(&mut renderer, physical, dpi, palette.background);
-            let normal = Vector::new(-direction.y, direction.x);
             if selected == Selection::Button(GamepadButton::RightStick)
                 && size == SIZES[3]
                 && dpi == 2.0
             {
                 // 这里位于选中外圈描边的内半部，旧顺序会被绿色的普通轴引线覆盖。
-                let seam = origin - direction * 0.4;
+                let (seam, _) = along(-0.4);
                 let x = (seam.x * dpi).floor() as usize;
                 let y = (seam.y * dpi).floor() as usize;
                 let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
@@ -1694,9 +1701,9 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             }
             let samples: Vec<_> = (-5..=8)
                 .map(|step| {
+                    let (center, normal) = along(step as f32 / dpi);
                     (-1..=1).any(|across| {
-                        let point =
-                            origin + (direction * step as f32 + normal * across as f32) / dpi;
+                        let point = center + normal * (across as f32 / dpi);
                         let x = (point.x * dpi).floor() as usize;
                         let y = (point.y * dpi).floor() as usize;
                         let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
@@ -1906,22 +1913,27 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
     let palette = theme::controller_style(Palette::default());
     let playstation = |center_x: f32| {
         [
-            (center_x, 246.774, false, 2.0),
-            (center_x - 51.0, 279.684, false, 2.0),
-            (center_x + 51.0 + 13.473, 290.538, true, 2.0),
+            (center_x, 246.774, false),
+            (center_x - 51.0, 279.684, false),
+            (center_x + 51.0 + 13.473, 290.538, true),
         ]
     };
     // 垂直于笔画采样，避开交点和斜线。
     let xbox = [
-        (784.619, 231.693, true, 2.0),
-        (784.619, 324.693, false, 2.0),
-        (825.119, 278.693, true, 2.0),
+        (784.619, 231.693, true),
+        (784.619, 324.693, false),
+        (825.119, 278.693, true),
     ];
     let nintendo_switch_pro = [
-        (716.0, 293.177, true, 2.0),  // Y 的竖线
-        (822.0, 290.177, false, 2.0), // A 的横线
-        (761.5, 337.177, true, 2.0),  // B 的竖线
-        (595.75, 429.677, true, 1.5), // C 的左缘
+        (716.0, 293.177, true),  // Y 的竖线
+        (822.0, 290.177, false), // A 的横线
+        (761.5, 337.177, true),  // B 的竖线
+        (595.75, 429.677, true), // C 的左缘
+    ];
+    let steam = [
+        (815.66, 230.96, true),
+        (815.66, 309.681, false),
+        (849.972, 260.543, true),
     ];
     for (device, samples) in [
         (&models::DUALSENSE, playstation(817.349).as_slice()),
@@ -1930,6 +1942,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::XBOX_360, &xbox),
         (&models::NINTENDO_SWITCH_PRO, &nintendo_switch_pro[..3]),
         (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_pro),
+        (&models::STEAM_CONTROLLER, &steam),
     ] {
         let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
         for width in [300.0, 600.0, 900.0] {
@@ -1943,7 +1956,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
                 panic!("预期RGBA")
             };
             let scale = width / geometry.bounds.width;
-            for &(x, y, horizontal, expected) in samples {
+            for &(x, y, horizontal) in samples {
                 let x = ((RASTER_PADDING + (x - geometry.bounds.x) * scale) * 2.0) as i32;
                 let y = ((RASTER_PADDING + (y - geometry.bounds.y) * scale) * 2.0) as i32;
                 let coverage: f32 = (-4..=4)
@@ -1959,8 +1972,8 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
                     })
                     .sum();
                 assert!(
-                    (coverage - expected).abs() < 0.1,
-                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为{expected}px，实际{coverage}px",
+                    (coverage - 1.25).abs() < 0.1,
+                    "{} 显示宽度{width}时纹理 ({x}, {y}) 的符号描边应为1.25px，实际{coverage}px",
                     device.id
                 );
             }
@@ -2087,6 +2100,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
 fn shoulder_highlights_follow_the_controller_top_edge() {
     for (model, anchor, body) in [
         (&models::XBOX_360, [420.0, 151.0], [410.0, 169.0]),
+        (&models::STEAM_CONTROLLER, [380.0, 164.0], [380.0, 178.0]),
         (&models::NINTENDO_SWITCH_PRO, [425.0, 161.0], [425.0, 173.0]),
         (
             &models::NINTENDO_SWITCH_2_PRO,

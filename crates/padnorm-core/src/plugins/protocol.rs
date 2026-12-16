@@ -32,6 +32,7 @@ pub(super) mod ipc {
             crate::settings::Language,
             String,
         ),
+        RefreshTheme(crate::settings::Language),
         Start(Arc<Manifest>, ConfigValues, crate::settings::Language),
         Init(ConfigValues),
         Language(crate::settings::Language),
@@ -51,7 +52,7 @@ pub(super) mod ipc {
 
     #[derive(serde::Serialize, serde::Deserialize)]
     pub(in crate::plugins) enum WorkerEvent {
-        Theme(Box<padnorm_plugin_api::ThemeAppearance>),
+        Theme(Result<Box<padnorm_plugin_api::ThemeAppearance>, padnorm_message::Text>),
         Ready,
         UpdateRequested,
         Output {

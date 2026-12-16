@@ -21,15 +21,9 @@ use crate::ui::theme::Palette;
 const LOGO_SIZE: u32 = 18;
 
 impl Titlebar {
-    pub(in crate::ui) fn view(
-        &self,
-        palette: Palette,
-        title: String,
-        logo_left: f32,
-    ) -> Element<'_, Message> {
-        let logo_padding = logo_left - LOGO_SIZE as f32 * logo::PADNORM_LEFT_INSET_RATIO;
-        let logo_width = logo_padding + LOGO_SIZE as f32;
-        let side_width = logo_width.max(self.buttons_width);
+    pub(in crate::ui) fn view(&self, palette: Palette, title: String) -> Element<'_, Message> {
+        let logo_side = self.height;
+        let side_width = logo_side.max(self.buttons_width);
         let title = container(
             text(title)
                 .size(theme::TEXT_SIZE)
@@ -43,15 +37,12 @@ impl Titlebar {
         // 补齐标志和原生按钮的宽度差，让标题相对整个窗口居中。
         .padding(
             Padding::ZERO
-                .left(side_width - logo_width)
+                .left(side_width - logo_side)
                 .right(side_width - self.buttons_width),
         );
         let content = container(
             row![
-                container(operation_icon(logo::PADNORM, LOGO_SIZE, palette.text))
-                    .width(logo_width)
-                    .center_y(self.height)
-                    .padding(Padding::ZERO.left(logo_padding)),
+                container(operation_icon(logo::PADNORM, LOGO_SIZE, palette.text)).center(logo_side),
                 title,
             ]
             .height(self.height),

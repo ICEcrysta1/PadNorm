@@ -11,6 +11,10 @@ use padnorm_plugin_api::ThemeRadii;
 
 use super::*;
 
+fn plugin_palette(appearance: ThemeAppearance) -> io::Result<Palette> {
+    from_plugin(appearance).map(Palette::from_theme)
+}
+
 impl std::ops::DerefMut for Palette {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.theme
@@ -28,7 +32,7 @@ fn theme_radii_apply_to_each_component_group() {
     assert_eq!(defaults.toggle_thumb_radius, Radius::from(6.0));
 
     palette.apply(
-        Palette::from_plugin(ThemeAppearance {
+        plugin_palette(ThemeAppearance {
             radii: ThemeRadii {
                 control: Some(0.0),
                 card: Some(12.0),
@@ -74,20 +78,56 @@ fn theme_radii_apply_to_each_component_group() {
 }
 
 #[test]
+fn plugin_font_refresh_respects_user_override_and_missing_fonts() {
+    let mut runtime = Runtime::default();
+    let plugin_font = |name: &str| {
+        from_plugin(ThemeAppearance {
+            font_family: Some(name.into()),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    let mut installed = system_font_families()
+        .iter()
+        .map(String::as_str)
+        .filter(|name| *name != padnorm_theme::FONT_FAMILY);
+    if let Some(family) = installed.next() {
+        runtime.update(plugin_font(family));
+        assert_eq!(runtime.palette().font_family, family);
+        if let Some(user) = installed.next() {
+            runtime.set_font(Some(user));
+            runtime.update(plugin_font("PadNorm Missing Font"));
+            assert_eq!(runtime.palette().font_family, user);
+            runtime.update(plugin_font(family));
+            assert_eq!(runtime.palette().font_family, user);
+            runtime.set_font(None);
+            assert_eq!(runtime.palette().font_family, family);
+        }
+    }
+    runtime.update(plugin_font("PadNorm Missing Font"));
+    assert_eq!(runtime.palette().font_family, padnorm_theme::FONT_FAMILY);
+}
+
+#[test]
 fn motion_reaches_buttons_reordering_and_controller_effects() {
-    let mut theme = Theme::default();
-    theme.motion.theme_duration_ms = 400;
-    theme.motion.theme_easing = padnorm_theme::Easing::Linear;
-    theme.motion.selection_duration_ms = 250;
-    theme.motion.selection_easing = padnorm_theme::Easing::Linear;
-    theme.motion.toggle_duration_ms = 210;
-    theme.motion.toggle_easing = padnorm_theme::Easing::Linear;
-    theme.motion.popup_duration_ms = 120;
-    theme.motion.popup_easing = padnorm_theme::Easing::Linear;
-    theme.motion.reorder_duration_ms = 320;
-    theme.motion.reorder_easing = padnorm_theme::Easing::EaseOutCubic;
-    theme.motion.controller_flow_period_ms = 9_000;
-    theme.motion.controller_breath_period_ms = 2_500;
+    let theme = from_plugin(ThemeAppearance {
+        motion: padnorm_plugin_api::ThemeMotion {
+            theme_duration_ms: Some(400),
+            theme_easing: Some(padnorm_theme::Easing::Linear),
+            selection_duration_ms: Some(250),
+            selection_easing: Some(padnorm_theme::Easing::Linear),
+            toggle_duration_ms: Some(210),
+            toggle_easing: Some(padnorm_theme::Easing::Linear),
+            popup_duration_ms: Some(120),
+            popup_easing: Some(padnorm_theme::Easing::Linear),
+            reorder_duration_ms: Some(320),
+            reorder_easing: Some(padnorm_theme::Easing::EaseOutCubic),
+            controller_flow_period_ms: Some(9_000),
+            controller_breath_period_ms: Some(2_500),
+        },
+        ..Default::default()
+    })
+    .unwrap();
     let mut palette = Palette::default();
     palette.apply(Palette::from_theme(theme));
     assert_eq!(palette.revision(), 1);
@@ -119,7 +159,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
 
     palette.apply(
-        Palette::from_plugin(ThemeAppearance {
+        plugin_palette(ThemeAppearance {
             active_thumb: Some(0x123456),
             text_tertiary: Some(0xabcd12),
             ..ThemeAppearance::default()
@@ -305,7 +345,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         )
     };
     let original_icon = dpad_icon(palette);
-    let selected_palette = Palette::from_plugin(ThemeAppearance {
+    let selected_theme = from_plugin(ThemeAppearance {
         text_bright: Some(0xabcdef),
         control_outline: Some(0x010203),
         mapping_line: Some(0x789abc),
@@ -320,6 +360,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         ..Default::default()
     })
     .unwrap();
+    let selected_palette = Palette::from_theme(selected_theme);
     assert_eq!(selected_palette.background, defaults.background);
     let previous_revision = palette.revision();
     palette.apply(selected_palette);
@@ -432,37 +473,38 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     );
     drop(page.load_theme());
     assert!(page.set_registry(Arc::new(padnorm_core::plugins::Registry::default())));
-    page.palette.apply(selected_palette);
+    page.theme.update(selected_theme);
     drop(page.load_theme());
-    assert_eq!(page.palette.text_bright, defaults.text_bright);
-    assert_eq!(page.palette.success_foreground, Color::WHITE);
+    let restored = page.theme.palette();
+    assert_eq!(restored.text_bright, defaults.text_bright);
+    assert_eq!(restored.success_foreground, Color::WHITE);
     assert_eq!(
-        page.palette.controller_foreground,
+        restored.controller_foreground,
         defaults.controller_foreground
     );
-    assert_eq!(page.palette.controller_glow, defaults.controller_glow);
+    assert_eq!(restored.controller_glow, defaults.controller_glow);
     assert_eq!(
-        page.palette.controller_inner_glow.into_rgba8(),
+        restored.controller_inner_glow.into_rgba8(),
         [0x62, 0x6e, 0xab, 255]
     );
-    assert_eq!(page.palette.controller_flow, defaults.controller_flow);
-    assert_eq!(page.palette.controller_fill, defaults.controller_inner_glow);
-    assert_eq!(page.palette.mapping_line, defaults.mapping_line);
+    assert_eq!(restored.controller_flow, defaults.controller_flow);
+    assert_eq!(restored.controller_fill, defaults.controller_inner_glow);
+    assert_eq!(restored.mapping_line, defaults.mapping_line);
     assert_eq!(defaults.mapping_line, defaults.control_outline);
-    assert_eq!(page.palette.mapping_icon_foreground, Color::WHITE);
-    let restored_icon = dpad_icon(page.palette);
+    assert_eq!(restored.mapping_icon_foreground, Color::WHITE);
+    let restored_icon = dpad_icon(restored);
     assert_ne!(restored_icon.id(), changed_icon.id());
     let iced_controls::render::svg_renderer::Data::Bytes(bytes) = restored_icon.data() else {
         panic!("按钮图标必须来自内存");
     };
     assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
-    let border_only = Palette::from_plugin(ThemeAppearance {
+    let border_only = plugin_palette(ThemeAppearance {
         control_outline: Some(0x010203),
         ..Default::default()
     })
     .unwrap();
     assert_eq!(border_only.mapping_line, defaults.mapping_line);
-    let line_only = Palette::from_plugin(ThemeAppearance {
+    let line_only = plugin_palette(ThemeAppearance {
         mapping_line: Some(0x789abc),
         ..Default::default()
     })
@@ -471,13 +513,13 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(line_only.control_outline, defaults.control_outline);
     assert_eq!(line_only.blue, defaults.blue);
     assert!(
-        Palette::from_plugin(ThemeAppearance {
+        plugin_palette(ThemeAppearance {
             mapping_line: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
-    let outer_only = Palette::from_plugin(ThemeAppearance {
+    let outer_only = plugin_palette(ThemeAppearance {
         controller_glow: Some(0x123456),
         ..Default::default()
     })
@@ -490,7 +532,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         outer_only.controller_inner_glow,
         defaults.controller_inner_glow
     );
-    let inner_only = Palette::from_plugin(ThemeAppearance {
+    let inner_only = plugin_palette(ThemeAppearance {
         controller_inner_glow: Some(0xabcdef),
         ..Default::default()
     })
@@ -502,14 +544,14 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(inner_only.controller_glow, defaults.controller_glow);
     assert_eq!(inner_only.controller_fill, defaults.controller_fill);
     assert!(
-        Palette::from_plugin(ThemeAppearance {
+        plugin_palette(ThemeAppearance {
             controller_inner_glow: Some(0x1000000),
             ..Default::default()
         })
         .is_err()
     );
     assert!(
-        Palette::from_plugin(ThemeAppearance {
+        plugin_palette(ThemeAppearance {
             danger: Some(0x1000000),
             ..Default::default()
         })

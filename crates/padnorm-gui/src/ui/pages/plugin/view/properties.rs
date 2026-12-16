@@ -335,7 +335,7 @@ pub(super) fn capabilities(
         for item in &manifest.themes {
             capabilities = capabilities.push(detail_row(
                 palette,
-                message::settings_color_theme(),
+                message::settings_interface_theme(),
                 localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
             ));
         }

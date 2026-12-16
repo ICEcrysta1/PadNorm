@@ -7,13 +7,15 @@ use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::Language;
 use padnorm_core::settings::Settings;
 use padnorm_message::Text;
+use padnorm_theme::Theme;
 
 use crate::ui::theme;
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Appearance {
     pub(in crate::ui) font: Option<String>,
-    pub(in crate::ui) theme: Result<(Option<PluginItemRef>, Box<theme::Palette>), Text>,
+    pub(in crate::ui) selection: Option<PluginItemRef>,
+    pub(in crate::ui) theme: Result<Box<theme::Loaded>, Text>,
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +34,9 @@ pub(in crate::ui) enum Message {
     Theme(Option<PluginItemRef>),
     Font(Option<String>),
     ThemeLoaded(u64, Result<Appearance, Text>),
+    /// 仅通知当前主题重新求值，不读取或修改设置。
+    RefreshTheme(u64),
+    ThemeRefreshed(u64, Result<Box<Theme<'static>>, Text>),
     RestoreMapping(bool),
     RemoveMapping(String),
     Save,

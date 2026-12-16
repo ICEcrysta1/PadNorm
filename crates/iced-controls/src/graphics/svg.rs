@@ -52,7 +52,7 @@ const HIT_PADDING: f32 = 3.0;
 /// 选中轮廓的局部视口留白，单位为界面逻辑像素，需覆盖描边和抗锯齿边缘。
 const OUTLINE_PADDING: f32 = 3.0;
 /// 单色线稿及选中轮廓的描边宽度，单位为逻辑像素。
-const OUTLINE_WIDTH: f32 = 2.0;
+const OUTLINE_WIDTH: f32 = 1.25;
 /// 剪影、外发光宽度和相位使用相同的参考尺寸。
 const FLOW_MAP_WIDTH: f32 = 320.0;
 const MAX_TEXTURE_DIMENSION: u32 = 8192;
@@ -716,7 +716,9 @@ fn render_fixed_strokes(
                 if let Some(stroke) = path.stroke() {
                     paint.set_color_rgba8(red, green, blue, stroke.opacity().to_u8());
                     let mut stroke = stroke.to_tiny_skia();
-                    stroke.width = stroke.width.min(OUTLINE_WIDTH) * 2.0;
+                    stroke.width = OUTLINE_WIDTH * TEXTURE_SCALE;
+                    stroke.line_join = tiny_skia::LineJoin::Round;
+                    stroke.line_cap = tiny_skia::LineCap::Round;
                     pixmap.stroke_path(
                         &transformed,
                         &paint,
@@ -885,6 +887,8 @@ impl SvgShape {
             paint.set_color_rgba8(r, g, b, alpha);
             let stroke = tiny_skia::Stroke {
                 width: OUTLINE_WIDTH / scale,
+                line_join: tiny_skia::LineJoin::Round,
+                line_cap: tiny_skia::LineCap::Round,
                 ..Default::default()
             };
             for path in &self.paths {

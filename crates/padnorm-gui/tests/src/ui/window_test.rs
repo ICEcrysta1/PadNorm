@@ -153,7 +153,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::settings_persistent_mapping(),
             message::settings_restore_mapping(),
             message::settings_interface_language(),
-            message::settings_color_theme(),
+            message::settings_interface_theme(),
             message::settings_default_theme(),
             message::other_configuration_output_mode(),
             default_output.as_str(),
@@ -188,7 +188,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == message::settings_color_theme())
+                .find(|(label, _)| label == message::settings_interface_theme())
                 .unwrap()
                 .1;
             let language_value = text
@@ -223,7 +223,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == message::settings_color_theme_hint())
+                .find(|(label, _)| label == message::settings_interface_theme_hint())
                 .unwrap()
                 .1;
             assert_eq!(
@@ -514,7 +514,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             merged,
         );
         for (model, page) in &other_configs {
-            check_device(page.view(page.palette()), &mut renderer, merged, model);
+            check_device(
+                page.view(page.theme().palette()),
+                &mut renderer,
+                merged,
+                model,
+            );
         }
         for size in [
             merged,
@@ -555,6 +560,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+const MIN_PANELS_WIDTH: f32 = MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING;
+
 #[test]
 fn resizing_preserves_other_sidebar_and_minimum_widths() {
     let mut panels = Panels::new(WindowLayout::default());
@@ -566,10 +573,10 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
 
     for size in [
         initial,
-        Size::new(1376.0, 672.0),
-        Size::new(1376.25, 672.0),
-        Size::new(1376.5, 672.0),
-        Size::new(1376.75, 672.0),
+        Size::new(MIN_PANELS_WIDTH, 672.0),
+        Size::new(MIN_PANELS_WIDTH + 0.25, 672.0),
+        Size::new(MIN_PANELS_WIDTH + 0.5, 672.0),
+        Size::new(MIN_PANELS_WIDTH + 0.75, 672.0),
         Size::new(2384.0, 1032.0),
     ] {
         panels.constrain(size);
@@ -620,10 +627,10 @@ fn shrinking_window_preserves_minimum_content_width() {
             large.width,
         );
         for size in [
-            Size::new(1376.0, 672.0),
-            Size::new(1376.25, 672.0),
-            Size::new(1376.5, 672.0),
-            Size::new(1376.75, 672.0),
+            Size::new(MIN_PANELS_WIDTH, 672.0),
+            Size::new(MIN_PANELS_WIDTH + 0.25, 672.0),
+            Size::new(MIN_PANELS_WIDTH + 0.5, 672.0),
+            Size::new(MIN_PANELS_WIDTH + 0.75, 672.0),
             Size::new(1493.5, 672.0),
             large,
         ] {
@@ -651,7 +658,7 @@ fn saved_panel_widths_restore_window_size_without_height_drift() {
         height: 880.0,
     };
     let size = Panels::window_size(window);
-    assert_eq!(size, Size::new(1792.5, window.height));
+    assert_eq!(size, Size::new(1776.5, window.height));
     let body = Size::new(size.width - 2.0 * BODY_PADDING, 832.0);
     let panels = Panels::new(window);
     assert_eq!(panels.widths(body), [310.0, 950.0, 500.5]);
@@ -702,13 +709,13 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
     assert!((MIN_LEFT_WIDTH..360.0).contains(&left));
     assert!((MIN_RIGHT_WIDTH..480.0).contains(&right));
 
-    let size = Size::new(MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING, 672.0);
+    let size = Size::new(MIN_PANELS_WIDTH, 672.0);
     panels.constrain(size);
     assert_eq!(panels.widths(size), [280.0, MIN_MAIN_WIDTH, 400.0]);
 
     let size = Size::new(1628.0, 772.0);
     panels.constrain(size);
-    assert_eq!(panels.widths(size), [280.0, 932.0, 400.0]);
+    assert_eq!(panels.widths(size), [280.0, 940.0, 400.0]);
 }
 
 fn test_window(debug: bool) -> Window {
@@ -753,6 +760,65 @@ fn test_window(debug: bool) -> Window {
         gui_config: Ok(gui),
         errors,
     }
+}
+
+#[test]
+fn only_switching_themes_starts_a_reveal() {
+    use pages::setting::Message as Setting;
+
+    let mut window = test_window(false);
+    let ready = || std::future::ready(());
+    let setting = |message| Message::MainPage(main::Message::Setting(message));
+    let selection = padnorm_core::plugins::PluginItemRef {
+        plugin: "4d6a812c-2fc9-48e5-9084-7288db269218".into(),
+        id: "violet".into(),
+    };
+    let previous = window.visible_palette();
+    let mut theme = padnorm_theme::Theme::default();
+    theme.blue = theme.warning;
+    drop(window.main_page.load_theme());
+    drop(window.update(
+        setting(Setting::loaded_theme(1, selection.clone(), theme)),
+        ready,
+    ));
+    assert_eq!(window.visible_palette(), previous);
+    assert!(matches!(
+        window.theme_change,
+        Some(ThemeChange::Capturing(_))
+    ));
+    let generation = window.main_page.theme().generation();
+    let refresh = || setting(Setting::RefreshTheme(generation));
+    let result = |request, theme| setting(Setting::ThemeRefreshed(request, Ok(Box::new(theme))));
+
+    // 截图尚未返回时收到连续通知，只追加一次求值，原截图仍能结束这次切换。
+    assert!(window.update(refresh(), ready).units() > 0);
+    for _ in 0..3 {
+        assert_eq!(window.update(refresh(), ready).units(), 0);
+    }
+    theme.radii.control = 12.0;
+    theme.motion.toggle_duration_ms = 35;
+    theme.text = theme.danger;
+    assert!(window.update(result(2, theme), ready).units() > 0);
+    drop(window.update(Message::ThemeFrame(generation, None), ready));
+    let current = window.visible_palette();
+    assert_eq!(current.radii, theme.radii);
+    assert_eq!(current.motion, theme.motion);
+    assert_eq!(current.text, previous.danger);
+    assert_eq!(window.update(result(3, theme), ready).units(), 0);
+    assert_eq!(window.visible_palette().revision(), current.revision());
+
+    theme.motion.popup_duration_ms = 0;
+    drop(window.update(refresh(), ready));
+    drop(window.update(result(4, theme), ready));
+    assert_eq!(window.visible_palette().motion, theme.motion);
+    assert!(window.theme_change.is_none());
+    drop(window.main_page.load_theme());
+    theme.background = theme.panel;
+    drop(window.update(setting(Setting::loaded_theme(5, selection, theme)), ready));
+    assert_eq!(window.visible_palette().background, previous.panel);
+    assert_eq!(window.main_page.theme().generation(), generation);
+    assert!(window.theme_change.is_none());
+    std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
 #[test]

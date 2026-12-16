@@ -1,4 +1,4 @@
-//! Lua 主题回调返回的配色和圆角覆盖。
+//! Lua 主题回调返回的完整外观覆盖。
 
 /// 主题只覆盖提供的外观字段，省略项继承宿主默认值。RGB 使用 0xRRGGBB 整数。
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -49,7 +49,35 @@ pub struct ThemeAppearance {
     pub danger: Option<u32>,
     /// 错误提示与危险操作的文字。
     pub danger_text: Option<u32>,
+    pub font_family: Option<String>,
     pub radii: ThemeRadii,
+    pub motion: ThemeMotion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Easing {
+    Linear,
+    EaseInOut,
+    EaseOutCubic,
+}
+
+/// 时长和周期均为毫秒。省略项沿用宿主默认值。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeMotion {
+    pub theme_duration_ms: Option<u32>,
+    pub theme_easing: Option<Easing>,
+    pub selection_duration_ms: Option<u32>,
+    pub selection_easing: Option<Easing>,
+    pub toggle_duration_ms: Option<u32>,
+    pub toggle_easing: Option<Easing>,
+    pub popup_duration_ms: Option<u32>,
+    pub popup_easing: Option<Easing>,
+    pub reorder_duration_ms: Option<u32>,
+    pub reorder_easing: Option<Easing>,
+    pub controller_flow_period_ms: Option<u32>,
+    pub controller_breath_period_ms: Option<u32>,
 }
 
 /// 控件圆角以逻辑像素为单位。各项可省略，值必须为有限非负数。

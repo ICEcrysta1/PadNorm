@@ -40,12 +40,15 @@
 ---@field directory string 插件目录。
 ---@field spawn fun(task: fun()) 启动后台任务，复位或停止时取消。
 ---@field sleep fun(ms: integer) 异步等待，供异步回调和后台任务使用。
----@field request_update fun() 用最近的输入重跑 process。
----@field warn fun(message: string) 提交警告。
----@field error fun(message: string) 抛出错误并终止会话。
+---@field error fun(message: string) 抛出错误。
 
 ---@class PadNorm.InputHost: PadNorm.Host
+---@field warn fun(message: string) 提交警告并继续执行。
+---@field request_update fun() 用最近的输入重跑 process。
 ---@field curves table<string, (fun(strength: number): number)?> 按已声明的轴 ID 索引，使用当前输入帧的曲线求值。
+
+---@class PadNorm.ThemeHost: PadNorm.Host
+---@field request_theme_update fun() 通知宿主在当前主题会话中重新调用 theme，连续通知可合并。
 
 ---@class PadNorm.ButtonState
 ---@field pressed boolean
@@ -163,7 +166,24 @@
 ---@field toggle? number
 ---@field track? number
 
---- 颜色格式为 0xRRGGBB。各项可省略，沿用宿主默认值。
+---@alias PadNorm.Easing "linear" | "ease_in_out" | "ease_out_cubic"
+
+--- 时长和周期均为非负整数毫秒。时长为 0 时立即完成，周期为 0 时停用对应动画。
+---@class PadNorm.ThemeMotion
+---@field theme_duration_ms? integer 切换主题时的全窗扩散。
+---@field theme_easing? PadNorm.Easing
+---@field selection_duration_ms? integer 分段按钮和导航选中项滑动。
+---@field selection_easing? PadNorm.Easing
+---@field toggle_duration_ms? integer 开关切换。
+---@field toggle_easing? PadNorm.Easing
+---@field popup_duration_ms? integer 操作菜单和下拉列表展开与收起。
+---@field popup_easing? PadNorm.Easing
+---@field reorder_duration_ms? integer 配置列表和曲线控制点换位。
+---@field reorder_easing? PadNorm.Easing
+---@field controller_flow_period_ms? integer 手柄流光一圈。
+---@field controller_breath_period_ms? integer 手柄呼吸一次。
+
+--- 颜色格式为 0xRRGGBB。每次返回完整覆盖表，省略项恢复宿主默认值。
 ---@class PadNorm.ThemeAppearance
 ---@field background? integer
 ---@field panel? integer
@@ -199,10 +219,12 @@
 ---@field warning_text? integer
 ---@field danger? integer
 ---@field danger_text? integer
+---@field font_family? string 已安装字体族，用户设置优先。
 ---@field radii? PadNorm.ThemeRadii
+---@field motion? PadNorm.ThemeMotion
 
 ---@class PadNorm.ThemePlugin
----@field theme fun(id: string, host: PadNorm.Host): PadNorm.ThemeAppearance 可异步。
+---@field theme fun(id: string, host: PadNorm.ThemeHost): PadNorm.ThemeAppearance 可异步。
 
 ---@class PadNorm.InputPlugin
 ---@field init fun(manifest: PadNorm.Manifest, host: PadNorm.InputHost) 首次运行或全局配置变化时初始化，可异步。
@@ -210,4 +232,4 @@
 ---@field process fun(input: PadNorm.InputFrame, now_ms: integer): PadNorm.OutputFrame 同步处理。时间从最近一次 Init 完成起计算。
 ---@field shutdown fun() 释放资源，可异步。
 ---@field language_changed? fun(language: PadNorm.Language, host: PadNorm.InputHost) 可异步。
----@field theme? fun(id: string, host: PadNorm.Host): PadNorm.ThemeAppearance 可异步。
+---@field theme? fun(id: string, host: PadNorm.ThemeHost): PadNorm.ThemeAppearance 可异步，使用独立主题会话。

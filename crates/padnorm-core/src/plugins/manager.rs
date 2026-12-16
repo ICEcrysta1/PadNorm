@@ -39,7 +39,7 @@ use crate::mapping::gamepad::Command;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
-fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
+pub(super) fn begin_operation() -> io::Result<MutexGuard<'static, ()>> {
     OPERATIONS
         .lock()
         .map_err(|error| io::Error::other(message::err_plugin_operation_lock(&Text::raw(error))))
@@ -242,6 +242,7 @@ fn installed_directory<'a>(
 }
 
 fn stop_plugin(path: &Path, commands: &mpsc::Sender<Command>, wake: &Wake) -> io::Result<()> {
+    super::runtime::stop_themes(path)?;
     let (complete, stopped) = mpsc::channel();
     commands
         .send(Command::StopPlugin {
