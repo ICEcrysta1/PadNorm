@@ -1,4 +1,4 @@
-//! 在手柄会话内独占 Linux evdev 事件，保持 SDL 的输入客户端可读。
+//! 接管期间独占 evdev 并隔离同一实体的 hidraw，保留 SDL 已打开的输入。
 
 use std::env;
 use std::ffi::CString;
@@ -6,13 +6,18 @@ use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io;
+use std::io::BufRead;
+use std::io::BufReader;
+use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::fd::FromRawFd;
 use std::os::fd::RawFd;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::Child;
 use std::process::Command;
+use std::process::Stdio;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::isolation::ErrorKind;
@@ -60,7 +65,7 @@ pub fn sync_persistent(
     previous: OwnedEntries,
     _: impl FnMut(&OwnedEntries) -> io::Result<()>,
 ) -> io::Result<OwnedEntries> {
-    // Linux 只在当前会话持有内核租约；退出后由内核解除，启动恢复时重新接管。
+    // 退出时内核解除 evdev 独占，授权子进程恢复 hidraw，启动恢复时重新接管。
     Ok(previous)
 }
 
@@ -72,7 +77,7 @@ pub fn run_internal_task_if_requested(_: Hooks) -> io::Result<bool> {
         return Ok(false);
     }
     // 只执行随程序编译的配置任务，不加载配置目录中的脚本或插件。
-    Err(Command::new("/bin/sh")
+    Err(Command::new("/bin/bash")
         .env_clear()
         .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
         .env("PKEXEC_UID", env::var_os("PKEXEC_UID").unwrap_or_default())
@@ -89,71 +94,32 @@ fn accessible(path: &Path, mode: libc::c_int) -> bool {
     unsafe { libc::access(path.as_ptr(), mode) == 0 }
 }
 
-pub fn authorize(pads: &mut Gamepads, device: &mut DeviceInfo) -> io::Result<bool> {
+pub fn authorize(
+    pads: &mut Gamepads,
+    device: &mut DeviceInfo,
+) -> io::Result<Option<Authorization>> {
     let node = DeviceNode::find(&device.id)?;
     let hid = node.hid();
-    let input = hid.is_some_and(|hid| {
-        fs::read_dir(hid.join("hidraw")).is_ok_and(|entries| {
-            entries.filter_map(Result::ok).any(|entry| {
-                !accessible(
-                    &Path::new("/dev").join(entry.file_name()),
-                    libc::R_OK | libc::W_OK,
-                )
-            })
-        })
-    }) || node
-        .event_paths()?
-        .iter()
-        .any(|path| !accessible(path, libc::R_OK));
+    let input = node
+        .hidraw_path()?
+        .is_some_and(|path| !accessible(&path, libc::R_OK | libc::W_OK))
+        || node
+            .event_paths()?
+            .iter()
+            .any(|path| !accessible(path, libc::R_OK));
     let output = virtual_usb::prepare().is_err()
         || !accessible(Path::new("/dev/uinput"), libc::W_OK)
         || !(accessible(Path::new("/run/vhci_hcd"), libc::W_OK)
             || accessible(Path::new("/run/vhci_hcd/port0"), libc::W_OK));
-    if !input && !output {
-        return Ok(true);
-    }
-    let mut command = Command::new("/usr/bin/pkexec");
-    command
-        .arg("--disable-internal-agent")
-        .arg(env::current_exe()?)
-        .arg(SETUP);
-    if input {
-        command.arg(
-            hid.and_then(Path::file_name)
-                .ok_or(io::ErrorKind::Unsupported)?,
-        );
-    } else {
-        command.arg("-");
-    }
-    if output {
-        command.arg("--virtual-output");
-    }
-    let mut request = || {
-        command
-            .output()
-            .map_err(|error| io::Error::new(error.kind(), format!("无法运行 pkexec：{error}")))
-    };
+    let request = || Authorization::start(&node, input, output);
     let result = if input {
         pads.with_closed(|error, _| error, request)?
     } else {
         request()?
     };
-    match result.status.code() {
-        Some(0) => {}
-        Some(126) => return Ok(false),
-        Some(127) => {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "未获得系统授权，请确认桌面的 polkit 认证代理正在运行",
-            ));
-        }
-        _ => {
-            return Err(io::Error::other(format!(
-                "配置手柄权限失败：{}",
-                String::from_utf8_lossy(&result.stderr).trim()
-            )));
-        }
-    }
+    let Some(authorization) = result else {
+        return Ok(None);
+    };
     if output {
         crate::input::prepare();
     }
@@ -168,7 +134,109 @@ pub fn authorize(pads: &mut Gamepads, device: &mut DeviceInfo) -> io::Result<boo
             .ok_or(io::ErrorKind::NotConnected)?
             .clone();
     }
-    Ok(true)
+    Ok(Some(authorization))
+}
+
+/// 子进程只随本次接管存活。配置完成后等待 SDL 重开，直到取得 evdev 独占才隔离 hidraw。
+pub struct Authorization(Option<Child>);
+
+impl Authorization {
+    fn start(node: &DeviceNode, input: bool, output: bool) -> io::Result<Option<Self>> {
+        let isolate = node.hidraw_path()?.is_some();
+        if !input && !output && !isolate {
+            return Ok(Some(Self(None)));
+        }
+        let mut command = Command::new("/usr/bin/pkexec");
+        command
+            .arg("--disable-internal-agent")
+            .arg(env::current_exe()?)
+            .arg(SETUP);
+        if input || isolate {
+            command.arg(
+                node.hid()
+                    .and_then(Path::file_name)
+                    .ok_or(io::ErrorKind::Unsupported)?,
+            );
+        } else {
+            command.arg("-");
+        }
+        if input {
+            command.arg("--input");
+        }
+        if output {
+            command.arg("--virtual-output");
+        }
+        if isolate {
+            command.arg("--hidraw");
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| io::Error::new(error.kind(), format!("无法运行 pkexec：{error}")))?;
+        match reply(&mut child) {
+            Ok(()) if isolate => Ok(Some(Self(Some(child)))),
+            Ok(()) => {
+                child.wait()?;
+                Ok(Some(Self(None)))
+            }
+            Err(error) => match child.wait()?.code() {
+                Some(126) => Ok(None),
+                Some(127) => Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "未获得系统授权，请确认桌面的 polkit 认证代理正在运行",
+                )),
+                _ => Err(error),
+            },
+        }
+    }
+
+    fn isolate(&mut self, node: &DeviceNode) -> io::Result<()> {
+        match (&mut self.0, node.hidraw_path()?) {
+            (None, None) => Ok(()),
+            (Some(child), Some(path)) => {
+                let proof = File::open(path)?;
+                writeln!(
+                    child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?,
+                    "{} {}",
+                    std::process::id(),
+                    proof.as_raw_fd()
+                )?;
+                // 拒绝隔离时先等子进程回滚，保留它返回的具体占用原因。
+                reply(child).inspect_err(|_| {
+                    let _ = self.finish();
+                })
+            }
+            _ => Err(io::ErrorKind::NotConnected.into()),
+        }
+    }
+
+    fn finish(&mut self) -> io::Result<()> {
+        // wait 先关闭标准输入。正常释放时等恢复结束，进程崩溃时内核也会关闭管道。
+        if let Some(mut child) = self.0.take()
+            && !child.wait()?.success()
+        {
+            return Err(io::Error::other("手柄授权任务异常退出"));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Authorization {
+    fn drop(&mut self) {
+        let _ = self.finish();
+    }
+}
+
+fn reply(child: &mut Child) -> io::Result<()> {
+    let mut line = String::new();
+    let stdout = child.stdout.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+    BufReader::new(stdout).read_line(&mut line)?;
+    match line.trim_end() {
+        "OK" => Ok(()),
+        "" => Err(io::Error::other("手柄授权任务未确认操作")),
+        message => Err(io::Error::other(message.to_owned())),
+    }
 }
 
 pub fn isolation_targets(id: &str) -> io::Result<Vec<String>> {
@@ -180,27 +248,52 @@ pub fn isolation_targets(id: &str) -> io::Result<Vec<String>> {
 pub fn takeover<T>(
     pads: &mut Gamepads,
     expected: &DeviceInfo,
+    authorization: Option<Authorization>,
     hooks: Hooks,
-    kind: OutputKind,
+    _: OutputKind,
     open: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<(HidingLease, T)> {
     let device = pads
         .device(&expected.id)
         .filter(|device| device.can_takeover)
         .ok_or(io::ErrorKind::NotConnected)?;
+    // 恢复已记忆的映射同样需要临时隔离，但不修改持久权限。
+    let source = DeviceNode::find(&device.id)?;
+    let hidraw = match authorization {
+        Some(task) => task,
+        None => {
+            Authorization::start(&source, false, false)?.ok_or(io::ErrorKind::PermissionDenied)?
+        }
+    };
     let mut lease = HidingLease {
         id: device.id.clone(),
         devices: Vec::new(),
+        hidraw,
     };
-    match lease.attach_output(pads, kind, open) {
+    let result = lease
+        .grab_inputs(&source)
+        .and_then(|()| lease.hidraw.isolate(&source))
+        .map_err(preparation_error)
+        .and_then(|()| open());
+    match result {
         Ok(output) => Ok((lease, output)),
         Err(error) => Err((hooks.cleanup)(error, lease.release())),
     }
 }
 
+fn preparation_error(error: io::Error) -> io::Error {
+    let kind = if error.raw_os_error() == Some(libc::EBUSY) {
+        ErrorKind::Busy
+    } else {
+        ErrorKind::PreparationFailed
+    };
+    Error::wrap(kind, error)
+}
+
 pub struct HidingLease {
     id: String,
     devices: Vec<Grab>,
+    hidraw: Authorization,
 }
 
 impl HidingLease {
@@ -210,19 +303,13 @@ impl HidingLease {
         _: OutputKind,
         open: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
-        self.grab_events().map_err(|error| {
-            let kind = if error.raw_os_error() == Some(libc::EBUSY) {
-                ErrorKind::Busy
-            } else {
-                ErrorKind::PreparationFailed
-            };
-            Error::wrap(kind, error)
-        })?;
+        // 切换输出时只刷新 evdev 清单，hidraw 隔离持续到会话释放。
+        let source = DeviceNode::find(&self.id).map_err(preparation_error)?;
+        self.grab_inputs(&source).map_err(preparation_error)?;
         open()
     }
 
-    fn grab_events(&mut self) -> io::Result<()> {
-        let source = DeviceNode::find(&self.id)?;
+    fn grab_inputs(&mut self, source: &DeviceNode) -> io::Result<()> {
         let paths = source.event_paths()?;
         let sdl_input = source.is_evdev().then_some(&source.path);
         if paths.is_empty() || sdl_input.is_some_and(|input| !paths.contains(input)) {
@@ -284,7 +371,9 @@ impl HidingLease {
         for mut device in self.devices.drain(..) {
             result = result.and(device.release());
         }
-        result.map_err(|error| Error::wrap(ErrorKind::RestoreFailed, error))
+        result
+            .and(self.hidraw.finish())
+            .map_err(|error| Error::wrap(ErrorKind::RestoreFailed, error))
     }
 }
 

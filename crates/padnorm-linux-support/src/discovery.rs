@@ -246,6 +246,27 @@ impl DeviceNode {
         matches!(self.source, Source::Evdev)
     }
 
+    /// 一个 HID 实例至多对应一个 hidraw 节点，编号与 evdev 无关。
+    pub(crate) fn hidraw_path(&self) -> io::Result<Option<PathBuf>> {
+        if !self.is_evdev() {
+            return Ok(Some(self.path.clone()));
+        }
+        let Some(hid) = self.hid() else {
+            return Ok(None);
+        };
+        let entries = match fs::read_dir(hid.join("hidraw")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
+        for entry in entries {
+            let path = Path::new(Source::Hidraw.entries()).join(entry?.file_name());
+            if Source::Hidraw.owns(&path) {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) fn event_paths(&self) -> io::Result<Vec<PathBuf>> {
         let origin = self
             .hid()

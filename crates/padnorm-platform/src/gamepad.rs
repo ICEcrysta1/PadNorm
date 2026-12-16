@@ -20,6 +20,8 @@ use crate::backend::hiding;
 
 pub struct Gamepads {
     active: Option<Active>,
+    #[cfg(target_os = "linux")]
+    authorization: Option<hiding::Authorization>,
     source: padnorm_sdl::Gamepads,
     inventory: Inventory,
     #[cfg(target_os = "windows")]
@@ -117,6 +119,8 @@ impl Gamepads {
     ) -> io::Result<Self> {
         Ok(Self {
             active: None,
+            #[cfg(target_os = "linux")]
+            authorization: None,
             source: discovery::open()?,
             inventory: Inventory::default(),
             #[cfg(target_os = "windows")]
@@ -189,10 +193,13 @@ impl Gamepads {
         }
     }
 
-    /// 只在用户主动接管时申请系统授权。授权可能令 SDL 重新选择输入接口。
+    /// 手动接管时一并配置缺失的权限。授权可能令 SDL 重新选择输入接口。
     pub fn authorize(&mut self, device: &mut DeviceInfo) -> io::Result<bool> {
         #[cfg(target_os = "linux")]
-        return hiding::authorize(&mut self.source, device);
+        {
+            self.authorization = hiding::authorize(&mut self.source, device)?;
+            Ok(self.authorization.is_some())
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = device;
@@ -218,7 +225,15 @@ impl Gamepads {
         {
             return Err(io::ErrorKind::NotConnected.into());
         }
-        let (lease, output) = hiding::takeover(&mut self.source, expected, hooks, kind, open)?;
+        let (lease, output) = hiding::takeover(
+            &mut self.source,
+            expected,
+            #[cfg(target_os = "linux")]
+            self.authorization.take(),
+            hooks,
+            kind,
+            open,
+        )?;
         let attached = self.attached(id, output)?;
         let _ = self.source.take_update_count(id);
         self.active = Some(Active {
