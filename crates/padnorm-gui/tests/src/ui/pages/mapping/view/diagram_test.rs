@@ -1632,18 +1632,26 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
         let (layout, links) = frame.presentation(size);
         diagram.frame = Some(frame);
-        // 圆键可能裁掉首个折点，接缝应沿实际绘制的线段采样。
-        let mut highlighted = highlighted_mesh_points(&links.overlay.mesh, palette.blue);
-        let [start_a, start_b, next_a, next_b] =
-            std::array::from_fn(|_| highlighted.next().unwrap());
-        let origin = start_a + (start_b - start_a) * 0.5;
-        let next = next_a + (next_b - next_a) * 0.5;
-        let direction = (next - origin) / origin.distance(next);
-        let origin = origin
-            + Vector::new(
-                (size.width - layout.size.width) / 2.0,
-                (size.height - layout.size.height) / 2.0,
-            );
+        // 圆键裁剪后首段可能短于采样范围，越过折点时沿下一段继续采样。
+        let offset = Vector::new(
+            (size.width - layout.size.width) / 2.0,
+            (size.height - layout.size.height) / 2.0,
+        );
+        let vertices: Vec<_> = highlighted_mesh_points(&links.overlay.mesh, palette.blue).collect();
+        let along = |mut distance: f32| {
+            for &[[a, b], [c, d]] in vertices.as_chunks::<2>().0.array_windows::<2>() {
+                let start = a + (b - a) * 0.5;
+                let end = c + (d - c) * 0.5;
+                let length = start.distance(end);
+                if distance <= length {
+                    let direction = (end - start) / length;
+                    let normal = Vector::new(-direction.y, direction.x);
+                    return (start + offset + direction * distance, normal);
+                }
+                distance -= length;
+            }
+            panic!("{selected:?} 引线长度不足以覆盖接缝采样范围");
+        };
         let mut view = diagram.view(
             palette,
             selected,
@@ -1677,13 +1685,12 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
                 (size.height * dpi).ceil() as u32,
             );
             let pixels = Headless::screenshot(&mut renderer, physical, dpi, palette.background);
-            let normal = Vector::new(-direction.y, direction.x);
             if selected == Selection::Button(GamepadButton::RightStick)
                 && size == SIZES[3]
                 && dpi == 2.0
             {
                 // 这里位于选中外圈描边的内半部，旧顺序会被绿色的普通轴引线覆盖。
-                let seam = origin - direction * 0.4;
+                let (seam, _) = along(-0.4);
                 let x = (seam.x * dpi).floor() as usize;
                 let y = (seam.y * dpi).floor() as usize;
                 let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
@@ -1694,9 +1701,9 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             }
             let samples: Vec<_> = (-5..=8)
                 .map(|step| {
+                    let (center, normal) = along(step as f32 / dpi);
                     (-1..=1).any(|across| {
-                        let point =
-                            origin + (direction * step as f32 + normal * across as f32) / dpi;
+                        let point = center + normal * (across as f32 / dpi);
                         let x = (point.x * dpi).floor() as usize;
                         let y = (point.y * dpi).floor() as usize;
                         let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];

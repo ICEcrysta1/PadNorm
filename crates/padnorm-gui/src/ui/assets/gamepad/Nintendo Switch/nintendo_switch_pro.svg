@@ -3,6 +3,7 @@
   <defs>
     <style>
       .outline { fill: none; stroke: #000; stroke-width: 3px; stroke-miterlimit: 10; }
+      #dpad polygon { fill: #000; }
       .detail { fill: none; stroke: #000; stroke-width: 1.5px; stroke-miterlimit: 10; }
     </style>
   </defs>
