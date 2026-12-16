@@ -231,7 +231,10 @@ impl Page {
         let session = self.theme.session.clone();
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
-            move |_| Ok(load_appearance(&gui_path, read(&gui_path)?, language, session.as_ref())),
+            move |_| {
+                let gui = read(&gui_path)?;
+                Ok(load_appearance(&gui_path, gui, language, session.as_ref()))
+            },
             move |result| Message::ThemeLoaded(request, result),
         )
     }
@@ -330,28 +333,28 @@ impl Page {
             }
             Message::ThemeLoaded(request, result) => {
                 if request == self.theme_request && !self.preferences.running() {
-                    let theme = result.and_then(|appearance| {
+                    let (selection, theme) = if let Ok(appearance) = result {
                         self.apply_saved_font(appearance.font);
                         // 后台只上报读取失败，主题求值失败仍随字体一起返回。
-                        appearance.theme.inspect_err(|error| {
-                            self.output.error(Category::Settings, error.clone());
-                        })
-                    });
-                    match theme {
-                        Ok((selection, theme)) => {
-                            if self.registry.is_some() && !self.theme_available(selection.as_ref())
-                            {
-                                return self.load_theme();
-                            }
-                            if self.draft_theme == self.saved_theme {
-                                self.draft_theme = selection.clone();
-                            }
-                            self.theme.select(selection.as_ref(), *theme);
-                            self.saved_theme = selection;
+                        let theme = appearance.theme.map_err(|error| {
+                            self.output.error(Category::Settings, error);
+                        });
+                        (appearance.selection, theme.ok())
+                    } else {
+                        (None, None)
+                    };
+                    if let Some(theme) = theme {
+                        if self.registry.is_some() && !self.theme_available(selection.as_ref()) {
+                            return self.load_theme();
                         }
-                        Err(_) => {
-                            self.theme.select(None, theme::Loaded::default());
+                        if self.draft_theme == self.saved_theme {
+                            self.draft_theme = selection.clone();
                         }
+                        self.theme.select(selection.as_ref(), *theme);
+                        self.saved_theme = selection;
+                    } else if self.theme.selection() != selection.as_ref() {
+                        // 目标改变才回退。当前主题求值失败时保留外观和会话，等待下次通知。
+                        self.theme.select(None, theme::Loaded::default());
                     }
                     self.theme_load = ThemeLoad::Idle;
                     return self.refresh_pending_theme();
@@ -397,7 +400,7 @@ impl Page {
                 let theme = appearance.and_then(|appearance| {
                     self.apply_saved_font(appearance.font);
                     self.draft_font.clone_from(&self.saved_font);
-                    appearance.theme
+                    appearance.theme.map(|theme| (appearance.selection, theme))
                 });
                 match theme {
                     Ok((selection, theme)) => {
@@ -643,9 +646,8 @@ fn load_appearance(
 fn applied_appearance(gui: GuiSettings, theme: io::Result<theme::Loaded>) -> Appearance {
     Appearance {
         font: gui.font,
-        theme: theme
-            .map(|theme| (gui.theme, Box::new(theme)))
-            .map_err(|error| to_text(&error)),
+        selection: gui.theme,
+        theme: theme.map(Box::new).map_err(|error| to_text(&error)),
     }
 }
 

@@ -14,7 +14,8 @@ use crate::ui::theme;
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Appearance {
     pub(in crate::ui) font: Option<String>,
-    pub(in crate::ui) theme: Result<(Option<PluginItemRef>, Box<theme::Loaded>), Text>,
+    pub(in crate::ui) selection: Option<PluginItemRef>,
+    pub(in crate::ui) theme: Result<Box<theme::Loaded>, Text>,
 }
 
 #[derive(Clone, Debug)]

@@ -26,7 +26,8 @@ fn applied(core: Settings, selection: Option<PluginItemRef>) -> Box<AppliedPrefe
 fn appearance(selection: Option<PluginItemRef>, font: Option<String>) -> Appearance {
     Appearance {
         font,
-        theme: Ok((selection, Box::default())),
+        selection,
+        theme: Ok(Box::default()),
     }
 }
 
@@ -40,10 +41,11 @@ impl Message {
             request,
             Ok(Appearance {
                 font: None,
-                theme: Ok((Some(selection), Box::new(theme::Loaded {
+                selection: Some(selection),
+                theme: Ok(Box::new(theme::Loaded {
                     theme,
                     session: None,
-                }))),
+                })),
             }),
         )
     }
@@ -198,6 +200,31 @@ fn newer_preferences_reject_stale_theme_loads() {
         Err("求值失败".into()),
     )));
     assert_eq!(page.theme.palette().radii, updated.radii);
+    // 其他插件操作触发重新加载时，当前主题求值失败也不能丢掉等待中的刷新通知。
+    let previous = page.theme.palette();
+    drop(page.load_theme());
+    assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
+    let request = page.theme_request;
+    let failed = |gui| {
+        let appearance = applied_appearance(gui, Err(io::Error::other("主题求值失败")));
+        Message::ThemeLoaded(request, Ok(appearance))
+    };
+    // 同一次读取若发现磁盘上已切换主题，加载失败应回退，并丢弃旧主题的通知。
+    let mut switched = page.clone();
+    let mut other = gui.clone();
+    other.theme = Some(selections[1].clone());
+    assert_eq!(switched.update(failed(other)).units(), 0);
+    assert_eq!(switched.theme.selection(), None);
+    let retry = page.update(failed(gui.clone()));
+    assert_eq!(page.theme.palette(), previous);
+    assert_eq!(page.theme.generation(), generation);
+    assert!(retry.units() > 0);
+    updated.radii.panel = 9.0;
+    drop(page.update(Message::ThemeRefreshed(
+        page.theme_request,
+        Ok(Box::new(updated)),
+    )));
+    assert_eq!(page.theme.palette().radii, updated.radii);
     assert_eq!(page.draft_theme.as_ref(), Some(&selections[1]));
     assert_eq!(page.theme.selection(), Some(&selections[0]));
     assert!(page.update(Message::RefreshTheme(generation)).units() > 0);
@@ -281,6 +308,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
         page.theme_request,
         Ok(Appearance {
             font: gui.font,
+            selection: gui.theme,
             theme: Err("插件主题求值失败".into()),
         }),
     )));
