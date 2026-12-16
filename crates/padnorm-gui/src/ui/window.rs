@@ -85,11 +85,13 @@ fn clamp_widths(mut window: WindowLayout) -> WindowLayout {
 // 绘制线程一次读取即得一致快照，不会撞上「标志已翻转、代数尚未递增」的中间态。
 static BACKGROUND: AtomicU64 = AtomicU64::new(0);
 
-/// 将应用可见性与平台缩放状态交给 SVG 动画。
+/// 移动窗口与进入后台共用暂停计时，缩放时继续绘制。
 pub(super) fn svg_animation_status() -> iced_controls::graphics::AnimationStatus {
-    let value = BACKGROUND.load(Ordering::Relaxed);
+    let background = BACKGROUND.load(Ordering::Relaxed);
+    let (movement, moving) = padnorm_platform::window::move_state();
+    // 任一来源的切换都要留下记录，即使暂停和恢复之间没有重绘。
     iced_controls::graphics::AnimationStatus {
-        background: (value, value & 1 == 1),
+        background: (background.wrapping_add(movement), background & 1 == 1 || moving),
         resizing: padnorm_platform::window::resize_state(),
     }
 }

@@ -234,12 +234,12 @@ fn software_image(
     })
 }
 
-/// 宿主可按窗口可见性暂停动画，或在交互式缩放中限制长帧的相位步进。
+/// 宿主可在窗口进入后台或移动时暂停动画，交互式缩放时限制长帧的相位步进。
 #[derive(Clone, Copy, Default)]
 pub struct AnimationStatus {
-    /// 代数在每次后台状态实际切换时递增，即使期间没有收到重绘。
+    /// 暂停代数与当前是否暂停。即使期间没有重绘，恢复时也要更新代数。
     pub background: (u64, bool),
-    /// 代数在每次拖动状态实际切换时递增。
+    /// 缩放代数与当前是否正在缩放。
     pub resizing: (u64, bool),
 }
 
@@ -251,21 +251,18 @@ pub(super) struct HighlightPatch {
 }
 
 pub(super) struct FlowAnimation {
-    start: Instant,
     last_frame: Instant,
     status: Option<AnimationStatus>,
-    pub(super) elapsed: f32,
+    pub(super) elapsed: Duration,
     software_image: RefCell<Option<SoftwareImage>>,
 }
 
 impl Default for FlowAnimation {
     fn default() -> Self {
-        let now = Instant::now();
         Self {
-            start: now,
-            last_frame: now,
+            last_frame: Instant::now(),
             status: None,
-            elapsed: 0.0,
+            elapsed: Duration::ZERO,
             software_image: RefCell::default(),
         }
     }
@@ -277,15 +274,16 @@ impl FlowAnimation {
         if status.background.1 {
             return false;
         }
-        if previous.background.0 != status.background.0 {
-            self.start = now - Duration::from_secs_f32(self.elapsed);
-        } else if status.resizing.1 || previous.resizing.0 != status.resizing.0 {
-            // 拖窗循环偶尔延迟呈现。在拖动和松手后的第一帧吸收过长间隔。
-            let gap = now.saturating_duration_since(self.last_frame);
-            self.start += gap.saturating_sub(Duration::from_millis(2 * REDRAW_INTERVAL_MS));
-        }
-        self.elapsed = now.saturating_duration_since(self.start).as_secs_f32();
+        let gap = now.saturating_duration_since(self.last_frame);
         self.last_frame = now;
+        self.elapsed += if previous.background.0 != status.background.0 {
+            // 跨过暂停的首帧沿用上一帧的位置和亮度。
+            Duration::ZERO
+        } else if status.resizing.1 || previous.resizing.0 != status.resizing.0 {
+            gap.min(Duration::from_millis(2 * REDRAW_INTERVAL_MS))
+        } else {
+            gap
+        };
         true
     }
 }
@@ -323,6 +321,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
 
     fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
         let style = self.style;
+        let elapsed = state.elapsed.as_secs_f32();
         FlowPrimitive {
             map: self.map.clone(),
             mask: self.mask.clone(),
@@ -333,14 +332,13 @@ impl<Message> shader::Program<Message> for FlowProgram {
             phase: if style.flow_period.is_zero() {
                 0.0
             } else {
-                (state.elapsed / style.flow_period.as_secs_f32()).fract()
+                (elapsed / style.flow_period.as_secs_f32()).fract()
             },
             breath: if style.flow.a > 0.0 && !style.breath_period.is_zero() {
                 BREATH_BASE
                     + BREATH_AMPLITUDE
-                        * (state.elapsed * std::f32::consts::TAU
-                            / style.breath_period.as_secs_f32())
-                        .sin()
+                        * (elapsed * std::f32::consts::TAU / style.breath_period.as_secs_f32())
+                            .sin()
             } else {
                 1.0
             },

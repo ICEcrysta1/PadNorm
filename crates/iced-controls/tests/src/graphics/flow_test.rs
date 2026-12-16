@@ -10,12 +10,12 @@ use super::super::glow::silhouette;
 use super::*;
 
 #[test]
-fn flow_freezes_in_background_and_resumes_when_visible() {
+fn flow_resumes_at_the_frozen_phase_with_or_without_redraws_during_pause() {
     let mut flow = FlowAnimation::default();
-    let start = flow.start;
+    let start = flow.last_frame;
     assert!(flow.advance(start + Duration::from_secs(1), AnimationStatus::default()));
     let frozen = flow.elapsed;
-    // 后台期间没有重绘。恢复首帧须从冻结相位续播。
+    // 整次拖窗都没有重绘，松手首帧应保持原位。
     let restored = start + Duration::from_secs(10);
     let mut status = AnimationStatus {
         background: (2, false),
@@ -24,43 +24,47 @@ fn flow_freezes_in_background_and_resumes_when_visible() {
     assert!(flow.advance(restored, status));
     assert_eq!(flow.elapsed, frozen);
     assert!(flow.advance(restored + Duration::from_millis(16), status));
-    assert!(flow.elapsed > frozen);
+    assert_eq!(flow.elapsed, frozen + Duration::from_millis(16));
+    // 暂停期间收到重绘也不能推进，恢复时仍要丢弃剩余间隔。
     let before = flow.elapsed;
     status.background = (3, true);
     assert!(!flow.advance(restored + Duration::from_millis(100), status));
+    assert_eq!(flow.elapsed, before);
+    status.background = (4, false);
+    assert!(flow.advance(restored + Duration::from_secs(3), status));
     assert_eq!(flow.elapsed, before);
 }
 
 #[test]
 fn flow_advances_under_foreground_load() {
     let mut flow = FlowAnimation::default();
-    let start = flow.start;
+    let start = flow.last_frame;
     let status = AnimationStatus::default();
     // 前台慢帧仍按实际用时推进。
     for elapsed in [0, 200, 400] {
         assert!(flow.advance(start + Duration::from_millis(elapsed), status));
-        assert!((flow.elapsed - elapsed as f32 / 1000.0).abs() < 0.001);
+        assert_eq!(flow.elapsed, Duration::from_millis(elapsed));
     }
 }
 
 #[test]
 fn flow_does_not_catch_up_on_a_delayed_resize_frame() {
     let mut flow = FlowAnimation::default();
-    let start = flow.start;
+    let start = flow.last_frame;
     let mut status = AnimationStatus::default();
     assert!(flow.advance(start, status));
     let dragging = start + Duration::from_millis(600);
     status.resizing = (1, true);
     assert!(flow.advance(dragging, status));
-    assert!((flow.elapsed - 0.032).abs() < 0.001);
+    assert_eq!(flow.elapsed, Duration::from_millis(32));
     assert!(flow.advance(dragging + Duration::from_millis(16), status));
-    assert!((flow.elapsed - 0.048).abs() < 0.001);
+    assert_eq!(flow.elapsed, Duration::from_millis(48));
     let released = dragging + Duration::from_millis(500);
     status.resizing = (2, false);
     assert!(flow.advance(released, status));
-    assert!((flow.elapsed - 0.080).abs() < 0.001);
+    assert_eq!(flow.elapsed, Duration::from_millis(80));
     assert!(flow.advance(released + Duration::from_millis(200), status));
-    assert!((flow.elapsed - 0.280).abs() < 0.001);
+    assert_eq!(flow.elapsed, Duration::from_millis(280));
 }
 
 #[test]
