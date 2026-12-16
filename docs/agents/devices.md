@@ -24,7 +24,7 @@ crates/
 │   └── tests/src/devices_test.rs    延迟初始化、虚拟手柄热插拔、控件事件、触摸板、传感器及连接方式变化时的电量显示
 ├── padnorm-platform/src/
 │   ├── lib.rs                       按编译目标提供设备发现、实体隔离、虚拟输出和输入提交接口
-│   └── gamepad.rs                   按平台路径规则查询设备记录、发布实体清单、选择恢复候选、统一接管、分派当前连接的采样、切换输出、震动续期及震动和灯色的失败重试
+│   └── gamepad.rs                   按平台路径规则查询设备记录、发布实体清单、选择恢复候选、统一接管、检查隔离监护、分派当前连接的采样、切换输出、震动续期及震动和灯色的失败重试
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、按本地 USB/IP 服务和总线核对主控端口及输出接口、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
@@ -34,7 +34,7 @@ crates/
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
 │   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型、虚拟设备过滤及同一实体的 hidraw 与 evdev 隔离清单
-│   ├── hiding.rs                    polkit 临时授权、残留状态恢复、SDL 接口重选及 evdev 与 hidraw 隔离租约
+│   ├── hiding.rs                    polkit 临时授权、授权进程监测与残留状态恢复、SDL 接口重选及 evdev 与 hidraw 隔离租约
 │   ├── permissions.sh               内嵌的 Linux 授权任务，管理临时 ACL 和 udev 规则、回环 USB/IP 挂接及退出清理
 │   ├── input.rs                     通过匿名套接字交付 uinput 虚拟键鼠句柄，提交 evdev 键码与相对事件
 │   ├── virtual_usb.rs               发布虚拟端点并通过当前授权会话挂接 USB/IP
@@ -61,7 +61,7 @@ crates/padnorm-core/src/mapping/gamepad/
 │   ├── error.rs                      设备运行、虚拟端点及原生协议错误，保留消息标识、字段及原始错误
 │   ├── runtime/
 │   │   ├── mod.rs                    设备运行时模块声明与导出
-│   │   ├── worker.rs                 消费平台推送的清单和样本、按输入型号应用映射并解析默认输出、启停映射会话和统计耗时
+│   │   ├── worker.rs                 消费平台推送的清单和样本、按输入型号应用映射并解析默认输出、启停映射会话、监护中断时停止映射和统计耗时
 │   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
 │   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、电池状态、已记忆设备和插件状态的变更及结构化错误，同一连接中的未知读数保留最近有效状态
 │   ├── session.rs                    绑定平台首帧和虚拟输出、切换失败回退与转发反馈

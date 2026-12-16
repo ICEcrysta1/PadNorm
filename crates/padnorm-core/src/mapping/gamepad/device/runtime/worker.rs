@@ -112,6 +112,10 @@ pub(crate) fn run(
         if should_stop() {
             break;
         }
+        // 配置切换、实体采样和静止时的定时映射都要在监护有效时执行。
+        if let Err(error) = runtime.pads.check_isolation() {
+            let _ = runtime.close_active(Some(hiding::device_error(error)));
+        }
         // 只在完整报告之间应用同型号配置，切换界面不会改动另一型号的实际映射。
         for next in mapping_updates.try_iter() {
             runtime.apply_update(next);
@@ -560,7 +564,11 @@ impl Runtime {
         );
         let phase = match &result {
             Ok(()) => Phase::Released,
-            Err(error) => Phase::Failed(to_text(error)),
+            Err(error) => {
+                // 恢复权限引起的重枚举不能触发同一设备再次自动接管。
+                self.record_attempt(id.clone());
+                Phase::Failed(to_text(error))
+            }
         };
         self.status.set_session(&id, phase, None);
         result

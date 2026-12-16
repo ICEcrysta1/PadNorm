@@ -127,6 +127,12 @@ impl Gamepads {
         })
     }
 
+    pub fn check_isolation(&self) -> io::Result<()> {
+        self.active
+            .as_ref()
+            .map_or(Ok(()), |active| active.lease.check_isolation())
+    }
+
     /// 同一路径重新到达或切换布局都属于新连接，不能继续向旧会话投递事件。
     pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, RawInput)) -> Changes {
         // 先发布平台已确认的实体，自动接管完成或放弃后再由 SDL 发布完整清单。

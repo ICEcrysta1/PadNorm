@@ -468,12 +468,22 @@ pub struct HidingLease {
 }
 
 impl HidingLease {
+    pub fn check_isolation(&self) -> io::Result<()> {
+        // 租约持有监护进程句柄，零超时检查不会阻塞采样。
+        match unsafe { WaitForSingleObject(self.guardian.as_raw_handle(), 0) } {
+            WAIT_TIMEOUT => Ok(()),
+            WAIT_FAILED => Err(io::Error::last_os_error()),
+            _ => Err(HidHideError::IsolationAck.into()),
+        }
+    }
+
     pub fn attach_output<T>(
         &mut self,
         pads: &mut Gamepads,
         kind: OutputKind,
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
+        self.check_isolation()?;
         let open = || crate::virtual_usb::attach(kind, open);
         if self.transport.output_first(kind) {
             self.attach_before_resume(pads, open)

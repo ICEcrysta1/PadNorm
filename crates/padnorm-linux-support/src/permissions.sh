@@ -97,6 +97,10 @@ fi
 cleanup() {
     trap - EXIT
     trap '' HUP INT TERM PIPE
+    # 先通知主进程停止映射，再恢复实体设备的访问权限。
+    exec 3>&-
+    # 正常释放时已收到 EOF。信号中断时短暂等待主进程关闭控制端，不能无限阻塞清理。
+    read -r -t 1 -n 1 _ || :
     restore && rmdir "$state" || exit 1
 }
 trap cleanup EXIT

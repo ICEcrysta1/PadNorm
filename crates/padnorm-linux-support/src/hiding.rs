@@ -9,6 +9,7 @@ use std::io;
 use std::io::BufRead;
 use std::io::BufReader;
 use std::io::Write;
+use std::os::fd::AsFd;
 use std::os::fd::AsRawFd;
 use std::os::fd::FromRawFd;
 use std::os::fd::OwnedFd;
@@ -19,7 +20,9 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Child;
 use std::process::Command;
+use std::process::ExitStatus;
 use std::process::Stdio;
+use std::time::Duration;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::isolation::ErrorKind;
@@ -67,6 +70,11 @@ pub fn sync_persistent(
     previous: OwnedEntries,
     _: impl FnMut(&OwnedEntries) -> io::Result<()>,
 ) -> io::Result<OwnedEntries> {
+    recover_if_needed().map_err(|error| Error::wrap(ErrorKind::RestoreFailed, error))?;
+    Ok(previous)
+}
+
+fn recover_if_needed() -> io::Result<()> {
     // 授权子进程持有目录锁。只有上次清理未完成、且没有活动会话时才请求恢复。
     let path = format!("/run/padnorm-lease-{}", rustix::process::getuid().as_raw());
     match File::open(path) {
@@ -74,19 +82,21 @@ pub fn sync_persistent(
             drop(directory);
             let result = helper()?.arg("--recover").output()?;
             if !result.status.success() {
-                return Err(Error::wrap(
-                    ErrorKind::RestoreFailed,
-                    io::Error::other(format!(
-                        "未能恢复上次接管的权限：{}",
-                        String::from_utf8_lossy(&result.stdout).trim()
-                    )),
-                ));
+                let detail = String::from_utf8_lossy(&result.stdout);
+                return Err(io::Error::other(format!(
+                    "未能恢复手柄权限，下次启动时将重试（{}）",
+                    if detail.trim().is_empty() {
+                        "未获得授权或恢复任务中断"
+                    } else {
+                        detail.trim()
+                    }
+                )));
             }
         }
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
-    Ok(previous)
+    Ok(())
 }
 
 const SETUP: &str = "--configure-linux-gamepad";
@@ -216,10 +226,6 @@ impl Authorization {
     }
 
     fn ensure_isolated(&mut self, node: &DeviceNode) -> io::Result<()> {
-        // 输出切换和失败回退都复用当前租约，监护进程消失时禁止再次挂接。
-        if self.child.try_wait()?.is_some() {
-            return Err(io::ErrorKind::NotConnected.into());
-        }
         if self.devices.is_some() {
             return Ok(());
         }
@@ -238,13 +244,10 @@ impl Authorization {
         reply(&mut self.child)
     }
 
-    fn finish(&mut self) -> io::Result<()> {
+    fn finish(&mut self) -> io::Result<ExitStatus> {
         self.devices = None;
         let _ = self.control.shutdown(std::net::Shutdown::Write);
-        if !self.child.wait()?.success() {
-            return Err(io::Error::other("未能完全恢复手柄权限，下次启动时将重试"));
-        }
-        Ok(())
+        self.child.wait()
     }
 }
 
@@ -310,12 +313,30 @@ pub struct HidingLease {
 }
 
 impl HidingLease {
+    pub fn check_isolation(&self) -> io::Result<()> {
+        // 应答只在同步请求期间出现。其余时间管道可读意味着授权任务已经出错或开始清理。
+        let stdout = self
+            .authorization
+            .child
+            .stdout
+            .as_ref()
+            .ok_or(io::ErrorKind::BrokenPipe)?;
+        if crate::wait::wait_readable(stdout.as_fd(), Duration::ZERO)? {
+            return Err(Error::wrap(
+                ErrorKind::IsolationUnconfirmed,
+                io::Error::other("手柄授权任务已中断"),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn attach_output<T>(
         &mut self,
         _: &mut Gamepads,
         _: OutputKind,
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
+        self.check_isolation()?;
         // 切换输出时只刷新 evdev 清单，hidraw 隔离持续到会话释放。
         let source = DeviceNode::find(&self.id).map_err(preparation_error)?;
         self.grab_inputs(&source)
@@ -386,8 +407,16 @@ impl HidingLease {
         for mut device in self.devices.drain(..) {
             result = result.and(device.release());
         }
+        // 先关闭键鼠句柄并等待原任务退出。只有清理未完成才再次请求授权，析构不重复弹窗。
+        let restored = self.authorization.finish().and_then(|status| {
+            if status.success() {
+                Ok(())
+            } else {
+                recover_if_needed()
+            }
+        });
         result
-            .and(self.authorization.finish())
+            .and(restored)
             .map_err(|error| Error::wrap(ErrorKind::RestoreFailed, error))
     }
 }
