@@ -103,6 +103,8 @@ fn newer_preferences_reject_stale_theme_loads() {
             output.clone(),
         );
         page.set_registry(registry.clone());
+        drop(page.load_theme());
+        let request = page.theme_request;
         drop(page.update(Message::Theme(Some(selections[1].clone()))));
         drop(page.update(if reload {
             Message::Reload
@@ -110,8 +112,7 @@ fn newer_preferences_reject_stale_theme_loads() {
             Message::Save
         }));
         // 插件操作在保存期间完成，等保存结束后再读取最新选择。
-        drop(page.load_theme());
-        let request = page.theme_request;
+        assert_eq!(page.load_theme().units(), 0);
         let result = Ok(applied(
             preferences(page.saved.clone(), page.saved_language, true),
             Some(selections[1].clone()),
@@ -551,11 +552,12 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
 
     // 脏草稿：用户改了语言未保存；外部变更全局应用新语言但保留草稿。
     page.draft_language = Language::ZhHans;
-    drop(page.update(external_synced(preferences(
+    let task = page.update(external_synced(preferences(
         Sources::default(),
         Language::Ja,
         true,
-    ))));
+    )));
+    assert_eq!(task.units(), 0);
     assert_eq!(page.saved_language, Language::Ja);
     assert_eq!(page.draft_language, Language::ZhHans);
     assert_eq!(padnorm_i18n::language(), Language::Ja);

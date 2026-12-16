@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unreadable_capabilities) => { "지원 기능을 읽을 수 없습니다" };
     (plugin_integration_status) => { "연동 상태" };
     (plugin_available_in_mapping) => { "버튼 매핑에서 선택 가능" };
-    (plugin_available_in_themes) => { "설정에서 색상 테마를 선택할 수 있습니다" };
+    (plugin_available_in_themes) => { "설정에서 테마를 선택할 수 있습니다" };
     (plugin_identity_hint) => { "GUID와 컨트롤 ID로 설정 관리" };
     (plugin_disabled) => { "비활성" };
     (plugin_running) => { "실행 중" };
@@ -289,12 +289,12 @@ macro_rules! message {
     (settings_other) => { "기타" };
     (settings_interface_language) => { "인터페이스 언어" };
     (settings_interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
-    (settings_color_theme) => { "색상 테마" };
+    (settings_interface_theme) => { "화면 테마" };
     (settings_default_theme) => { "기본 테마" };
-    (settings_color_theme_hint) => { "인터페이스 색상 구성을 선택합니다" };
+    (settings_interface_theme_hint) => { "테마에 따라 색상, 모서리, 애니메이션 및 글꼴이 바뀝니다" };
     (settings_interface_font) => { "인터페이스 글꼴" };
-    (settings_default_font) => { "기본 글꼴" };
-    (settings_interface_font_hint) => { "시스템에 설치된 글꼴 중에서 선택합니다" };
+    (settings_follow_theme) => { "테마 글꼴 사용" };
+    (settings_interface_font_hint) => { "시스템 글꼴을 선택하면 테마 글꼴보다 우선합니다" };
     (settings_status_reloading) => { "다시 불러오는 중…" };
     (settings_status_dirty) => { "적용할 변경 사항 있음" };
     (settings_status_loading_sources) => { "저장소를 불러오는 중…" };
@@ -449,9 +449,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "플러그인 작업 프로세스의 디렉터리가 없습니다" };
     (err_plugin_worker_endpoint) => { "플러그인 작업 프로세스의 연결 엔드포인트가 없습니다" };
     (err_plugin_missing_start) => { "플러그인 시작 메시지가 없습니다" };
-    (err_theme_unavailable) => { "색상 테마 {}을 사용할 수 없습니다" };
+    (err_theme_unavailable) => { "테마 {}을 사용할 수 없습니다" };
     (err_theme_duplicate) => { "플러그인 {}의 테마 ID 중복: {}" };
-    (err_plugin_unexpected_theme) => { "입력 처리 세션이 테마 색상을 반환했습니다" };
+    (err_plugin_unexpected_theme) => { "입력 세션이 테마 데이터를 반환했습니다" };
     (err_plugin_duplicate_start) => { "플러그인 시작 요청이 중복되었습니다" };
     (err_plugin_curve_argument) => { "curve(strength)에는 유한한 숫자가 필요합니다" };
     (err_plugin_curve_unavailable) => { "곡선을 사용할 수 없습니다" };

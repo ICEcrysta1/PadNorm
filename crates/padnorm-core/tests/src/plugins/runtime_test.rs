@@ -56,7 +56,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
             return { theme = function(id, host)
                 assert(id == 'violet')
                 assert(host.config.dark == true)
-                assert(host.request_update == nil)
+                assert(host.request_update == nil and host.warn == nil)
                 if not started then
                     started = true
                     host.spawn(function()
@@ -362,6 +362,7 @@ fn language_changes_reach_idle_plugin_without_restarting() {
     runtime.workers[0]
         .as_ref()
         .unwrap()
+        .channel
         .requests
         .try_send(Request::Start(
             registry.manifests[0].clone(),

@@ -153,7 +153,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::settings_persistent_mapping(),
             message::settings_restore_mapping(),
             message::settings_interface_language(),
-            message::settings_color_theme(),
+            message::settings_interface_theme(),
             message::settings_default_theme(),
             message::other_configuration_output_mode(),
             default_output.as_str(),
@@ -188,7 +188,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_label = text
                 .0
                 .iter()
-                .find(|(label, _)| label == message::settings_color_theme())
+                .find(|(label, _)| label == message::settings_interface_theme())
                 .unwrap()
                 .1;
             let language_value = text
@@ -223,7 +223,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let theme_hint = text
                 .0
                 .iter()
-                .find(|(label, _)| label == message::settings_color_theme_hint())
+                .find(|(label, _)| label == message::settings_interface_theme_hint())
                 .unwrap()
                 .1;
             assert_eq!(

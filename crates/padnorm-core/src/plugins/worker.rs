@@ -11,7 +11,6 @@ use padnorm_message::message;
 use padnorm_platform::process::connect_worker;
 use tokio::sync::mpsc;
 
-use super::lua::Notification;
 use super::lua::Session;
 use super::protocol::ipc::Request;
 use super::protocol::ipc::Response;
@@ -61,7 +60,7 @@ pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Re
                     if !manifest.themes.iter().any(|theme| theme.id == id) {
                         return Err(message::err_theme_unavailable(&id).into());
                     }
-                    let mut session = Session::load(directory, output, "request_theme_update")?;
+                    let mut session = Session::load_theme(directory, output)?;
                     loop {
                         // 主题求值失败不清空脚本状态，后台任务仍可通知宿主重试。
                         let appearance = session.theme(&id, &configuration, language).await
@@ -82,10 +81,9 @@ pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Re
                                     Some(Err(error)) => return Err(error.into()),
                                     Some(Ok(_)) => return Err(message::err_plugin_duplicate_start().into()),
                                 },
-                                notification = session.notification() => {
-                                    if let Notification::UpdateRequested = notification? {
-                                        send_message(&mut writer, &Response::Event(WorkerEvent::UpdateRequested)).await?;
-                                    }
+                                update = session.wait_for_update() => {
+                                    update?;
+                                    send_message(&mut writer, &Response::Event(WorkerEvent::UpdateRequested)).await?;
                                 }
                             }
                         }
@@ -97,7 +95,7 @@ pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Re
                 }
                 _ => return Err(message::err_plugin_missing_start().into()),
             };
-            let mut session = Session::load(directory, output, "request_update")?;
+            let (mut session, mut warnings) = Session::load_input(directory, output)?;
             loop {
                 // Init 与重配共用执行入口，Lua 时钟从本次回调完成时起算。
                 session.init(&manifest, &configuration, language).await?;
@@ -106,12 +104,13 @@ pub(crate) fn run(directory: &Path, endpoint: &OsStr, output: &Output) -> io::Re
                 configuration = loop {
                     let command = tokio::select! {
                         command = commands.recv() => command,
-                        notification = session.notification() => {
-                            let response = match notification? {
-                                Notification::Warning(warning) => Response::Warning(warning),
-                                Notification::UpdateRequested => Response::Event(WorkerEvent::UpdateRequested),
-                            };
-                            send_message(&mut writer, &response).await?;
+                        Some(warning) = warnings.recv() => {
+                            send_message(&mut writer, &Response::Warning(warning)).await?;
+                            continue;
+                        }
+                        update = session.wait_for_update() => {
+                            update?;
+                            send_message(&mut writer, &Response::Event(WorkerEvent::UpdateRequested)).await?;
                             continue;
                         }
                     };

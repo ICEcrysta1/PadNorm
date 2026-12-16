@@ -253,7 +253,7 @@ macro_rules! message {
     (plugin_unreadable_capabilities) => { "Déclaration des fonctions illisible" };
     (plugin_integration_status) => { "État de l'intégration" };
     (plugin_available_in_mapping) => { "Disponible dans l'affectation des boutons" };
-    (plugin_available_in_themes) => { "Les thèmes de couleurs sont disponibles dans les paramètres" };
+    (plugin_available_in_themes) => { "Choisissez un thème dans les paramètres" };
     (plugin_identity_hint) => { "Paramètres gérés par GUID et ID de commande" };
     (plugin_disabled) => { "Désactivé" };
     (plugin_running) => { "En cours d'exécution" };
@@ -289,12 +289,12 @@ macro_rules! message {
     (settings_other) => { "Autres" };
     (settings_interface_language) => { "Langue de l'interface" };
     (settings_interface_language_hint) => { "Langue de l'interface et des messages" };
-    (settings_color_theme) => { "Thème de couleurs" };
+    (settings_interface_theme) => { "Thème de l’interface" };
     (settings_default_theme) => { "Thème par défaut" };
-    (settings_color_theme_hint) => { "Choisir les couleurs de cette interface" };
+    (settings_interface_theme_hint) => { "Couleurs, arrondis, animations et police du thème" };
     (settings_interface_font) => { "Police de l’interface" };
-    (settings_default_font) => { "Police par défaut" };
-    (settings_interface_font_hint) => { "Choisir parmi les polices installées sur le système" };
+    (settings_follow_theme) => { "Police du thème" };
+    (settings_interface_font_hint) => { "Une police système remplace celle du thème" };
     (settings_status_reloading) => { "Rechargement…" };
     (settings_status_dirty) => { "Modifications en attente" };
     (settings_status_loading_sources) => { "Chargement des dépôts…" };
@@ -449,9 +449,9 @@ macro_rules! message {
     (err_plugin_worker_directory) => { "Le dossier du processus de travail du plugin est manquant" };
     (err_plugin_worker_endpoint) => { "Le point de connexion du processus de travail du plugin est manquant" };
     (err_plugin_missing_start) => { "Message de démarrage du plugin manquant" };
-    (err_theme_unavailable) => { "Le thème de couleurs {} est indisponible" };
+    (err_theme_unavailable) => { "Le thème {} est indisponible" };
     (err_theme_duplicate) => { "ID de thème en double dans le plugin {} : {}" };
-    (err_plugin_unexpected_theme) => { "Une session de traitement des entrées a renvoyé des couleurs de thème" };
+    (err_plugin_unexpected_theme) => { "Une session de saisie a renvoyé des données de thème" };
     (err_plugin_duplicate_start) => { "Demande de démarrage du plugin en double" };
     (err_plugin_curve_argument) => { "curve(strength) exige un nombre fini" };
     (err_plugin_curve_unavailable) => { "Courbe indisponible" };

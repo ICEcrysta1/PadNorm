@@ -33,11 +33,6 @@ type CurveStates = BTreeMap<String, Rc<RefCell<Option<Arc<AxisConfig>>>>>;
 // 未选择的按钮和缺失的输入统一映射为 Lua nil。
 const LUA_OPTIONS: SerializeOptions = SerializeOptions::new().serialize_none_to_null(false);
 
-pub(super) enum Notification {
-    Warning(String),
-    UpdateRequested,
-}
-
 pub(super) struct Session {
     lua: Lua,
     host: Table,
@@ -45,16 +40,31 @@ pub(super) struct Session {
     curves: CurveStates,
     tasks: Rc<RefCell<Vec<JoinHandle<()>>>>,
     errors: mpsc::Receiver<mlua::Error>,
-    warnings: mpsc::Receiver<String>,
     updates: mpsc::Receiver<()>,
 }
 
 impl Session {
-    pub(super) fn load(
+    pub(super) fn load_input(
         directory: &Path,
         output: &Output,
-        update_method: &str,
-    ) -> mlua::Result<Self> {
+    ) -> mlua::Result<(Self, mpsc::Receiver<String>)> {
+        let session = Self::load(directory, output, "request_update")?;
+        let (warnings, notices) = mpsc::channel(64);
+        session.host.set(
+            "warn",
+            session.lua.create_function(move |_, message: String| {
+                let _ = warnings.try_send(message);
+                Ok(())
+            })?,
+        )?;
+        Ok((session, notices))
+    }
+
+    pub(super) fn load_theme(directory: &Path, output: &Output) -> mlua::Result<Self> {
+        Self::load(directory, output, "request_theme_update")
+    }
+
+    fn load(directory: &Path, output: &Output, update_method: &str) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
         #[cfg(test)]
@@ -102,14 +112,6 @@ impl Session {
         let spawned = Rc::clone(&tasks);
         let (errors, failures) = mpsc::channel(64);
         let host = lua.create_table()?;
-        let (warnings, notices) = mpsc::channel(64);
-        host.set(
-            "warn",
-            lua.create_function(move |_, message: String| {
-                let _ = warnings.try_send(message);
-                Ok(())
-            })?,
-        )?;
         host.set(
             "error",
             lua.create_function(|_, message: String| -> mlua::Result<()> {
@@ -163,7 +165,6 @@ impl Session {
             curves: BTreeMap::new(),
             tasks,
             errors: failures,
-            warnings: notices,
             updates: requested,
         })
     }
@@ -318,17 +319,11 @@ impl Session {
         Ok(output)
     }
 
-    pub(super) async fn notification(&mut self) -> mlua::Result<Notification> {
+    pub(super) async fn wait_for_update(&mut self) -> mlua::Result<()> {
         tokio::select! {
-            error = self.errors.recv() => match error {
-                Some(error) => Err(error),
-                None => std::future::pending().await,
-            },
-            warning = self.warnings.recv() => match warning {
-                Some(message) => Ok(Notification::Warning(message)),
-                None => std::future::pending().await,
-            },
-            Some(()) = self.updates.recv() => Ok(Notification::UpdateRequested),
+            Some(error) = self.errors.recv() => Err(error),
+            Some(()) = self.updates.recv() => Ok(()),
+            else => std::future::pending().await,
         }
     }
 

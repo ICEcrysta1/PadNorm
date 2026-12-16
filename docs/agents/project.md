@@ -180,8 +180,8 @@ crates/padnorm-core/
 │   │   ├── protocol.rs                 共享输入快照、主题刷新请求和结果及宿主与子进程的消息收发，私有协议传递结构化宿主错误
 │   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、host.request_theme_update通知及主题值反序列化、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，管理独立的常驻主题会话与刷新通知、输入会话阶段、超时、重算、诊断和回收
+│   │   ├── lua.rs                      可信LuaJIT、输入会话的host.warn及通用host.error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、host.request_theme_update通知及主题值反序列化、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，共用进程通信，分别管理主题刷新通知及输入会话的设备唤醒、警告和语言订阅，维护会话阶段、超时、重算、诊断和回收
 │   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调并在常驻主题会话中重复求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
 │   ├── mapping/                        抽象映射、实体输入与原生输出
@@ -333,7 +333,7 @@ crates/padnorm-gui/
 │   │   │   │       ├── layout.rs       设置与映射共用的选项行、设置页布局与保存、撤销重载及恢复默认操作
 │   │   │   │       ├── repositories.rs 在线仓库及来源刷新状态
 │   │   │   │       ├── mappings.rs     持久映射总开关与已记忆设备列表
-│   │   │   │       └── appearance.rs   语言、配色及界面字体选择，列出默认字体与已安装的系统字体族
+│   │   │   │       └── appearance.rs   语言、主题及界面字体选择，列出跟随主题选项与已安装的系统字体族
 │   │   │   └── mapping/
 │   │   │       ├── mod.rs              映射页面、工作区和控件选区的模块声明及导出
 │   │   │       ├── state/

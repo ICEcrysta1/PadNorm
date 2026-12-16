@@ -383,8 +383,6 @@ impl Page {
                     return self.sync_after_preferences();
                 };
                 let AppliedPreferences { core, appearance } = *saved;
-                self.theme_request += 1;
-                self.theme_load = ThemeLoad::Idle;
                 if let Some(settings) = core {
                     self.saved_mappings = settings.remembered_devices();
                     self.saved = settings.repositories.clone();
@@ -458,7 +456,10 @@ impl Page {
                     if self.theme_loading() || self.theme.selection() != self.saved_theme.as_ref() {
                         return self.load_theme();
                     }
-                    return Task::done(Message::RefreshTheme(self.theme.generation()));
+                    if self.theme.session.is_some() {
+                        self.pending_refresh = Some(self.theme.generation());
+                        return self.refresh_pending_theme();
+                    }
                 }
             }
             _ if self.preferences.running() => return Task::none(),

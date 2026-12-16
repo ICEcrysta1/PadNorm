@@ -89,22 +89,16 @@ macro_rules! palette {
         }
 
         impl<'font, C> Theme<'font, C> {
-            /// 应用前端选定的字体族。未指定时使用默认字体族。
+            /// 将主题颜色转换为前端使用的颜色类型，保留字体族、圆角和动效。
             ///
             /// ```
             /// use padnorm_theme::Theme;
             ///
             /// let family = String::from("Segoe UI");
-            /// let mut theme = Theme::default();
-            /// theme.set_font_family(Some(&family));
+            /// let theme = Theme { font_family: &family, ..Theme::default() };
             /// let mapped = theme.map_colors(|[r, g, b]| u32::from_be_bytes([0, r, g, b]));
             /// assert_eq!(mapped.font_family, family);
             /// ```
-            pub fn set_font_family(&mut self, family: Option<&'font str>) {
-                self.font_family = family.unwrap_or(FONT_FAMILY);
-            }
-
-            /// 将主题颜色转换为前端使用的颜色类型。
             pub fn map_colors<T>(self, mut convert: impl FnMut(C) -> T) -> Theme<'font, T> {
                 Theme {
                     radii: self.radii,

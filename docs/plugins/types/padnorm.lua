@@ -40,10 +40,10 @@
 ---@field directory string 插件目录。
 ---@field spawn fun(task: fun()) 启动后台任务，复位或停止时取消。
 ---@field sleep fun(ms: integer) 异步等待，供异步回调和后台任务使用。
----@field warn fun(message: string) 输入会话中提交警告。
 ---@field error fun(message: string) 抛出错误。
 
 ---@class PadNorm.InputHost: PadNorm.Host
+---@field warn fun(message: string) 提交警告并继续执行。
 ---@field request_update fun() 用最近的输入重跑 process。
 ---@field curves table<string, (fun(strength: number): number)?> 按已声明的轴 ID 索引，使用当前输入帧的曲线求值。
 

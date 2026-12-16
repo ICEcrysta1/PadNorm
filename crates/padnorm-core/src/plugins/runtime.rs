@@ -54,8 +54,7 @@ struct Worker {
     manifest: Arc<Manifest>,
     desired_config: ConfigValues,
     sent_config: ConfigValues,
-    requests: async_mpsc::Sender<Request>,
-    responses: Receiver<WorkerEvent>,
+    channel: WorkerChannel,
     warnings: Receiver<String>,
     stop: oneshot::Sender<()>,
     thread: thread::JoinHandle<()>,
@@ -68,68 +67,26 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(
-        registry: &Registry,
-        index: usize,
-        wake: Wake,
-        theme: Option<(&str, crate::settings::Language, watch::Sender<()>)>,
-    ) -> Self {
+    fn start(registry: &Registry, index: usize, wake: Wake) -> Self {
         let directory = registry.directories[index].clone();
         let manifest = registry.manifests[index].clone();
         let configuration = registry.global_values(&manifest.guid);
-        let (requests, receiver) = async_mpsc::channel(256);
-        let (sender, responses) = mpsc::sync_channel(256);
         let (warnings, notices) = mpsc::sync_channel(64);
-        let (stop, stopping) = oneshot::channel();
-        let worker_directory = directory.clone();
-        // 先订阅再取初值；启动期间的后续变化会由 watch 通知补发。
+        // 输入会话先订阅再取初值，主题会话随每次求值接收语言。
         let mut language = crate::settings::subscribe_language();
-        let worker_language = *language.borrow_and_update();
-        let (start, updates) = match theme {
-            None => (
-                Request::Start(manifest.clone(), configuration.clone(), worker_language),
-                None,
-            ),
-            Some((id, language, updates)) => (
-                Request::Theme(
-                    manifest.clone(),
-                    configuration.clone(),
-                    language,
-                    id.to_owned(),
-                ),
-                Some(updates),
-            ),
-        };
-        let thread = thread::spawn(move || {
-            let result = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .and_then(|runtime| {
-                    runtime.block_on(supervise(
-                        directory,
-                        start,
-                        language,
-                        receiver,
-                        (&sender, warnings, updates.clone()),
-                        &wake,
-                        stopping,
-                    ))
-                });
-            if let Err(error) = result {
-                let _ = sender.try_send(WorkerEvent::Error(Text::from(error)));
-                if let Some(updates) = updates {
-                    updates.send_replace(());
-                }
-                wake.signal();
-            }
-        });
+        let current = *language.borrow_and_update();
+        let (channel, stop, thread) = launch(
+            directory.clone(),
+            Request::Start(manifest.clone(), configuration.clone(), current),
+            Notifications::Input { wake, warnings },
+            Some(language),
+        );
         Self {
-            directory: worker_directory,
+            directory,
             manifest,
             sent_config: configuration.clone(),
             desired_config: configuration,
-            requests,
-            responses,
+            channel,
             warnings: notices,
             stop,
             thread,
@@ -148,6 +105,7 @@ impl Worker {
 
     fn send_init(&mut self, output: &mut OutputFrame) -> bool {
         if self
+            .channel
             .requests
             .try_send(Request::Init(self.desired_config.clone()))
             .is_err()
@@ -201,7 +159,8 @@ impl Worker {
             output.buttons.clear();
             output.triggers.clear();
         }
-        self.requests
+        self.channel
+            .requests
             .try_send(Request::Input {
                 context: self.context,
                 reset,
@@ -243,7 +202,7 @@ pub(super) fn stop_themes(directory: &std::path::Path) -> io::Result<()> {
 }
 
 #[derive(Debug)]
-struct ThemeChannel {
+struct WorkerChannel {
     requests: async_mpsc::Sender<Request>,
     responses: Receiver<WorkerEvent>,
 }
@@ -254,7 +213,7 @@ pub struct ThemeSession {
     manifest: Arc<Manifest>,
     id: String,
     configuration: ConfigValues,
-    channel: Mutex<Option<ThemeChannel>>,
+    channel: Mutex<Option<WorkerChannel>>,
     updates: watch::Receiver<()>,
 }
 
@@ -334,30 +293,35 @@ fn start_theme(
     let index = registry
         .theme_plugin(selection)
         .ok_or_else(|| io::Error::other(message::err_theme_unavailable(&selection.id)))?;
+    let directory = registry.directories[index].clone();
+    let manifest = registry.manifests[index].clone();
+    let configuration = registry.global_values(&manifest.guid);
     let (notify, updates) = watch::channel(());
-    let worker = Worker::start(
-        registry,
-        index,
-        Wake::new()?,
-        Some((&selection.id, language, notify)),
+    let (channel, stop, thread) = launch(
+        directory.clone(),
+        Request::Theme(
+            manifest.clone(),
+            configuration.clone(),
+            language,
+            selection.id.clone(),
+        ),
+        Notifications::Theme(notify),
+        None,
     );
     {
         let mut workers = THEME_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
         workers.retain(|worker| !worker.thread.is_finished());
         workers.push(ThemeWorker {
-            directory: worker.directory,
-            stop: worker.stop,
-            thread: worker.thread,
+            directory,
+            stop,
+            thread,
         });
     }
     Ok(Arc::new(ThemeSession {
-        manifest: worker.manifest,
+        manifest,
         id: selection.id.clone(),
-        configuration: worker.desired_config,
-        channel: Mutex::new(Some(ThemeChannel {
-            requests: worker.requests,
-            responses: worker.responses,
-        })),
+        configuration,
+        channel: Mutex::new(Some(channel)),
         updates,
     }))
 }
@@ -371,17 +335,69 @@ fn worker_command(directory: &std::path::Path, endpoint: &std::ffi::OsStr) -> io
     Ok(command)
 }
 
+#[derive(Clone)]
+enum Notifications {
+    Input {
+        wake: Wake,
+        warnings: SyncSender<String>,
+    },
+    Theme(watch::Sender<()>),
+}
+
+fn launch(
+    directory: std::path::PathBuf,
+    start: Request,
+    notifications: Notifications,
+    language: Option<watch::Receiver<crate::settings::Language>>,
+) -> (WorkerChannel, oneshot::Sender<()>, thread::JoinHandle<()>) {
+    // 主题按次串行求值，只需容纳一次响应和可能紧随其后的终止错误。
+    let capacity = match notifications {
+        Notifications::Input { .. } => 256,
+        Notifications::Theme(_) => 2,
+    };
+    let (requests, receiver) = async_mpsc::channel(capacity);
+    let (sender, responses) = mpsc::sync_channel(capacity);
+    let (stop, stopping) = oneshot::channel();
+    let thread = thread::spawn(move || {
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .and_then(|runtime| {
+                runtime.block_on(supervise(
+                    directory,
+                    start,
+                    language,
+                    receiver,
+                    sender.clone(),
+                    notifications.clone(),
+                    stopping,
+                ))
+            });
+        if let Err(error) = result {
+            let _ = sender.try_send(WorkerEvent::Error(Text::from(error)));
+            match notifications {
+                Notifications::Input { wake, .. } => wake.signal(),
+                Notifications::Theme(updates) => updates.send_replace(()),
+            }
+        }
+    });
+    (
+        WorkerChannel {
+            requests,
+            responses,
+        },
+        stop,
+        thread,
+    )
+}
+
 async fn supervise(
     directory: std::path::PathBuf,
     start: Request,
-    mut language: tokio::sync::watch::Receiver<crate::settings::Language>,
+    mut language: Option<watch::Receiver<crate::settings::Language>>,
     mut requests: async_mpsc::Receiver<Request>,
-    (sender, warnings, updates): (
-        &SyncSender<WorkerEvent>,
-        SyncSender<String>,
-        Option<watch::Sender<()>>,
-    ),
-    wake: &Wake,
+    sender: SyncSender<WorkerEvent>,
+    notifications: Notifications,
     mut stop: oneshot::Receiver<()>,
 ) -> io::Result<()> {
     let listener = WorkerListener::bind()?;
@@ -396,25 +412,25 @@ async fn supervise(
         let (mut reader, mut writer) = tokio::io::split(connection);
         tokio::time::timeout(TIMEOUT, send_message(&mut writer, &start))
             .await.map_err(io::Error::other)??;
-        let sender = sender.clone();
-        let wake = wake.clone();
-        // 独立读取避免写入或语言事件取消半包，并把警告直接送到专用队列。
-        let is_theme = updates.is_some();
+        // 独立读取，避免写入或语言事件取消半包。
         let mut reading = tokio::spawn(async move {
             loop {
-                match receive_message::<Response>(&mut reader).await? {
-                    Response::Warning(message) => {
+                let response = receive_message::<Response>(&mut reader).await?;
+                match (&notifications, response) {
+                    (Notifications::Input { wake, warnings }, Response::Warning(message)) => {
                         if warnings.try_send(message).is_ok() { wake.signal(); }
                     }
-                    Response::Event(event) => {
-                        if let Some(updates) = &updates && matches!(event, WorkerEvent::UpdateRequested) {
-                            updates.send_replace(());
-                            continue;
-                        }
+                    (Notifications::Theme(updates), Response::Event(WorkerEvent::UpdateRequested)) => {
+                        updates.send_replace(());
+                    }
+                    (_, Response::Event(event)) => {
                         sender.try_send(event)
                             .map_err(|_| io::Error::other(message::err_plugin_output_overload()))?;
-                        wake.signal();
+                        if let Notifications::Input { wake, .. } = &notifications {
+                            wake.signal();
+                        }
                     }
+                    (Notifications::Theme(_), Response::Warning(_)) => {}
                 }
             }
         });
@@ -427,10 +443,12 @@ async fn supervise(
                         let Some(request) = request else { break; };
                         request
                     }
-                    changed = language.changed(), if !is_theme => {
-                        changed.map_err(io::Error::other)?;
-                        Request::Language(*language.borrow_and_update())
-                    }
+                    changed = async {
+                        let Some(language) = &mut language else {
+                            return std::future::pending().await;
+                        };
+                        language.changed().await.map(|()| *language.borrow_and_update())
+                    } => Request::Language(changed.map_err(io::Error::other)?),
                 };
                 tokio::select! {
                     _ = &mut stop => break,
@@ -617,7 +635,7 @@ impl Runtime {
                     return (Some(worker), std::mem::take(&mut previous_outputs[old]));
                 }
                 let worker = (!self.failures.contains(&manifest.guid))
-                    .then(|| Worker::start(registry, index, self.wake.clone(), None));
+                    .then(|| Worker::start(registry, index, self.wake.clone()));
                 (worker, OutputFrame::default())
             })
             .unzip();
@@ -774,7 +792,7 @@ impl Runtime {
             );
             // 每轮最多消费一个队列容量，连续补入的结果不能饿死实体输入和停止命令。
             for _ in 0..256 {
-                let response = match worker.responses.try_recv() {
+                let response = match worker.channel.responses.try_recv() {
                     Ok(response) => response,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {

@@ -104,7 +104,7 @@ impl Runtime {
     pub(in crate::ui) fn palette(&self) -> Palette {
         let mut palette = self.palette;
         if let Some(font) = self.font {
-            palette.theme.set_font_family(Some(font));
+            palette.theme.font_family = font;
         }
         palette
     }
