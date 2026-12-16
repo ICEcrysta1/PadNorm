@@ -256,10 +256,9 @@ impl DeviceNode {
             let entry = entry?;
             let path = Path::new(Source::Evdev.entries()).join(entry.file_name());
             if Source::Evdev.owns(&path)
-                && entry
-                    .path()
-                    .canonicalize()
-                    .is_ok_and(|node| node.starts_with(origin))
+                && let Ok(node) = entry.path().canonicalize()
+                && node.starts_with(origin)
+                && (path == self.path || !node.parent().is_some_and(motion_only))
             {
                 paths.push(path);
             }
@@ -267,6 +266,14 @@ impl DeviceNode {
         paths.sort_unstable();
         Ok(paths)
     }
+}
+
+// 同一 HID 下的独立体感节点可能没有手柄的访问权限。保留带按键或属性不明的接口。
+fn motion_only(input: &Path) -> bool {
+    read_sysfs(&input.join("properties"))
+        .and_then(|bits| u32::from_str_radix(bits.trim(), 16).ok())
+        .is_some_and(|bits| bits & (1 << libc::INPUT_PROP_ACCELEROMETER) != 0)
+        && read_sysfs(&input.join("capabilities/key")).is_some_and(|keys| keys.trim() == "0")
 }
 
 #[expect(

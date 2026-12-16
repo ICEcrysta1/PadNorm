@@ -33,8 +33,8 @@ crates/
 │   ├── virtual_usb.rs               统一挂接就绪确认及 Xbox 槽位核对、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
-│   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型及虚拟设备过滤
-│   ├── hiding.rs                    evdev 独占租约，保留 SDL 输入，显式释放后只对未解锁的句柄兜底
+│   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型、虚拟设备过滤及排除独立体感节点的 evdev 隔离清单
+│   ├── hiding.rs                    evdev 独占租约与节点权限错误定位，保留 SDL 输入，显式释放后只对未解锁的句柄兜底
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
 │   └── wait.rs                      eventfd 唤醒及可中断等待

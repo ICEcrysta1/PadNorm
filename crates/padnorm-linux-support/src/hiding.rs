@@ -125,7 +125,14 @@ impl HidingLease {
         let mut current = Vec::with_capacity(paths.len());
         let mut added = Vec::new();
         for path in paths {
-            let identity = Identity::from(&fs::metadata(&path)?);
+            let access_error = |error: io::Error| {
+                if error.kind() == io::ErrorKind::PermissionDenied {
+                    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+                } else {
+                    error
+                }
+            };
+            let identity = Identity::from(&fs::metadata(&path).map_err(access_error)?);
             if !self
                 .devices
                 .iter()
@@ -140,7 +147,7 @@ impl HidingLease {
                             "找不到 SDL 正在读取的 evdev 句柄",
                         ));
                     }
-                    None => File::open(path)?,
+                    None => File::open(&path).map_err(access_error)?,
                 };
                 if Identity::from(&file.metadata()?) != identity {
                     return Err(io::Error::new(
@@ -148,7 +155,7 @@ impl HidingLease {
                         "隔离过程中输入设备发生变化",
                     ));
                 }
-                ioctl_grab(file.as_raw_fd(), true)?;
+                ioctl_grab(file.as_raw_fd(), true).map_err(access_error)?;
                 added.push(Grab {
                     identity,
                     file: Some(file),
