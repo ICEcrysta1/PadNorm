@@ -129,6 +129,11 @@ static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 static MOVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
+/// Windows 沿用渲染器的适配器能力检查。
+pub fn avoid_adapter(_: &str, _: bool) -> bool {
+    false
+}
+
 pub fn move_state() -> (u64, bool) {
     let generation = MOVE_GENERATION.load(Ordering::Relaxed);
     (generation, generation & 1 == 1)

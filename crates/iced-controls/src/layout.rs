@@ -42,7 +42,7 @@ pub use iced::widget::pin;
 pub use iced::widget::responsive;
 pub use iced::widget::row;
 use iced::widget::rule;
-use iced::widget::scrollable;
+pub use iced::widget::scrollable;
 pub use iced::widget::space;
 pub use iced::widget::stack;
 

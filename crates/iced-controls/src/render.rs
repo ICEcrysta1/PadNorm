@@ -84,8 +84,8 @@ pub(crate) fn upload_texture(
         .create_view(&Default::default())
 }
 
-/// 自动模式在无可用适配器、缺少着色器能力或 Linux 选中软件适配器时使用 tiny-skia。
-pub async fn prefer_software_renderer() -> bool {
+/// 自动模式检查所选适配器的着色器能力，并让宿主判断当前桌面能否使用该适配器。
+pub async fn prefer_software_renderer(avoid_adapter: impl FnOnce(&str, bool) -> bool) -> bool {
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all())
         & wgpu::Instance::enabled_backend_features();
     if backends.is_empty() {
@@ -105,7 +105,8 @@ pub async fn prefer_software_renderer() -> bool {
         })
         .await;
     adapter.map_or(true, |adapter| {
-        (cfg!(target_os = "linux") && adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+        let info = adapter.get_info();
+        avoid_adapter(&info.name, info.device_type == wgpu::DeviceType::Cpu)
             || !adapter
                 .get_downlevel_capabilities()
                 .flags

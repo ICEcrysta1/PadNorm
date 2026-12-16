@@ -23,6 +23,7 @@ use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
 use iced_controls::layout::panel as control_panel;
 use iced_controls::layout::responsive;
+use iced_controls::layout::scrollable;
 use iced_controls::layout::stack;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
@@ -59,13 +60,12 @@ use super::titlebar;
 
 const BODY_PADDING: f32 = 4.0;
 const PANE_SPACING: f32 = 4.0;
-const MIN_LEFT_WIDTH: f32 = 280.0;
-const MIN_MAIN_WIDTH: f32 = 680.0;
-const MIN_RIGHT_WIDTH: f32 = 400.0;
-const MIN_WINDOW_SIZE: Size = Size::new(
-    MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING + 2.0 * BODY_PADDING,
-    720.0,
-);
+const MIN_LEFT_WIDTH: f32 = 220.0;
+const MIN_MAIN_WIDTH: f32 = 468.0;
+const MIN_RIGHT_WIDTH: f32 = 340.0;
+const MIN_PANELS_WIDTH: f32 =
+    MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING;
+const MIN_WINDOW_SIZE: Size = Size::new(MIN_PANELS_WIDTH + 2.0 * BODY_PADDING, 720.0);
 
 fn clamp_widths(mut window: WindowLayout) -> WindowLayout {
     for (width, minimum) in [
@@ -708,7 +708,10 @@ impl Window {
         let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
         let body_padding = Padding::new(BODY_PADDING).top(0.0);
         let origin = Vector::new(body_padding.left, titlebar.map_or(0.0, |bar| bar.height));
-        let panels = responsive(move |size| {
+        let panels = responsive(move |mut size| {
+            // 平铺器可能忽略窗口下限。此时保持原字号和分栏宽度，允许横向滚动。
+            let overflow = size.width < MIN_PANELS_WIDTH;
+            size.width = size.width.max(MIN_PANELS_WIDTH);
             let two_panel = matches!(
                 self.main_page.active,
                 main::Page::OtherConfig | main::Page::Setting
@@ -721,7 +724,7 @@ impl Window {
             let min_size = MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH);
             let regions = state.layout().pane_regions(PANE_SPACING, min_size, size);
             let dimensions = Style::from(palette).dimensions;
-            pane_grid(state, |pane, panel, _| {
+            let grid = pane_grid(state, |pane, panel, _| {
                 // 下拉可覆盖同一面板的固定标题和页脚，不能越过面板内容边缘。
                 let padding = match panel {
                     Panel::Left | Panel::Main => dimensions.list_padding,
@@ -746,6 +749,7 @@ impl Window {
                 };
                 pane_grid::Content::new(content)
             })
+            .width(size.width)
             .spacing(PANE_SPACING)
             .min_size(min_size)
             .style(move |iced_theme| {
@@ -759,10 +763,15 @@ impl Window {
                     event.split = self.panels.left_split;
                 }
                 Message::PanelsResized(event, size)
-            })
-            .into()
+            });
+            let grid = sensor(grid).on_resize(Message::PanelsSizeChanged);
+            if overflow {
+                scrollable(grid).horizontal().into()
+            } else {
+                grid.into()
+            }
         });
-        let body = container(sensor(panels).on_resize(Message::PanelsSizeChanged))
+        let body = container(panels)
             .width(Fill)
             .height(Fill)
             .padding(body_padding)

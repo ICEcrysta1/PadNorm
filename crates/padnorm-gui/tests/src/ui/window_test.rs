@@ -560,8 +560,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-const MIN_PANELS_WIDTH: f32 = MIN_WINDOW_SIZE.width - 2.0 * BODY_PADDING;
-
 #[test]
 fn resizing_preserves_other_sidebar_and_minimum_widths() {
     let mut panels = Panels::new(WindowLayout::default());
@@ -569,7 +567,7 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
         Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
         672.0,
     );
-    assert_eq!(panels.widths(initial), [280.0, MIN_MAIN_WIDTH, 440.0]);
+    assert_eq!(panels.widths(initial), [280.0, 680.0, 440.0]);
 
     for size in [
         initial,
@@ -702,7 +700,7 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
         assert!((right - 480.0).abs() < 1.0);
     }
 
-    let size = Size::new(1456.0, 772.0);
+    let size = Size::new(MIN_PANELS_WIDTH + 80.0, 772.0);
     panels.constrain(size);
     let [left, main, right] = panels.widths(size);
     assert_eq!(main, MIN_MAIN_WIDTH);
@@ -711,11 +709,17 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
 
     let size = Size::new(MIN_PANELS_WIDTH, 672.0);
     panels.constrain(size);
-    assert_eq!(panels.widths(size), [280.0, MIN_MAIN_WIDTH, 400.0]);
+    assert_eq!(
+        panels.widths(size),
+        [MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH]
+    );
 
     let size = Size::new(1628.0, 772.0);
     panels.constrain(size);
-    assert_eq!(panels.widths(size), [280.0, 940.0, 400.0]);
+    assert_eq!(
+        panels.widths(size),
+        [MIN_LEFT_WIDTH, 1060.0, MIN_RIGHT_WIDTH]
+    );
 }
 
 fn test_window(debug: bool) -> Window {
