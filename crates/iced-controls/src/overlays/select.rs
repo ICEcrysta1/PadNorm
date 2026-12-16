@@ -442,7 +442,9 @@ where
         build_menu,
         move |content, tree, renderer, anchor, bounds| {
             let window = Rectangle::with_size(bounds);
-            let area = menu_bounds.map_or(window, |area| {
+            let area = menu_bounds.map_or(window, |mut area| {
+                // 横向滚动移动整个面板，纵向滚动只移动面板内的控件。
+                area.x += anchor.translation.x;
                 window.intersection(&area).unwrap_or_default()
             });
             position_dropdown(content, tree, renderer, anchor.bounds, area)

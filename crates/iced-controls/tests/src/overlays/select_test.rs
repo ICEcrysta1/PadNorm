@@ -117,6 +117,51 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
 }
 
 #[test]
+fn dropdown_follows_horizontal_pane_scroll_but_keeps_vertical_limits() {
+    let size = Size::new(600.0, 240.0);
+    let mut style = Style::default();
+    style.dimensions.select_menu_bounds = Some(Rectangle::new(
+        Point::new(720.0, 40.0),
+        Size::new(300.0, 160.0),
+    ));
+    let renderer = iced::executor::Default::new()
+        .unwrap()
+        .block_on(<Renderer as Headless>::new(
+            style.font,
+            style.text_size.into(),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+    let control = view(
+        style,
+        &(0..30).collect::<Vec<_>>(),
+        Some(0),
+        Some(std::convert::identity),
+        ToString::to_string,
+        7,
+        (13.0, 16.0),
+    );
+    // 外层向右滚动 444，面板内容向下滚动 240，触发器落在 (276, 60)。
+    let content = iced::widget::pin(container(control).width(300))
+        .position(Point::new(720.0, 300.0))
+        .width(1044)
+        .height(480);
+    let pane = scrollable(content).width(1044).height(240).anchor_bottom();
+    let grid = scrollable(pane).horizontal().anchor_right();
+    let mut root = View::new(grid.into(), &renderer, size, Point::ORIGIN);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ] {
+        root.update(&renderer, Event::Mouse(event), Point::new(400.0, 75.0));
+    }
+    let mut overlay = root.overlay(&renderer).unwrap();
+    let bounds = overlay.as_overlay_mut().layout(&renderer, size).bounds();
+    assert_eq!((bounds.x, bounds.width), (276.0, 300.0));
+    assert_eq!(bounds.y + bounds.height, 200.0);
+}
+
+#[test]
 #[ignore = "需要 GPU 的下拉菜单边界回归"]
 fn long_menu_fits_the_panel_and_responds_to_window_clipping() {
     let renderer = headless_renderer();

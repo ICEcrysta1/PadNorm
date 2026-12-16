@@ -70,7 +70,7 @@ pub struct Dimensions {
     pub icon_select_arrow_size: f32,
     pub icon_select_padding: Padding,
     pub select_panel_padding: Padding,
-    /// 下拉菜单可展开的区域，使用窗口逻辑坐标。未指定时使用整个窗口。
+    /// 下拉菜单可展开的面板区域，使用横向滚动前的窗口逻辑坐标。未指定时使用整个窗口。
     pub select_menu_bounds: Option<Rectangle>,
     /// 滑块与选项边缘、右侧描边内缘和上下滚动端的最小间距。
     pub select_scrollbar_spacing: f32,
