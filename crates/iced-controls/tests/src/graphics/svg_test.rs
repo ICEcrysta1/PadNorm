@@ -62,7 +62,7 @@ const COLORED_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="1
 </svg>"##;
 
 #[test]
-fn software_svg_preserves_base_alpha_and_updates_selection() {
+fn software_svg_preserves_alpha_and_animates_contour_and_selection() {
     use crate::render::CoreRenderer as _;
     use crate::render::renderer::Headless;
 
@@ -91,12 +91,25 @@ fn software_svg_preserves_base_alpha_and_updates_selection() {
     let viewport = Rectangle::with_size(Size::new(101.0, 101.0));
     let mut view: Element<'_, ()> = original.view(size);
     let mut tree = Tree::new(&view);
-    let mut draw = |view: &mut Element<'_, ()>| {
+    let start = Instant::now();
+    let mut draw = |view: &mut Element<'_, ()>, seconds| {
         tree.diff(view.as_widget());
         let node = view.as_widget_mut().layout(
             &mut tree,
             &renderer,
             &layout::Limits::new(Size::ZERO, viewport.size()),
+        );
+        view.as_widget_mut().update(
+            &mut tree,
+            &Event::Window(iced::window::Event::RedrawRequested(
+                start + Duration::from_secs(seconds),
+            )),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &renderer,
+            &mut iced::advanced::clipboard::Null,
+            &mut Shell::new(&mut Vec::new()),
+            &viewport,
         );
         renderer.reset(viewport);
         view.as_widget().draw(
@@ -112,8 +125,8 @@ fn software_svg_preserves_base_alpha_and_updates_selection() {
         );
         Headless::screenshot(&mut renderer, Size::new(101, 101), 1.0, Color::BLACK)
     };
-    let plain = draw(&mut view);
-    let highlighted = draw(&mut selected.view(size));
+    let plain = draw(&mut view, 0);
+    let highlighted = draw(&mut selected.view(size), 0);
     let center = (50 * 101 + 50) * 4;
     assert!(
         (126..=129).contains(&plain[center + 2]),
@@ -130,6 +143,39 @@ fn software_svg_preserves_base_alpha_and_updates_selection() {
             .0
             .iter()
             .any(|pixel| pixel[0] > 128)
+    );
+
+    let animated = geometry
+        .prepare(
+            SvgStyle {
+                outer_glow: Color::from_rgb8(0, 0, 255),
+                flow: Color::from_rgb8(255, 0, 0),
+                selection_glow: Color::from_rgb8(0, 255, 0),
+                ..SvgStyle::default()
+            },
+            80.0,
+            Some(&face),
+        )
+        .unwrap();
+    let mut view = animated.view(size);
+    let bright = draw(&mut view, 1);
+    let dim = draw(&mut view, 3);
+    let moved = draw(&mut view, 5);
+    let pixels = bright.as_chunks::<4>().0;
+    assert!(bright[(50 * 101 + 8) * 4 + 2] > 0, "外发光应延伸到图形外");
+    assert!(
+        pixels
+            .iter()
+            .zip(dim.as_chunks::<4>().0)
+            .any(|(a, b)| a[1] > b[1] + 5),
+        "选区内发光应随呼吸变暗"
+    );
+    assert!(
+        pixels
+            .iter()
+            .zip(moved.as_chunks::<4>().0)
+            .any(|(a, b)| a[0].abs_diff(b[0]) > 20),
+        "呼吸亮度相同的两帧，流光位置仍应变化"
     );
 }
 

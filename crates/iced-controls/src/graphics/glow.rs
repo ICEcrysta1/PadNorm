@@ -68,6 +68,12 @@ impl GlowMask {
 }
 
 impl FlowMap {
+    pub(super) fn sample(&self, index: usize) -> [f32; 2] {
+        let [a, b, c, d] = self.pixels[index];
+        [i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d])]
+            .map(|value| f32::from(value) / 32767.0)
+    }
+
     pub(super) fn new(field: &[f32], size: (u32, u32)) -> Self {
         let width = size.0 as usize;
         let height = size.1 as usize;
@@ -460,7 +466,7 @@ pub(super) fn render_inner_glow(
     pixmap
 }
 
-fn sample_falloff(falloff: &[[f32; 2]; FALLOFF_LUT_SIZE], value: f32) -> [f32; 2] {
+pub(super) fn sample_falloff(falloff: &[[f32; 2]; FALLOFF_LUT_SIZE], value: f32) -> [f32; 2] {
     let value = (value.clamp(0.0, 255.0) / 255.0).sqrt() * (FALLOFF_LUT_SIZE - 1) as f32;
     let lower = value as usize;
     let a = falloff[lower];
@@ -506,7 +512,3 @@ fn blur_field(
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/src/graphics/glow_test.rs"]
-mod tests;

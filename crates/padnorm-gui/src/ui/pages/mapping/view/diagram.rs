@@ -18,6 +18,9 @@ use iced_controls::graphics::SvgShape;
 use iced_controls::graphics::leader;
 use iced_controls::graphics::leader::Obstacle;
 use iced_controls::graphics::leader::Side;
+use iced_controls::interaction::Clipboard;
+use iced_controls::interaction::Event;
+use iced_controls::interaction::Shell;
 use iced_controls::interaction::mouse;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
@@ -44,6 +47,7 @@ use iced_controls::render::mesh::Renderer as _;
 use iced_controls::render::renderer;
 use iced_controls::render::strip_outline;
 use iced_controls::render::widget::Tree;
+use iced_controls::render::widget::tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
 use iced_controls::style::Theme;
@@ -735,7 +739,7 @@ impl Diagram {
                 .position(Point::ORIGIN + offset)
                 .into()
             };
-            let mut content = vec![
+            let content = vec![
                 pin(frame.controller.view_with_animation(
                     image.size(),
                     Some(crate::ui::window::svg_animation_status),
@@ -759,13 +763,14 @@ impl Diagram {
                 let b = b.bounds();
                 (b.width * b.height).total_cmp(&(a.width * a.height))
             });
+            let mut controls = Vec::with_capacity(hits.len() + targets.len());
             for (target, shape) in hits {
                 let hit = shape.hit_area(
                     frame.builtin.geometry.bounds,
                     image.size(),
                     Some(Message::Select(target.selection)),
                 );
-                content.push(pin(hit).position(image_position).into());
+                controls.push(pin(hit).position(image_position).into());
             }
             let stick_model = if output == self.device.default_output {
                 self.device
@@ -789,7 +794,7 @@ impl Diagram {
                     changed.contains(&target.selection),
                     selectable(target).then_some(Message::Select(target.selection)),
                 );
-                content.push(
+                controls.push(
                     pin(control)
                         .position(target.button.position() + offset)
                         .into(),
@@ -799,12 +804,112 @@ impl Diagram {
             let underlay = links.underlay.map_or_else(|| space().into(), draw_links);
             stack(content)
                 .push_under(underlay)
+                .push(Element::new(Controls(controls)))
                 .width(size.width)
                 .height(size.height)
                 .into()
         })
         .height(Fill)
         .into()
+    }
+}
+
+// 命中区不绘制，外围按钮互不重叠。共用一层，避免每个控件都清空整窗裁剪蒙版。
+struct Controls<'a>(Vec<Element<'a, Message>>);
+
+impl Widget<Message, Theme, Renderer> for Controls<'_> {
+    fn children(&self) -> Vec<Tree> {
+        self.0.iter().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&self.0);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Fill)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let children = self
+            .0
+            .iter_mut()
+            .zip(&mut tree.children)
+            .map(|(child, state)| child.as_widget_mut().layout(state, renderer, limits))
+            .collect();
+        layout::Node::with_children(limits.max(), children)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: WidgetLayout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        // 按钮优先，其次是面积从小到大的 SVG 命中区。
+        for ((child, state), bounds) in self
+            .0
+            .iter_mut()
+            .rev()
+            .zip(tree.children.iter_mut().rev())
+            .zip(layout.children().rev())
+        {
+            child.as_widget_mut().update(
+                state, event, bounds, cursor, renderer, clipboard, shell, viewport,
+            );
+            if shell.is_event_captured() {
+                break;
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: WidgetLayout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.0
+            .iter()
+            .rev()
+            .zip(tree.children.iter().rev())
+            .zip(layout.children().rev())
+            .map(|((child, state), bounds)| {
+                child
+                    .as_widget()
+                    .mouse_interaction(state, bounds, cursor, viewport, renderer)
+            })
+            .find(|&interaction| interaction != mouse::Interaction::None)
+            .unwrap_or_default()
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: WidgetLayout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        for ((child, state), bounds) in self.0.iter().zip(&tree.children).zip(layout.children()) {
+            child
+                .as_widget()
+                .draw(state, renderer, theme, style, bounds, cursor, viewport);
+        }
     }
 }
 
@@ -1128,6 +1233,24 @@ struct Links {
 }
 
 impl Widget<Message, Theme, Renderer> for Links {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<geometry::Cache<Renderer>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new((self.layer.mesh.id(), geometry::Cache::<Renderer>::new()))
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let (id, cache) = tree
+            .state
+            .downcast_mut::<(mesh::Id, geometry::Cache<Renderer>)>();
+        if *id != self.layer.mesh.id() {
+            *id = self.layer.mesh.id();
+            cache.clear();
+        }
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(self.size.width.into(), self.size.height.into())
     }
@@ -1138,7 +1261,7 @@ impl Widget<Message, Theme, Renderer> for Links {
 
     fn draw(
         &self,
-        _: &Tree,
+        tree: &Tree,
         renderer: &mut Renderer,
         _: &Theme,
         _: &renderer::Style,
@@ -1151,11 +1274,16 @@ impl Widget<Message, Theme, Renderer> for Links {
                 let [mesh::Mesh::Solid { buffers, .. }] = self.layer.mesh.batch() else {
                     return;
                 };
-                let mut frame = geometry::Frame::new(renderer, self.size);
-                for (range, tint) in self.layer.strips.iter() {
-                    frame.fill(&strip_outline(&buffers.vertices[range.clone()]), *tint);
-                }
-                renderer.draw_geometry(frame.into_geometry());
+                // 复用同一批引线，避免软件渲染器把静止的线条也算进每帧的重绘区域。
+                let (_, cache) = tree
+                    .state
+                    .downcast_ref::<(mesh::Id, geometry::Cache<Renderer>)>();
+                let geometry = cache.draw(renderer, self.size, |frame| {
+                    for (range, tint) in self.layer.strips.iter() {
+                        frame.fill(&strip_outline(&buffers.vertices[range.clone()]), *tint);
+                    }
+                });
+                renderer.draw_geometry(geometry);
             } else {
                 renderer.draw_mesh_cache(self.layer.mesh.clone());
             }
