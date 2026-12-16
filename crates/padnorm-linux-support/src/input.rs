@@ -4,8 +4,13 @@ use std::fs::File;
 use std::fs::OpenOptions;
 use std::io;
 use std::io::Write;
+use std::mem::MaybeUninit;
+use std::os::fd::AsFd;
 use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
 use std::sync::Mutex;
+
+use rustix::net;
 
 const UINPUT: u32 = b'U' as u32;
 const UI_DEV_CREATE: libc::Ioctl = libc::_IO(UINPUT, 1);
@@ -157,8 +162,7 @@ const KEYS: &[(&str, u16)] = &[
     ("MediaTrackPrevious", 165),
 ];
 
-static KEYBOARD: Mutex<Option<File>> = Mutex::new(None);
-static MOUSE: Mutex<Option<File>> = Mutex::new(None);
+static DEVICES: Mutex<Option<[File; 2]>> = Mutex::new(None);
 
 #[derive(Clone, Copy)]
 enum Device {
@@ -185,10 +189,60 @@ pub enum SubmitError {
     Rejected,
 }
 
-/// 提前创建设备，为桌面发现输入节点留出时间。输出时仍会重试失败的创建。
-pub fn prepare() {
-    let _ = Device::Keyboard.with_file(|_| Ok(()));
-    let _ = Device::Mouse.with_file(|_| Ok(()));
+/// 只向发起授权的进程交付已经配置好的设备，不更改 /dev/uinput 的访问权限。
+pub(crate) fn send_devices() -> io::Result<()> {
+    let keyboard = Device::Keyboard.open()?;
+    let mouse = Device::Mouse.open()?;
+    let files = [keyboard.as_fd(), mouse.as_fd()];
+    let mut bytes = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(2))];
+    let mut control = net::SendAncillaryBuffer::new(&mut bytes);
+    if !control.push(net::SendAncillaryMessage::ScmRights(&files)) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    net::sendmsg(
+        io::stdin(),
+        &[io::IoSlice::new(b"U")],
+        &mut control,
+        net::SendFlags::NOSIGNAL,
+    )?;
+    Ok(())
+}
+
+pub(crate) struct Devices;
+
+impl Devices {
+    pub(crate) fn receive(socket: &UnixStream) -> io::Result<Self> {
+        let mut bytes = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(2))];
+        let mut control = net::RecvAncillaryBuffer::new(&mut bytes);
+        let mut tag = [0];
+        net::recvmsg(
+            socket,
+            &mut [io::IoSliceMut::new(&mut tag)],
+            &mut control,
+            net::RecvFlags::CMSG_CLOEXEC,
+        )?;
+        let Some(net::RecvAncillaryMessage::ScmRights(mut files)) = control.drain().next() else {
+            return Err(io::Error::other("未收到授权的 uinput 设备"));
+        };
+        let keyboard = File::from(files.next().ok_or(io::ErrorKind::InvalidData)?);
+        let mouse = File::from(files.next().ok_or(io::ErrorKind::InvalidData)?);
+        let mut slot = DEVICES
+            .lock()
+            .map_err(|_| io::Error::other("uinput 输出锁已中毒"))?;
+        if slot.is_some() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        *slot = Some([keyboard, mouse]);
+        Ok(Self)
+    }
+}
+
+impl Drop for Devices {
+    fn drop(&mut self) {
+        *DEVICES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
 }
 
 /// 提交按应用键名标识的物理键边沿。
@@ -275,21 +329,6 @@ impl Device {
         Ok(file)
     }
 
-    fn with_file(self, action: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-        let device = match self {
-            Self::Keyboard => &KEYBOARD,
-            Self::Mouse => &MOUSE,
-        };
-        let mut device = device
-            .lock()
-            .map_err(|_| io::Error::other("uinput 输出锁已中毒"))?;
-        let file = match device.as_mut() {
-            Some(file) => file,
-            None => device.insert(self.open()?),
-        };
-        action(file)
-    }
-
     fn send(self, kind: u16, code: u16, value: i32) -> Result<(), SubmitError> {
         let mut events: [libc::input_event; 2] = unsafe { std::mem::zeroed() };
         events[0].type_ = kind;
@@ -301,7 +340,12 @@ impl Device {
         let bytes = unsafe {
             std::slice::from_raw_parts(events.as_ptr().cast::<u8>(), std::mem::size_of_val(&events))
         };
-        self.with_file(|file| file.write_all(bytes))
+        let mut devices = DEVICES
+            .lock()
+            .map_err(|_| SubmitError::Failed(io::Error::other("uinput 输出锁已中毒")))?;
+        let files = devices.as_mut().ok_or(SubmitError::Rejected)?;
+        files[self as usize]
+            .write_all(bytes)
             .map_err(SubmitError::Failed)
     }
 }

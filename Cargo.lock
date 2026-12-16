@@ -2269,6 +2269,7 @@ dependencies = [
  "padnorm-gamepad",
  "padnorm-sdl",
  "raw-window-handle",
+ "rustix 1.1.5",
  "tokio",
 ]
 

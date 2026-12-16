@@ -29,8 +29,6 @@ mod portable;
 #[cfg(padnorm_desktop)]
 pub use backend::dialogs;
 #[cfg(padnorm_desktop)]
-pub use backend::virtual_usb::attach as attach_usbip;
-#[cfg(padnorm_desktop)]
 pub use backend::virtual_usb::cancel_reconnect;
 #[cfg(padnorm_desktop)]
 pub mod discovery {

@@ -34,10 +34,10 @@ crates/
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
 │   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型、虚拟设备过滤及同一实体的 hidraw 与 evdev 隔离清单
-│   ├── hiding.rs                    polkit 授权与 SDL 接口重选、evdev 独占与 hidraw 隔离租约及节点权限错误定位
-│   ├── permissions.sh               内嵌的 Linux 授权任务，配置实体手柄、USB/IP 和 uinput 的 udev 规则，临时隔离并恢复实体 hidraw
-│   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
-│   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
+│   ├── hiding.rs                    polkit 临时授权、残留状态恢复、SDL 接口重选及 evdev 与 hidraw 隔离租约
+│   ├── permissions.sh               内嵌的 Linux 授权任务，管理临时 ACL 和 udev 规则、回环 USB/IP 挂接及退出清理
+│   ├── input.rs                     通过匿名套接字交付 uinput 虚拟键鼠句柄，提交 evdev 键码与相对事件
+│   ├── virtual_usb.rs               发布虚拟端点并通过当前授权会话挂接 USB/IP
 │   └── wait.rs                      eventfd 唤醒及可中断等待
 ├── fs-kit/src/wait.rs               Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/

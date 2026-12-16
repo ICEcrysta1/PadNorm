@@ -30,7 +30,7 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 | Windows 11 x86_64 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
 | Linux x86_64 | Wayland 或 X11 桌面、`usbip`、内核模块 `vhci_hcd` 和 `uinput`、`zenity`、polkit 及桌面认证代理 |
 
-Linux 手动接管时会按需配置该型号手柄和当前用户的虚拟输出权限，Arch Linux 会按需安装 `usbip`、`acl` 和 `psmisc`。带 hidraw 的手柄每次接管时通过 polkit 授权临时隔离，切换输出沿用本次授权，释放或退出时恢复。若其他程序仍占用原始接口，请关闭占用程序后重试。
+Linux 每次接管时通过 polkit 临时授权，切换输出沿用本次授权。PadNorm 只在 `/run` 写入临时规则，释放手柄或退出时恢复原权限，清理失败会在下次启动时重试。虚拟键鼠使用专用句柄，无需给用户授予 `/dev/uinput` 写权限。Arch Linux 会按需安装 `usbip`、`acl` 和 `psmisc`，退出时保留这些依赖。
 
 ### 支持的设备
 

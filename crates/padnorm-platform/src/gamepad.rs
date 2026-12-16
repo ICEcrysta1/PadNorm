@@ -17,11 +17,10 @@ pub use padnorm_sdl::LoadError;
 use crate::backend::discovery;
 use crate::backend::discovery::same_path;
 use crate::backend::hiding;
+pub use crate::backend::hiding::Authorization;
 
 pub struct Gamepads {
     active: Option<Active>,
-    #[cfg(target_os = "linux")]
-    authorization: Option<hiding::Authorization>,
     source: padnorm_sdl::Gamepads,
     inventory: Inventory,
     #[cfg(target_os = "windows")]
@@ -119,8 +118,6 @@ impl Gamepads {
     ) -> io::Result<Self> {
         Ok(Self {
             active: None,
-            #[cfg(target_os = "linux")]
-            authorization: None,
             source: discovery::open()?,
             inventory: Inventory::default(),
             #[cfg(target_os = "windows")]
@@ -193,26 +190,18 @@ impl Gamepads {
         }
     }
 
-    /// 手动接管时一并配置缺失的权限。授权可能令 SDL 重新选择输入接口。
-    pub fn authorize(&mut self, device: &mut DeviceInfo) -> io::Result<bool> {
-        #[cfg(target_os = "linux")]
-        {
-            self.authorization = hiding::authorize(&mut self.source, device)?;
-            Ok(self.authorization.is_some())
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = device;
-            Ok(true)
-        }
+    /// 手动接管和恢复映射使用相同的临时授权，授权可能令 SDL 重新选择输入接口。
+    pub fn authorize(&mut self, device: &mut DeviceInfo) -> io::Result<Option<Authorization>> {
+        hiding::authorize(&mut self.source, device)
     }
 
     pub fn takeover<T>(
         &mut self,
         expected: &DeviceInfo,
+        authorization: Authorization,
         hooks: Hooks,
         kind: OutputKind,
-        open: impl FnOnce() -> io::Result<T>,
+        open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<Attached<T>> {
         if self.active.is_some() {
             return Err(io::ErrorKind::AlreadyExists.into());
@@ -225,15 +214,8 @@ impl Gamepads {
         {
             return Err(io::ErrorKind::NotConnected.into());
         }
-        let (lease, output) = hiding::takeover(
-            &mut self.source,
-            expected,
-            #[cfg(target_os = "linux")]
-            self.authorization.take(),
-            hooks,
-            kind,
-            open,
-        )?;
+        let (lease, output) =
+            hiding::takeover(&mut self.source, expected, authorization, hooks, kind, open)?;
         let attached = self.attached(id, output)?;
         let _ = self.source.take_update_count(id);
         self.active = Some(Active {
@@ -265,7 +247,7 @@ impl Gamepads {
     pub fn attach_output<T>(
         &mut self,
         kind: OutputKind,
-        open: impl FnOnce() -> io::Result<T>,
+        open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<Attached<T>> {
         let active = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         let output = active.lease.attach_output(&mut self.source, kind, open)?;

@@ -64,7 +64,6 @@ pub(crate) fn run(
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
-    padnorm_platform::input::prepare();
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
@@ -262,7 +261,7 @@ impl Runtime {
             &self.auto_attempted,
             |device| self.profiles.contains_key(device.model.id),
         );
-        candidate.is_none_or(|device| self.enable(device, false))
+        candidate.is_none_or(|device| self.enable(device))
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
@@ -319,14 +318,14 @@ impl Runtime {
                     .iter()
                     .find(|device| same_path(&device.info.id, &id))
                     .map(|device| device.info.clone())
-                    .is_some_and(|device| self.enable(device, true));
+                    .is_some_and(|device| self.enable(device));
             }
             Command::SetEnabled { id, enabled: false } => return self.disable(id),
         }
         true
     }
 
-    fn enable(&mut self, mut expected: DeviceInfo, interactive: bool) -> bool {
+    fn enable(&mut self, mut expected: DeviceInfo) -> bool {
         let id = &expected.id;
         if let Some(current) = &self.active {
             if !same_path(&current.id, id) {
@@ -347,18 +346,17 @@ impl Runtime {
             return false;
         }
         self.status.set_session(id, Phase::Starting, None);
-        if interactive {
-            let stopped = match self.pads.authorize(&mut expected) {
-                Ok(true) => None,
-                Ok(false) => Some(Phase::Released),
-                Err(error) => Some(Phase::Failed(to_text(&error))),
-            };
-            if let Some(phase) = stopped {
+        let authorization = match self.pads.authorize(&mut expected) {
+            Ok(Some(authorization)) => authorization,
+            stopped => {
+                let phase = stopped
+                    .err()
+                    .map_or(Phase::Released, |error| Phase::Failed(to_text(&error)));
                 self.record_attempt(expected.id.clone());
                 self.status.set_session(&expected.id, phase, None);
                 return false;
             }
-        }
+        };
         let id = &expected.id;
         let Some(profile) = self.profiles.get(expected.model.id) else {
             self.status
@@ -366,7 +364,13 @@ impl Runtime {
             return false;
         };
         let kind = profile.output_kind(expected.model);
-        let opened = Session::open(&expected, &mut self.pads, &self.status.output, kind);
+        let opened = Session::open(
+            &expected,
+            authorization,
+            &mut self.pads,
+            &self.status.output,
+            kind,
+        );
         let opened = opened.and_then(|(session, device, sample)| {
             let mut active = Active::new(
                 &device,

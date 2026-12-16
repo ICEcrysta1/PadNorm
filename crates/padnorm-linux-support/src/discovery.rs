@@ -32,7 +32,19 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 pub fn same_path(left: &str, right: &str) -> bool {
-    left == right
+    if left == right {
+        return true;
+    }
+    // 临时授权撤回后 SDL 可能只能看到 evdev。只合并能复核为同一个 HID 实例的两种接口。
+    let cross_interface =
+        |a: &str, b: &str| a.starts_with("linux:evdev:") && b.starts_with("linux:hidraw:");
+    if !cross_interface(left, right) && !cross_interface(right, left) {
+        return false;
+    }
+    let (Ok(a), Ok(b)) = (DeviceNode::find(left), DeviceNode::find(right)) else {
+        return false;
+    };
+    a.hid().is_some_and(|hid| b.hid() == Some(hid))
 }
 
 pub fn arrival_timestamp() -> u64 {

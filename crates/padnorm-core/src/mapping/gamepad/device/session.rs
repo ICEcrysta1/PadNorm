@@ -9,6 +9,7 @@ use padnorm_gamepad::models::InputCapabilities;
 use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
 use padnorm_platform::gamepad::Attached;
+use padnorm_platform::gamepad::Authorization;
 use padnorm_platform::gamepad::Gamepads;
 use padnorm_viiper::Endpoint;
 
@@ -27,6 +28,7 @@ pub(super) struct Session {
 impl Session {
     pub(super) fn open(
         expected: &DeviceInfo,
+        authorization: Authorization,
         pads: &mut Gamepads,
         events: &Output,
         kind: OutputKind,
@@ -40,9 +42,13 @@ impl Session {
             sample,
             output: endpoint,
         } = pads
-            .takeover(expected, hiding::hooks(events), kind, || {
-                outputs::open(&library, kind, events)
-            })
+            .takeover(
+                expected,
+                authorization,
+                hiding::hooks(events),
+                kind,
+                |attach_local| outputs::open(&library, kind, events, attach_local),
+            )
             .map_err(hiding::device_error)?;
         Ok((
             Self {
@@ -73,8 +79,10 @@ impl Session {
         }
 
         let mut open = |kind| {
-            pads.attach_output(kind, || outputs::open(&self.library, kind, &self.events))
-                .map_err(hiding::device_error)
+            pads.attach_output(kind, |attach_local| {
+                outputs::open(&self.library, kind, &self.events, attach_local)
+            })
+            .map_err(hiding::device_error)
         };
         let (attached, failed) = match open(output) {
             Ok(ready) => (ready, None),

@@ -55,9 +55,9 @@ impl XInputSlot {
 }
 
 /// 五种输出都要等新虚拟接口出现，Xbox 还要确认该接口占用了预期槽位。
-pub fn attach<T>(
+pub(crate) fn attach<T>(
     kind: OutputKind,
-    open: impl FnOnce() -> io::Result<(T, u16, u32)>,
+    open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
 ) -> io::Result<T> {
     let slot = if kind == OutputKind::Xbox360 {
         Some(
@@ -67,7 +67,7 @@ pub fn attach<T>(
     } else {
         None
     };
-    let (output, port, bus) = open()?;
+    let (output, port, bus) = open(true)?;
     // 超时或枚举失败时直接释放本次挂接的端点，由会话执行原有回退。
     if discovery::wait_for_output(kind, port, bus, |path| {
         slot.as_ref().is_none_or(|slot| slot.ready(path))
