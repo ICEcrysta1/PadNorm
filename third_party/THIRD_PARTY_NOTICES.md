@@ -23,13 +23,16 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 
 ## Rust 依赖
 
-以下清单根据 Cargo.lock 汇总 padnorm-app 的直接、传递及构建依赖。Windows x86_64 GNULLVM 包含 260 个第三方包，Linux x86_64 GNU 包含 259 个，按包名和版本去重后共 279 个。部分依赖仅在构建时使用。更改依赖后，应同步更新本清单。
+以下清单根据 Cargo.lock 汇总 padnorm-app 的直接、传递及构建依赖。Windows x86_64 GNULLVM 包含 260 个第三方包，Linux x86_64 GNU 包含 287 个，按包名和版本去重后共 307 个。部分依赖仅在构建时使用。更改依赖后，应同步更新本清单。
 
 上游链接用于查询来源；随二进制分发所需的版权和许可文本集中保存在本文附录。OR 表示可以选择一种许可，AND 表示同时适用；在存在独立 MIT 原文的 OR 依赖中优先采用 MIT，并保留附加声明。相同文本合并展示，无须逐包保留独立文件。
 
 | 包与上游来源 | 锁定版本 | 上游许可表达式 | 随包声明 |
 | --- | --- | --- | --- |
+| [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.32 | Apache-2.0 | [声明 101](#notice-101) |
+| [ab_glyph_rasterizer](https://github.com/alexheretic/ab-glyph) | 0.1.10 | Apache-2.0 | [声明 101](#notice-101) |
 | [adler2](https://github.com/oyvindln/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | [声明 001](#notice-001) |
+| [ahash](https://github.com/tkaitchuck/ahash) | 0.8.16 | MIT OR Apache-2.0 | [声明 193](#notice-193) |
 | [annotate-snippets](https://github.com/rust-lang/annotate-snippets-rs) | 0.12.17 | MIT OR Apache-2.0 | [声明 002](#notice-002) |
 | [anstyle](https://github.com/rust-cli/anstyle.git) | 1.0.14 | MIT OR Apache-2.0 | [声明 002](#notice-002) |
 | [arraydeque](https://github.com/andylokandy/arraydeque) | 0.5.1 | MIT/Apache-2.0 | [声明 003](#notice-003) |
@@ -50,10 +53,14 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [byteorder-lite](https://github.com/image-rs/byteorder-lite) | 0.1.0 | Unlicense OR MIT | [声明 015](#notice-015) |
 | [bytes](https://github.com/tokio-rs/bytes) | 1.12.1 | MIT | [声明 016](#notice-016) |
 | [calloop](https://github.com/Smithay/calloop) | 0.13.0 | MIT | [声明 181](#notice-181) |
+| [calloop](https://github.com/Smithay/calloop) | 0.14.5 | MIT | [声明 181](#notice-181) |
+| [calloop-wayland-source](https://github.com/smithay/calloop-wayland-source) | 0.3.0 | MIT | [声明 194](#notice-194) |
+| [calloop-wayland-source](https://github.com/smithay/calloop-wayland-source) | 0.4.1 | MIT | [声明 194](#notice-194) |
 | [cc](https://github.com/rust-lang/cc-rs) | 1.9.0 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [cfg_aliases](https://github.com/katharostech/cfg_aliases) | 0.2.2 | MIT | [声明 018](#notice-018) |
 | [cfg-if](https://github.com/rust-lang/cfg-if) | 1.0.5 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [clipboard-win](https://github.com/DoumanAsh/clipboard-win) | 5.4.3 | BSL-1.0 | [声明 019](#notice-019) |
+| [clipboard_wayland](https://github.com/hecrj/window_clipboard) | 0.2.2 | Apache-2.0 | [声明 032](#notice-032) |
 | [clipboard_x11](https://github.com/hecrj/window_clipboard) | 0.4.3 | MIT | [声明 182](#notice-182) |
 | [codespan-reporting](https://github.com/brendanzab/codespan) | 0.12.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [color_quant](https://github.com/image-rs/color_quant.git) | 1.1.0 | MIT | [声明 021](#notice-021) |
@@ -68,6 +75,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [deunicode](https://github.com/kornelski/deunicode) | 1.6.2 | BSD-3-Clause | [声明 179](#notice-179) |
 | [dlib](https://github.com/elinorbgr/dlib) | 0.5.3 | MIT | [声明 183](#notice-183) |
 | [document-features](https://github.com/slint-ui/document-features) | 0.2.12 | MIT OR Apache-2.0 | [声明 031](#notice-031) |
+| [downcast-rs](https://github.com/marcianx/downcast-rs) | 1.2.1 | MIT/Apache-2.0 | [声明 195](#notice-195) |
 | [dpi](https://github.com/rust-windowing/winit) | 0.1.2 | Apache-2.0 AND MIT | [声明 032](#notice-032) · [声明 033](#notice-033) |
 | [either](https://github.com/rayon-rs/either) | 1.19.0 | MIT OR Apache-2.0 | [声明 034](#notice-034) |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause | [声明 035](#notice-035) · [声明 020](#notice-020) · [声明 037](#notice-037) · [声明 038](#notice-038) |
@@ -99,6 +107,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [futures-util](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 | [声明 052](#notice-052) |
 | [gethostname](https://codeberg.org/swsnr/gethostname.rs.git) | 1.1.0 | Apache-2.0 | [声明 119](#notice-119) |
 | [getrandom](https://github.com/rust-random/getrandom) | 0.2.17 | MIT OR Apache-2.0 | [声明 053](#notice-053) |
+| [getrandom](https://github.com/rust-random/getrandom) | 0.4.3 | MIT OR Apache-2.0 | [声明 196](#notice-196) |
 | [gif](https://github.com/image-rs/image-gif) | 0.13.3 | MIT OR Apache-2.0 | [声明 055](#notice-055) |
 | [gl_generator](https://github.com/brendanzab/gl-rs/) | 0.14.0 | Apache-2.0 | [声明 020](#notice-020) |
 | [glam](https://github.com/bitshifter/glam-rs) | 0.25.0 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
@@ -175,6 +184,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [once_cell](https://github.com/matklad/once_cell) | 1.21.4 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 2.10.1 | MIT | [声明 104](#notice-104) |
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 5.5.0 | MIT | [声明 104](#notice-104) |
+| [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.1 | Apache-2.0 | [声明 101](#notice-101) |
 | [parking_lot](https://github.com/Amanieu/parking_lot) | 0.12.5 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [percent-encoding](https://github.com/servo/rust-url/) | 2.3.2 | MIT OR Apache-2.0 | [声明 030](#notice-030) |
@@ -188,6 +198,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [profiling](https://github.com/aclysma/profiling) | 1.0.18 | MIT OR Apache-2.0 | [声明 108](#notice-108) |
 | [pxfm](https://github.com/awxkee/pxfm) | 0.1.30 | BSD-3-Clause OR Apache-2.0 | [声明 097](#notice-097) · [声明 098](#notice-098) |
 | [quick-error](http://github.com/tailhook/quick-error) | 2.0.1 | MIT/Apache-2.0 | [声明 109](#notice-109) |
+| [quick-xml](https://github.com/tafia/quick-xml) | 0.41.0 | MIT | [声明 197](#notice-197) |
 | [quote](https://github.com/dtolnay/quote) | 1.0.47 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [range-alloc](https://github.com/gfx-rs/range-alloc) | 0.1.5 | MIT OR Apache-2.0 | [声明 101](#notice-101) · [声明 110](#notice-110) |
 | [rangemap](https://github.com/jeffparsons/rangemap) | 1.8.0 | MIT/Apache-2.0 | [声明 111](#notice-111) |
@@ -208,7 +219,9 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [rustls-webpki](https://github.com/rustls/webpki) | 0.103.16 | ISC | [声明 126](#notice-126) |
 | [rustversion](https://github.com/dtolnay/rustversion) | 1.0.23 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [rustybuzz](https://github.com/harfbuzz/rustybuzz) | 0.20.1 | MIT | [声明 065](#notice-065) · [声明 066](#notice-066) |
+| [scoped-tls](https://github.com/alexcrichton/scoped-tls) | 1.0.1 | MIT/Apache-2.0 | [声明 017](#notice-017) |
 | [scopeguard](https://github.com/bluss/scopeguard) | 1.2.0 | MIT OR Apache-2.0 | [声明 127](#notice-127) |
+| [sctk-adwaita](https://github.com/PolyMeilex/sctk-adwaita) | 0.10.1 | MIT | [声明 198](#notice-198) |
 | [self_cell](https://github.com/Voultapher/self_cell) | 1.3.0 | Apache-2.0 OR GPL-2.0-only | [声明 020](#notice-020) · [声明 128](#notice-128) |
 | [sdl3-sys](https://crates.io/crates/sdl3-sys) | 0.7.4+SDL-3.4.22 | Zlib | [声明 178](#notice-178) |
 | [serde](https://github.com/serde-rs/serde) | 1.0.230 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
@@ -227,6 +240,9 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [slab](https://github.com/tokio-rs/slab) | 0.4.12 | MIT | [声明 135](#notice-135) |
 | [slotmap](https://github.com/orlp/slotmap) | 1.1.1 | Zlib | [声明 136](#notice-136) |
 | [smallvec](https://github.com/servo/rust-smallvec) | 1.16.3 | MIT OR Apache-2.0 | [声明 137](#notice-137) |
+| [smithay-client-toolkit](https://github.com/smithay/client-toolkit) | 0.19.2 | MIT | [声明 181](#notice-181) |
+| [smithay-client-toolkit](https://github.com/smithay/client-toolkit) | 0.20.0 | MIT | [声明 181](#notice-181) |
+| [smithay-clipboard](https://github.com/smithay/smithay-clipboard) | 0.7.3 | MIT | [声明 199](#notice-199) |
 | [smol_str](https://github.com/rust-analyzer/smol_str) | 0.2.2 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [socket2](https://github.com/rust-lang/socket2) | 0.6.5 | MIT OR Apache-2.0 | [声明 017](#notice-017) |
 | [softbuffer](https://github.com/rust-windowing/softbuffer) | 0.4.8 | MIT OR Apache-2.0 | [声明 138](#notice-138) |
@@ -271,6 +287,17 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [usvg](https://github.com/linebender/resvg) | 0.45.1 | Apache-2.0 OR MIT | [声明 114](#notice-114) |
 | [utf8-zero](https://github.com/algesten/utf8-zero) | 0.8.1 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [version_check](https://github.com/SergioBenitez/version_check) | 0.9.5 | MIT/Apache-2.0 | [声明 160](#notice-160) |
+| [wayland-backend](https://github.com/smithay/wayland-rs) | 0.3.17 | MIT | [声明 200](#notice-200) |
+| [wayland-client](https://github.com/smithay/wayland-rs) | 0.31.15 | MIT | [声明 200](#notice-200) |
+| [wayland-csd-frame](https://github.com/rust-windowing/wayland-csd-frame) | 0.3.0 | MIT | [声明 029](#notice-029) |
+| [wayland-cursor](https://github.com/smithay/wayland-rs) | 0.31.14 | MIT | [声明 200](#notice-200) |
+| [wayland-protocols](https://github.com/smithay/wayland-rs) | 0.32.13 | MIT | [声明 200](#notice-200) |
+| [wayland-protocols-experimental](https://github.com/smithay/wayland-rs) | 20250721.0.1 | MIT | [声明 200](#notice-200) |
+| [wayland-protocols-misc](https://github.com/smithay/wayland-rs) | 0.3.12 | MIT | [声明 200](#notice-200) |
+| [wayland-protocols-plasma](https://github.com/smithay/wayland-rs) | 0.3.12 | MIT | [声明 200](#notice-200) |
+| [wayland-protocols-wlr](https://github.com/smithay/wayland-rs) | 0.3.12 | MIT | [声明 200](#notice-200) |
+| [wayland-scanner](https://github.com/smithay/wayland-rs) | 0.31.11 | MIT | [声明 200](#notice-200) |
+| [wayland-sys](https://github.com/smithay/wayland-rs) | 0.31.11 | MIT | [声明 200](#notice-200) |
 | [webpki-roots](https://github.com/rustls/webpki-roots) | 1.0.10 | CDLA-Permissive-2.0 | [声明 161](#notice-161) |
 | [web-time](https://github.com/daxpedda/web-time) | 1.1.0 | MIT OR Apache-2.0 | [声明 162](#notice-162) |
 | [weezl](https://github.com/image-rs/weezl) | 0.1.12 | MIT OR Apache-2.0 | [声明 163](#notice-163) |
@@ -296,6 +323,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [x11-dl](https://github.com/AltF02/x11-rs.git) | 2.21.0 | MIT | [声明 001](#notice-001) |
 | [x11rb](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 | [声明 190](#notice-190) |
 | [x11rb-protocol](https://github.com/psychon/x11rb) | 0.13.2 | MIT OR Apache-2.0 | [声明 190](#notice-190) |
+| [xcursor](https://github.com/esposm03/xcursor-rs) | 0.3.12 | MIT | [声明 201](#notice-201) |
 | [xkbcommon-dl](https://github.com/rust-windowing/xkbcommon-dl) | 0.4.2 | MIT | [声明 191](#notice-191) |
 | [xkeysym](https://github.com/notgull/xkeysym) | 0.2.1 | MIT OR Apache-2.0 OR Zlib | [声明 192](#notice-192) |
 | [xml-rs](https://github.com/kornelski/xml-rs) | 0.8.29 | MIT | [声明 167](#notice-167) |
@@ -850,7 +878,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-017"></a>
 
 <details>
-<summary>声明 017：cc-1.9.0 / LICENSE-MIT；cfg-if-1.0.5 / LICENSE-MIT；find-msvc-tools-0.1.15 / LICENSE-MIT；pkg-config-0.3.34 / LICENSE-MIT；socket2-0.6.5 / LICENSE-MIT</summary>
+<summary>声明 017：cc-1.9.0 / LICENSE-MIT；cfg-if-1.0.5 / LICENSE-MIT；find-msvc-tools-0.1.15 / LICENSE-MIT；pkg-config-0.3.34 / LICENSE-MIT；socket2-0.6.5 / LICENSE-MIT；scoped-tls-1.0.1 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/cc/cc-1.9.0.crate#cc-1.9.0/LICENSE-MIT)
 
@@ -1640,7 +1668,7 @@ SOFTWARE.
 <a id="notice-029"></a>
 
 <details>
-<summary>声明 029：cursor-icon-1.2.0 / LICENSE-MIT</summary>
+<summary>声明 029：cursor-icon-1.2.0 / LICENSE-MIT；wayland-csd-frame-0.3.0 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/cursor-icon/cursor-icon-1.2.0.crate#cursor-icon-1.2.0/LICENSE-MIT)
 
@@ -1739,7 +1767,7 @@ SOFTWARE.
 <a id="notice-032"></a>
 
 <details>
-<summary>声明 032：dpi-0.1.2 / LICENSE；winit-0.30.13 / LICENSE</summary>
+<summary>声明 032：dpi-0.1.2 / LICENSE；winit-0.30.13 / LICENSE；clipboard_wayland-0.2.2 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/dpi/dpi-0.1.2.crate#dpi-0.1.2/LICENSE)
 
@@ -4718,7 +4746,7 @@ SUCH DAMAGE.
 <a id="notice-101"></a>
 
 <details>
-<summary>声明 101：naga-27.0.3 / LICENSE.APACHE；range-alloc-0.1.5 / LICENSE.APACHE；wgpu-27.0.1 / LICENSE.APACHE；wgpu-core-27.0.3 / LICENSE.APACHE；wgpu-core-deps-windows-linux-android-27.0.0 / LICENSE.APACHE；wgpu-hal-27.0.4 / LICENSE.APACHE；wgpu-types-27.0.1 / LICENSE.APACHE</summary>
+<summary>声明 101：naga-27.0.3 / LICENSE.APACHE；range-alloc-0.1.5 / LICENSE.APACHE；wgpu-27.0.1 / LICENSE.APACHE；wgpu-core-27.0.3 / LICENSE.APACHE；wgpu-core-deps-windows-linux-android-27.0.0 / LICENSE.APACHE；wgpu-hal-27.0.4 / LICENSE.APACHE；wgpu-types-27.0.1 / LICENSE.APACHE；ab_glyph-0.2.32 / LICENSE；ab_glyph_rasterizer-0.1.10 / LICENSE；owned_ttf_parser-0.25.1 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/naga/naga-27.0.3.crate#naga-27.0.3/LICENSE.APACHE)
 
@@ -8848,7 +8876,7 @@ DEALINGS IN THE SOFTWARE.
 <a id="notice-181"></a>
 
 <details>
-<summary>声明 181：calloop-0.13.0 / LICENSE.txt</summary>
+<summary>声明 181：calloop-0.13.0 / LICENSE.txt；calloop-0.14.5 / LICENSE.txt；smithay-client-toolkit-0.19.2 / LICENSE.txt；smithay-client-toolkit-0.20.0 / LICENSE.txt</summary>
 
 [上游原文来源](https://static.crates.io/crates/calloop/calloop-0.13.0.crate#calloop-0.13.0/LICENSE.txt)
 
@@ -9227,6 +9255,312 @@ the Software without restriction, including without limitation the rights to
 use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
 of the Software, and to permit persons to whom the Software is furnished to do
 so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-193"></a>
+
+<details>
+<summary>声明 193：ahash-0.8.16 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/ahash/ahash-0.8.16.crate#ahash-0.8.16/LICENSE-MIT)
+
+````text
+Copyright (c) 2018 Tom Kaitchuck
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-194"></a>
+
+<details>
+<summary>声明 194：calloop-wayland-source-0.3.0 / LICENSE.txt；calloop-wayland-source-0.4.1 / LICENSE.txt</summary>
+
+[上游原文来源](https://static.crates.io/crates/calloop-wayland-source/calloop-wayland-source-0.3.0.crate#calloop-wayland-source-0.3.0/LICENSE.txt)
+
+````text
+Copyright (c) 2023 Kirill Chibisov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-195"></a>
+
+<details>
+<summary>声明 195：downcast-rs-1.2.1 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/downcast-rs/downcast-rs-1.2.1.crate#downcast-rs-1.2.1/LICENSE-MIT)
+
+````text
+Copyright (c) 2020 Ashish Myles and contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-196"></a>
+
+<details>
+<summary>声明 196：getrandom-0.4.3 / LICENSE-MIT</summary>
+
+[上游原文来源](https://static.crates.io/crates/getrandom/getrandom-0.4.3.crate#getrandom-0.4.3/LICENSE-MIT)
+
+````text
+Copyright (c) 2018-2026 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-197"></a>
+
+<details>
+<summary>声明 197：quick-xml-0.41.0 / LICENSE-MIT.md</summary>
+
+[上游原文来源](https://static.crates.io/crates/quick-xml/quick-xml-0.41.0.crate#quick-xml-0.41.0/LICENSE-MIT.md)
+
+````text
+The MIT License (MIT)
+
+Copyright (c) 2016 Johann Tuffe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-198"></a>
+
+<details>
+<summary>声明 198：sctk-adwaita-0.10.1 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/sctk-adwaita/sctk-adwaita-0.10.1.crate#sctk-adwaita-0.10.1/LICENSE)
+
+````text
+MIT License
+
+Copyright (c) 2022 Bartłomiej Maryńczak
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+</details>
+
+<a id="notice-199"></a>
+
+<details>
+<summary>声明 199：smithay-clipboard-0.7.3 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/smithay-clipboard/smithay-clipboard-0.7.3.crate#smithay-clipboard-0.7.3/LICENSE)
+
+````text
+Copyright (c) 2018 Lucas Timmins & Victor Berger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-200"></a>
+
+<details>
+<summary>声明 200：wayland-backend-0.3.17 / LICENSE.txt；wayland-client-0.31.15 / LICENSE.txt；wayland-cursor-0.31.14 / LICENSE.txt；wayland-protocols-0.32.13 / LICENSE.txt；wayland-protocols-experimental-20250721.0.1 / LICENSE.txt；wayland-protocols-misc-0.3.12 / LICENSE.txt；wayland-protocols-plasma-0.3.12 / LICENSE.txt；wayland-protocols-wlr-0.3.12 / LICENSE.txt；wayland-scanner-0.31.11 / LICENSE.txt；wayland-sys-0.31.11 / LICENSE.txt</summary>
+
+[上游原文来源](https://static.crates.io/crates/wayland-backend/wayland-backend-0.3.17.crate#wayland-backend-0.3.17/LICENSE.txt)
+
+````text
+Copyright (c) 2015 Elinor Berger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+</details>
+
+<a id="notice-201"></a>
+
+<details>
+<summary>声明 201：xcursor-0.3.12 / LICENSE</summary>
+
+[上游原文来源](https://static.crates.io/crates/xcursor/xcursor-0.3.12.crate#xcursor-0.3.12/LICENSE)
+
+````text
+MIT License
+
+Copyright (c) 2020 Samuele Esposito
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.

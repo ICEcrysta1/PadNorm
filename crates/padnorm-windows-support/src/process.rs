@@ -1,4 +1,4 @@
-//! 本机进程通道及随宿主退出的子进程。
+//! 桌面进程启动、本机进程通道及随宿主退出的子进程。
 
 use std::ffi::OsStr;
 use std::ffi::OsString;
@@ -9,6 +9,7 @@ use std::os::windows::io::OwnedHandle;
 use std::os::windows::process::CommandExt;
 use std::process::Child;
 use std::process::Command;
+use std::process::ExitCode;
 use std::process::Stdio;
 use std::ptr::null;
 use std::sync::atomic::AtomicU64;
@@ -26,6 +27,24 @@ use windows_sys::Win32::System::JobObjects::JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 use windows_sys::Win32::System::JobObjects::JobObjectExtendedLimitInformation;
 use windows_sys::Win32::System::JobObjects::SetInformationJobObject;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+/// Windows 桌面直接使用当前进程环境。
+pub fn prepare_desktop() -> io::Result<()> {
+    Ok(())
+}
+
+/// 保留启动参数，等待新进程退出并传递执行结果。
+pub fn relaunch_with_env(key: &str, value: &str) -> io::Result<ExitCode> {
+    let status = Command::new(std::env::current_exe()?)
+        .args(std::env::args_os().skip(1))
+        .env(key, value)
+        .status()?;
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
 
 pub struct WorkerListener {
     endpoint: OsString,

@@ -4,7 +4,6 @@ use std::borrow::Cow;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::io;
-use std::process::Command;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -22,6 +21,7 @@ use padnorm_core::plugins::PluginEntry;
 use padnorm_message::Language;
 use padnorm_message::Text;
 use padnorm_message::message;
+use padnorm_platform::process;
 use padnorm_plugin_api::LocalizedText;
 use tokio::sync::mpsc;
 
@@ -55,12 +55,13 @@ pub fn launch() -> ExitCode {
 }
 
 fn launch_desktop(display: Display) -> io::Result<ExitCode> {
+    process::prepare_desktop()?;
     if std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
         && tokio::runtime::Builder::new_current_thread()
             .build()?
             .block_on(iced_controls::render::prefer_software_renderer())
     {
-        return launch_software_renderer();
+        return process::relaunch_with_env("ICED_BACKEND", "tiny-skia");
     }
 
     let output = &display.output;
@@ -69,34 +70,12 @@ fn launch_desktop(display: Display) -> io::Result<ExitCode> {
         padnorm_i18n::set_language(settings.language);
         let directory = padnorm_core::files::directory()?;
         app::run(output, &settings, |session| {
-            let gui =
-                GuiSettings::load_at(&GuiSettings::path_in(&directory)).map_err(|error| to_text(&error));
+            let gui = GuiSettings::load_at(&GuiSettings::path_in(&directory))
+                .map_err(|error| to_text(&error));
             super::window::run(display.screen, session, directory, gui, output)
         })
     })?;
     Ok(ExitCode::SUCCESS)
-}
-
-fn launch_software_renderer() -> io::Result<ExitCode> {
-    // 在新的进程映像中选择 tiny-skia，winit 只需创建该进程自己的事件循环。
-    let mut command = Command::new(std::env::current_exe()?);
-    command
-        .args(std::env::args_os().skip(1))
-        .env("ICED_BACKEND", "tiny-skia");
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        Err(command.exec())
-    }
-    #[cfg(not(unix))]
-    {
-        let status = command.status()?;
-        Ok(if status.success() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        })
-    }
 }
 
 pub(in crate::ui) fn localized_text<'a>(
@@ -209,5 +188,4 @@ impl Display {
             messages,
         }
     }
-
 }

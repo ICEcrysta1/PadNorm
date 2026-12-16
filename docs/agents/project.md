@@ -101,12 +101,12 @@ PadNorm/
 │   │   └── tests/src/gamepad_test.rs  设备清单变更和连接身份校验
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
 │   │   ├── build.rs                   检查 Linux 后端支持的架构
-│   │   ├── src/                       原生窗口装饰、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
+│   │   ├── src/                       Wayland 桌面进程环境与重启、原生窗口装饰、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
 │   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
-│   │   ├── src/                        原生窗口图标、边框、移动与缩放状态、最小化及系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
+│   │   ├── src/                        桌面进程重启、原生窗口图标、边框、移动与缩放状态、最小化及系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
