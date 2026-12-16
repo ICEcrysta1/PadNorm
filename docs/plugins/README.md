@@ -12,7 +12,7 @@ config_file: config.yaml
 sticks: [{id: scale, name: {en: Scale Stick, zh-hans: 缩放摇杆}}]
 ```
 
-[声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [主题圆角](#主题圆角) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
+[声明字段](#声明字段) · [多语言](#多语言) · [配置项](#配置项) · [主题配色](#主题配色) · [主题圆角](#主题圆角) · [主题动效](#主题动效) · [运行时刷新主题](#运行时刷新主题) · [Lua 入口](#lua-入口) · [host 接口](#host-接口) · [输入输出](#输入输出) · [在线发布](#在线发布) · [调试与运行限制](#调试与运行限制)
 
 ## LuaJIT SDK
 
@@ -190,6 +190,61 @@ return {
 
 下拉选择列表的外框跟随触发控件的圆角。状态圆点和曲线控制点沿用自身形状。
 
+## 主题动效
+
+主题表的 `motion` 可按字段覆盖动效。时长和周期用整数毫秒，范围为 `0..4294967295`。时长为 `0` 时立即完成。缓动可选 `linear`、`ease_in_out`、`ease_out_cubic`。
+
+| 动效 | 时长或周期字段 | 默认毫秒 | 缓动字段 | 默认缓动 |
+| --- | --- | ---: | --- | --- |
+| 切换主题时的全窗扩散 | `theme_duration_ms` | 460 | `theme_easing` | `ease_in_out` |
+| 分段按钮与导航选中项滑动 | `selection_duration_ms` | 180 | `selection_easing` | `ease_out_cubic` |
+| 开关滑块移动与变色 | `toggle_duration_ms` | 150 | `toggle_easing` | `ease_out_cubic` |
+| 操作菜单和下拉列表展开与收起 | `popup_duration_ms` | 150 | `popup_easing` | `ease_out_cubic` |
+| 配置列表和曲线控制点换位 | `reorder_duration_ms` | 160 | `reorder_easing` | `linear` |
+| 手柄流光一圈，`0` 固定在起点 | `controller_flow_period_ms` | 15000 | — | — |
+| 手柄呼吸一次，`0` 保持恒定亮度 | `controller_breath_period_ms` | 4000 | — | — |
+
+## 运行时刷新主题
+
+宿主在独立的 Lua 会话中调用 `theme(id, host)`，无需连接手柄。同一会话内，脚本可以保留局部变量和后台任务。状态变化后调用 `host.request_theme_update()`，宿主会在这个会话中重新调用 `theme`。连续通知可合并。保存无关设置时保留会话。切换主题、手动重载设置、替换插件或更改该插件的全局配置生效值时会创建新会话，旧会话的任务随之结束。
+
+每次返回一份完整的覆盖表。省略的字段恢复宿主默认值，包括 `radii` 和 `motion` 中的子项。顶层 `font_family` 可填写已安装的字体族名称，未找到时使用默认字体。用户在设置页选择的有效字体优先，恢复默认选项后跟随主题。字号和行高由宿主决定。
+
+下面的主题每两秒改变一次强调色、圆角和开关时长。后台任务只启动一次。在 `theme` 中无条件请求刷新会形成循环。
+
+```lua
+local started, fast = false, false
+
+---@type PadNorm.ThemePlugin
+local plugin = {
+    theme = function(id, host)
+        if not started then
+            started = true
+            host.spawn(function()
+                while true do
+                    host.sleep(2000)
+                    fast = not fast
+                    host.request_theme_update()
+                end
+            end)
+        end
+        return {
+            blue = fast and 0x48b6ff or 0x919bcc,
+            font_family = "Microsoft YaHei",
+            radii = { control = fast and 4 or 8 },
+            motion = {
+                toggle_duration_ms = fast and 80 or 270,
+                toggle_easing = fast and "linear" or "ease_out_cubic",
+            },
+        }
+    end,
+}
+
+return plugin
+```
+
+同一主题刷新时直接应用新外观。只有切换主题才使用目标主题的扩散参数。控件交互本身不会触发 `theme` 回调。刷新时若回调报错或返回无效字段，界面保留上一次有效外观，后续通知仍可重试。
+
 ## Lua 入口
 
 `main.lua`
@@ -235,7 +290,7 @@ return {
 | `process(input, now_ms)` | 输入插件 | 同步返回完整输出表。`now_ms` 为本次 Init 完成后的毫秒数。 |
 | `shutdown()` | 输入插件 | 停用、断开或退出时清理资源。可异步。 |
 | `language_changed(language, host)` | 可选 | 界面语言变化时调用，`host.language` 已更新。可异步。 |
-| `theme(id, host)` | 主题插件 | 返回指定主题 ID 的颜色和可选 `radii`，可异步。纯主题只需此回调。 |
+| `theme(id, host)` | 主题插件 | 返回指定主题的配色、`font_family`、`radii` 和 `motion`，均可省略。可异步。纯主题只需此回调。 |
 
 | `reason` | 触发 | 旧输出 |
 | --- | --- | --- |
@@ -255,8 +310,9 @@ return {
 | `host.spawn(fn)` | 函数 | 启动本会话的后台任务，复位或停止时取消。 |
 | `host.sleep(ms)` | 毫秒整数 | 异步等待，供异步回调和后台任务使用。 |
 | `host.request_update()` | 无参数 | 输入会话中通知宿主用最近输入重跑 `process`。在途输入先按序处理，已覆盖的重算请求可合并。 |
+| `host.request_theme_update()` | 无参数 | 仅主题会话提供。通知宿主重新调用当前主题的 `theme`，不写入用户设置。 |
 | `host.warn(message)` | 字符串 | 输入会话中提交警告并继续执行。主题回调的警告不会转发。 |
-| `host.error(message)` | 字符串 | 抛出错误，终止会话并撤销输出。 |
+| `host.error(message)` | 字符串 | 抛出错误。输入会话终止并撤销输出，主题回调失败时本次外观无效。 |
 
 可在 `init` 中保存 `host.curves[id]` 的函数引用。宿主在 `reset` 和 `process` 前更新曲线数据。当前层未绑定该轴时，调用曲线函数会报错。
 
@@ -386,8 +442,9 @@ Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求�
 | Lua / 模块 | LuaJIT 2.1 / Lua 5.1，支持 `require`、FFI 和本地 C 模块。优先查找插件目录中的 `?.lua`、`?/init.lua` 和本地动态库。 |
 | 本地动态库 | 扩展名取宿主目标平台的 `std::env::consts::DLL_EXTENSION`。Windows x86_64 使用 `?.dll`，需匹配宿主静态集成的 LuaJIT ABI。 |
 | 输入会话 | 每个活动设备为每个已启用的输入插件单独启动进程和 Lua VM。阻塞调用会占用同一会话的执行线程。 |
-| 超时 | 初始化 60 秒，运行和管道 2 秒，退出宽限 200 毫秒。 |
-| 空闲更新 | 无待处理请求时按设备输入节奏续发最近帧。后台任务可主动调用 `host.request_update()`。 |
-| 故障 | 出错或超时会停止该会话并撤销其输出。重新接管设备可重建会话。 |
+| 主题会话 | 当前主题独立于输入会话，两者不共享 Lua 变量。主题后台任务可调用 `host.request_theme_update()`。 |
+| 超时 | 初始化和首次主题求值 60 秒，运行、主题刷新和管道 2 秒，退出宽限 200 毫秒。 |
+| 空闲更新 | 输入会话无待处理请求时按设备输入节奏续发最近帧。后台任务可主动调用 `host.request_update()`。 |
+| 故障 | 输入会话出错或超时会停止并撤销输出。重新接管设备可重建会话。主题刷新超时或进程退出时保留已显示的外观，重新加载主题可重建会话。 |
 
 [摇杆缩放示例](./example/main.lua) · [Rust 数据类型](../../crates/padnorm-plugin-api/src/lib.rs)

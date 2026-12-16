@@ -2,7 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+pub use padnorm_plugin_api::Easing;
 use padnorm_plugin_api::ThemeAppearance;
+use padnorm_plugin_api::ThemeMotion;
 use padnorm_plugin_api::ThemeRadii;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
@@ -14,14 +16,6 @@ pub const TEXT_LINE_HEIGHT: f32 = 20.0;
 pub const TITLE_SIZE: f32 = 24.0;
 pub const TITLE_LINE_HEIGHT: f32 = 35.0;
 
-/// 前端将主题的缓动曲线转换为各自的动画实现。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Easing {
-    Linear,
-    EaseInOut,
-    EaseOutCubic,
-}
-
 macro_rules! motion {
     ($($(#[$doc:meta])* $name:ident: $ty:ty = $value:expr;)*) => {
         /// 主题动效，时长与周期均以毫秒计。
@@ -32,7 +26,14 @@ macro_rules! motion {
 
         impl Default for Motion {
             fn default() -> Self {
-                Self { $($name: $value,)* }
+                Self::from_overrides(ThemeMotion::default())
+            }
+        }
+
+        impl Motion {
+            fn from_overrides(motion: ThemeMotion) -> Self {
+                let ThemeMotion { $($name,)* } = motion;
+                Self { $($name: $name.unwrap_or($value),)* }
             }
         }
     };
@@ -114,14 +115,17 @@ macro_rules! palette {
             }
         }
 
-        impl TryFrom<ThemeAppearance> for Theme<'_> {
-            type Error = &'static str;
-
-            /// 将覆盖值应用于默认主题。颜色超出 RGB 范围时返回对应字段名。
-            fn try_from(appearance: ThemeAppearance) -> Result<Self, Self::Error> {
-                let ThemeAppearance { radii, $($name,)* } = appearance;
+        impl<'font> Theme<'font> {
+            /// 每次从默认值合并完整外观。前端解析可用字体，颜色越界时返回字段名。
+            pub fn from_appearance(
+                appearance: ThemeAppearance,
+                resolve_font: impl FnOnce(&str) -> Option<&'font str>,
+            ) -> Result<Self, &'static str> {
+                let ThemeAppearance { font_family, radii, motion, $($name,)* } = appearance;
                 let mut theme = Self {
                     radii: Radii::from_overrides(radii),
+                    motion: Motion::from_overrides(motion),
+                    font_family: font_family.as_deref().and_then(resolve_font).unwrap_or(FONT_FAMILY),
                     ..Self::default()
                 };
                 $(if let Some(value) = $name {

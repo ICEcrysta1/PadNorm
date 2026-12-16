@@ -514,7 +514,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             merged,
         );
         for (model, page) in &other_configs {
-            check_device(page.view(page.palette()), &mut renderer, merged, model);
+            check_device(
+                page.view(page.theme().palette()),
+                &mut renderer,
+                merged,
+                model,
+            );
         }
         for size in [
             merged,
@@ -753,6 +758,65 @@ fn test_window(debug: bool) -> Window {
         gui_config: Ok(gui),
         errors,
     }
+}
+
+#[test]
+fn only_switching_themes_starts_a_reveal() {
+    use pages::setting::Message as Setting;
+
+    let mut window = test_window(false);
+    let ready = || std::future::ready(());
+    let setting = |message| Message::MainPage(main::Message::Setting(message));
+    let selection = padnorm_core::plugins::PluginItemRef {
+        plugin: "4d6a812c-2fc9-48e5-9084-7288db269218".into(),
+        id: "violet".into(),
+    };
+    let previous = window.visible_palette();
+    let mut theme = padnorm_theme::Theme::default();
+    theme.blue = theme.warning;
+    drop(window.main_page.load_theme());
+    drop(window.update(
+        setting(Setting::loaded_theme(1, selection.clone(), theme)),
+        ready,
+    ));
+    assert_eq!(window.visible_palette(), previous);
+    assert!(matches!(
+        window.theme_change,
+        Some(ThemeChange::Capturing(_))
+    ));
+    let generation = window.main_page.theme().generation();
+    let refresh = || setting(Setting::RefreshTheme(generation));
+    let result = |request, theme| setting(Setting::ThemeRefreshed(request, Ok(Box::new(theme))));
+
+    // 截图尚未返回时收到连续通知，只追加一次求值，原截图仍能结束这次切换。
+    assert!(window.update(refresh(), ready).units() > 0);
+    for _ in 0..3 {
+        assert_eq!(window.update(refresh(), ready).units(), 0);
+    }
+    theme.radii.control = 12.0;
+    theme.motion.toggle_duration_ms = 35;
+    theme.text = theme.danger;
+    assert!(window.update(result(2, theme), ready).units() > 0);
+    drop(window.update(Message::ThemeFrame(generation, None), ready));
+    let current = window.visible_palette();
+    assert_eq!(current.radii, theme.radii);
+    assert_eq!(current.motion, theme.motion);
+    assert_eq!(current.text, previous.danger);
+    assert_eq!(window.update(result(3, theme), ready).units(), 0);
+    assert_eq!(window.visible_palette().revision(), current.revision());
+
+    theme.motion.popup_duration_ms = 0;
+    drop(window.update(refresh(), ready));
+    drop(window.update(result(4, theme), ready));
+    assert_eq!(window.visible_palette().motion, theme.motion);
+    assert!(window.theme_change.is_none());
+    drop(window.main_page.load_theme());
+    theme.background = theme.panel;
+    drop(window.update(setting(Setting::loaded_theme(5, selection, theme)), ready));
+    assert_eq!(window.visible_palette().background, previous.panel);
+    assert_eq!(window.main_page.theme().generation(), generation);
+    assert!(window.theme_change.is_none());
+    std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
 #[test]

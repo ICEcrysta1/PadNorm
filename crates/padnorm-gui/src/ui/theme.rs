@@ -1,11 +1,15 @@
-//! 将共享主题转换为 Iced 样式，加载插件覆盖并维护缓存版本。
+//! 维护当前主题及其内容版本，将完整主题转换为 Iced 和 SVG 样式。
 
+use std::hash::Hash;
 use std::io;
 use std::ops::Deref;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced_controls::graphics::SvgStyle;
 use iced_controls::layout::Rectangle;
+use iced_controls::runtime::Subscription;
+use iced_controls::runtime::futures::stream;
 use iced_controls::style::Color;
 use iced_controls::style::Easing;
 use iced_controls::style::Font;
@@ -13,6 +17,8 @@ use iced_controls::style::Style;
 use iced_controls::style::Transition;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
+use padnorm_core::plugins::ThemeSession;
+use padnorm_core::settings::Language;
 use padnorm_message::message;
 use padnorm_plugin_api::ThemeAppearance;
 use padnorm_theme::Theme;
@@ -28,6 +34,80 @@ pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
     let families = system_font_families();
     let index = families.binary_search_by(|family| family.as_str().cmp(name)).ok()?;
     Some(families[index].as_str())
+}
+
+#[derive(Clone, Debug, Default)]
+pub(in crate::ui) struct Loaded {
+    pub(in crate::ui) theme: Theme<'static>,
+    pub(in crate::ui) session: Option<Arc<ThemeSession>>,
+}
+
+struct ThemeUpdates(u64, Arc<ThemeSession>);
+
+impl Hash for ThemeUpdates {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // 重装同名主题也要订阅新进程，窗口扩散仍只看主题代次。
+        self.0.hash(state);
+        Arc::as_ptr(&self.1).hash(state);
+    }
+}
+
+/// 主题切换才更换代次。同一代内的更新只替换内容，不重启窗口扩散。
+#[derive(Clone, Default)]
+pub(in crate::ui) struct Runtime {
+    selection: Option<PluginItemRef>,
+    pub(in crate::ui) session: Option<Arc<ThemeSession>>,
+    generation: u64,
+    palette: Palette,
+    font: Option<&'static str>,
+}
+
+impl Runtime {
+    pub(in crate::ui) fn selection(&self) -> Option<&PluginItemRef> {
+        self.selection.as_ref()
+    }
+
+    pub(in crate::ui) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub(in crate::ui) fn select(&mut self, selection: Option<&PluginItemRef>, loaded: Loaded) {
+        if self.selection() != selection {
+            self.selection = selection.cloned();
+            self.generation += 1;
+        }
+        self.session = loaded.session;
+        self.update(loaded.theme);
+    }
+
+    pub(super) fn subscription(&self) -> Subscription<u64> {
+        let Some(session) = &self.session else {
+            return Subscription::none();
+        };
+        Subscription::run_with(ThemeUpdates(self.generation, session.clone()), |updates| {
+            let generation = updates.0;
+            stream::unfold(updates.1.updates(), move |mut receiver| async move {
+                receiver.changed().await.ok()?;
+                Some((generation, receiver))
+            })
+        })
+    }
+
+    pub(in crate::ui) fn update(&mut self, theme: Theme<'static>) {
+        self.palette.apply(Palette::from_theme(theme));
+    }
+
+    pub(in crate::ui) fn set_font(&mut self, family: Option<&str>) {
+        self.font = family.and_then(installed_font_family);
+    }
+
+    pub(in crate::ui) fn palette(&self) -> Palette {
+        let mut palette = self.palette;
+        if let Some(font) = self.font {
+            palette.theme.set_font_family(Some(font));
+        }
+        palette
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,12 +141,6 @@ impl Palette {
         }
     }
 
-    fn from_plugin(appearance: ThemeAppearance) -> io::Result<Self> {
-        Theme::try_from(appearance)
-            .map(Self::from_theme)
-            .map_err(|field| io::Error::other(message::err_theme_color(&field)))
-    }
-
     pub(in crate::ui) fn revision(self) -> u64 {
         self.revision
     }
@@ -87,12 +161,7 @@ impl Palette {
         Font::with_name(self.theme.font_family)
     }
 
-    pub(in crate::ui) fn set_font(&mut self, family: Option<&str>) {
-        self.theme.set_font_family(family.and_then(installed_font_family));
-    }
-
-    pub(in crate::ui) fn apply(&mut self, mut palette: Self) {
-        palette.theme.font_family = self.theme.font_family;
+    fn apply(&mut self, palette: Self) {
         if self.theme != palette.theme {
             self.revision += 1;
             self.theme = palette.theme;
@@ -115,17 +184,33 @@ pub(super) fn controller_style(palette: Palette) -> SvgStyle {
     }
 }
 
+fn from_plugin(appearance: ThemeAppearance) -> io::Result<Theme<'static>> {
+    Theme::from_appearance(appearance, installed_font_family)
+        .map_err(|field| io::Error::other(message::err_theme_color(&field)))
+}
+
 pub(in crate::ui) fn load(
     selection: Option<&PluginItemRef>,
-    language: padnorm_core::settings::Language,
-) -> io::Result<Palette> {
-    match selection {
-        None => Ok(Palette::default()),
-        Some(selection) => Palette::from_plugin(padnorm_core::plugins::load_theme(
-            padnorm_core::plugins::registry()?.as_ref(),
-            selection,
-            language,
-        )?),
+    language: Language,
+    current: Option<&Arc<ThemeSession>>,
+) -> io::Result<Loaded> {
+    let Some(selection) = selection else {
+        return Ok(Loaded::default());
+    };
+    let (session, appearance) = padnorm_core::plugins::load_theme(selection, language, current)?;
+    Ok(Loaded {
+        theme: from_plugin(appearance)?,
+        session: Some(session),
+    })
+}
+
+pub(in crate::ui) fn refresh(
+    session: Option<Arc<ThemeSession>>,
+    language: Language,
+) -> io::Result<Theme<'static>> {
+    match session {
+        Some(session) => from_plugin(session.refresh(language)?),
+        None => Ok(Theme::default()),
     }
 }
 

@@ -15,6 +15,7 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::ThemeSession;
 use padnorm_core::plugins::repository::Sources;
 use padnorm_core::settings::Language;
 use padnorm_core::settings::PreferenceChanges;
@@ -37,12 +38,20 @@ pub(in crate::ui::pages::setting) enum Work {
     Reload,
 }
 
+#[derive(Clone, Copy)]
+enum ThemeLoad {
+    Idle,
+    Settings,
+    Refresh,
+}
+
 struct DraftPreferences {
     base: Sources,
     sources: Sources,
     changes: PreferenceChanges,
     removed_mappings: BTreeSet<String>,
     theme: Option<Option<PluginItemRef>>,
+    session: Option<Arc<ThemeSession>>,
     font: Option<Option<String>>,
 }
 
@@ -61,8 +70,9 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) draft_font: Option<String>,
     registry: Option<Arc<Registry>>,
     theme_request: u64,
-    pub(in crate::ui) theme_loading: bool,
-    pub(in crate::ui) palette: theme::Palette,
+    theme_load: ThemeLoad,
+    pending_refresh: Option<u64>,
+    pub(in crate::ui) theme: theme::Runtime,
     saved_restore_mapping: bool,
     pub(in crate::ui::pages::setting) draft_restore_mapping: bool,
     saved_mappings: BTreeMap<String, String>,
@@ -100,8 +110,8 @@ impl Page {
         gui: &GuiSettings,
         output: Output,
     ) -> Self {
-        let mut palette = theme::Palette::default();
-        palette.set_font(gui.font.as_deref());
+        let mut theme = theme::Runtime::default();
+        theme.set_font(gui.font.as_deref());
         Self {
             output,
             path: directory.join("settings.yaml"),
@@ -116,8 +126,9 @@ impl Page {
             draft_font: gui.font.clone(),
             registry: None,
             theme_request: 0,
-            theme_loading: false,
-            palette,
+            theme_load: ThemeLoad::Idle,
+            pending_refresh: None,
+            theme,
             saved_restore_mapping: restore_mapping,
             draft_restore_mapping: restore_mapping,
             saved_mappings: BTreeMap::new(),
@@ -150,7 +161,7 @@ impl Page {
             return Task::none();
         }
         self.apply_saved_font(settings.font.clone());
-        if settings.theme == self.saved_theme && !self.theme_loading {
+        if settings.theme == self.saved_theme && !self.theme_loading() {
             return Task::none();
         }
         let settings = settings.clone();
@@ -158,14 +169,42 @@ impl Page {
     }
 
     pub(in crate::ui) fn load_theme(&mut self) -> Task<Message> {
+        if self.preferences.running() {
+            self.pending_appearance = true;
+            return Task::none();
+        }
         self.load_theme_from(GuiSettings::read_at)
+    }
+
+    pub(in crate::ui) fn theme_loading(&self) -> bool {
+        matches!(self.theme_load, ThemeLoad::Settings)
+    }
+
+    fn refresh_pending_theme(&mut self) -> Task<Message> {
+        // 忙时合并通知。设置生效后若已切换主题，旧主题的通知随之失效。
+        if !matches!(self.theme_load, ThemeLoad::Idle)
+            || self.preferences.running()
+            || self.pending_refresh.take() != Some(self.theme.generation())
+        {
+            return Task::none();
+        }
+        let session = self.theme.session.clone();
+        let language = self.saved_language;
+        self.theme_request += 1;
+        self.theme_load = ThemeLoad::Refresh;
+        let request = self.theme_request;
+        background_task(
+            Background::Refresh(Duration::ZERO),
+            move |_| theme::refresh(session, language).map(Box::new),
+            move |result| Message::ThemeRefreshed(request, result),
+        )
     }
 
     fn apply_saved_font(&mut self, font: Option<String>) {
         if self.draft_font == self.saved_font {
             self.draft_font.clone_from(&font);
         }
-        self.palette.set_font(font.as_deref());
+        self.theme.set_font(font.as_deref());
         self.saved_font = font;
     }
 
@@ -174,14 +213,14 @@ impl Page {
         read: impl FnOnce(&Path) -> io::Result<GuiSettings> + Send + 'static,
     ) -> Task<Message> {
         self.theme_request += 1;
-        self.theme_loading = true;
+        self.theme_load = ThemeLoad::Settings;
         let request = self.theme_request;
         // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
         if let Some(registry) = &self.registry {
             let missing = |selection: &PluginItemRef| !registry.has_theme(selection);
             if self.saved_theme.as_ref().is_some_and(missing) {
                 self.saved_theme = None;
-                self.palette.apply(theme::Palette::default());
+                self.theme.select(None, theme::Loaded::default());
             }
             if self.draft_theme.as_ref().is_some_and(missing) {
                 self.draft_theme = None;
@@ -189,9 +228,10 @@ impl Page {
         }
         let gui_path = self.gui_path.clone();
         let language = self.saved_language;
+        let session = self.theme.session.clone();
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
-            move |_| Ok(load_appearance(&gui_path, read(&gui_path)?, language)),
+            move |_| Ok(load_appearance(&gui_path, read(&gui_path)?, language, session.as_ref())),
             move |result| Message::ThemeLoaded(request, result),
         )
     }
@@ -234,9 +274,18 @@ impl Page {
 
     fn prepare_preferences(&mut self) -> PathBuf {
         self.theme_request += 1;
-        self.theme_loading = false;
+        self.theme_load = ThemeLoad::Idle;
         self.pending_external |= self.external_sync.running();
         self.path.clone()
+    }
+
+    fn sync_after_preferences(&mut self) -> Task<Message> {
+        let appearance = if std::mem::take(&mut self.pending_appearance) {
+            self.load_theme()
+        } else {
+            self.refresh_pending_theme()
+        };
+        Task::batch([appearance, self.sync_external(Duration::ZERO)])
     }
 
     fn draft_preferences(&self) -> DraftPreferences {
@@ -256,12 +305,29 @@ impl Page {
                 .cloned()
                 .collect(),
             theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+            session: self.theme.session.clone(),
             font: (self.draft_font != self.saved_font).then(|| self.draft_font.clone()),
         }
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::RefreshTheme(generation) => {
+                if generation == self.theme.generation() {
+                    self.pending_refresh = Some(generation);
+                    return self.refresh_pending_theme();
+                }
+            }
+            Message::ThemeRefreshed(request, result) => {
+                if request == self.theme_request && matches!(self.theme_load, ThemeLoad::Refresh) {
+                    match result {
+                        Ok(theme) => self.theme.update(*theme),
+                        Err(error) => self.output.error(Category::Settings, error),
+                    }
+                    self.theme_load = ThemeLoad::Idle;
+                    return self.refresh_pending_theme();
+                }
+            }
             Message::ThemeLoaded(request, result) => {
                 if request == self.theme_request && !self.preferences.running() {
                     let theme = result.and_then(|appearance| {
@@ -272,7 +338,7 @@ impl Page {
                         })
                     });
                     match theme {
-                        Ok((selection, palette)) => {
+                        Ok((selection, theme)) => {
                             if self.registry.is_some() && !self.theme_available(selection.as_ref())
                             {
                                 return self.load_theme();
@@ -280,16 +346,16 @@ impl Page {
                             if self.draft_theme == self.saved_theme {
                                 self.draft_theme = selection.clone();
                             }
+                            self.theme.select(selection.as_ref(), *theme);
                             self.saved_theme = selection;
-                            self.palette.apply(*palette);
                         }
                         Err(_) => {
-                            self.palette.apply(theme::Palette::default());
+                            self.theme.select(None, theme::Loaded::default());
                         }
                     }
-                    self.theme_loading = false;
+                    self.theme_load = ThemeLoad::Idle;
+                    return self.refresh_pending_theme();
                 }
-                return Task::none();
             }
             Message::MappingsLoaded(baseline, result) => {
                 if self.preferences.running() || baseline != self.saved_mappings {
@@ -313,18 +379,12 @@ impl Page {
             }
             Message::Saved(result) | Message::Reloaded(result) => {
                 self.preferences.finish();
-                let sync = self.sync_external(Duration::ZERO);
-                let pending_appearance = std::mem::take(&mut self.pending_appearance);
                 let Ok(saved) = result else {
-                    return if pending_appearance {
-                        Task::batch([self.load_theme(), sync])
-                    } else {
-                        sync
-                    };
+                    return self.sync_after_preferences();
                 };
                 let AppliedPreferences { core, appearance } = *saved;
                 self.theme_request += 1;
-                self.theme_loading = false;
+                self.theme_load = ThemeLoad::Idle;
                 if let Some(settings) = core {
                     self.saved_mappings = settings.remembered_devices();
                     self.saved = settings.repositories.clone();
@@ -341,29 +401,23 @@ impl Page {
                     self.draft_font.clone_from(&self.saved_font);
                     appearance.theme
                 });
-                let appearance_missing = match theme {
-                    Ok((selection, palette)) => {
+                match theme {
+                    Ok((selection, theme)) => {
                         self.saved_theme = selection.clone();
                         self.draft_theme = selection;
                         self.address.clear();
                         if self.theme_available(self.saved_theme.as_ref()) {
-                            self.palette.apply(*palette);
-                            false
+                            self.theme.select(self.saved_theme.as_ref(), *theme);
                         } else {
-                            true
+                            self.pending_appearance = true;
                         }
                     }
                     Err(error) => {
                         // 已保存的核心和字体改动继续生效，保留未应用的主题草稿。
                         self.output.error(Category::Settings, error);
-                        false
                     }
-                };
-                return if pending_appearance || appearance_missing {
-                    Task::batch([self.load_theme(), sync])
-                } else {
-                    sync
-                };
+                }
+                return self.sync_after_preferences();
             }
             Message::ExternalChanged => {
                 // 通知可能晚于保存完成才送达，读取当前已应用设置，避免重放通知中的旧快照。
@@ -400,12 +454,12 @@ impl Page {
                     Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
                 self.saved = settings.repositories;
                 padnorm_i18n::set_language(self.saved_language);
-                let load_theme = if language_changed {
-                    self.load_theme()
-                } else {
-                    Task::none()
-                };
-                return load_theme;
+                if language_changed {
+                    if self.theme_loading() || self.theme.selection() != self.saved_theme.as_ref() {
+                        return self.load_theme();
+                    }
+                    return Task::done(Message::RefreshTheme(self.theme.generation()));
+                }
             }
             _ if self.preferences.running() => return Task::none(),
             Message::Address(value) => {
@@ -485,7 +539,7 @@ impl Page {
                         move |_| {
                             let core = Settings::reload_at(&path)?;
                             let appearance = GuiSettings::load_at(&gui_path)
-                                .map(|gui| load_appearance(&gui_path, gui, core.language))
+                                .map(|gui| load_appearance(&gui_path, gui, core.language, None))
                                 .map_err(|error| to_text(&error));
                             Ok(Box::new(AppliedPreferences {
                                 core: Some(core),
@@ -509,10 +563,10 @@ impl DraftPreferences {
         language: Language,
     ) -> io::Result<AppliedPreferences> {
         let selection = self.theme.map(available_theme).transpose()?;
-        let mut palette = theme::Palette::default();
+        let mut theme = theme::Loaded::default();
         let mut prepare_theme = |language| {
             if let Some(selection) = &selection {
-                palette = theme::load(selection.as_ref(), language)?;
+                theme = theme::load(selection.as_ref(), language, None)?;
             }
             Ok(())
         };
@@ -540,7 +594,7 @@ impl DraftPreferences {
                 if let Some(selection) = &selection {
                     gui.theme = available_theme(selection.clone())?;
                     if &gui.theme != selection {
-                        palette = theme::load(gui.theme.as_ref(), language)?;
+                        theme = theme::load(gui.theme.as_ref(), language, None)?;
                     }
                 }
                 if let Some(font) = self.font {
@@ -553,12 +607,12 @@ impl DraftPreferences {
         };
         let appearance = gui
             .map(|gui| {
-                let palette = if selection.is_some() {
-                    Ok(palette)
+                let theme = if selection.is_some() {
+                    Ok(theme)
                 } else {
-                    theme::load(gui.theme.as_ref(), language)
+                    theme::load(gui.theme.as_ref(), language, self.session.as_ref())
                 };
-                applied_appearance(gui, palette)
+                applied_appearance(gui, theme)
             })
             .map_err(|error| to_text(&error));
         Ok(AppliedPreferences { core, appearance })
@@ -574,17 +628,22 @@ fn available_theme(selection: Option<PluginItemRef>) -> io::Result<Option<Plugin
         .then_some(selection))
 }
 
-fn load_appearance(path: &Path, mut gui: GuiSettings, language: Language) -> Appearance {
-    let palette = reconcile_theme(path, &mut gui, available_theme)
-        .and_then(|()| theme::load(gui.theme.as_ref(), language));
-    applied_appearance(gui, palette)
+fn load_appearance(
+    path: &Path,
+    mut gui: GuiSettings,
+    language: Language,
+    current: Option<&Arc<ThemeSession>>,
+) -> Appearance {
+    let theme = reconcile_theme(path, &mut gui, available_theme)
+        .and_then(|()| theme::load(gui.theme.as_ref(), language, current));
+    applied_appearance(gui, theme)
 }
 
-fn applied_appearance(gui: GuiSettings, palette: io::Result<theme::Palette>) -> Appearance {
+fn applied_appearance(gui: GuiSettings, theme: io::Result<theme::Loaded>) -> Appearance {
     Appearance {
         font: gui.font,
-        theme: palette
-            .map(|palette| (gui.theme, Box::new(palette)))
+        theme: theme
+            .map(|theme| (gui.theme, Box::new(theme)))
             .map_err(|error| to_text(&error)),
     }
 }

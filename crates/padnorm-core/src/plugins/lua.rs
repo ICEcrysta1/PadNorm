@@ -50,7 +50,11 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn load(directory: &Path, output: &Output) -> mlua::Result<Self> {
+    pub(super) fn load(
+        directory: &Path,
+        output: &Output,
+        update_method: &str,
+    ) -> mlua::Result<Self> {
         // 用户明确采用可信本地插件：开放标准库、FFI 和 C 模块，不宣称安全沙箱。
         let lua = unsafe { Lua::unsafe_new() };
         #[cfg(test)]
@@ -137,7 +141,7 @@ impl Session {
         )?;
         let (updates, requested) = mpsc::channel(1);
         host.set(
-            "request_update",
+            update_method,
             lua.create_function(move |_, ()| {
                 // 多个重算请求可合为一次；实体按下/释放消息不会走此通道。
                 let _ = updates.try_send(());
@@ -236,11 +240,12 @@ impl Session {
     }
 
     pub(super) async fn theme(
-        &self,
+        &mut self,
         id: &str,
         configuration: &ConfigValues,
         language: crate::settings::Language,
     ) -> mlua::Result<padnorm_plugin_api::ThemeAppearance> {
+        let _ = self.updates.try_recv();
         self.configure(configuration, language)?;
         let value = self
             .entry
@@ -327,7 +332,7 @@ impl Session {
         }
     }
 
-    async fn cancel(&mut self) {
+    pub(super) async fn cancel(&mut self) {
         let tasks = self.tasks.take();
         for task in &tasks {
             task.abort();

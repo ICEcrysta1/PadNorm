@@ -40,5 +40,7 @@ pub use manifest::DEFAULT_LANGUAGE;
 pub use manifest::LocalizedText;
 pub use manifest::Manifest;
 pub use manifest::ThemeDeclaration;
+pub use theme::Easing;
 pub use theme::ThemeAppearance;
+pub use theme::ThemeMotion;
 pub use theme::ThemeRadii;

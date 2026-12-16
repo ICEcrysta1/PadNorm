@@ -29,7 +29,7 @@ PadNorm/
 │   ├── padnorm-gui/                    Iced 桌面前端库及其素材与测试，使用 padnorm-core 和 padnorm-theme，详见下方目录树
 │   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
 │   │   ├── Cargo.toml                  主题包元信息，仅依赖 padnorm-plugin-api
-│   │   └── src/lib.rs                  RGB 通道配色、语义圆角、动效时长与缓动曲线、默认字号与行高及字体族名，合并插件配色和圆角覆盖
+│   │   └── src/lib.rs                  RGB 通道配色、语义圆角、动效时长与缓动曲线、默认字号与行高及字体族名，合并插件配色、圆角、动效及字体族覆盖
 │   ├── fs-kit/                         仅依赖标准库的文件与等待工具，原生目录通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
 │   │   ├── src/lib.rs                  导出文件操作、监视、等待和结构化错误
@@ -117,7 +117,7 @@ PadNorm/
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             插件声明和宿主与 Lua 交换的数据契约，详见 plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
-│       └── src/                        lib.rs 统一导出，manifest.rs 清单和多语言、config.rs 配置表单与值、input.rs 实体输入快照、frame.rs 输入输出帧和复位原因、theme.rs 配色与圆角覆盖
+│       └── src/                        lib.rs 统一导出，manifest.rs 清单和多语言、config.rs 配置表单与值、input.rs 实体输入快照、frame.rs 输入输出帧和复位原因、theme.rs 配色、字体族、圆角与动效覆盖
 ├── plugins/                            第三方插件子模块；不自动复制到构建产物
 ├── scripts/                            本地工具脚本
 │   ├── check_dependencies.py           用 Cargo 元数据检查各包的常规、构建和测试依赖方向、原生接口归属、Iced 入口和间接 GUI 依赖
@@ -177,12 +177,12 @@ crates/padnorm-core/
 │   │   ├── registry.rs                 按来源扫描插件、校验 GUID 和控件 ID、识别冲突、复用未替换的清单实例并生成分类索引
 │   │   ├── preferences.rs              按 GUID 读取插件偏好，逐项恢复配置值，无法确认启停状态时停用受影响插件
 │   │   ├── manifest.rs                 插件清单读取、控件声明枚举、声明校验的字段诊断及相对路径校验
-│   │   ├── protocol.rs                 共享输入快照及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│   │   ├── protocol.rs                 共享输入快照、主题刷新请求和结果及宿主与子进程的消息收发，私有协议传递结构化宿主错误
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
-│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调及主题值反序列化、返回值转换与异步任务取消
-│   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，管理会话阶段、超时、重算、诊断和回收
-│   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
+│   │   ├── lua.rs                      可信LuaJIT、host.warn/error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、host.request_theme_update通知及主题值反序列化、返回值转换与异步任务取消
+│   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，管理独立的常驻主题会话与刷新通知、输入会话阶段、超时、重算、诊断和回收
+│   │   └── worker.rs                   同EXE隐藏入口，在LocalSet执行Lua回调并在常驻主题会话中重复求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │   ├── app.rs                          分派隐藏任务，启动核心配置刷新和设备线程，在当前线程运行前端回调，停设备前后等待后台保存
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
@@ -266,7 +266,7 @@ crates/padnorm-core/
         │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
         │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
         │   ├── repository_test.rs                 清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存
-        │   └── runtime_test.rs                    SDK 示例清单、配置与摇杆缩放、主题回调、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
+        │   └── runtime_test.rs                    SDK 示例清单、配置与摇杆缩放、主题回调与主动刷新、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
         ├── files/
         │   ├── background_test.rs                应用后台保存任务排空与失败通知
         │   ├── store_test.rs                     核心偏好、映射记忆落盘与热加载
@@ -294,7 +294,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 分栏布局与各栏下拉菜单的展开范围、配色生效时捕获旧画面并启动扩散、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅 Screen 的核心事件和 fs-kit 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
+│   │   ├── window.rs                   Iced 分栏布局与各栏下拉菜单的展开范围、仅在切换主题时捕获旧画面并启动扩散，同一主题刷新时保留进行中的过渡、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅当前主题通知、Screen 的核心事件和 fs-kit 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明
@@ -326,8 +326,8 @@ crates/padnorm-gui/
 │   │   │   │   ├── mod.rs              设置页模块声明与导出
 │   │   │   │   ├── state/
 │   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
-│   │   │   │   │   ├── message.rs      设置操作、重载、主题校验及后台结果消息
-│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、GUI 主题校验与回退，分别保存和重载核心及 GUI 配置并合并外部变更
+│   │   │   │   │   ├── message.rs      设置操作、重载、当前主题刷新通知与完整主题求值结果
+│   │   │   │   │   └── page.rs         仓库草稿和偏好、自动记忆设备、GUI 主题校验与回退、合并主题刷新通知并丢弃过期结果，分别保存和重载核心及 GUI 配置并合并外部变更
 │   │   │   │   └── view/
 │   │   │   │       ├── mod.rs          设置视图模块声明与导出
 │   │   │   │       ├── layout.rs       设置与映射共用的选项行、设置页布局与保存、撤销重载及恢复默认操作
@@ -409,14 +409,14 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
 │   │   │   ├── state.rs               窗口事件、等待主题与 Windows 首轮重绘后显示并激活、原生按钮测量
 │   │   │   └── view.rs                左侧显示标志、居中显示窗口标题、拖动与双击入口、系统按钮占位
-│   │   └── theme.rs                    校验 GUI 选择的系统字体族并写入共享主题，将字体、配色、圆角和动效转换为 Iced 控件及 SVG 样式，管理主题缓存版本及错误文案
+│   │   └── theme.rs                    维护当前主题会话、订阅、身份和内容版本，统一应用配色、圆角、动效和字体，优先使用用户选择的已安装字体，转换为 Iced 控件及 SVG 样式
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
     └── ui/
         ├── mod_test.rs                        通过公开配置和快照入口准备默认映射，收集测试事件
         ├── assets/logo/recessed_test.rs       浅色凹印标志的缩放暗边与对比度
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
-        ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序、配置热加载与布局写回
+        ├── window_test.rs                     最小宽度单行控件、侧栏与窗口尺寸恢复、主题就绪和窗口打开顺序、区分主题切换与连续刷新、配置热加载与布局写回
         ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
         ├── pages/
         │   ├── left_test.rs                   设备选择、调试预览与电量渲染
@@ -436,8 +436,8 @@ crates/padnorm-gui/
         │   ├── plugin/
         │   │   └── state/page_test.rs        配置基线变化丢弃草稿
         │   └── setting/
-        │       └── state/page_test.rs        过期主题结果、映射删除及晚到索引
-        └── theme_test.rs                      主题刷新控制器纹理与GPU光晕
+        │       └── state/page_test.rs        过期主题通知与结果、映射删除及晚到索引
+        └── theme_test.rs                      插件字体优先级、动效覆盖、主题刷新控制器纹理与GPU光晕
 ```
 
 只允许修改目录树

@@ -48,6 +48,8 @@ pub(crate) use registry::registry_version;
 #[cfg(padnorm_desktop)]
 pub use runtime::PluginPhase;
 #[cfg(padnorm_desktop)]
+pub use runtime::ThemeSession;
+#[cfg(padnorm_desktop)]
 pub use runtime::load_theme;
 #[cfg(padnorm_desktop)]
 pub(crate) use worker::run_if_requested;

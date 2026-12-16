@@ -17,7 +17,7 @@ PadNorm/
 │   │   └── models.rs                  由实体输入能力枚举插件原始帧与配置表单共用的按键来源
 │   ├── padnorm-message/               宿主内核、私有工作进程协议与显示出口共用的消息标识和参数
 │   ├── padnorm-i18n/                  前端的插件界面文案与结构化诊断渲染
-│   ├── padnorm-theme/src/lib.rs        共享默认配色、圆角和排版，合并插件接口包提供的可选 RGB 与圆角覆盖
+│   ├── padnorm-theme/src/lib.rs        共享默认配色、圆角、动效与排版，合并插件提供的颜色、圆角、动效与字体族
 │   ├── padnorm-platform/             编译期选择宿主需要的原生服务
 │   ├── padnorm-windows-support/src/
 │   │   ├── process.rs               工作进程命名管道、后台启动和退出回收，测试进程探测由对应 tests/src/process_test.rs 提供
@@ -26,7 +26,7 @@ PadNorm/
 │   │   ├── configuration.rs            从 EXE 同级 config/gui.yaml 读取和保存所选插件主题等界面设置
 │   │   ├── dialog.rs                  平台文件选择的本地化选项，含本地插件清单入口
 │   │   ├── display.rs                 从统一出口接收插件状态、诊断及通知，按当前语言选择插件声明译文与通知文案
-│   │   ├── theme.rs                   加载插件主题，将共享配色与圆角映射到 Iced 控件和 SVG 样式，管理主题缓存版本及错误文案
+│   │   ├── theme.rs                   加载主题并订阅 Lua 会话的刷新通知，区分主题切换和内容更新，将完整主题映射到 Iced 控件和 SVG 样式
 │   │   ├── assets/
 │   │   │   ├── action/Vector/
 │   │   │   │   ├── plus.svg           安装图标，直接取自Pen
@@ -64,7 +64,7 @@ PadNorm/
 │   │       │       └── components.rs   共用搜索、排序、分组标题、PNG 图标和能力控件
 │   │       ├── setting/
 │   │       │   ├── mod.rs             设置页模块声明与导出
-│   │       │   ├── state/page.rs      仓库草稿与来源保存、主题校验和应用、失败回退与外部变更合并
+│   │       │   ├── state/page.rs      仓库草稿与来源保存、主题校验和应用、宿主刷新通知合并、失败回退与外部变更合并
 │   │       │   ├── view/repositories.rs 在线仓库及来源刷新状态
 │   │       │   └── view/appearance.rs  界面语言与插件主题选择
 │   │       └── mapping/
@@ -78,7 +78,7 @@ PadNorm/
 │   │       ├── config.rs              全局和绑定配置表单、开关滑块与实体按钮选择、值校验和按字段 ID 索引的配置值
 │   │       ├── input.rs               实体控件与轴身份、控件状态、按物理板和手指槽组织的触点、压力、按压和体感快照
 │   │       ├── frame.rs               插件输入帧的 raw、controls 和 bindings、复位原因及按钮、摇杆和扳机的输出贡献
-│   │       └── theme.rs               主题回调的可选 RGB 与圆角覆盖，含状态色、映射连接线、提示图标和主手柄前景、光晕、选区填充与流光色
+│   │       └── theme.rs               主题回调的可选 RGB、字体族、圆角、动效时长、周期及缓动曲线覆盖，含状态色、映射连接线、提示图标和主手柄前景、光晕、选区填充与流光色
 │   └── padnorm-core/                  核心库包的宿主插件实现
 │       └── src/
 │           ├── lib.rs                         导出宿主plugins模块
@@ -103,12 +103,12 @@ PadNorm/
 │           │   ├── registry.rs                 分类扫描、按来源与 GUID 定位安装项、保留未替换目录的 GUID 归属、复用未变清单实例、按目录保存分级诊断、构建注册快照和控件索引、判定启用与输入会话需求、解析全局配置、统一校验控件和主题引用 PluginItemRef 并将 GUID 转为小写
 │           │   ├── preferences.rs              按 GUID 读取启用状态和使用时间，逐项修复全局与局部配置值
 │           │   ├── manifest.rs                 本地与在线清单的映射和主题能力、设备会话需求、声明校验的字段诊断及相对路径校验
-│           │   ├── protocol.rs                 宿主和工作进程间的输入帧、曲线、全局配置值与结构化错误，复位判断使用的来源表仅留在宿主
-│           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、分类卸载及更新回滚和列表刷新
+│           │   ├── protocol.rs                 宿主和工作进程间的输入帧、曲线、主题刷新与求值结果、全局配置值与结构化错误，复位判断使用的来源表仅留在宿主
+│           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
 │           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览图标的原始字节、比较点分数字版本、按清单下载资源，经 fs-kit 包写入安装前暂存目录
-│           │   ├── lua.rs                     可信 LuaJIT、host.warn/error、插件模块搜索路径和按 DLL_EXTENSION 选择本地库后缀、host.config 全局值与 input.bindings 局部绑定、稳定的 host.curves 函数和当前曲线、语言变化回调、独立主题求值、返回值转换与异步任务取消
-│           │   ├── runtime.rs                 按清单实例保留输入会话与输出并跟随索引变动，通知映射器撤销已退出的会话，替换目录后重建会话，仅对全局配置变化的插件原地重新 Init，维护超时、输入调度、复位、诊断、工作进程连接与回收
-│           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调与独立主题求值，记录Lua计时起点，按序应答输入及转发主动重算通知
+│           │   ├── lua.rs                     可信 LuaJIT、host.warn/error、插件模块搜索路径和按 DLL_EXTENSION 选择本地库后缀、host.config 全局值与 input.bindings 局部绑定、稳定的 host.curves 函数和当前曲线、语言变化回调、主题求值和 host.request_theme_update 通知、返回值转换与异步任务取消
+│           │   ├── runtime.rs                 按清单实例保留输入会话与输出并跟随索引变动，通知映射器撤销已退出的会话，替换目录后重建会话，仅对全局配置变化的插件原地重新 Init，管理独立主题会话与刷新通知，维护超时、输入调度、复位、诊断、工作进程连接与回收
+│           │   └── worker.rs                  同EXE隐藏入口，通过平台端点连接宿主，在LocalSet执行Lua回调并在常驻主题会话中重复求值，记录Lua计时起点，按序应答输入及转发主动重算通知
 │           └── mapping/
 │               └── gamepad/
 │                   ├── target.rs                  五类绑定目标与抽象按键身份
