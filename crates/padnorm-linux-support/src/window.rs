@@ -16,6 +16,11 @@ pub enum Error {
     System(io::Error),
 }
 
+pub fn move_state() -> (u64, bool) {
+    // 移动由桌面环境处理，应用没有原生拖窗循环。
+    (0, false)
+}
+
 pub fn resize_state() -> (u64, bool) {
     // Linux 的窗口循环单独发布尺寸事件，不需要 Windows 原生拖窗计时器。
     (0, false)

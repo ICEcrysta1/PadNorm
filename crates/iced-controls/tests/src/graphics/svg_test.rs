@@ -37,7 +37,7 @@ impl SvgImage {
         if let State::Some(state) = &tree.state
             && let Some(flow) = state.downcast_ref::<FlowAnimation>()
         {
-            return Some(flow.elapsed);
+            return Some(flow.elapsed.as_secs_f32());
         }
         tree.children.iter().find_map(Self::flow_elapsed)
     }
@@ -189,7 +189,7 @@ fn outer_glow_and_flow_can_be_enabled_independently() {
         let bounds = Rectangle::with_size(Size::new(full, full));
         let mut view: Element<'_, ()> = image.view(size);
         let mut tree = Tree::new(&view);
-        tree.state.downcast_mut::<FlowAnimation>().elapsed = 1.0;
+        tree.state.downcast_mut::<FlowAnimation>().elapsed = Duration::from_secs(1);
         let node = view.as_widget_mut().layout(
             &mut tree,
             &renderer,
@@ -464,7 +464,7 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             } else {
                 frame as f32 * 15.0 / 60.0
             };
-            tree.state.downcast_mut::<FlowAnimation>().elapsed = elapsed;
+            tree.state.downcast_mut::<FlowAnimation>().elapsed = Duration::from_secs_f32(elapsed);
             let frame_started = Instant::now();
             renderer.reset(bounds);
             view.as_widget().draw(
@@ -617,7 +617,7 @@ fn glow_extent_is_independent_of_the_outline_texture_size() {
         let padding = image.display_padding(size.width);
         let mut view: Element<'_, ()> = image.view(size);
         let mut tree = Tree::new(&view);
-        tree.state.downcast_mut::<FlowAnimation>().elapsed = 1.0;
+        tree.state.downcast_mut::<FlowAnimation>().elapsed = Duration::from_secs(1);
         let node = view
             .as_widget_mut()
             .layout(

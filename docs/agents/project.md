@@ -106,7 +106,7 @@ PadNorm/
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
-│   │   ├── src/                        原生窗口图标、边框与最小化、系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
+│   │   ├── src/                        原生窗口图标、边框、移动与缩放状态、最小化及系统前台状态查询、弹窗、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
@@ -294,7 +294,7 @@ crates/padnorm-gui/
 │   │   │   ├── mod.rs                  Windows 前端通知模块声明与导出
 │   │   │   ├── popup.rs                将通知批次与致命错误渲染为系统弹窗
 │   │   │   └── queue.rs                通知去重与批处理、独立消费线程和退出排空
-│   │   ├── window.rs                   Iced 分栏布局与各栏下拉菜单的展开范围、仅在切换主题时捕获旧画面并启动扩散，同一主题刷新时保留进行中的过渡、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅当前主题通知、Screen 的核心事件和 fs-kit 的 gui.yaml 快照、按最小化及系统前台状态控制 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
+│   │   ├── window.rs                   Iced 分栏布局与各栏下拉菜单的展开范围、仅在切换主题时捕获旧画面并启动扩散，同一主题刷新时保留进行中的过渡、按选中手柄的显示名称更新窗口标题、恢复与保存时约束分区最小宽度、订阅当前主题通知、Screen 的核心事件和 fs-kit 的 gui.yaml 快照、按后台及窗口移动状态暂停或恢复 SVG 动画并传递缩放状态、退出时关闭刷新并将窗口布局写回 gui.yaml
 │   │   ├── task.rs                     界面共享后台任务、按序投递进度与结构化完成结果、操作忙闲状态与重试延时
 │   │   ├── pages/
 │   │   │   ├── mod.rs                  功能页面及两侧面板的模块声明

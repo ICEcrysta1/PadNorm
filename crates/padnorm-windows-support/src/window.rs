@@ -86,6 +86,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::TITLEBARINFOEX;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_DPICHANGED;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_DWMCOMPOSITIONCHANGED;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_ENTERSIZEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ERASEBKGND;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_EXITSIZEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETMINMAXINFO;
@@ -125,7 +126,13 @@ const RESIZE_TIMER: usize = 0x504E_525A;
 const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.BackgroundColor");
 // 安装原生边框时缓存窗口句柄，供后台态轮询跨线程查询最小化状态。
 static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
+static MOVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub fn move_state() -> (u64, bool) {
+    let generation = MOVE_GENERATION.load(Ordering::Relaxed);
+    (generation, generation & 1 == 1)
+}
 
 pub fn resize_state() -> (u64, bool) {
     let generation = RESIZE_GENERATION.load(Ordering::Relaxed);
@@ -341,23 +348,31 @@ unsafe extern "system" fn subclass(
     previous_dpi: usize,
 ) -> LRESULT {
     match message {
-        WM_SIZING if !resize_state().1 => {
-            RESIZE_GENERATION.fetch_add(1, Ordering::Relaxed);
-            // 原生拖窗循环也要继续发出绘制请求，交给 winit 的 WM_PAINT 路径。
-            unsafe { SetTimer(hwnd, RESIZE_TIMER, 16, None) };
+        WM_ENTERSIZEMOVE | WM_SIZING | WM_EXITSIZEMOVE | WM_NCDESTROY => {
+            // 进入拖动循环时先按移动处理，收到 WM_SIZING 才切到实时缩放。
+            let moving = message == WM_ENTERSIZEMOVE;
+            let resizing = message == WM_SIZING;
+            if move_state().1 != moving {
+                MOVE_GENERATION.fetch_add(1, Ordering::Relaxed);
+            }
+            if resize_state().1 != resizing {
+                RESIZE_GENERATION.fetch_add(1, Ordering::Relaxed);
+                if resizing {
+                    unsafe { SetTimer(hwnd, RESIZE_TIMER, 16, None) };
+                } else {
+                    unsafe { KillTimer(hwnd, RESIZE_TIMER) };
+                }
+            }
+            // 移动时流光已停止请求下一帧，松手后主动唤醒 winit 的绘制路径。
+            if message == WM_EXITSIZEMOVE {
+                unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
+            }
         }
         WM_TIMER if wparam == RESIZE_TIMER => {
             if resize_state().1 {
                 unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
             }
             return 0;
-        }
-        WM_EXITSIZEMOVE | WM_NCDESTROY if resize_state().1 => {
-            RESIZE_GENERATION.fetch_add(1, Ordering::Relaxed);
-            unsafe { KillTimer(hwnd, RESIZE_TIMER) };
-            if message == WM_EXITSIZEMOVE {
-                unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
-            }
         }
         _ => {}
     }

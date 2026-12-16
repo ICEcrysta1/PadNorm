@@ -13,7 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::WS_POPUP;
 use super::*;
 
 #[test]
-fn native_background_uses_the_palette_before_the_first_gpu_frame() {
+fn native_window_paints_before_the_first_gpu_frame_and_tracks_dragging() {
     // 隐藏窗口使用真实窗口过程，擦除直接进入内存位图，测试不依赖桌面内容。
     unsafe {
         let hwnd = CreateWindowExW(
@@ -52,9 +52,28 @@ fn native_background_uses_the_palette_before_the_first_gpu_frame() {
         DeleteObject(bitmap);
         DeleteDC(dc);
         ReleaseDC(hwnd, screen);
-        DestroyWindow(hwnd);
         assert_eq!(body, expected);
         assert_eq!(title, 0);
         assert_eq!(black, 0);
+
+        // 同一窗口完整移动一次，中间不重绘，松手后仍能识别这次暂停。
+        let (movement, _) = move_state();
+        let resize = resize_state();
+        SendMessageW(hwnd, WM_ENTERSIZEMOVE, 0, 0);
+        assert_eq!(move_state(), (movement + 1, true));
+        SendMessageW(hwnd, WM_EXITSIZEMOVE, 0, 0);
+        assert_eq!(move_state(), (movement + 2, false));
+        assert_eq!(resize_state(), resize);
+
+        // 拖边切换到实时缩放，后续尺寸消息不能反复切换计时状态。
+        SendMessageW(hwnd, WM_ENTERSIZEMOVE, 0, 0);
+        let mut rect = RECT::default();
+        for _ in 0..2 {
+            SendMessageW(hwnd, WM_SIZING, 1, (&mut rect as *mut RECT) as LPARAM);
+            assert_eq!(move_state(), (movement + 4, false));
+            assert_eq!(resize_state(), (resize.0 + 1, true));
+        }
+        DestroyWindow(hwnd);
+        assert_eq!(resize_state(), (resize.0 + 2, false));
     }
 }
