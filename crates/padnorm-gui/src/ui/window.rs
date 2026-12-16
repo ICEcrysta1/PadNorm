@@ -767,9 +767,7 @@ impl Window {
             .style(move |_| container::background(palette.background));
         let content: Element<'_, Message> = if let Some(titlebar) = titlebar {
             column![
-                titlebar
-                    .view(palette, self.title(), BODY_PADDING)
-                    .map(Message::Titlebar),
+                titlebar.view(palette, self.title()).map(Message::Titlebar),
                 body,
             ]
             .into()

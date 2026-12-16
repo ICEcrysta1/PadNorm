@@ -20,9 +20,9 @@ fn recessed_logo_light_edges_and_contrast() {
     use iced_controls::style::Font;
     use iced_controls::style::Theme;
 
-    use crate::assets::logo;
-
     const LOGO_SIZE: u32 = 256;
+    // 图形左边缘在 SVG 的 128 单位画布内缩 8 单位。
+    const LEFT_INSET_RATIO: f32 = 8.0 / 128.0;
     const BACKGROUND: u8 = 253;
     #[expect(clippy::disallowed_methods, reason = "复现浅色背景上的固定像素灰度")]
     let background = Color::from_rgb8(BACKGROUND, BACKGROUND, BACKGROUND);
@@ -46,8 +46,7 @@ fn recessed_logo_light_edges_and_contrast() {
         .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
 
     // 让轮廓经过半像素位置，覆盖透明纹理缩放时曾出现的暗边。
-    let left = (size.width - LOGO_SIZE as f32) / 2.0
-        + LOGO_SIZE as f32 * logo::PADNORM_LEFT_INSET_RATIO;
+    let left = (size.width - LOGO_SIZE as f32) / 2.0 + LOGO_SIZE as f32 * LEFT_INSET_RATIO;
     for scale in [1.0_f32, 1.25, 1.5] {
         renderer.reset(viewport);
         view.as_widget().draw(
