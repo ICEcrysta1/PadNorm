@@ -706,8 +706,10 @@ impl Window {
     fn view(&self) -> Element<'_, Message> {
         let palette = self.visible_palette();
         let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
-        let body_padding = Padding::new(BODY_PADDING).top(0.0);
-        let origin = Vector::new(body_padding.left, titlebar.map_or(0.0, |bar| bar.height));
+        // 客户区内的标题栏已占用顶部留白，面板和下拉菜单共用同一个起点。
+        let titlebar_height = titlebar.map_or(0.0, |bar| bar.height);
+        let origin = Vector::new(BODY_PADDING, titlebar_height.max(BODY_PADDING));
+        let body_padding = Padding::new(BODY_PADDING).top(origin.y - titlebar_height);
         let panels = responsive(move |mut size| {
             // 平铺器可能忽略窗口下限。此时保持原字号和分栏宽度，允许横向滚动。
             let overflow = size.width < MIN_PANELS_WIDTH;
