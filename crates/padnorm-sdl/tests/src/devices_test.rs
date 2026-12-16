@@ -622,6 +622,14 @@ fn sdl_reads_virtual_gamepad_hotplug_and_keeps_edges_in_order() {
 #[test]
 fn sdl_selects_a_profile_for_compatible_and_standard_gamepads() {
     use OutputKind::*;
+    assert_eq!(
+        identify_model(SDL_GAMEPAD_TYPE_PS5, (0x054c, 0x0df2), |_| false),
+        &models::DUALSENSE_EDGE
+    );
+    assert_eq!(
+        identify_model(SDL_GAMEPAD_TYPE_PS5, (0x054c, 0x0ce6), |_| false),
+        &models::DUALSENSE
+    );
     for pid in 0x1302..=0x1305 {
         let model = identify_model(SDL_GAMEPAD_TYPE_STEAM, (0x28de, pid), |_| true);
         assert_eq!(model, &models::STEAM_CONTROLLER);

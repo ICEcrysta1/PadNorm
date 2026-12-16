@@ -160,7 +160,7 @@ impl DeviceNode {
         }) || (self.sysfs.starts_with("/sys/devices/virtual") && self.bluetooth().is_none())
     }
 
-    fn hid(&self) -> Option<&Path> {
+    pub(crate) fn hid(&self) -> Option<&Path> {
         self.sysfs
             .ancestors()
             .find(|path| property(path, "HID_ID").is_some())

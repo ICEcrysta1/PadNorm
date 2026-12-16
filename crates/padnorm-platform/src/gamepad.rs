@@ -189,6 +189,17 @@ impl Gamepads {
         }
     }
 
+    /// 只在用户主动接管时申请系统授权。授权可能令 SDL 重新选择输入接口。
+    pub fn authorize(&mut self, device: &mut DeviceInfo) -> io::Result<bool> {
+        #[cfg(target_os = "linux")]
+        return hiding::authorize(&mut self.source, device);
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = device;
+            Ok(true)
+        }
+    }
+
     pub fn takeover<T>(
         &mut self,
         expected: &DeviceInfo,

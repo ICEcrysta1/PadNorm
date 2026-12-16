@@ -101,7 +101,7 @@ PadNorm/
 │   │   └── tests/src/gamepad_test.rs  设备清单变更和连接身份校验
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
 │   │   ├── build.rs                   检查 Linux 后端支持的架构
-│   │   ├── src/                       Wayland 桌面进程环境与重启、渲染适配器兼容性判断、原生窗口装饰、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现及虚拟输入输出
+│   │   ├── src/                       Wayland 桌面进程环境与重启、渲染适配器兼容性判断、原生窗口装饰、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现、polkit 授权及虚拟输入输出
 │   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库

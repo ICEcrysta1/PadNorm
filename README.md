@@ -28,9 +28,9 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 | 项目 | 要求 |
 |---|---|
 | Windows 11 x86_64 | HidHide 1.5.230 或以上、USBip 0.9.8.1 或以上 |
-| Linux x86_64 | Wayland 或 X11 桌面、系统 `usbip` 客户端及内核 `vhci_hcd` 模块 |
+| Linux x86_64 | Wayland 或 X11 桌面、`usbip`、内核模块 `vhci_hcd` 和 `uinput`、`zenity`、polkit 及桌面认证代理 |
 
-Linux 上，虚拟手柄挂接需要当前用户有权操作 `vhci_hcd`，键鼠输出需要访问 `/dev/uinput`。实体手柄接管需要访问该设备的 evdev 节点，HIDAPI 手柄还需要访问对应的 hidraw 节点。evdev 隔离会阻止其他 evdev 客户端同时接收实体输入，直接读取 hidraw 的程序仍可访问原始报告。文件选择和消息对话框使用 `zenity`，错误、警告及信息提示会等待用户关闭。
+Linux 手动接管时若缺少权限，按系统提示授权即可。PadNorm 会持久配置该型号手柄的 evdev、hidraw 访问和当前用户的虚拟手柄、键鼠输出权限。Arch Linux 缺少 `usbip` 或 `acl` 时会一并安装。evdev 独占期间，直接读取 hidraw 的程序仍可访问原始报告。
 
 ### 支持的设备
 
@@ -38,7 +38,7 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 
 | SDL 输入类型 | 映射配置 | 默认虚拟输出 |
 | --- | --- | --- |
-| PS5，具备左右第二组额外按键 | DualSense Edge | DualSense Edge |
+| PS5，设备 ID 为 `054C:0DF2` 或具备左右第二组额外按键 | DualSense Edge | DualSense Edge |
 | 其他 PS5、PS3 | DualSense | DualSense |
 | PS4 | DualShock 4 | DualShock 4 |
 | Xbox 360 | Xbox 360 | Xbox 360 |
@@ -57,7 +57,7 @@ Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄�
 ## 快速开始
 
 1. 下载 [Release](https://github.com/ICEcrysta1/PadNorm/releases/latest) 发布包，或[自行编译二进制](#自行编译二进制)
-2. Windows 安装 [HidHide](./third_party/hidhide/HidHide_1.5.230_x64.exe) 和 [USBip](./third_party/usbip-win2/USBip-0.9.8.1-x64.exe) 驱动。Linux 按环境要求准备原生 USB/IP 和设备权限。
+2. Windows 安装 [HidHide](./third_party/hidhide/HidHide_1.5.230_x64.exe) 和 [USBip](./third_party/usbip-win2/USBip-0.9.8.1-x64.exe) 驱动。Linux 确保桌面认证代理正在运行。
 3. 连接支持的手柄，运行 Windows 包中的 `padnorm.exe` 或 Linux 包中的 `padnorm`。
 4. 在左侧选择设备并启用接管，在手柄示意图中选择要调整的控件。
 5. 编辑映射后点击“保存并应用”。可为同一型号新建多套配置，按需切换。
@@ -106,8 +106,10 @@ cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked
 - Linux x86_64
 - Rust **1.100.1**，使用 `x86_64-unknown-linux-gnu` 工具链。
 - C 编译器及开发头文件、CMake 3.16 或更新版本，以及 GNU Make。
-- GNU tar，以及libudev 开发头文件，
+- GNU tar、pkg-config 和 libudev 开发头文件。
 - Git、Python 3.11 或更新版本，以及可下载 Cargo 依赖和原生后端工具链的网络环境。
+
+Arch Linux 构建依赖可用 `sudo pacman -S --needed base-devel cmake git python tar systemd-libs` 安装，Rust 另装。
 
 ```sh
 git clone https://github.com/ICEcrysta1/PadNorm.git

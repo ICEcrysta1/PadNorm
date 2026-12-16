@@ -34,7 +34,8 @@ crates/
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/
 │   ├── discovery.rs                 SDL 路径、sysfs 实体身份和产品名称、USB/蓝牙连接类型、虚拟设备过滤及排除独立体感节点的 evdev 隔离清单
-│   ├── hiding.rs                    evdev 独占租约与节点权限错误定位，保留 SDL 输入，显式释放后只对未解锁的句柄兜底
+│   ├── hiding.rs                    手动接管的 polkit 授权与 SDL 接口重选、evdev 独占租约及节点权限错误定位
+│   ├── permissions.sh               内嵌的 Linux 授权任务，配置实体手柄 udev 规则、USB/IP 和 uinput 权限
 │   ├── input.rs                     uinput 虚拟键鼠及 evdev 键码与相对事件
 │   ├── virtual_usb.rs               Linux USB/IP 客户端、vhci_hcd 挂接权限及退出语义
 │   └── wait.rs                      eventfd 唤醒及可中断等待

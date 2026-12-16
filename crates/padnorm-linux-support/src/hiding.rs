@@ -1,5 +1,8 @@
 //! 在手柄会话内独占 Linux evdev 事件，保持 SDL 的输入客户端可读。
 
+use std::env;
+use std::ffi::CString;
+use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io;
@@ -7,7 +10,9 @@ use std::os::fd::AsRawFd;
 use std::os::fd::FromRawFd;
 use std::os::fd::RawFd;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::isolation::ErrorKind;
@@ -17,6 +22,7 @@ use padnorm_gamepad::models::OutputKind;
 use padnorm_sdl::Gamepads;
 
 use crate::discovery::DeviceNode;
+use crate::virtual_usb;
 
 // Linux x86_64 的 _IOW('E', 0x90, int)。
 const EVIOCGRAB: libc::c_ulong = 0x4004_4590;
@@ -58,8 +64,111 @@ pub fn sync_persistent(
     Ok(previous)
 }
 
+const SETUP: &str = "--configure-linux-gamepad";
+
 pub fn run_internal_task_if_requested(_: Hooks) -> io::Result<bool> {
-    Ok(false)
+    let mut args = env::args_os().skip(1);
+    if args.next().as_deref() != Some(OsStr::new(SETUP)) {
+        return Ok(false);
+    }
+    // 只执行随程序编译的配置任务，不加载配置目录中的脚本或插件。
+    Err(Command::new("/bin/sh")
+        .env_clear()
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .env("PKEXEC_UID", env::var_os("PKEXEC_UID").unwrap_or_default())
+        .args(["-eu", "-c", include_str!("permissions.sh"), SETUP])
+        .args(args)
+        .exec())
+}
+
+fn accessible(path: &Path, mode: libc::c_int) -> bool {
+    let Ok(path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
+        return false;
+    };
+    // 路径在调用期间保持有效，access 使用实际用户身份且不会打开输入设备。
+    unsafe { libc::access(path.as_ptr(), mode) == 0 }
+}
+
+pub fn authorize(pads: &mut Gamepads, device: &mut DeviceInfo) -> io::Result<bool> {
+    let node = DeviceNode::find(&device.id)?;
+    let hid = node.hid();
+    let input = hid.is_some_and(|hid| {
+        fs::read_dir(hid.join("hidraw")).is_ok_and(|entries| {
+            entries.filter_map(Result::ok).any(|entry| {
+                !accessible(
+                    &Path::new("/dev").join(entry.file_name()),
+                    libc::R_OK | libc::W_OK,
+                )
+            })
+        })
+    }) || node
+        .event_paths()?
+        .iter()
+        .any(|path| !accessible(path, libc::R_OK));
+    let output = virtual_usb::prepare().is_err()
+        || !accessible(Path::new("/dev/uinput"), libc::W_OK)
+        || !(accessible(Path::new("/run/vhci_hcd"), libc::W_OK)
+            || accessible(Path::new("/run/vhci_hcd/port0"), libc::W_OK));
+    if !input && !output {
+        return Ok(true);
+    }
+    let mut command = Command::new("/usr/bin/pkexec");
+    command
+        .arg("--disable-internal-agent")
+        .arg(env::current_exe()?)
+        .arg(SETUP);
+    if input {
+        command.arg(
+            hid.and_then(Path::file_name)
+                .ok_or(io::ErrorKind::Unsupported)?,
+        );
+    } else {
+        command.arg("-");
+    }
+    if output {
+        command.arg("--virtual-output");
+    }
+    let mut request = || {
+        command
+            .output()
+            .map_err(|error| io::Error::new(error.kind(), format!("无法运行 pkexec：{error}")))
+    };
+    let result = if input {
+        pads.with_closed(|error, _| error, request)?
+    } else {
+        request()?
+    };
+    match result.status.code() {
+        Some(0) => {}
+        Some(126) => return Ok(false),
+        Some(127) => {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "未获得系统授权，请确认桌面的 polkit 认证代理正在运行",
+            ));
+        }
+        _ => {
+            return Err(io::Error::other(format!(
+                "配置手柄权限失败：{}",
+                String::from_utf8_lossy(&result.stderr).trim()
+            )));
+        }
+    }
+    if output {
+        crate::input::prepare();
+    }
+    if input {
+        // SDL 重新打开后可能从 evdev 改用 hidraw，必须仍是同一个内核 HID 实例。
+        *device = pads
+            .devices()
+            .find(|pad| {
+                pad.can_takeover
+                    && DeviceNode::find(&pad.id).is_ok_and(|current| current.hid() == hid)
+            })
+            .ok_or(io::ErrorKind::NotConnected)?
+            .clone();
+    }
+    Ok(true)
 }
 
 pub fn isolation_targets(id: &str) -> io::Result<Vec<String>> {
