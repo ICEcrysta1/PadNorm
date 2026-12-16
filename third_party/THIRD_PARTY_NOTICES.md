@@ -29,7 +29,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 
 | 包与上游来源 | 锁定版本 | 上游许可表达式 | 随包声明 |
 | --- | --- | --- | --- |
-| [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.32 | Apache-2.0 | [声明 101](#notice-101) |
+| [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.33 | Apache-2.0 | [声明 101](#notice-101) |
 | [ab_glyph_rasterizer](https://github.com/alexheretic/ab-glyph) | 0.1.10 | Apache-2.0 | [声明 101](#notice-101) |
 | [adler2](https://github.com/oyvindln/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [ahash](https://github.com/tkaitchuck/ahash) | 0.8.16 | MIT OR Apache-2.0 | [声明 193](#notice-193) |
@@ -184,7 +184,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [once_cell](https://github.com/matklad/once_cell) | 1.21.4 | MIT OR Apache-2.0 | [声明 001](#notice-001) |
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 2.10.1 | MIT | [声明 104](#notice-104) |
 | [ordered-float](https://github.com/reem/rust-ordered-float) | 5.5.0 | MIT | [声明 104](#notice-104) |
-| [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.1 | Apache-2.0 | [声明 101](#notice-101) |
+| [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.3 | Apache-2.0 | [声明 101](#notice-101) |
 | [parking_lot](https://github.com/Amanieu/parking_lot) | 0.12.5 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 | [声明 086](#notice-086) |
 | [percent-encoding](https://github.com/servo/rust-url/) | 2.3.2 | MIT OR Apache-2.0 | [声明 030](#notice-030) |
@@ -213,7 +213,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 | [rustc-hash](https://github.com/rust-lang-nursery/rustc-hash) | 1.1.0 | Apache-2.0/MIT | [声明 001](#notice-001) |
 | [rustc-hash](https://github.com/rust-lang/rustc-hash) | 2.1.3 | Apache-2.0 OR MIT | [声明 001](#notice-001) |
 | [rustix](https://github.com/bytecodealliance/rustix) | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 188](#notice-188) · [声明 001](#notice-001) |
-| [rustix](https://github.com/bytecodealliance/rustix) | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 188](#notice-188) · [声明 001](#notice-001) |
+| [rustix](https://github.com/bytecodealliance/rustix) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [声明 188](#notice-188) · [声明 001](#notice-001) |
 | [rustls](https://github.com/rustls/rustls) | 0.23.46 | Apache-2.0 OR ISC OR MIT | [声明 123](#notice-123) · [声明 124](#notice-124) |
 | [rustls-pki-types](https://github.com/rustls/pki-types) | 1.15.1 | MIT OR Apache-2.0 | [声明 125](#notice-125) |
 | [rustls-webpki](https://github.com/rustls/webpki) | 0.103.16 | ISC | [声明 126](#notice-126) |
@@ -346,7 +346,7 @@ Windows 和 Linux 构建均将本文复制到主程序输出目录。发行脚�
 <a id="notice-001"></a>
 
 <details>
-<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；fastrand-2.5.0 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；linux-raw-sys-0.4.15 / LICENSE-MIT；linux-raw-sys-0.12.1 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；polling-3.11.0 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustix-0.38.44 / LICENSE-MIT；rustix-1.1.5 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.230 / LICENSE-MIT；serde_core-1.0.230 / LICENSE-MIT；serde_derive-1.0.230 / LICENSE-MIT；serde_json-1.0.157 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；x11-dl-2.21.0 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
+<summary>声明 001：adler2-2.0.1 / LICENSE-MIT；cryoglyph-0.1.0 / LICENSE-MIT；erased-serde-0.4.11 / LICENSE-MIT；fastrand-2.5.0 / LICENSE-MIT；glam-0.25.0 / LICENSE-MIT；glow-0.16.0 / LICENSE-MIT；itoa-1.0.18 / LICENSE-MIT；khronos-egl-6.0.0 / LICENSE-MIT；linux-raw-sys-0.4.15 / LICENSE-MIT；linux-raw-sys-0.12.1 / LICENSE-MIT；once_cell-1.21.4 / LICENSE-MIT；pin-project-lite-0.2.19 / LICENSE-MIT；polling-3.11.0 / LICENSE-MIT；proc-macro2-1.0.107 / LICENSE-MIT；quote-1.0.47 / LICENSE-MIT；rustc-hash-1.1.0 / LICENSE-MIT；rustc-hash-2.1.3 / LICENSE-MIT；rustix-0.38.44 / LICENSE-MIT；rustix-1.1.6 / LICENSE-MIT；rustversion-1.0.23 / LICENSE-MIT；serde-1.0.230 / LICENSE-MIT；serde_core-1.0.230 / LICENSE-MIT；serde_derive-1.0.230 / LICENSE-MIT；serde_json-1.0.157 / LICENSE-MIT；serde-saphyr-2.2.0 / LICENSE-MIT；smol_str-0.2.2 / LICENSE-MIT；syn-2.0.119 / LICENSE-MIT；syn-3.0.9 / LICENSE-MIT；thiserror-1.0.69 / LICENSE-MIT；thiserror-2.0.21 / LICENSE-MIT；thiserror-impl-1.0.69 / LICENSE-MIT；thiserror-impl-2.0.21 / LICENSE-MIT；typeid-1.0.3 / LICENSE-MIT；unicode-ident-1.0.27 / LICENSE-MIT；utf8-zero-0.8.1 / LICENSE-MIT；x11-dl-2.21.0 / LICENSE-MIT；zmij-1.0.23 / LICENSE-MIT</summary>
 
 [上游原文来源](https://static.crates.io/crates/adler2/adler2-2.0.1.crate#adler2-2.0.1/LICENSE-MIT)
 
@@ -4746,7 +4746,7 @@ SUCH DAMAGE.
 <a id="notice-101"></a>
 
 <details>
-<summary>声明 101：naga-27.0.3 / LICENSE.APACHE；range-alloc-0.1.5 / LICENSE.APACHE；wgpu-27.0.1 / LICENSE.APACHE；wgpu-core-27.0.3 / LICENSE.APACHE；wgpu-core-deps-windows-linux-android-27.0.0 / LICENSE.APACHE；wgpu-hal-27.0.4 / LICENSE.APACHE；wgpu-types-27.0.1 / LICENSE.APACHE；ab_glyph-0.2.32 / LICENSE；ab_glyph_rasterizer-0.1.10 / LICENSE；owned_ttf_parser-0.25.1 / LICENSE</summary>
+<summary>声明 101：naga-27.0.3 / LICENSE.APACHE；range-alloc-0.1.5 / LICENSE.APACHE；wgpu-27.0.1 / LICENSE.APACHE；wgpu-core-27.0.3 / LICENSE.APACHE；wgpu-core-deps-windows-linux-android-27.0.0 / LICENSE.APACHE；wgpu-hal-27.0.4 / LICENSE.APACHE；wgpu-types-27.0.1 / LICENSE.APACHE；ab_glyph-0.2.33 / LICENSE；ab_glyph_rasterizer-0.1.10 / LICENSE；owned_ttf_parser-0.25.3 / LICENSE</summary>
 
 [上游原文来源](https://static.crates.io/crates/naga/naga-27.0.3.crate#naga-27.0.3/LICENSE.APACHE)
 
@@ -9098,7 +9098,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <a id="notice-188"></a>
 
 <details>
-<summary>声明 188：rustix-0.38.44 / COPYRIGHT；rustix-1.1.5 / COPYRIGHT</summary>
+<summary>声明 188：rustix-0.38.44 / COPYRIGHT；rustix-1.1.6 / COPYRIGHT</summary>
 
 [上游原文来源](https://static.crates.io/crates/rustix/rustix-0.38.44.crate#rustix-0.38.44/COPYRIGHT)
 
