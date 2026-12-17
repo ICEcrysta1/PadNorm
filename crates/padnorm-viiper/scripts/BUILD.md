@@ -6,11 +6,11 @@ PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 
 
 每个 VIIPER 端点独占一条最多容纳 128 帧的队列。补丁中的 `lib/viiper/input.go` 统一接收各 `Set*DeviceState` 调用，主机轮询输入端点时才将队首状态交给原有设备实现。相邻的摇杆、体感和触点移动可合并，按键、方向键、扳机归零与离开零位、触点按下与抬起都保留顺序。鼠标相对量只消费一次。持续停轮询超过容量时丢弃最旧的待发状态，保留最新状态。
 
-`Endpoint::submit` 返回 `io::Result<()>`。成功表示端点已接收状态，Core 无需缓存待发帧。PlayStation 换指所需的释放与新触点在同一次提交中按序入队。USB/IP 写回前取消请求，下次轮询仍可读取这份报告。
+`Endpoint::submit` 返回 `io::Result<()>`。成功表示端点已接收状态，Core 无需缓存待发帧。PlayStation 换指所需的释放与新触点在同一次提交中按序入队。正常运行时若请求在 USB/IP 写回前被取消，下次轮询仍可读取这份报告。
 
 Windows 在后台独立挂接键盘和鼠标。挂接或提交失败后，只要仍有对应绑定，就会间隔 2 秒重试。会话退出时取消尚未完成的挂接并停止接收结果，挂接线程自行释放迟到的端点。已交给会话的端点仍按正常流程发送释放报告并清理。
 
-键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。卸载任一端点前，`ReleaseUSBInput` 提交中立帧并等待 USB/IP 服务写完相应报告，包括发生变化的媒体键报告。入队和写回共用 500 毫秒时限，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
+键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。主动卸载端点时，`ReleaseUSBInput` 停止接收输入，丢弃积压帧和未写回的旧报告。已开始写回的请求可以完成，下一次轮询优先交付中立状态。键盘还会发送媒体键松开报告。等待写回的时限为 500 毫秒，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
 
 从仓库根目录运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x86_64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
 
@@ -32,4 +32,4 @@ cargo build -p padnorm-viiper --release --locked
 
 组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。虚拟手柄通过系统的 `usbip` 客户端挂接到内核 `vhci_hcd`。
 
-两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense、DualShock 4、Xbox 360、Switch 2 Pro、键盘、鼠标与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。
+两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense、DualShock 4、Xbox 360、Switch 2 Pro、键盘、鼠标、USB/IP 与端点队列回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。

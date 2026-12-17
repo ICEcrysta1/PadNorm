@@ -320,7 +320,7 @@ impl Endpoint {
         Ok(())
     }
 
-    /// 以中立帧结束同一条队列，最多等待 500 ms 写回 USB/IP，随后卸载端点。
+    /// 停止接管时丢弃待发输入，最多等待 500 ms 将中立报告写回 USB/IP，随后卸载端点。
     pub fn release(self) -> io::Result<()> {
         let release: unsafe extern "C" fn(usize) -> u8 =
             unsafe { self.server.symbol(b"ReleaseUSBInput\0")? };

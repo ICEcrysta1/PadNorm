@@ -233,6 +233,7 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
                     "./device/keyboard",
                     "./device/mouse",
                     "./internal/server/usb",
+                    "./lib/viiper",
                     "-count=1",
                     "-timeout=30s",
                 ],

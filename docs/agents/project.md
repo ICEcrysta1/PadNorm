@@ -110,7 +110,7 @@ PadNorm/
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
-│   │   ├── patch/raw.patch            固定上游源码版本的补丁，统一手柄和键鼠的输入队列与 USB/IP 写回
+│   │   ├── patch/raw.patch            固定上游源码版本的补丁，统一手柄和键鼠的输入队列、停止时的队列清理与 USB/IP 写回
 │   │   ├── src/                        lib.rs 统一手柄和键鼠虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
 │   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举、各端点短按、模拟量合并、触点切换、媒体键报告、队列溢出及释放写回

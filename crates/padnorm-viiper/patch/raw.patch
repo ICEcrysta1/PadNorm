@@ -147,7 +147,7 @@
 +	return !local || api.AttachLocalhostClient(context.Background(), d.exportMeta, s.GetListenPort(), true, slog.Default()) == nil
 +}
 +
-+// ReleaseUSBInput 经设备队列提交中立帧并等待 USB/IP 写回，主机停止轮询时也能退出。
++// ReleaseUSBInput 丢弃积压输入并等待中立报告写回，主机停止轮询时也能退出。
 +//
 +//export ReleaseUSBInput
 +func ReleaseUSBInput(handle C.uintptr_t) bool {
@@ -202,15 +202,22 @@
 +}
 --- a/device/keyboard/device.go
 +++ b/device/keyboard/device.go
-@@ -23,2 +23,4 @@
+@@ -23,2 +23,5 @@
  	inputState  InputState
 +	consumer    byte
 +	pending     bool
++	forceMedia  bool
  	ledState    uint8
-@@ -77,2 +79,19 @@
+@@ -77,2 +80,26 @@
 
 +// 媒体键变化时，主机还需读取第二份报告。
 +func (k *Keyboard) PendingInput() bool { return k.pending }
++
++// 停止时取消尚未发送的媒体键，普通键和媒体键都要明确松开。
++func (k *Keyboard) ResetInput() {
++	k.pending = false
++	k.forceMedia = true
++}
 +
 +func (k *Keyboard) report(st InputState) []byte {
 +	var media byte
@@ -221,40 +228,41 @@
 +			st.KeyBitmap[key/8] &^= mask
 +		}
 +	}
-+	k.pending = k.consumer != media
++	k.pending = k.forceMedia || k.consumer != media
++	k.forceMedia = false
 +	k.consumer = media
 +	return append([]byte{1}, st.BuildReport()...)
 +}
 +
  // HandleTransfer implements interrupt IN/OUT for Keyboard.
-@@ -83,2 +102,6 @@
+@@ -83,2 +110,6 @@
  			atomic.AddUint64(&k.tick, 1)
 +			if k.pending {
 +				k.pending = false
 +				return []byte{2, k.consumer}
 +			}
  			select {
-@@ -89,3 +112,3 @@
+@@ -89,3 +120,3 @@
  					k.stateMu.Unlock()
 -					return st.BuildReport()
 +					return k.report(st)
  				}
-@@ -93,3 +116,3 @@
+@@ -93,3 +124,3 @@
  			case st := <-k.inputCh:
 -				return st.BuildReport()
 +				return k.report(st)
  			}
-@@ -101,3 +124,4 @@
+@@ -101,3 +132,4 @@
  		// 0x01 - LED state from host
 -		if len(out) >= 1 {
 +		if len(out) >= 2 && out[0] == 1 {
 +			out = out[1:]
  			k.stateMu.Lock()
-@@ -128,2 +152,3 @@
+@@ -128,2 +160,3 @@
  			Items: []hid.Item{
 +				hid.ReportID{ID: 1},
  				// Input Report: Modifiers (1 byte)
-@@ -167,2 +192,12 @@
+@@ -167,2 +200,12 @@
  		},
 +		hid.UsagePage{Page: hid.UsagePageConsumer},
 +		hid.Usage{Usage: 0x01},
@@ -403,7 +411,7 @@
  }
 --- /dev/null
 +++ b/lib/viiper/input.go
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,191 @@
 +package main
 +
 +import (
@@ -427,11 +435,6 @@
 +	UpdateInputState(T)
 +}
 +
-+type inputFrame[T any] struct {
-+	state   T
-+	written chan struct{}
-+}
-+
 +type inputQueue[T any] struct {
 +	device  inputDevice[T]
 +	ep      uint32
@@ -440,7 +443,8 @@
 +
 +	mu          sync.Mutex
 +	ready       chan struct{}
-+	frames      [128]inputFrame[T]
++	frames      [128]T
++	release     chan struct{}
 +	head, count int
 +
 +	// 同一输入端点从取帧到写回由 USB/IP 服务串行处理。
@@ -451,7 +455,7 @@
 +
 +func queue[T any](d inputDevice[T], ep uint32, neutral T, merge func(T, T) bool) server.Input {
 +	q := &inputQueue[T]{device: d, ep: ep, neutral: neutral, merge: merge, ready: make(chan struct{}, 1)}
-+	q.push(inputFrame[T]{state: neutral})
++	q.push(neutral)
 +	return q
 +}
 +
@@ -488,21 +492,23 @@
 +	if !ok || q.device != d.device {
 +		return false
 +	}
-+	q.push(inputFrame[T]{state: state})
-+	return true
++	return q.push(state)
 +}
 +
 +func (q *inputQueue[T]) Endpoint() uint32 { return q.ep }
 +
-+func (q *inputQueue[T]) push(frame inputFrame[T]) {
++func (q *inputQueue[T]) push(state T) bool {
 +	q.mu.Lock()
 +	defer q.mu.Unlock()
++	if q.release != nil {
++		return false
++	}
 +	// 只合并相邻且没有按键、扳机或触点边沿的状态。
 +	if q.count > 0 {
 +		tail := &q.frames[(q.head+q.count-1)%len(q.frames)]
-+		if tail.written == nil && q.merge(tail.state, frame.state) {
-+			*tail = frame
-+			return
++		if q.merge(*tail, state) {
++			*tail = state
++			return true
 +		}
 +	}
 +	// 持续停轮询超过容量时，保留最近的变化和最终松开。
@@ -510,37 +516,53 @@
 +		q.head = (q.head + 1) % len(q.frames)
 +		q.count--
 +	}
-+	q.frames[(q.head+q.count)%len(q.frames)] = frame
++	q.frames[(q.head+q.count)%len(q.frames)] = state
 +	q.count++
 +	if q.count == 1 {
 +		q.ready <- struct{}{}
 +	}
++	return true
 +}
 +
 +func (q *inputQueue[T]) Poll(ctx context.Context) []byte {
-+	// 取消的 URB 没有写回，下一次轮询沿用同一份报告。
-+	if q.report != nil {
-+		return q.report
-+	}
-+	if !q.active {
++	var ready bool
++	if !q.active && q.report == nil {
 +		select {
 +		case <-q.ready:
-+			q.mu.Lock()
-+			frame := q.frames[q.head]
-+			q.head = (q.head + 1) % len(q.frames)
-+			q.count--
-+			if q.count > 0 {
-+				q.ready <- struct{}{}
-+			}
-+			q.mu.Unlock()
-+			q.device.UpdateInputState(frame.state)
-+			q.active, q.written = true, frame.written
++			ready = true
 +		case <-ctx.Done():
 +		}
 +	}
-+	// 已写入上游的鼠标增量必须取出，不能让超时分支返回仅含按钮的空闲报告。
-+	if _, mouseInput := any(q.device).(*mouse.Mouse); mouseInput && q.active {
-+		ctx = context.WithoutCancel(ctx)
++	q.mu.Lock()
++	if q.count > 0 && (ready || q.release != nil) {
++		state := q.frames[q.head]
++		q.head = (q.head + 1) % len(q.frames)
++		q.count--
++		if q.count > 0 {
++			q.ready <- struct{}{}
++		}
++		q.written = q.release
++		q.mu.Unlock()
++		if q.written != nil {
++			// 轮询线程丢弃取消请求的旧报告，以及尚未交付的媒体键。
++			q.report = nil
++			if k, ok := any(q.device).(*keyboard.Keyboard); ok {
++				k.ResetInput()
++			}
++		}
++		q.device.UpdateInputState(state)
++		// 这两个协议在更新后已有一份可读报告。不要让超时分支丢掉鼠标增量或回放旧的 Xbox 报告。
++		switch any(q.device).(type) {
++		case *mouse.Mouse, *xbox360.Xbox360:
++			ctx = context.WithoutCancel(ctx)
++		}
++		q.active = true
++	} else {
++		q.mu.Unlock()
++		// 正常运行时，取消的 URB 在下次轮询继续交付。
++		if q.report != nil {
++			return q.report
++		}
 +	}
 +	q.report = q.device.HandleTransfer(ctx, q.ep, usbip.DirIn, nil)
 +	return q.report
@@ -563,11 +585,76 @@
 +
 +func (q *inputQueue[T]) Release(ctx context.Context) bool {
 +	written := make(chan struct{})
-+	q.push(inputFrame[T]{state: q.neutral, written: written})
++	q.mu.Lock()
++	if q.release != nil {
++		q.mu.Unlock()
++		return false
++	}
++	// 终止接收并用唯一的中立帧替换积压输入，唤醒正在等候的轮询。
++	q.release = written
++	q.head, q.count = 0, 1
++	q.frames[0] = q.neutral
++	close(q.ready)
++	q.mu.Unlock()
 +	select {
 +	case <-written:
 +		return true
 +	case <-ctx.Done():
 +		return false
++	}
++}
+--- /dev/null
++++ b/lib/viiper/input_test.go
+@@ -0,0 +1,52 @@
++package main
++
++import (
++	"bytes"
++	"testing"
++	"testing/synctest"
++
++	"github.com/Alia5/VIIPER/device/keyboard"
++)
++
++// 停在普通键与媒体键两份报告之间，分别覆盖已写回和 URB 取消后待重发的状态。
++func TestReleaseDiscardsBacklog(t *testing.T) {
++	for _, written := range []bool{true, false} {
++		synctest.Test(t, func(t *testing.T) {
++			ctx := t.Context()
++			k, err := keyboard.New(ctx, nil)
++			if err != nil {
++				t.Fatal(err)
++			}
++			q := newInput(k).(*inputQueue[keyboard.InputState])
++			neutral := q.Poll(ctx)
++			q.Written()
++			down := keyboard.PressKey(keyboard.KeyA, keyboard.KeyMediaPlayPause)
++			q.push(down)
++			if bytes.Equal(q.Poll(ctx), neutral) {
++				t.Fatal("未收到按下报告")
++			}
++			if written {
++				q.Written()
++			}
++			for range len(q.frames) / 2 {
++				q.push(keyboard.InputState{})
++				q.push(down)
++			}
++			done := make(chan bool, 1)
++			go func() { done <- q.Release(ctx) }()
++			synctest.Wait()
++			if q.push(down) || !bytes.Equal(q.Poll(ctx), neutral) || q.count != 0 {
++				t.Fatal("停止后仍接受或发送历史按键")
++			}
++			q.Written()
++			synctest.Wait()
++			if len(done) != 0 || !bytes.Equal(q.Poll(ctx), []byte{2, 0}) {
++				t.Fatal("媒体键未松开或过早确认释放")
++			}
++			q.Written()
++			if !<-done {
++				t.Fatal("未确认中立报告写回")
++			}
++		})
 +	}
 +}
