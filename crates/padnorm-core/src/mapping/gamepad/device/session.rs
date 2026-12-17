@@ -1,5 +1,7 @@
 //! 实体输入、设备隔离与虚拟输出的共同会话。
 
+#[cfg(not(padnorm_uinput))]
+use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 #[cfg(not(padnorm_uinput))]
@@ -64,15 +66,21 @@ pub(super) struct Session {
     library: PathBuf,
 }
 
-// 键鼠各自最多有一个后台任务。映射线程只接收已完成的挂接并提交变化的状态。
+// 键鼠各自最多有一个后台任务。挂接期间的变化随任务保存，接收端点后统一提交。
 #[cfg(not(padnorm_uinput))]
 #[derive(Default)]
 struct Input<S> {
     connected: Option<(Endpoint, S)>,
-    opening: Option<mpsc::Receiver<io::Result<Endpoint>>>,
+    opening: Option<Opening<S>>,
     cancelled: Arc<AtomicBool>,
     retiring: Option<JoinHandle<()>>,
     retry_at: Option<Instant>,
+}
+
+#[cfg(not(padnorm_uinput))]
+struct Opening<S> {
+    result: mpsc::Receiver<io::Result<Endpoint>>,
+    changes: VecDeque<S>,
 }
 
 #[cfg(not(padnorm_uinput))]
@@ -95,51 +103,73 @@ impl<S: Copy + Default + Eq> Input<S> {
         next: S,
         events: &Output,
         open: impl FnOnce(Arc<AtomicBool>) -> io::Result<mpsc::Receiver<io::Result<Endpoint>>>,
-        encode: impl FnOnce(S, S) -> Frame<'static>,
+        mut encode: impl FnMut(S, S) -> Frame<'static>,
     ) {
         if !needed {
             self.stop(events);
-        }
-        if let Some(opening) = &self.opening {
-            let result = match opening.try_recv() {
-                Ok(result) => result,
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => Err(io::ErrorKind::Interrupted.into()),
-            };
-            self.opening = None;
-            match result {
-                Ok(endpoint) => {
-                    self.connected = Some((endpoint, S::default()));
-                    self.retry_at = None;
-                    if self.cancelled.load(Ordering::Relaxed) {
-                        self.stop(events);
-                    }
-                }
-                Err(error) if !self.cancelled.load(Ordering::Relaxed) => self.failed(events, error),
-                Err(_) => {}
-            }
-        }
-        if !needed {
-            return;
-        }
-        if let Some((endpoint, held)) = &mut self.connected {
-            if next != *held {
-                match endpoint.submit(encode(next, *held)) {
-                    Ok(()) => *held = next,
-                    Err(error) => {
-                        self.stop(events);
-                        self.failed(events, outputs::device_error(error));
-                    }
-                }
-            }
-        } else if self.retiring.as_ref().is_none_or(JoinHandle::is_finished)
+        } else if self.connected.is_none()
+            && self.opening.is_none()
+            && self.retiring.as_ref().is_none_or(JoinHandle::is_finished)
             && self.retry_at.is_none_or(|at| Instant::now() >= at)
         {
             self.retiring = None;
             self.cancelled.store(false, Ordering::Relaxed);
             match open(self.cancelled.clone()) {
-                Ok(task) => self.opening = Some(task),
+                Ok(result) => {
+                    self.opening = Some(Opening {
+                        result,
+                        changes: VecDeque::new(),
+                    });
+                }
                 Err(error) => self.failed(events, error),
+            }
+        }
+
+        let mut changes = VecDeque::new();
+        if let Some(opening) = &mut self.opening {
+            let cancelled = self.cancelled.load(Ordering::Relaxed);
+            let result = match opening.result.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => {
+                    // Windows 确认接口就绪前无法提交。只保留本次挂接期间最近的状态变化。
+                    const MAX_CHANGES: usize = 128;
+                    if !cancelled && opening.changes.back().copied().unwrap_or_default() != next {
+                        if opening.changes.len() == MAX_CHANGES {
+                            opening.changes.pop_front();
+                        }
+                        opening.changes.push_back(next);
+                    }
+                    return;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => Err(io::ErrorKind::Interrupted.into()),
+            };
+            changes = std::mem::take(&mut opening.changes);
+            self.opening = None;
+            match result {
+                Ok(endpoint) => {
+                    self.connected = Some((endpoint, S::default()));
+                    self.retry_at = None;
+                    if cancelled {
+                        self.stop(events);
+                        return;
+                    }
+                }
+                Err(error) if !cancelled => self.failed(events, error),
+                Err(_) => {}
+            }
+        }
+        if let Some((endpoint, held)) = &mut self.connected {
+            // 按相邻状态编码，长按滚轮只在按下时产生一次增量。
+            for state in changes.into_iter().chain([next]) {
+                if state == *held {
+                    continue;
+                }
+                if let Err(error) = endpoint.submit(encode(state, *held)) {
+                    self.stop(events);
+                    self.failed(events, outputs::device_error(error));
+                    return;
+                }
+                *held = state;
             }
         }
     }
@@ -153,7 +183,8 @@ impl<S: Copy + Default + Eq> Input<S> {
 
     fn stop(&mut self, events: &Output) {
         self.retry_at = None;
-        if self.opening.is_some() {
+        if let Some(opening) = &mut self.opening {
+            opening.changes.clear();
             self.cancelled.store(true, Ordering::Relaxed);
         }
         if let Some((endpoint, _)) = self.connected.take() {
