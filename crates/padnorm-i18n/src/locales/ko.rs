@@ -512,7 +512,7 @@ macro_rules! message {
     (err_device_disconnected) => { "선택한 실제 장치 {}의 연결이 끊겼습니다" };
     (err_device_identity) => { "실제 컨트롤러 식별자가 잘못되었습니다" };
     (err_device_xbox_capacity) => { "가상 Xbox 컨트롤러를 추가할 여유가 없습니다" };
-    (err_device_output_ready_timeout) => { "가상 컨트롤러 준비 대기 시간이 초과되었습니다" };
+    (err_device_output_ready_timeout) => { "가상 USB 장치 준비 대기 시간이 초과되었습니다" };
     (err_device_feedback_lock) => { "컨트롤러 피드백 잠금이 손상되었습니다" };
 
     // 诊断：键盘与鼠标输出。

@@ -102,6 +102,32 @@ impl InputCapabilities {
 /// 实体扳机的原始行程超过此值时视为按下，采样与曲线预览共用。
 pub const DEFAULT_TRIGGER_THRESHOLD: u8 = 30;
 
+/// 运行时 USB 端点。键鼠可以和配置选定的虚拟手柄同时存在。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UsbOutput {
+    Gamepad(OutputKind),
+    Keyboard,
+    Mouse,
+}
+
+impl UsbOutput {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gamepad(kind) => kind.name(),
+            Self::Keyboard => "HID Keyboard",
+            Self::Mouse => "HID Mouse",
+        }
+    }
+
+    pub const fn usb_id(self) -> (u16, u16) {
+        match self {
+            Self::Gamepad(kind) => kind.usb_id(),
+            Self::Keyboard => (0x2e8a, 0x0010),
+            Self::Mouse => (0x2e8a, 0x0011),
+        }
+    }
+}
+
 /// 映射后可创建的虚拟手柄。输入类型共用输出协议，不共享配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OutputKind {

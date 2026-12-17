@@ -45,12 +45,14 @@ pub mod hiding {
     pub use crate::backend::hiding::run_internal_task_if_requested;
     pub use crate::backend::hiding::sync_persistent;
 }
-#[cfg(padnorm_desktop)]
+#[cfg(target_os = "linux")]
 pub use backend::input;
 #[cfg(padnorm_desktop)]
 pub use backend::locale;
 #[cfg(padnorm_desktop)]
 pub use backend::process;
+#[cfg(target_os = "windows")]
+pub use backend::virtual_usb::attach;
 #[cfg(padnorm_desktop)]
 pub use backend::wait;
 #[cfg(padnorm_desktop)]

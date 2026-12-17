@@ -56,6 +56,23 @@ pub(crate) struct State {
 }
 
 impl State {
+    #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+    pub(crate) fn report(self, previous: Self) -> padnorm_viiper::MouseState {
+        use Action::*;
+        let tick = |action| i16::from(self.pressed(action) && !previous.pressed(action));
+        padnorm_viiper::MouseState {
+            buttons: [Left, Right, Middle, X1, X2]
+                .into_iter()
+                .enumerate()
+                .fold(0, |bits, (index, action)| {
+                    bits | (u8::from(self.pressed(action)) << index)
+                }),
+            wheel: tick(WheelUp) - tick(WheelDown),
+            pan: tick(WheelRight) - tick(WheelLeft),
+            ..Default::default()
+        }
+    }
+
     pub(in crate::mapping) fn press(&mut self, action: Action) {
         self.set(action, true);
     }

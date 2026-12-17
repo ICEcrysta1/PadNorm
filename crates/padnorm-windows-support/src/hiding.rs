@@ -29,6 +29,7 @@ use padnorm_gamepad::isolation::OwnedEntries;
 use padnorm_gamepad::isolation::Persistence;
 use padnorm_gamepad::models;
 use padnorm_gamepad::models::OutputKind;
+use padnorm_gamepad::models::UsbOutput;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
 use serde::Deserialize;
@@ -484,7 +485,7 @@ impl HidingLease {
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
         self.check_isolation()?;
-        let open = || crate::virtual_usb::attach(kind, open);
+        let open = || crate::virtual_usb::attach(UsbOutput::Gamepad(kind), open);
         if self.transport.output_first(kind) {
             self.attach_before_resume(pads, open)
         } else {

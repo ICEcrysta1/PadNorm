@@ -1,4 +1,4 @@
-//! Windows 虚拟手柄就绪确认、XInput 槽位与 USB/IP 重连清理。
+//! Windows 虚拟 USB 设备就绪确认、XInput 槽位与 USB/IP 重连清理。
 
 use std::io;
 use std::path::PathBuf;
@@ -10,6 +10,7 @@ use fs_kit::wait::wait_for;
 use libloading::os::windows::Library;
 use padnorm_gamepad::OutputError;
 use padnorm_gamepad::models::OutputKind;
+use padnorm_gamepad::models::UsbOutput;
 use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
 
 use crate::discovery;
@@ -54,12 +55,12 @@ impl XInputSlot {
     }
 }
 
-/// 五种输出都要等新虚拟接口出现，Xbox 还要确认该接口占用了预期槽位。
-pub(crate) fn attach<T>(
-    kind: OutputKind,
+/// 各类输出都要等新虚拟接口出现，Xbox 还要确认该接口占用了预期槽位。
+pub fn attach<T>(
+    kind: UsbOutput,
     open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
 ) -> io::Result<T> {
-    let slot = if kind == OutputKind::Xbox360 {
+    let slot = if kind == UsbOutput::Gamepad(OutputKind::Xbox360) {
         Some(
             XInputSlot::available()?
                 .ok_or_else(|| io::Error::other(OutputError::CapacityExhausted))?,

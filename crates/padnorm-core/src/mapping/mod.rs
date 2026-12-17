@@ -1,7 +1,7 @@
 //! 抽象映射入口与键鼠共享的系统输出。
 
 pub mod gamepad;
-#[cfg(padnorm_desktop)]
+#[cfg(padnorm_uinput)]
 pub(crate) mod injection;
 pub(crate) mod keyboard;
 pub(crate) mod mouse;

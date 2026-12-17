@@ -2,16 +2,16 @@
 
 use std::fmt;
 
-use padnorm_gamepad::models::OutputKind;
+use padnorm_gamepad::models::UsbOutput;
 
 #[derive(Debug)]
 pub enum Error {
     UsbIpStart(String),
     BusCreate,
     FeedbackLock,
-    Attach(OutputKind),
-    Feedback(OutputKind),
-    Submit(OutputKind),
+    Attach(UsbOutput),
+    Feedback(UsbOutput),
+    Submit(UsbOutput),
 }
 
 impl fmt::Display for Error {

@@ -96,7 +96,7 @@ PadNorm/
 │   │   ├── src/                       动态绑定、事件泵、设备识别、统一采样及反馈
 │   │   └── tests/src/devices_test.rs  虚拟手柄事件和采样验证
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
-│   │   ├── build.rs                   按目标系统将桌面能力传递给核心构建入口
+│   │   ├── build.rs                   按目标系统将桌面和 uinput 能力传递给核心构建入口
 │   │   ├── src/                       统一手柄接管、采样分派、系统服务、目录通知和平台回退
 │   │   └── tests/src/gamepad_test.rs  设备清单变更和连接身份校验
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
@@ -111,9 +111,9 @@ PadNorm/
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
-│   │   ├── src/                        lib.rs 统一虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
+│   │   ├── src/                        lib.rs 统一手柄和键鼠虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
-│   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举
+│   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举、键鼠短按和媒体键报告
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             插件声明和宿主与 Lua 交换的数据契约，详见 plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
@@ -165,7 +165,7 @@ PadNorm/
 
 crates/padnorm-core/
 ├── Cargo.toml                          核心库包 padnorm-core 的元信息与依赖，消费平台事件与统一输入，按桌面目标启用 VIIPER
-├── build.rs                            按目标启用核心桌面能力
+├── build.rs                            按平台声明启用桌面和 uinput 能力
 ├── src/                                核心库、设备、映射与设置
 │   ├── lib.rs                          导出应用运行、映射、插件和设置，声明统一显示出口，合并操作与回滚错误
 │   ├── integrations/
@@ -187,7 +187,7 @@ crates/padnorm-core/
 │   ├── mapping/                        抽象映射、实体输入与原生输出
 │   │   ├── mod.rs                      映射模块声明与导出入口
 │   │   ├── validation.rs               映射配置校验的结构化错误，曲线错误提示使用实际校验范围
-│   │   ├── injection.rs                键鼠共用的边沿同步、失败处理与 Win32 SendInput 调用
+│   │   ├── injection.rs                Linux uinput 键鼠共用的边沿同步和失败处理
 │   │   ├── gamepad/                    手柄接管及映射，设备边界详见devices.md
 │   │   │   ├── mod.rs                  抽象手柄映射、设备运行时和输出端点衔接入口
 │   │   │   ├── target.rs               绑定目标与虚拟输出协议支持判断
@@ -205,7 +205,7 @@ crates/padnorm-core/
 │   │   │   │   ├── mod.rs              设备运行入口与隔离设置
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
-│   │   │   │   ├── session.rs          接收接管首帧、挂接和切换虚拟端点、失败回退与反馈
+│   │   │   │   ├── session.rs          接收接管首帧、切换手柄与按需管理键鼠端点、失败回退与反馈
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       消费平台设备事件与采样、配置更新、会话启停与转发统计
@@ -216,16 +216,16 @@ crates/padnorm-core/
 │   │   │       └── viiper.rs           打开虚拟端点、转换 VIIPER 错误与重连清理诊断
 │   │   ├── keyboard/
 │   │   │   ├── mod.rs                  键盘模块声明与导出
-│   │   │   ├── state.rs                键盘目标、键帽标识与期望按键状态
+│   │   │   ├── state.rs                键盘目标、键帽标识、期望按键状态与 HID 键位编码
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              键盘原生输出模块声明与导出
-│   │   │       └── native.rs           按修饰键顺序同步映射输出，调用平台键盘提交
+│   │   │       └── native.rs           按修饰键顺序提交 Linux uinput 键盘边沿
 │   │   ├── mouse/
 │   │   │   ├── mod.rs                  鼠标模块声明与导出
-│   │   │   ├── state.rs                鼠标按钮、四向滚轮目标与期望状态
+│   │   │   ├── state.rs                鼠标按钮、四向滚轮目标与 HID 相对量编码
 │   │   │   └── outputs/
 │   │   │       ├── mod.rs              鼠标原生输出模块声明与导出
-│   │   │       └── native.rs           同步鼠标映射输出并调用平台提交
+│   │   │       └── native.rs           提交 Linux uinput 鼠标按钮与滚轮边沿
 │   │   └── system/
 │   │       ├── mod.rs                  系统映射模块声明与导出
 │   │       └── shift.rs                定义配置、映射和界面共用的 Shift 层列表，处理层级捕获、优先级、放行和解除状态

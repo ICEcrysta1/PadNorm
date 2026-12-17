@@ -1,4 +1,4 @@
-//! 将统一映射帧提交到 VIIPER 虚拟手柄，管理设备生命周期和反馈。
+//! 通过统一的 VIIPER 端点发布手柄、键盘和鼠标，提交状态并管理反馈。
 
 use std::ffi::c_void;
 use std::io;
@@ -8,6 +8,7 @@ use std::ptr::null_mut;
 use padnorm_gamepad::GamepadButton;
 use padnorm_gamepad::GamepadOutput;
 use padnorm_gamepad::models::OutputKind;
+pub use padnorm_gamepad::models::UsbOutput;
 
 mod dualsense;
 mod error;
@@ -22,6 +23,42 @@ use server::FeedbackTarget;
 use server::UsbIpServer;
 pub use server::bundled_library;
 
+/// 键位按 USB HID Usage ID 索引，修饰键占用独立字节。
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct KeyboardState {
+    modifiers: u8,
+    bitmap: [u8; 32],
+}
+
+impl KeyboardState {
+    pub fn press(&mut self, usage: u8) {
+        if (0xe0..=0xe7).contains(&usage) {
+            self.modifiers |= 1 << (usage - 0xe0);
+        } else {
+            self.bitmap[usize::from(usage / 8)] |= 1 << (usage % 8);
+        }
+    }
+}
+
+/// 按钮保持到下一帧，相对量仅消费一次。字段按 VIIPER C ABI 对齐。
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct MouseState {
+    pub buttons: u8,
+    pub dx: i16,
+    pub dy: i16,
+    pub wheel: i16,
+    pub pan: i16,
+}
+
+pub enum Frame<'a> {
+    Gamepad(&'a GamepadOutput),
+    Keyboard(KeyboardState),
+    Mouse(MouseState),
+}
+
+type CreateInput = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16) -> u8;
 type CreateHid = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, *mut c_void) -> u8;
 type CreateXbox = unsafe extern "C" fn(usize, *mut usize, u32, u8, u16, u16, u8) -> u8;
 type Remove = unsafe extern "C" fn(usize) -> u8;
@@ -30,10 +67,16 @@ type Listen<T> = unsafe extern "C" fn(usize, T) -> u8;
 
 // 函数指针与 C 报告布局一一对应，加载后每帧直接调用。
 enum Protocol {
-    DualSense(Submit<dualsense::DeviceState>, dualsense::Encoder),
+    DualSense(
+        Submit<dualsense::DeviceState>,
+        dualsense::Encoder,
+        &'static [GamepadButton],
+    ),
     DualShock4(Submit<dualsense::Ds4State>, dualsense::Encoder),
     Xbox360(Submit<xbox::OutputReport>),
     NintendoSwitch2Pro(Submit<nintendo_switch_pro::DeviceState>),
+    Keyboard(Submit<KeyboardState>),
+    Mouse(Submit<MouseState>),
 }
 
 fn encode_buttons(
@@ -51,20 +94,20 @@ fn encode_buttons(
 pub struct Endpoint {
     server: UsbIpServer,
     device: usize,
-    kind: OutputKind,
+    kind: UsbOutput,
     protocol: Protocol,
     remove: Remove,
     feedback: Option<FeedbackTarget>,
 }
 
 impl Endpoint {
-    /// 注册反馈并提交中立帧后发布设备，返回端点、实际监听端口和 USB/IP 总线号。
+    /// 按需注册手柄反馈并提交中立帧，发布后返回端点、实际监听端口和 USB/IP 总线号。
     ///
     /// # Safety
     /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
     pub unsafe fn open(
         path: &Path,
-        kind: OutputKind,
+        kind: UsbOutput,
         attach_local: bool,
         cancel_reconnect: impl Fn(u16, u32) + Send + Sync + 'static,
     ) -> io::Result<(Self, u16, u32)> {
@@ -78,7 +121,7 @@ impl Endpoint {
         target_arch = "x86_64",
         any(windows, target_os = "linux")
     ))]
-    pub fn loopback(kind: OutputKind) -> io::Result<(Self, u16, u32)> {
+    pub fn loopback(kind: UsbOutput) -> io::Result<(Self, u16, u32)> {
         let path = Path::new(env!("PADNORM_BUILT_VIIPER_LIBRARY"));
         let server = unsafe { UsbIpServer::load(path, None)? };
         Self::attach(server, kind, false)
@@ -86,10 +129,11 @@ impl Endpoint {
 
     fn attach(
         mut server: UsbIpServer,
-        kind: OutputKind,
+        kind: UsbOutput,
         local: bool,
     ) -> io::Result<(Self, u16, u32)> {
         use OutputKind::*;
+        use UsbOutput::*;
         server.start()?;
         let mut device = 0;
         let (vendor, product) = kind.usb_id();
@@ -108,14 +152,36 @@ impl Endpoint {
                 ))
             };
             match kind {
-                DualSense | DualSenseEdge => (
+                Keyboard | Mouse => {
+                    let (create, submit, remove): (CreateInput, Protocol, Remove) =
+                        if kind == Keyboard {
+                            (
+                                server.symbol(b"CreateKeyboard\0")?,
+                                Protocol::Keyboard(server.symbol(b"SetKeyboardDeviceState\0")?),
+                                server.symbol(b"RemoveKeyboard\0")?,
+                            )
+                        } else {
+                            (
+                                server.symbol(b"CreateMouse\0")?,
+                                Protocol::Mouse(server.symbol(b"SetMouseDeviceState\0")?),
+                                server.symbol(b"RemoveMouse\0")?,
+                            )
+                        };
+                    (
+                        submit,
+                        remove,
+                        create(server.handle, &mut device, server.bus, 0, vendor, product),
+                    )
+                }
+                Gamepad(model @ (DualSense | DualSenseEdge)) => (
                     Protocol::DualSense(
                         server.symbol(b"SetDualSenseDeviceState\0")?,
                         dualsense::Encoder::default(),
+                        model.output_buttons(),
                     ),
                     server.symbol(b"RemoveDualSense\0")?,
                     create_hid(
-                        if kind == DualSense {
+                        if kind == Gamepad(DualSense) {
                             b"CreateDualSense\0"
                         } else {
                             b"CreateDualSenseEdge\0"
@@ -123,7 +189,7 @@ impl Endpoint {
                         &mut device,
                     )?,
                 ),
-                DualShock4 => (
+                Gamepad(DualShock4) => (
                     Protocol::DualShock4(
                         server.symbol(b"SetDS4DeviceState\0")?,
                         dualsense::Encoder::default(),
@@ -131,12 +197,12 @@ impl Endpoint {
                     server.symbol(b"RemoveDS4\0")?,
                     create_hid(b"CreateDS4\0", &mut device)?,
                 ),
-                NintendoSwitch2Pro => (
+                Gamepad(NintendoSwitch2Pro) => (
                     Protocol::NintendoSwitch2Pro(server.symbol(b"SetNS2ProDeviceState\0")?),
                     server.symbol(b"RemoveNS2Pro\0")?,
                     create_hid(b"CreateNS2Pro\0", &mut device)?,
                 ),
-                Xbox360 => {
+                Gamepad(Xbox360) => {
                     let create: CreateXbox = server.symbol(b"CreateXbox360\0")?;
                     (
                         Protocol::Xbox360(server.symbol(b"SetXbox360DeviceState\0")?),
@@ -166,10 +232,25 @@ impl Endpoint {
             remove,
             feedback: None,
         };
-        endpoint.feedback = Some(FeedbackTarget::new(device)?);
+        endpoint.register_feedback()?;
+        endpoint.release()?;
+        // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
         let server = &endpoint.server;
+        let publish: unsafe extern "C" fn(usize, u8) -> u8 =
+            unsafe { server.symbol(b"PublishUSBDevice\0")? };
+        if unsafe { publish(device, u8::from(local)) } == 0 {
+            return Err(io::Error::other(Error::Attach(kind)));
+        }
+        let (port, bus) = (server.port, server.bus);
+        Ok((endpoint, port, bus))
+    }
+
+    fn register_feedback(&mut self) -> io::Result<()> {
+        let device = self.device;
+        let server = &self.server;
         let registered = unsafe {
-            match endpoint.protocol {
+            match self.protocol {
+                Protocol::Keyboard(_) | Protocol::Mouse(_) => return Ok(()),
                 Protocol::DualSense(..) => server
                     .symbol::<Listen<dualsense::Callback>>(b"SetDualSenseOutputCallback\0")?(
                     device,
@@ -193,21 +274,13 @@ impl Endpoint {
             }
         };
         if registered == 0 {
-            return Err(io::Error::other(Error::Feedback(kind)));
+            return Err(io::Error::other(Error::Feedback(self.kind)));
         }
-        endpoint.submit(&GamepadOutput::default())?;
-        // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
-        let server = &endpoint.server;
-        let publish: unsafe extern "C" fn(usize, u8) -> u8 =
-            unsafe { server.symbol(b"PublishUSBDevice\0")? };
-        if unsafe { publish(device, u8::from(local)) } == 0 {
-            return Err(io::Error::other(Error::Attach(kind)));
-        }
-        let (port, bus) = (server.port, server.bus);
-        Ok((endpoint, port, bus))
+        self.feedback = Some(FeedbackTarget::new(device)?);
+        Ok(())
     }
 
-    pub fn kind(&self) -> OutputKind {
+    pub fn kind(&self) -> UsbOutput {
         self.kind
     }
 
@@ -218,37 +291,49 @@ impl Endpoint {
     }
 
     /// 返回本帧是否已完整提交。协议需要先释放旧触点时，下一轮仍须提交最新帧。
-    pub fn submit(&mut self, output: &GamepadOutput) -> io::Result<bool> {
+    pub fn submit(&mut self, frame: Frame<'_>) -> io::Result<bool> {
         let (submitted, complete) = unsafe {
-            match &mut self.protocol {
-                Protocol::DualSense(send, encoder) => (
-                    send(
-                        self.device,
-                        encoder.dualsense(self.kind.output_buttons(), output),
-                    ),
+            match (&mut self.protocol, frame) {
+                (Protocol::DualSense(send, encoder, controls), Frame::Gamepad(output)) => (
+                    send(self.device, encoder.dualsense(controls, output)),
                     !encoder.pending_contacts,
                 ),
-                Protocol::DualShock4(send, encoder) => (
+                (Protocol::DualShock4(send, encoder), Frame::Gamepad(output)) => (
                     send(self.device, encoder.dualshock4(output)),
                     !encoder.pending_contacts,
                 ),
-                Protocol::Xbox360(send) => (
+                (Protocol::Xbox360(send), Frame::Gamepad(output)) => (
                     send(self.device, xbox::OutputReport::from_mapped(output)),
                     true,
                 ),
-                Protocol::NintendoSwitch2Pro(send) => (
+                (Protocol::NintendoSwitch2Pro(send), Frame::Gamepad(output)) => (
                     send(
                         self.device,
                         nintendo_switch_pro::DeviceState::from_mapped(output),
                     ),
                     true,
                 ),
+                (Protocol::Keyboard(send), Frame::Keyboard(state)) => {
+                    (send(self.device, state), true)
+                }
+                (Protocol::Mouse(send), Frame::Mouse(state)) => (send(self.device, state), true),
+                _ => return Err(io::ErrorKind::InvalidInput.into()),
             }
         };
         if submitted == 0 {
             return Err(io::Error::other(Error::Submit(self.kind)));
         }
         Ok(complete)
+    }
+
+    /// 创建和释放端点时都提交对应设备的中立帧。
+    pub fn release(&mut self) -> io::Result<()> {
+        match self.kind {
+            UsbOutput::Gamepad(_) => self.submit(Frame::Gamepad(&GamepadOutput::default())),
+            UsbOutput::Keyboard => self.submit(Frame::Keyboard(KeyboardState::default())),
+            UsbOutput::Mouse => self.submit(Frame::Mouse(MouseState::default())),
+        }
+        .map(drop)
     }
 }
 

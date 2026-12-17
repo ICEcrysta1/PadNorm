@@ -512,7 +512,7 @@ macro_rules! message {
     (err_device_disconnected) => { "選択した実機 {} は切断されています" };
     (err_device_identity) => { "実機コントローラーの識別子が無効です" };
     (err_device_xbox_capacity) => { "仮想 Xbox コントローラーを追加できる空きがありません" };
-    (err_device_output_ready_timeout) => { "仮想コントローラーの準備待ちがタイムアウトしました" };
+    (err_device_output_ready_timeout) => { "仮想 USB デバイスの準備待ちがタイムアウトしました" };
     (err_device_feedback_lock) => { "コントローラーのフィードバックロックが破損しています" };
 
     // 诊断：键盘与鼠标输出。

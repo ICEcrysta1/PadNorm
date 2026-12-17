@@ -52,7 +52,8 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
     for kind in OutputKind::ALL {
         profile.output = Some(kind);
         #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
-        let (mut endpoint, _, _) = padnorm_viiper::Endpoint::loopback(kind).unwrap();
+        let (mut endpoint, _, _) =
+            padnorm_viiper::Endpoint::loopback(padnorm_viiper::UsbOutput::Gamepad(kind)).unwrap();
         for device in DEVICES {
             let mut physical = input;
             let capabilities = device.input_capabilities();
@@ -87,8 +88,15 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
             assert!(mapper.remix(&[]) == output);
             #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
             {
-                assert_eq!(profile.output_kind(device), endpoint.kind());
-                assert!(endpoint.submit(&output).unwrap());
+                assert_eq!(
+                    padnorm_viiper::UsbOutput::Gamepad(profile.output_kind(device)),
+                    endpoint.kind()
+                );
+                assert!(
+                    endpoint
+                        .submit(padnorm_viiper::Frame::Gamepad(&output))
+                        .unwrap()
+                );
             }
         }
     }
@@ -168,6 +176,39 @@ fn remaps_use_physical_sources_and_merge_simultaneous_targets() {
     assert_eq!(mapper.apply(input, &[]).button(LeftTrigger).value, 255);
     set_button(&mut input, South, 0);
     assert_eq!(mapper.apply(input, &[]).button(LeftTrigger).value, 190);
+}
+
+#[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+#[test]
+fn usb_inputs_follow_available_layers_and_wheel_edges() {
+    use crate::mapping::KeyboardKey;
+    use crate::mapping::MouseAction;
+    let mut profile = Profile::default();
+    profile.layers[2]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .target = Target::Keyboard {
+        keyboard: KeyboardKey::ShiftRight,
+    };
+    profile.layers[0]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .target = Target::Mouse {
+        mouse: MouseAction::WheelLeft,
+    };
+    let caps = padnorm_gamepad::models::DUALSENSE.input_capabilities();
+    let mut mapper = Mapper::new(profile, caps, Default::default());
+    assert_eq!(mapper.input_devices.take(), Some((true, true)));
+    let mut raw = RawInput::default();
+    set_button(&mut raw, GamepadButton::East, 255);
+    mapper.apply(raw, &[]);
+    let mouse = mapper.mouse_state();
+    assert_eq!(mouse.report(Default::default()).pan, -1);
+    assert_eq!(mouse.report(mouse).pan, 0);
+    mapper.set_input_capabilities(InputCapabilities::new([GamepadButton::East], [], &[]));
+    assert_eq!(mapper.input_devices.take(), Some((false, true)));
+    mapper.replace(Profile::default());
+    assert_eq!(mapper.input_devices.take(), Some((false, false)));
 }
 
 #[test]

@@ -13,17 +13,12 @@ use super::super::session::Session;
 use super::worker::INPUT_POLL_INTERVAL;
 use crate::mapping::GamepadOutput;
 use crate::mapping::Mapper;
-use crate::mapping::keyboard::outputs::KeyboardOutput;
-use crate::mapping::mouse::outputs::MouseOutput;
 use crate::plugins::runtime::Runtime as PluginRuntime;
 use crate::settings::profile::Profile;
 
 pub(super) struct Active {
     pub(super) id: String,
     pub(super) model: &'static DeviceDefinition,
-    // 声明顺序确保异常退出时先释放键鼠输出，再释放手柄资源。
-    keyboard: KeyboardOutput,
-    mouse: MouseOutput,
     pub(super) device: Session,
     pub(super) mapping: Mapper,
     pub(super) plugins: PluginRuntime,
@@ -41,8 +36,6 @@ impl Active {
         Self {
             id: input.id.clone(),
             model: input.model,
-            keyboard: KeyboardOutput::new(device.events.clone()),
-            mouse: MouseOutput::new(device.events.clone()),
             device,
             mapping: Mapper::new(profile, input.capabilities, registry.clone()),
             plugins: PluginRuntime::new(&registry, wake),
@@ -52,8 +45,7 @@ impl Active {
 
     pub(super) fn forward(&mut self, next: Option<RawInput>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
-        self.keyboard.sync(self.mapping.keyboard_state())?;
-        self.mouse.sync(self.mapping.mouse_state())?;
+        self.device.sync_inputs(&mut self.mapping)?;
         let received = next.is_some();
         self.plugins
             .poll((!received).then_some(INPUT_POLL_INTERVAL));
@@ -81,30 +73,24 @@ impl Active {
             let complete = self.device.submit(&mapped)?;
             self.previous = complete.then_some(mapped);
         }
-        self.keyboard.sync(self.mapping.keyboard_state())?;
-        self.mouse.sync(self.mapping.mouse_state())?;
+        self.device.sync_inputs(&mut self.mapping)?;
         Ok(mapping_time)
     }
 
-    pub(super) fn release_injected_inputs(&mut self) -> io::Result<()> {
+    pub(super) fn release_inputs(&mut self) -> io::Result<()> {
         // 清空上一帧缓存，恢复时按新采样重新提交手柄和键鼠状态。
         self.previous = None;
         self.mapping.clear_output();
-        let result = crate::with_cleanup(Ok(()), self.keyboard.release(), crate::Cleanup::Keyboard);
-        crate::with_cleanup(result, self.mouse.release(), crate::Cleanup::Mouse)
+        self.device.release_inputs()
     }
 
     pub(super) fn close(mut self, pads: &mut Gamepads) -> io::Result<()> {
-        let released = self.release_injected_inputs();
+        let released = self.release_inputs();
         let Self {
-            keyboard,
-            mouse,
             device,
             mut plugins,
             ..
         } = self;
-        drop(keyboard);
-        drop(mouse);
         let stopped = plugins.stop();
         let device_result = device.close(pads);
         for worker in stopped {

@@ -123,7 +123,7 @@ impl fmt::Display for OutputError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::CapacityExhausted => "没有可用的虚拟手柄输出容量",
-            Self::ReadyTimeout => "等待虚拟手柄输出就绪超时",
+            Self::ReadyTimeout => "等待虚拟 USB 设备就绪超时",
         })
     }
 }

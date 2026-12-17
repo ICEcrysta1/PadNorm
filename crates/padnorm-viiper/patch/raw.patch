@@ -162,3 +162,181 @@
 +		}
 +	}
 +}
+--- a/device/keyboard/device.go
++++ b/device/keyboard/device.go
+@@ -22,3 +22,5 @@
+ 	stateMu     sync.Mutex
+ 	inputState  InputState
++	consumer    byte
++	pending     bool
+ 	ledState    uint8
+@@ -42,4 +44,4 @@
+ 	}
+-	d.inputCh = make(chan InputState, 1)
+-	d.inputCh <- *NewInputState()
++	// 仅在输入变化时入队。主机暂未轮询时仍须保留按下和释放的顺序。
++	d.inputCh = make(chan InputState, 64)
+ 	return d, nil
+@@ -66,12 +68,10 @@
+ // UpdateInputState updates the device's current input state (thread-safe).
+-func (k *Keyboard) UpdateInputState(state InputState) {
+-	k.stateMu.Lock()
+-	k.inputState = state
+-	k.stateMu.Unlock()
+-	select {
+-	case <-k.inputCh:
+-	default:
+-	}
+-	k.inputCh <- state
+-}
++func (k *Keyboard) UpdateInputState(state InputState) bool {
++	select {
++	case k.inputCh <- state:
++		return true
++	default:
++		return false
++	}
++}
+
+@@ -82,15 +82,36 @@
+ 		case 1: // 0x81 - keyboard input reports
+-			atomic.AddUint64(&k.tick, 1)
+-			select {
+-			case <-ctx.Done():
+-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+-					k.stateMu.Lock()
+-					st := k.inputState
+-					k.stateMu.Unlock()
+-					return st.BuildReport()
+-				}
+-				return nil
+-			case st := <-k.inputCh:
+-				return st.BuildReport()
+-			}
++			atomic.AddUint64(&k.tick, 1)
++			k.stateMu.Lock()
++			if k.pending {
++				k.pending = false
++				report := []byte{2, k.consumer}
++				k.stateMu.Unlock()
++				return report
++			}
++			k.stateMu.Unlock()
++			select {
++			case <-ctx.Done():
++				if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
++					return nil
++				}
++			case st := <-k.inputCh:
++				// Windows 通过独立的 Consumer Control 集合接收媒体键。
++				var media byte
++				for i, key := range [...]byte{KeyMute, KeyVolumeDown, KeyVolumeUp, KeyMediaPlayPause, KeyMediaStop, KeyMediaNext, KeyMediaPrevious} {
++					mask := byte(1 << (key % 8))
++					if st.KeyBitmap[key/8]&mask != 0 {
++						media |= 1 << i
++						st.KeyBitmap[key/8] &^= mask
++					}
++				}
++				k.stateMu.Lock()
++				k.inputState = st
++				k.pending = k.consumer != media
++				k.consumer = media
++				k.stateMu.Unlock()
++			}
++			k.stateMu.Lock()
++			st := k.inputState
++			k.stateMu.Unlock()
++			return append([]byte{1}, st.BuildReport()...)
+ 		default:
+@@ -101,3 +122,4 @@
+ 		// 0x01 - LED state from host
+-		if len(out) >= 1 {
++		if len(out) >= 2 && out[0] == 1 {
++			out = out[1:]
+ 			k.stateMu.Lock()
+@@ -128,3 +150,4 @@
+ 			Items: []hid.Item{
+-				// Input Report: Modifiers (1 byte)
++				hid.ReportID{ID: 1},
++				// Input Report: Modifiers (1 byte)
+ 				hid.UsagePage{Page: hid.UsagePageKeyboard},
+@@ -164,5 +187,15 @@
+ 				hid.ReportCount{Count: 1},
+-				hid.Output{Flags: hid.MainConst},
+-			},
+-		},
++				hid.Output{Flags: hid.MainConst},
++			},
++		},
++		hid.UsagePage{Page: hid.UsagePageConsumer},
++		hid.Usage{Usage: 0x01},
++		hid.Collection{Kind: hid.CollectionApplication, Items: []hid.Item{
++			hid.ReportID{ID: 2},
++			hid.Usage{Usage: 0xe2}, hid.Usage{Usage: 0xea}, hid.Usage{Usage: 0xe9},
++			hid.Usage{Usage: 0xcd}, hid.Usage{Usage: 0xb7}, hid.Usage{Usage: 0xb5}, hid.Usage{Usage: 0xb6},
++			hid.ReportSize{Bits: 1}, hid.ReportCount{Count: 7},
++			hid.Input{Flags: hid.MainData | hid.MainVar | hid.MainAbs},
++			hid.ReportCount{Count: 1}, hid.Input{Flags: hid.MainConst},
++		}},
+ 	},
+--- a/device/mouse/device.go
++++ b/device/mouse/device.go
+@@ -39,4 +39,4 @@
+ 	}
+-	d.inputCh = make(chan InputState, 1)
+-	d.inputCh <- *NewInputState()
++	// 仅在输入变化时入队。主机暂未轮询时仍须保留按下和释放的顺序。
++	d.inputCh = make(chan InputState, 64)
+ 	return d, nil
+@@ -44,10 +44,10 @@
+
+-func (m *Mouse) UpdateInputState(state InputState) {
+-	m.buttons.Store(uint32(state.Buttons))
+-	select {
+-	case <-m.inputCh:
+-	default:
+-	}
+-	m.inputCh <- state
+-}
++func (m *Mouse) UpdateInputState(state InputState) bool {
++	select {
++	case m.inputCh <- state:
++		return true
++	default:
++		return false
++	}
++}
+
+@@ -66,9 +66,4 @@
+ 			case st := <-m.inputCh:
+-				if st.DX != 0 || st.DY != 0 || st.Wheel != 0 || st.Pan != 0 {
+-					zeroed := InputState{Buttons: st.Buttons}
+-					select {
+-					case m.inputCh <- zeroed:
+-					default:
+-					}
+-				}
++				// 空闲轮询只复用已交付的按钮，不重复消费滚轮等相对量。
++				m.buttons.Store(uint32(st.Buttons))
+ 				return st.BuildReport()
+--- a/lib/viiper/keyboard.go
++++ b/lib/viiper/keyboard.go
+@@ -248,4 +248,3 @@
+ 	}
+-	kbDevice.UpdateInputState(s)
+-	return true
++	return kbDevice.UpdateInputState(s)
+ }
+--- a/lib/viiper/mouse.go
++++ b/lib/viiper/mouse.go
+@@ -131,3 +131,3 @@
+ 	}
+-	mouseDevice.UpdateInputState(mouse.InputState{
++	return mouseDevice.UpdateInputState(mouse.InputState{
+ 		Buttons: uint8(state.Buttons),
+@@ -137,4 +137,3 @@
+ 		Pan:     int16(state.Pan),
+-	})
+-	return true
++	})
+ }
