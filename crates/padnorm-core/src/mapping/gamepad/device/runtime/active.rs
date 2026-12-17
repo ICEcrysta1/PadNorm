@@ -70,8 +70,8 @@ impl Active {
         // 映射耗时截止于原生输出前，包含插件输入准备和贡献归并。
         let mapping_time = started.elapsed();
         if received || self.previous.as_ref() != Some(&mapped) {
-            let complete = self.device.submit(&mapped)?;
-            self.previous = complete.then_some(mapped);
+            self.device.submit(&mapped)?;
+            self.previous = Some(mapped);
         }
         self.device.sync_inputs(&self.mapping)?;
         Ok(mapping_time)

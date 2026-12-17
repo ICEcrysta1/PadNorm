@@ -217,7 +217,7 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
                 stdout=sys.stderr,
                 check=True,
             )
-            # 上游键鼠测试的本地服务器间接导入安装器，源码包未生成其嵌入资源。
+            # 上游设备测试的本地服务器间接导入安装器，源码包未生成其嵌入资源。
             shutil.copyfile(
                 source / "LICENSE.txt", source / "internal/install/bundle/licenses.txt"
             )
@@ -227,6 +227,9 @@ def build(target: str, profile: Path) -> tuple[Path, Path]:
                     "test",
                     "-mod=readonly",
                     "./device/dualsense",
+                    "./device/dualshock4",
+                    "./device/xbox360",
+                    "./device/ns2pro",
                     "./device/keyboard",
                     "./device/mouse",
                     "./internal/server/usb",

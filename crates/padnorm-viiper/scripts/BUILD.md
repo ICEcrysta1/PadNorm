@@ -4,11 +4,13 @@ PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 
 
 本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER v0.10.0](https://github.com/Alia5/VIIPER/tree/84adecba3a7e109a02a76a8c4ba63192adb9080a)，沿用 GPL-3.0。补丁将端口绑定与设备发布分开，提供实际监听端口查询，同步 USB/IP 总线访问，并修正高速轮询间隔。官方发行文件位于 `third_party/viiper/`。
 
-键鼠端点按提交顺序缓存最多 64 帧。补丁中 `SetKeyboardDeviceState` 和 `SetMouseDeviceState` 返回单字节状态，0 表示端点失效，1 表示成功，2 表示队列暂满。暂满时 `submit` 返回 `Ok(false)`。Core 分别保留键盘和鼠标最近 64 次尚未提交的状态变化，按顺序重试。连续相同的状态只记录一次，超过上限时丢弃最早的待发变化。移除端点时清空待发状态。
+每个 VIIPER 端点独占一条最多容纳 128 帧的队列。补丁中的 `lib/viiper/input.go` 统一接收各 `Set*DeviceState` 调用，主机轮询输入端点时才将队首状态交给原有设备实现。相邻的摇杆、体感和触点移动可合并，按键、方向键、扳机归零与离开零位、触点按下与抬起都保留顺序。鼠标相对量只消费一次。持续停轮询超过容量时丢弃最旧的待发状态，保留最新状态。
+
+`Endpoint::submit` 返回 `io::Result<()>`。成功表示端点已接收状态，Core 无需缓存待发帧。PlayStation 换指所需的释放与新触点在同一次提交中按序入队。USB/IP 写回前取消请求，下次轮询仍可读取这份报告。
 
 Windows 在后台独立挂接键盘和鼠标。挂接或提交失败后，只要仍有对应绑定，就会间隔 2 秒重试。会话退出时取消尚未完成的挂接并停止接收结果，挂接线程自行释放迟到的端点。已交给会话的端点仍按正常流程发送释放报告并清理。
 
-键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。卸载键鼠前，`ReleaseUSBInput` 提交中立帧并等待 USB/IP 服务写完相应报告，包括发生变化的媒体键报告。入队和写回共用 500 毫秒时限，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
+键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。卸载任一端点前，`ReleaseUSBInput` 提交中立帧并等待 USB/IP 服务写完相应报告，包括发生变化的媒体键报告。入队和写回共用 500 毫秒时限，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
 
 从仓库根目录运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x86_64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
 
@@ -16,9 +18,9 @@ Cargo 通过 `padnorm-build` 使用 Python 3.11 或更新版本执行 `build_vii
 
 组件将 `libVIIPER_raw.dll` 放在主程序同级。CI 发行包随库提供许可证和补丁。分发时按 GPL 提供对应版本源码与补丁。
 
-每个虚拟端点独占一个 USB/IP 服务。`PrepareUSBServer` 先绑定 `127.0.0.1:0`，端点创建设备时关闭自动挂接。手柄注册反馈、各类端点提交中立帧成功后，`PublishUSBDevice` 才开始处理客户端请求并挂接本机驱动，确保主机发出首个输出报告时反馈回调已就绪。挂接与退出时取消重连使用系统分配的实际端口。会话结束后，进程仍保留已加载的 Go 运行库。
+每个虚拟端点独占一个 USB/IP 服务。`PrepareUSBServer` 先绑定 `127.0.0.1:0`，端点创建设备时关闭自动挂接。手柄注册反馈后，`PublishUSBDevice` 为设备创建队列并放入中立帧，然后开始处理客户端请求并挂接本机驱动。挂接与退出时取消重连使用系统分配的实际端口。会话结束后，进程仍保留已加载的 Go 运行库。
 
-运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm test --locked -p padnorm-viiper --lib` 可验证各协议的量化、边界、编码与反馈。服务测试通过本机回环地址查询五种手柄与键鼠的设备清单，验证快速点按、媒体键、滚轮、服务并存、端口释放及占用后重试，不挂接本机驱动。
+运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm test --locked -p padnorm-viiper --lib` 可验证各协议的量化、边界、编码与反馈。服务测试通过本机回环地址查询五种手柄与键鼠的设备清单，验证队列溢出后的快速点按、模拟量合并、换指、媒体键、滚轮、释放写回、服务并存、端口释放及占用后重试，不挂接本机驱动。
 
 ## Linux x86_64
 
@@ -30,4 +32,4 @@ cargo build -p padnorm-viiper --release --locked
 
 组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。虚拟手柄通过系统的 `usbip` 客户端挂接到内核 `vhci_hcd`。
 
-两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense、键盘、鼠标与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。
+两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense、DualShock 4、Xbox 360、Switch 2 Pro、键盘、鼠标与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。

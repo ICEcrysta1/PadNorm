@@ -1,7 +1,5 @@
 //! 实体输入、设备隔离与虚拟输出的共同会话。
 
-#[cfg(not(padnorm_uinput))]
-use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 #[cfg(not(padnorm_uinput))]
@@ -71,7 +69,6 @@ pub(super) struct Session {
 #[derive(Default)]
 struct Input<S> {
     connected: Option<(Endpoint, S)>,
-    pending: VecDeque<S>,
     opening: Option<mpsc::Receiver<io::Result<Endpoint>>>,
     cancelled: Arc<AtomicBool>,
     retiring: Option<JoinHandle<()>>,
@@ -88,33 +85,6 @@ fn open_input(
         let _ = send.send(attach());
     })?;
     Ok(receive)
-}
-
-#[cfg(not(padnorm_uinput))]
-fn submit_input<S: Copy + Eq>(
-    held: &mut S,
-    pending: &mut VecDeque<S>,
-    next: S,
-    submit: impl FnOnce(S, S) -> io::Result<bool>,
-) -> io::Result<()> {
-    // 每轮最多提交一次，正常路径不分配。阻塞期间按相邻状态去重，保留短按的两个边沿。
-    const MAX_PENDING: usize = 64;
-    if pending.is_empty() && next == *held {
-        return Ok(());
-    }
-    let target = pending.front().copied().unwrap_or(next);
-    if target == *held || submit(target, *held)? {
-        *held = target;
-        pending.pop_front();
-    }
-    if pending.back().copied().unwrap_or(*held) != next {
-        // 主机长期不轮询时限制积压，保留最近的变化和最终松开状态。
-        if pending.len() == MAX_PENDING {
-            pending.pop_front();
-        }
-        pending.push_back(next);
-    }
-    Ok(())
 }
 
 #[cfg(not(padnorm_uinput))]
@@ -153,11 +123,14 @@ impl<S: Copy + Default + Eq> Input<S> {
             return;
         }
         if let Some((endpoint, held)) = &mut self.connected {
-            if let Err(error) = submit_input(held, &mut self.pending, next, |target, previous| {
-                endpoint.submit(encode(target, previous))
-            }) {
-                self.stop(events);
-                self.failed(events, outputs::device_error(error));
+            if next != *held {
+                match endpoint.submit(encode(next, *held)) {
+                    Ok(()) => *held = next,
+                    Err(error) => {
+                        self.stop(events);
+                        self.failed(events, outputs::device_error(error));
+                    }
+                }
             }
         } else if self.retiring.as_ref().is_none_or(JoinHandle::is_finished)
             && self.retry_at.is_none_or(|at| Instant::now() >= at)
@@ -183,8 +156,7 @@ impl<S: Copy + Default + Eq> Input<S> {
         if self.opening.is_some() {
             self.cancelled.store(true, Ordering::Relaxed);
         }
-        if let Some((mut endpoint, _)) = self.connected.take() {
-            self.pending.clear();
+        if let Some((endpoint, _)) = self.connected.take() {
             let events = events.clone();
             self.retiring = Some(thread::spawn(move || {
                 if let Err(error) = endpoint.release() {
@@ -192,8 +164,6 @@ impl<S: Copy + Default + Eq> Input<S> {
                         &outputs::device_error(error),
                     )));
                 }
-                // 端点析构还会清理 USB/IP 重连，也留在后台执行。
-                drop(endpoint);
             }));
         }
     }
@@ -297,7 +267,7 @@ impl Session {
         Ok((attached.sample, attached.device.capabilities, failed))
     }
 
-    pub(super) fn submit(&mut self, output: &GamepadOutput) -> io::Result<bool> {
+    pub(super) fn submit(&mut self, output: &GamepadOutput) -> io::Result<()> {
         self.endpoint
             .as_mut()
             .ok_or(io::ErrorKind::NotConnected)?
@@ -359,7 +329,7 @@ impl Session {
 
     fn retire_output(&mut self) -> io::Result<()> {
         // 取走旧端点，中立帧提交失败也会立即释放。
-        self.endpoint.take().map_or(Ok(()), |mut endpoint| {
+        self.endpoint.take().map_or(Ok(()), |endpoint| {
             endpoint.release().map_err(outputs::device_error)
         })
     }

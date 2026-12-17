@@ -92,11 +92,9 @@ fn remapped_directions_and_motion_are_independent_of_output_kind() {
                     padnorm_viiper::UsbOutput::Gamepad(profile.output_kind(device)),
                     endpoint.kind()
                 );
-                assert!(
-                    endpoint
-                        .submit(padnorm_viiper::Frame::Gamepad(&output))
-                        .unwrap()
-                );
+                endpoint
+                    .submit(padnorm_viiper::Frame::Gamepad(&output))
+                    .unwrap();
             }
         }
     }

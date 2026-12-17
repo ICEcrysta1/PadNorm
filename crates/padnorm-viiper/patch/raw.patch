@@ -1,7 +1,19 @@
 --- a/internal/server/usb/server.go
 +++ b/internal/server/usb/server.go
-@@ -352,4 +352,12 @@
- // ListenAndServe starts the USB-IP server and handles incoming connections.
+@@ -204,3 +204,12 @@
+
++type Input interface {
++	Endpoint() uint32
++	Poll(context.Context) []byte
++	Written()
++	Release(context.Context) bool
++}
++
+ type Server struct {
++	Input     Input
++	inputMu   sync.Mutex
+ 	config    *ServerConfig
+@@ -353,2 +362,10 @@
  func (s *Server) ListenAndServe() error {
 +	if err := s.Listen(); err != nil {
 +		return err
@@ -12,8 +24,7 @@
 +// Listen 绑定端口，在 Serve 启动前不处理客户端请求。
 +func (s *Server) Listen() error {
  	ln, err := net.Listen("tcp", s.config.Addr)
- 	if err != nil {
-@@ -361,3 +369,9 @@
+@@ -361,2 +378,8 @@
  	s.logger.Info("USBIP server listening", "addr", s.config.Addr)
 +	return nil
 +}
@@ -22,47 +33,42 @@
 +func (s *Server) Serve() error {
 +	ln := s.ln
  	for {
- 		c, err := ln.Accept()
-@@ -591,6 +605,7 @@
- 	}
- 
+@@ -593,2 +616,3 @@
  	var owningBus *virtualbus.VirtualBus
 +	s.busesMu.Lock()
  	for _, b := range s.busses {
- 		devices := b.Devices()
- 		if slices.Contains(devices, dev) {
-@@ -600,6 +615,7 @@
- 			break
- 		}
+@@ -602,2 +626,3 @@
  	}
 +	s.busesMu.Unlock()
  	if owningBus == nil {
- 		return fmt.Errorf("device does not belong to any bus")
- 	}
-@@ -861,2 +877,3 @@
- 				var respData []byte
-+				var written chan struct{}
- 				for {
-@@ -866,3 +883,9 @@
+@@ -670,2 +695,6 @@
+ 	inReplyMu := map[uint32]*sync.Mutex{}
++	// 重连时先等上一条连接的写回结束，同一设备只能有一个队列消费者。
++	if s.Input != nil {
++		inReplyMu[s.Input.Endpoint()] = &s.inputMu
++	}
+
+@@ -847,2 +876,4 @@
+ 			interval := endpointInterval(dev.GetDescriptor(), ep)
++			input := s.Input
++			queued := input != nil && ep == input.Endpoint()
+ 			replyMu, ok := inReplyMu[ep]
+@@ -866,3 +897,7 @@
  					}
 -					respData = s.processSubmit(attemptCtx, dev, ep, dir, nil, nil)
-+					if input, ok := dev.(interface {
-+						InputReport(context.Context) ([]byte, chan struct{})
-+					}); ok && ep == 1 {
-+						respData, written = input.InputReport(attemptCtx)
++					if queued {
++						respData = input.Poll(attemptCtx)
 +					} else {
 +						respData = s.processSubmit(attemptCtx, dev, ep, dir, nil, nil)
 +					}
  					expired := respData == nil && errors.Is(attemptCtx.Err(), context.DeadlineExceeded)
-@@ -901,2 +924,5 @@
+@@ -901,2 +936,5 @@
  				err := writeRet(seq, uint32(len(respData)), 0, respData, nil, true)
-+				if err == nil && written != nil {
-+					close(written)
++				if err == nil && queued {
++					input.Written()
 +				}
  				replyMu.Unlock()
-@@ -931,6 +957,12 @@
- 		for _, epDesc := range desc.Interfaces[i].Endpoints {
- 			if epDesc.BEndpointAddress != epAddr || epDesc.BMAttributes&0x03 != 0x03 {
+@@ -933,2 +971,8 @@
  				continue
 +			}
 +			if desc.Device.Speed >= usbSpeedHigh {
@@ -71,35 +77,31 @@
 +				}
 +				return usbMicroframe << (epDesc.BInterval - 1)
  			}
- 			return time.Duration(epDesc.BInterval) * time.Millisecond
- 		}
 --- a/lib/viiper/server.go
 +++ b/lib/viiper/server.go
 @@ -31,2 +31,3 @@
  import (
 +	"context"
  	"log/slog"
-@@ -36,3 +37,4 @@
+@@ -36,2 +37,3 @@
 
 +	"github.com/Alia5/VIIPER/internal/server/api"
  	"github.com/Alia5/VIIPER/internal/server/usb"
- )
-@@ -46,3 +48,14 @@
- //export NewUSBServer
- func NewUSBServer(config *C.USBServerConfig, outHandle *C.USBServerHandle, logCallback C.VIIPERLogCallback) bool {
-+	if !PrepareUSBServer(config, outHandle, logCallback) {
-+		return false
-+	}
-+	go cgo.Handle(*outHandle).Value().(*usbServerHandleWrapper).s.Serve()
-+	return true
-+}
-+
+@@ -39,10 +41,6 @@
+
+-// NewUSBServer creates a new USB server with the given configuration and returns a handle to it.
+-// The server will run in the background and can be stopped by calling CloseUSBServer with the returned handle.
+-// @param config Server configuration
+-// @param outHandle Output parameter for the created server handle
+-// @param logCallback Optional callback function for log messages from the USB server
 +// PrepareUSBServer 只绑定监听端口，留给调用方配置设备和反馈。
-+//
+ //
+-//export NewUSBServer
+-func NewUSBServer(config *C.USBServerConfig, outHandle *C.USBServerHandle, logCallback C.VIIPERLogCallback) bool {
 +//export PrepareUSBServer
 +func PrepareUSBServer(config *C.USBServerConfig, outHandle *C.USBServerHandle, logCallback C.VIIPERLogCallback) bool {
  	addr := C.GoString(config.addr)
-@@ -86,20 +99,21 @@
+@@ -86,20 +84,50 @@
 
 -	readyChan := s.Ready()
 -	errChan := make(chan error, 1)
@@ -117,12 +119,10 @@
 -		return true
 -	case err := <-errChan:
 -		logger.Error("NewUSBServer: ListenAndServe failed", "error", err)
--		return false
--	}
 +	if err := s.Listen(); err != nil {
 +		logger.Error("PrepareUSBServer: Listen failed", "error", err)
-+		return false
-+	}
+ 		return false
+ 	}
 +	*outHandle = C.USBServerHandle(cgo.NewHandle(&usbServerHandleWrapper{
 +		s:             s,
 +		deviceHandles: make(map[uint32][]deviceHandle),
@@ -136,22 +136,29 @@
 +func PublishUSBDevice(handle C.uintptr_t, local bool) bool {
 +	d := cgo.Handle(handle).Value().(*deviceHandleWrapper)
 +	s := d.usbServer.s
++	if s.Input != nil {
++		return false
++	}
++	s.Input = newInput(d.device)
++	if s.Input == nil {
++		return false
++	}
 +	go s.Serve()
 +	return !local || api.AttachLocalhostClient(context.Background(), d.exportMeta, s.GetListenPort(), true, slog.Default()) == nil
- }
-@@ -107,3 +121,25 @@
-+// ReleaseUSBInput 在同一时限内等待队列空位和 USB/IP 写回，主机停止轮询时也能退出。
++}
++
++// ReleaseUSBInput 经设备队列提交中立帧并等待 USB/IP 写回，主机停止轮询时也能退出。
 +//
 +//export ReleaseUSBInput
 +func ReleaseUSBInput(handle C.uintptr_t) bool {
 +	d := cgo.Handle(handle).Value().(*deviceHandleWrapper)
-+	input, ok := d.device.(interface{ ReleaseInput(context.Context) bool })
-+	if !ok {
++	input := d.usbServer.s.Input
++	if input == nil {
 +		return false
 +	}
 +	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 +	defer cancel()
-+	return input.ReleaseInput(ctx)
++	return input.Release(ctx)
 +}
 +
 +// GetUSBServerPort 返回有效服务句柄的实际监听端口，供端口0的调用方清理连接。
@@ -160,11 +167,7 @@
 +func GetUSBServerPort(handle C.USBServerHandle) C.uint16_t {
 +	hw := cgo.Handle(handle).Value().(*usbServerHandleWrapper)
 +	return C.uint16_t(hw.s.GetListenPort())
-+}
-+
- // CloseUSBServer closes the USB server associated with the given handle.
- // Automatically removes busses and devices associated with the server.
- // @param handle Handle to the USB server to close.
+ }
 --- /dev/null
 +++ b/device/dualsense/descriptor_test.go
 @@ -0,0 +1,29 @@
@@ -197,165 +200,61 @@
 +		}
 +	}
 +}
---- a/device/report.go
-+++ b/device/report.go
-@@ -1,2 +1,4 @@
- package device
-+
-+import "context"
-
-@@ -7 +9,44 @@
- }
-+
-+// 键鼠的按下和释放必须按序交付，只有销毁前的中立帧需要等待写回。
-+type InputFrame[T any] struct {
-+	State   T
-+	Written chan struct{}
-+}
-+
-+type InputQueue[T any] struct {
-+	ctx    context.Context
-+	Frames chan InputFrame[T]
-+}
-+
-+func NewInputQueue[T any](ctx context.Context) InputQueue[T] {
-+	return InputQueue[T]{ctx: ctx, Frames: make(chan InputFrame[T], 64)}
-+}
-+
-+// 0 表示端点已失效，1 表示入队成功，2 表示队列暂满。
-+func (q InputQueue[T]) UpdateInputState(state T) uint8 {
-+	if q.ctx.Err() != nil {
-+		return 0
-+	}
-+	select {
-+	case q.Frames <- InputFrame[T]{State: state}:
-+		return 1
-+	default:
-+		return 2
-+	}
-+}
-+
-+func (q InputQueue[T]) ReleaseInput(ctx context.Context) bool {
-+	written := make(chan struct{})
-+	select {
-+	case q.Frames <- InputFrame[T]{Written: written}:
-+	case <-ctx.Done():
-+		return false
-+	}
-+	select {
-+	case <-written:
-+		return true
-+	case <-ctx.Done():
-+		return false
-+	}
-+}
 --- a/device/keyboard/device.go
 +++ b/device/keyboard/device.go
-@@ -17,8 +17,10 @@
- type Keyboard struct {
--	ctx context.Context
-+	device.InputQueue[InputState]
-
- 	tick        uint64
--	inputCh     chan InputState
- 	stateMu     sync.Mutex
+@@ -23,2 +23,4 @@
  	inputState  InputState
 +	consumer    byte
 +	pending     bool
-+	written     chan struct{}
  	ledState    uint8
-@@ -31,3 +33,3 @@
- 	d := &Keyboard{
--		ctx:        ctx,
-+		InputQueue: device.NewInputQueue[InputState](ctx),
- 		descriptor: defaultDescriptor,
-@@ -42,4 +44,2 @@
- 	}
--	d.inputCh = make(chan InputState, 1)
--	d.inputCh <- *NewInputState()
- 	return d, nil
-@@ -65,12 +65,37 @@
+@@ -77,2 +79,19 @@
 
--// UpdateInputState updates the device's current input state (thread-safe).
--func (k *Keyboard) UpdateInputState(state InputState) {
-+// 媒体键变化时，第二次轮询写完报告 2 才算完整交付该帧。
-+func (k *Keyboard) InputReport(ctx context.Context) ([]byte, chan struct{}) {
-+	atomic.AddUint64(&k.tick, 1)
- 	k.stateMu.Lock()
--	k.inputState = state
--	k.stateMu.Unlock()
-+	defer k.stateMu.Unlock()
-+	if k.pending {
-+		k.pending = false
-+		written := k.written
-+		k.written = nil
-+		return []byte{2, k.consumer}, written
-+	}
-+	var written chan struct{}
- 	select {
--	case <-k.inputCh:
--	default:
--	}
--	k.inputCh <- state
-+	case <-ctx.Done():
-+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
-+			return nil, nil
++// 媒体键变化时，主机还需读取第二份报告。
++func (k *Keyboard) PendingInput() bool { return k.pending }
++
++func (k *Keyboard) report(st InputState) []byte {
++	var media byte
++	for i, key := range [...]byte{KeyMute, KeyVolumeDown, KeyVolumeUp, KeyMediaPlayPause, KeyMediaStop, KeyMediaNext, KeyMediaPrevious} {
++		mask := byte(1 << (key % 8))
++		if st.KeyBitmap[key/8]&mask != 0 {
++			media |= 1 << i
++			st.KeyBitmap[key/8] &^= mask
 +		}
-+	case frame := <-k.Frames:
-+		st := frame.State
-+		var media byte
-+		for i, key := range [...]byte{KeyMute, KeyVolumeDown, KeyVolumeUp, KeyMediaPlayPause, KeyMediaStop, KeyMediaNext, KeyMediaPrevious} {
-+			mask := byte(1 << (key % 8))
-+			if st.KeyBitmap[key/8]&mask != 0 {
-+				media |= 1 << i
-+				st.KeyBitmap[key/8] &^= mask
++	}
++	k.pending = k.consumer != media
++	k.consumer = media
++	return append([]byte{1}, st.BuildReport()...)
++}
++
+ // HandleTransfer implements interrupt IN/OUT for Keyboard.
+@@ -83,2 +102,6 @@
+ 			atomic.AddUint64(&k.tick, 1)
++			if k.pending {
++				k.pending = false
++				return []byte{2, k.consumer}
 +			}
-+		}
-+		k.inputState = st
-+		if k.consumer != media {
-+			k.consumer, k.pending, k.written = media, true, frame.Written
-+		} else {
-+			written = frame.Written
-+		}
-+	}
-+	return append([]byte{1}, k.inputState.BuildReport()...), written
- }
-@@ -79,21 +104,5 @@
- func (k *Keyboard) HandleTransfer(ctx context.Context, ep uint32, dir uint32, out []byte) []byte {
--	if dir == usbip.DirIn {
--		switch ep {
--		case 1: // 0x81 - keyboard input reports
--			atomic.AddUint64(&k.tick, 1)
--			select {
--			case <-ctx.Done():
--				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
--					k.stateMu.Lock()
--					st := k.inputState
--					k.stateMu.Unlock()
+ 			select {
+@@ -89,3 +112,3 @@
+ 					k.stateMu.Unlock()
 -					return st.BuildReport()
--				}
--				return nil
--			case st := <-k.inputCh:
++					return k.report(st)
+ 				}
+@@ -93,3 +116,3 @@
+ 			case st := <-k.inputCh:
 -				return st.BuildReport()
--			}
--		default:
--			return nil
--		}
-+	if dir == usbip.DirIn && ep == 1 {
-+		report, _ := k.InputReport(ctx)
-+		return report
- 	}
-@@ -101,3 +110,4 @@
++				return k.report(st)
+ 			}
+@@ -101,3 +124,4 @@
  		// 0x01 - LED state from host
 -		if len(out) >= 1 {
 +		if len(out) >= 2 && out[0] == 1 {
 +			out = out[1:]
  			k.stateMu.Lock()
-@@ -128,2 +138,3 @@
+@@ -128,2 +152,3 @@
  			Items: []hid.Item{
 +				hid.ReportID{ID: 1},
  				// Input Report: Modifiers (1 byte)
-@@ -167,2 +178,12 @@
+@@ -167,2 +192,12 @@
  		},
 +		hid.UsagePage{Page: hid.UsagePageConsumer},
 +		hid.Usage{Usage: 0x01},
@@ -411,122 +310,264 @@
 -			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, tc.outPacket, nil)) {
 +			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, append([]byte{1}, tc.outPacket...), nil)) {
  				return
---- a/device/mouse/device.go
-+++ b/device/mouse/device.go
-@@ -17,6 +17,5 @@
- type Mouse struct {
--	ctx context.Context
-+	device.InputQueue[InputState]
-
- 	tick       uint64
--	inputCh    chan InputState
- 	buttons    atomic.Uint32
-@@ -28,3 +27,3 @@
- 	d := &Mouse{
--		ctx:        ctx,
-+		InputQueue: device.NewInputQueue[InputState](ctx),
- 		descriptor: defaultDescriptor,
-@@ -39,4 +38,2 @@
- 	}
--	d.inputCh = make(chan InputState, 1)
--	d.inputCh <- *NewInputState()
- 	return d, nil
-@@ -44,9 +41,16 @@
-
--func (m *Mouse) UpdateInputState(state InputState) {
--	m.buttons.Store(uint32(state.Buttons))
-+func (m *Mouse) InputReport(ctx context.Context) ([]byte, chan struct{}) {
-+	atomic.AddUint64(&m.tick, 1)
- 	select {
--	case <-m.inputCh:
--	default:
-+	case <-ctx.Done():
-+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-+			st := InputState{Buttons: uint8(m.buttons.Load())}
-+			return st.BuildReport(), nil
-+		}
-+		return nil, nil
-+	case frame := <-m.Frames:
-+		// 空闲轮询只复用已交付的按钮，不重复消费滚轮等相对量。
-+		m.buttons.Store(uint32(frame.State.Buttons))
-+		return frame.State.BuildReport(), frame.Written
- 	}
--	m.inputCh <- state
- }
-@@ -54,26 +58,5 @@
- func (m *Mouse) HandleTransfer(ctx context.Context, ep uint32, dir uint32, out []byte) []byte {
--	if dir == usbip.DirIn {
--		switch ep {
--		case 1: // 0x81 - main input reports
--			atomic.AddUint64(&m.tick, 1)
--			select {
--			case <-ctx.Done():
--				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
--					st := InputState{Buttons: uint8(m.buttons.Load())}
--					return st.BuildReport()
--				}
--				return nil
--			case st := <-m.inputCh:
--				if st.DX != 0 || st.DY != 0 || st.Wheel != 0 || st.Pan != 0 {
--					zeroed := InputState{Buttons: st.Buttons}
--					select {
--					case m.inputCh <- zeroed:
--					default:
--					}
--				}
--				return st.BuildReport()
--			}
--		default:
--			return nil
--		}
-+	if dir == usbip.DirIn && ep == 1 {
-+		report, _ := m.InputReport(ctx)
-+		return report
- 	}
 --- a/lib/viiper/keyboard.go
 +++ b/lib/viiper/keyboard.go
-@@ -232,3 +232,3 @@
- //export SetKeyboardDeviceState
--func SetKeyboardDeviceState(handle C.KeyboardDeviceHandle, state C.KeyboardDeviceState) bool {
-+func SetKeyboardDeviceState(handle C.KeyboardDeviceHandle, state C.KeyboardDeviceState) uint8 {
- 	dh := cgo.Handle(handle)
-@@ -236,3 +236,3 @@
- 	if !ok {
--		return false
-+		return 0
+@@ -238,6 +238,2 @@
  	}
-@@ -240,3 +240,3 @@
- 	if !ok {
+-	kbDevice, ok := dhw.device.(*keyboard.Keyboard)
+-	if !ok {
 -		return false
-+		return 0
- 	}
-@@ -248,4 +248,3 @@
+-	}
+ 	s := keyboard.InputState{
+@@ -248,4 +244,3 @@
  	}
 -	kbDevice.UpdateInputState(s)
 -	return true
-+	return kbDevice.UpdateInputState(s)
++	return submitInput(dhw, s)
  }
 --- a/lib/viiper/mouse.go
 +++ b/lib/viiper/mouse.go
-@@ -121,3 +121,3 @@
- //export SetMouseDeviceState
--func SetMouseDeviceState(handle C.MouseDeviceHandle, state C.MouseDeviceState) bool {
-+func SetMouseDeviceState(handle C.MouseDeviceHandle, state C.MouseDeviceState) uint8 {
- 	dh := cgo.Handle(handle)
-@@ -125,3 +125,3 @@
- 	if !ok {
--		return false
-+		return 0
+@@ -127,7 +127,3 @@
  	}
-@@ -129,5 +129,5 @@
- 	if !ok {
+-	mouseDevice, ok := dhw.device.(*mouse.Mouse)
+-	if !ok {
 -		return false
-+		return 0
- 	}
+-	}
 -	mouseDevice.UpdateInputState(mouse.InputState{
-+	return mouseDevice.UpdateInputState(mouse.InputState{
++	return submitInput(dhw, mouse.InputState{
  		Buttons: uint8(state.Buttons),
-@@ -138,3 +138,2 @@
+@@ -138,3 +134,2 @@
  	})
 -	return true
  }
+--- a/lib/viiper/dualsense.go
++++ b/lib/viiper/dualsense.go
+@@ -364,6 +364,2 @@
+ 	}
+-	dsDevice, ok := dhw.device.(*dualsense.DualSense)
+-	if !ok {
+-		return false
+-	}
+ 	s := &dualsense.InputState{
+@@ -390,4 +386,3 @@
+ 	}
+-	dsDevice.UpdateInputState(s)
+-	return true
++	return submitInput(dhw, s)
+ }
+--- a/lib/viiper/dualshock4.go
++++ b/lib/viiper/dualshock4.go
+@@ -196,6 +196,2 @@
+ 	}
+-	ds4device, ok := dhw.device.(*dualshock4.DualShock4)
+-	if !ok {
+-		return false
+-	}
+ 	s := &dualshock4.InputState{
+@@ -222,4 +218,3 @@
+ 	}
+-	ds4device.UpdateInputState(s)
+-	return true
++	return submitInput(dhw, s)
+ }
+--- a/lib/viiper/ns2pro.go
++++ b/lib/viiper/ns2pro.go
+@@ -198,6 +198,2 @@
+ 	}
+-	ns2device, ok := dhw.device.(*ns2pro.NS2Pro)
+-	if !ok {
+-		return false
+-	}
+ 	s := ns2pro.InputState{
+@@ -215,4 +211,3 @@
+ 	}
+-	ns2device.UpdateInputState(s)
+-	return true
++	return submitInput(dhw, s)
+ }
+--- a/lib/viiper/xbox360.go
++++ b/lib/viiper/xbox360.go
+@@ -162,6 +162,2 @@
+ 	}
+-	xbox360device, ok := dhw.device.(*xbox360.Xbox360)
+-	if !ok {
+-		return false
+-	}
+ 	deviceState := xbox360.InputState{
+@@ -179,5 +175,3 @@
+
+-	xbox360device.UpdateInputState(deviceState)
+-
+-	return true
++	return submitInput(dhw, deviceState)
+ }
+--- /dev/null
++++ b/lib/viiper/input.go
+@@ -0,0 +1,167 @@
++package main
++
++import (
++	"context"
++	"sync"
++
++	"github.com/Alia5/VIIPER/device/dualsense"
++	"github.com/Alia5/VIIPER/device/dualshock4"
++	"github.com/Alia5/VIIPER/device/keyboard"
++	"github.com/Alia5/VIIPER/device/mouse"
++	"github.com/Alia5/VIIPER/device/ns2pro"
++	"github.com/Alia5/VIIPER/device/xbox360"
++	server "github.com/Alia5/VIIPER/internal/server/usb"
++	"github.com/Alia5/VIIPER/usb"
++	"github.com/Alia5/VIIPER/usbip"
++)
++
++// 只在主机读取中断输入时更新上游设备，保留各协议原有的握手、报告生成和反馈。
++type inputDevice[T any] interface {
++	usb.Device
++	UpdateInputState(T)
++}
++
++type inputFrame[T any] struct {
++	state   T
++	written chan struct{}
++}
++
++type inputQueue[T any] struct {
++	device  inputDevice[T]
++	ep      uint32
++	neutral T
++	merge   func(T, T) bool
++
++	mu          sync.Mutex
++	ready       chan struct{}
++	frames      [128]inputFrame[T]
++	head, count int
++
++	// 同一输入端点从取帧到写回由 USB/IP 服务串行处理。
++	active  bool
++	written chan struct{}
++	report  []byte
++}
++
++func queue[T any](d inputDevice[T], ep uint32, neutral T, merge func(T, T) bool) server.Input {
++	q := &inputQueue[T]{device: d, ep: ep, neutral: neutral, merge: merge, ready: make(chan struct{}, 1)}
++	q.push(inputFrame[T]{state: neutral})
++	return q
++}
++
++func newInput(device any) server.Input {
++	switch d := device.(type) {
++	case *dualsense.DualSense:
++		return queue(d, 4, dualsense.NewInputState(), func(a, b *dualsense.InputState) bool {
++			return a.Buttons == b.Buttons && a.DPad == b.DPad && (a.L2 == 0) == (b.L2 == 0) && (a.R2 == 0) == (b.R2 == 0) &&
++				a.Touch1Active == b.Touch1Active && a.Touch2Active == b.Touch2Active
++		})
++	case *dualshock4.DualShock4:
++		return queue(d, 4, dualshock4.NewInputState(), func(a, b *dualshock4.InputState) bool {
++			return a.Buttons == b.Buttons && a.DPad == b.DPad && (a.L2 == 0) == (b.L2 == 0) && (a.R2 == 0) == (b.R2 == 0) &&
++				a.Touch1Active == b.Touch1Active && a.Touch2Active == b.Touch2Active
++		})
++	case *xbox360.Xbox360:
++		return queue(d, 1, *xbox360.NewInputState(), func(a, b xbox360.InputState) bool {
++			return a.Buttons == b.Buttons && (a.LT == 0) == (b.LT == 0) && (a.RT == 0) == (b.RT == 0)
++		})
++	case *ns2pro.NS2Pro:
++		return queue(d, 1, *ns2pro.NewInputState(), func(a, b ns2pro.InputState) bool { return a.Buttons == b.Buttons })
++	case *keyboard.Keyboard:
++		return queue(d, 1, keyboard.InputState{}, func(a, b keyboard.InputState) bool { return a == b })
++	case *mouse.Mouse:
++		return queue(d, 1, mouse.InputState{}, func(a, b mouse.InputState) bool {
++			return a == b && a == (mouse.InputState{Buttons: a.Buttons})
++		})
++	}
++	return nil
++}
++
++func submitInput[T any](d *deviceHandleWrapper, state T) bool {
++	q, ok := d.usbServer.s.Input.(*inputQueue[T])
++	if !ok || q.device != d.device {
++		return false
++	}
++	q.push(inputFrame[T]{state: state})
++	return true
++}
++
++func (q *inputQueue[T]) Endpoint() uint32 { return q.ep }
++
++func (q *inputQueue[T]) push(frame inputFrame[T]) {
++	q.mu.Lock()
++	defer q.mu.Unlock()
++	// 只合并相邻且没有按键、扳机或触点边沿的状态。
++	if q.count > 0 {
++		tail := &q.frames[(q.head+q.count-1)%len(q.frames)]
++		if tail.written == nil && q.merge(tail.state, frame.state) {
++			*tail = frame
++			return
++		}
++	}
++	// 持续停轮询超过容量时，保留最近的变化和最终松开。
++	if q.count == len(q.frames) {
++		q.head = (q.head + 1) % len(q.frames)
++		q.count--
++	}
++	q.frames[(q.head+q.count)%len(q.frames)] = frame
++	q.count++
++	if q.count == 1 {
++		q.ready <- struct{}{}
++	}
++}
++
++func (q *inputQueue[T]) Poll(ctx context.Context) []byte {
++	// 取消的 URB 没有写回，下一次轮询沿用同一份报告。
++	if q.report != nil {
++		return q.report
++	}
++	if !q.active {
++		select {
++		case <-q.ready:
++			q.mu.Lock()
++			frame := q.frames[q.head]
++			q.head = (q.head + 1) % len(q.frames)
++			q.count--
++			if q.count > 0 {
++				q.ready <- struct{}{}
++			}
++			q.mu.Unlock()
++			q.device.UpdateInputState(frame.state)
++			q.active, q.written = true, frame.written
++		case <-ctx.Done():
++		}
++	}
++	// 已写入上游的鼠标增量必须取出，不能让超时分支返回仅含按钮的空闲报告。
++	if _, mouseInput := any(q.device).(*mouse.Mouse); mouseInput && q.active {
++		ctx = context.WithoutCancel(ctx)
++	}
++	q.report = q.device.HandleTransfer(ctx, q.ep, usbip.DirIn, nil)
++	return q.report
++}
++
++func (q *inputQueue[T]) Written() {
++	if q.report == nil {
++		return
++	}
++	q.report = nil
++	if more, ok := q.device.(interface{ PendingInput() bool }); ok && more.PendingInput() {
++		return
++	}
++	q.active = false
++	if q.written != nil {
++		close(q.written)
++		q.written = nil
++	}
++}
++
++func (q *inputQueue[T]) Release(ctx context.Context) bool {
++	written := make(chan struct{})
++	q.push(inputFrame[T]{state: q.neutral, written: written})
++	select {
++	case <-written:
++		return true
++	case <-ctx.Done():
++		return false
++	}
++}

@@ -101,7 +101,7 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// 按需注册手柄反馈并提交中立帧，发布后返回端点、实际监听端口和 USB/IP 总线号。
+    /// 按需注册手柄反馈，发布后返回端点、实际监听端口和 USB/IP 总线号。
     ///
     /// # Safety
     /// 路径须指向采用本包所绑定 ABI 的可信 VIIPER 库。
@@ -233,13 +233,7 @@ impl Endpoint {
             feedback: None,
         };
         endpoint.register_feedback()?;
-        // 发布前尚无主机轮询，首帧只入队。销毁前才等待中立报告写回。
-        match kind {
-            Keyboard => endpoint.submit(Frame::Keyboard(KeyboardState::default()))?,
-            Mouse => endpoint.submit(Frame::Mouse(MouseState::default()))?,
-            Gamepad(_) => endpoint.submit(Frame::Gamepad(&GamepadOutput::default()))?,
-        };
-        // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
+        // 每个端点在创建时已初始化中立状态，反馈就绪后才接收 USB/IP 请求。
         let server = &endpoint.server;
         let publish: unsafe extern "C" fn(usize, u8) -> u8 =
             unsafe { server.symbol(b"PublishUSBDevice\0")? };
@@ -295,52 +289,39 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    /// 返回 false 时，手柄在下一轮提交最新帧，键鼠则需按原顺序重试尚未入队的状态变化。
-    pub fn submit(&mut self, frame: Frame<'_>) -> io::Result<bool> {
-        let (submitted, complete) = unsafe {
+    /// 所有协议在 VIIPER 的端点队列中按序交付。成功后调用方无需重发。
+    pub fn submit(&mut self, frame: Frame<'_>) -> io::Result<()> {
+        let submitted = unsafe {
             match (&mut self.protocol, frame) {
-                (Protocol::DualSense(send, encoder, controls), Frame::Gamepad(output)) => (
-                    send(self.device, encoder.dualsense(controls, output)),
-                    !encoder.pending_contacts,
-                ),
-                (Protocol::DualShock4(send, encoder), Frame::Gamepad(output)) => (
-                    send(self.device, encoder.dualshock4(output)),
-                    !encoder.pending_contacts,
-                ),
-                (Protocol::Xbox360(send), Frame::Gamepad(output)) => (
-                    send(self.device, xbox::OutputReport::from_mapped(output)),
-                    true,
-                ),
-                (Protocol::NintendoSwitch2Pro(send), Frame::Gamepad(output)) => (
-                    send(
-                        self.device,
-                        nintendo_switch_pro::DeviceState::from_mapped(output),
+                (Protocol::DualSense(send, encoder, controls), Frame::Gamepad(output)) => encoder
+                    .submit(
+                        |next| next.dualsense(controls, output),
+                        |state| send(self.device, state),
                     ),
-                    true,
+                (Protocol::DualShock4(send, encoder), Frame::Gamepad(output)) => encoder.submit(
+                    |next| next.dualshock4(output),
+                    |state| send(self.device, state),
                 ),
-                (Protocol::Keyboard(send), Frame::Keyboard(state)) => {
-                    (send(self.device, state), true)
+                (Protocol::Xbox360(send), Frame::Gamepad(output)) => {
+                    send(self.device, xbox::OutputReport::from_mapped(output))
                 }
-                (Protocol::Mouse(send), Frame::Mouse(state)) => (send(self.device, state), true),
+                (Protocol::NintendoSwitch2Pro(send), Frame::Gamepad(output)) => send(
+                    self.device,
+                    nintendo_switch_pro::DeviceState::from_mapped(output),
+                ),
+                (Protocol::Keyboard(send), Frame::Keyboard(state)) => send(self.device, state),
+                (Protocol::Mouse(send), Frame::Mouse(state)) => send(self.device, state),
                 _ => return Err(io::ErrorKind::InvalidInput.into()),
             }
         };
-        match submitted {
-            1 => Ok(complete),
-            // 键鼠队列暂满，端点和上一帧均有效。
-            2 => Ok(false),
-            _ => Err(io::Error::other(Error::Submit(self.kind))),
+        if submitted != 1 {
+            return Err(io::Error::other(Error::Submit(self.kind)));
         }
+        Ok(())
     }
 
-    /// 提交中立帧。键鼠在卸载前还需等待 USB/IP 写完最后一份释放报告。
-    pub fn release(&mut self) -> io::Result<()> {
-        if matches!(self.kind, UsbOutput::Gamepad(_)) {
-            return self
-                .submit(Frame::Gamepad(&GamepadOutput::default()))
-                .map(drop);
-        }
-        // 运行库按同一设备句柄提交释放帧，最多等待 500 ms。
+    /// 以中立帧结束同一条队列，最多等待 500 ms 写回 USB/IP，随后卸载端点。
+    pub fn release(self) -> io::Result<()> {
         let release: unsafe extern "C" fn(usize) -> u8 =
             unsafe { self.server.symbol(b"ReleaseUSBInput\0")? };
         if unsafe { release(self.device) } == 0 {
