@@ -295,7 +295,7 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    /// 旧触点尚未释放或键鼠队列暂满时返回 false，下一轮重新提交最新帧。
+    /// 返回 false 时，手柄在下一轮提交最新帧，键鼠则需按原顺序重试尚未入队的状态变化。
     pub fn submit(&mut self, frame: Frame<'_>) -> io::Result<bool> {
         let (submitted, complete) = unsafe {
             match (&mut self.protocol, frame) {

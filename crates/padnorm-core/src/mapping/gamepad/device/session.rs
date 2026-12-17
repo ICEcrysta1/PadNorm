@@ -1,5 +1,7 @@
 //! 实体输入、设备隔离与虚拟输出的共同会话。
 
+#[cfg(not(padnorm_uinput))]
+use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 #[cfg(not(padnorm_uinput))]
@@ -8,6 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 #[cfg(not(padnorm_uinput))]
 use std::sync::atomic::Ordering;
+#[cfg(not(padnorm_uinput))]
+use std::sync::mpsc;
 #[cfg(not(padnorm_uinput))]
 use std::thread;
 #[cfg(not(padnorm_uinput))]
@@ -67,10 +71,50 @@ pub(super) struct Session {
 #[derive(Default)]
 struct Input<S> {
     connected: Option<(Endpoint, S)>,
-    opening: Option<JoinHandle<io::Result<Endpoint>>>,
+    pending: VecDeque<S>,
+    opening: Option<mpsc::Receiver<io::Result<Endpoint>>>,
     cancelled: Arc<AtomicBool>,
     retiring: Option<JoinHandle<()>>,
     retry_at: Option<Instant>,
+}
+
+#[cfg(not(padnorm_uinput))]
+fn open_input(
+    attach: impl FnOnce() -> io::Result<Endpoint> + Send + 'static,
+) -> io::Result<mpsc::Receiver<io::Result<Endpoint>>> {
+    // 零容量通道只在会话接收时转移端点。退出后才完成的挂接由原工作线程释放。
+    let (send, receive) = mpsc::sync_channel(0);
+    thread::Builder::new().spawn(move || {
+        let _ = send.send(attach());
+    })?;
+    Ok(receive)
+}
+
+#[cfg(not(padnorm_uinput))]
+fn submit_input<S: Copy + Eq>(
+    held: &mut S,
+    pending: &mut VecDeque<S>,
+    next: S,
+    submit: impl FnOnce(S, S) -> io::Result<bool>,
+) -> io::Result<()> {
+    // 每轮最多提交一次，正常路径不分配。阻塞期间按相邻状态去重，保留短按的两个边沿。
+    const MAX_PENDING: usize = 64;
+    if pending.is_empty() && next == *held {
+        return Ok(());
+    }
+    let target = pending.front().copied().unwrap_or(next);
+    if target == *held || submit(target, *held)? {
+        *held = target;
+        pending.pop_front();
+    }
+    if pending.back().copied().unwrap_or(*held) != next {
+        // 主机长期不轮询时限制积压，保留最近的变化和最终松开状态。
+        if pending.len() == MAX_PENDING {
+            pending.pop_front();
+        }
+        pending.push_back(next);
+    }
+    Ok(())
 }
 
 #[cfg(not(padnorm_uinput))]
@@ -80,16 +124,19 @@ impl<S: Copy + Default + Eq> Input<S> {
         needed: bool,
         next: S,
         events: &Output,
-        open: impl FnOnce(Arc<AtomicBool>) -> io::Result<JoinHandle<io::Result<Endpoint>>>,
+        open: impl FnOnce(Arc<AtomicBool>) -> io::Result<mpsc::Receiver<io::Result<Endpoint>>>,
         encode: impl FnOnce(S, S) -> Frame<'static>,
     ) {
         if !needed {
             self.stop(events);
         }
-        if let Some(task) = self.opening.take_if(|task| task.is_finished()) {
-            let result = task
-                .join()
-                .unwrap_or_else(|_| Err(io::ErrorKind::Interrupted.into()));
+        if let Some(opening) = &self.opening {
+            let result = match opening.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => Err(io::ErrorKind::Interrupted.into()),
+            };
+            self.opening = None;
             match result {
                 Ok(endpoint) => {
                     self.connected = Some((endpoint, S::default()));
@@ -102,20 +149,15 @@ impl<S: Copy + Default + Eq> Input<S> {
                 Err(_) => {}
             }
         }
-        if !needed || self.opening.is_some() {
+        if !needed {
             return;
         }
         if let Some((endpoint, held)) = &mut self.connected {
-            if next != *held {
-                match endpoint.submit(encode(next, *held)) {
-                    Ok(true) => *held = next,
-                    // 队列暂满时保持上次成功提交的状态，下一帧重试最新值。
-                    Ok(false) => {}
-                    Err(error) => {
-                        self.stop(events);
-                        self.failed(events, outputs::device_error(error));
-                    }
-                }
+            if let Err(error) = submit_input(held, &mut self.pending, next, |target, previous| {
+                endpoint.submit(encode(target, previous))
+            }) {
+                self.stop(events);
+                self.failed(events, outputs::device_error(error));
             }
         } else if self.retiring.as_ref().is_none_or(JoinHandle::is_finished)
             && self.retry_at.is_none_or(|at| Instant::now() >= at)
@@ -142,6 +184,7 @@ impl<S: Copy + Default + Eq> Input<S> {
             self.cancelled.store(true, Ordering::Relaxed);
         }
         if let Some((mut endpoint, _)) = self.connected.take() {
+            self.pending.clear();
             let events = events.clone();
             self.retiring = Some(thread::spawn(move || {
                 if let Err(error) = endpoint.release() {
@@ -156,10 +199,8 @@ impl<S: Copy + Default + Eq> Input<S> {
     }
 
     fn finish(self) {
-        if let Some(task) = self.opening {
-            // 取消和枚举完成可能同时发生，未提交过按键的端点在这里一并回收。
-            let _ = task.join();
-        }
+        // 驱动挂接可能仍在同步调用中。只等待已接收端点的释放报告及清理。
+        drop(self.opening);
         if let Some(task) = self.retiring {
             let _ = task.join();
         }
@@ -269,7 +310,7 @@ impl Session {
         let open = |kind, cancelled: Arc<AtomicBool>| {
             let library = self.library.clone();
             let events = self.events.clone();
-            thread::Builder::new().spawn(move || {
+            open_input(move || {
                 padnorm_platform::attach(
                     kind,
                     || cancelled.load(Ordering::Relaxed),

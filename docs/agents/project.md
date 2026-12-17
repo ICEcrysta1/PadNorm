@@ -205,7 +205,7 @@ crates/padnorm-core/
 │   │   │   │   ├── mod.rs              设备运行入口与隔离设置
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
-│   │   │   │   ├── session.rs          接收接管首帧、切换手柄、键鼠端点的后台挂接、独立重试与释放、失败回退与反馈
+│   │   │   │   ├── session.rs          接收接管首帧、切换手柄、键鼠端点后台交接与回收、独立重试和按序补发、失败回退与反馈
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       消费平台设备事件与采样、配置更新、会话启停与转发统计
@@ -255,7 +255,7 @@ crates/padnorm-core/
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
         │   │   └── device/
         │   │       ├── hiding_test.rs             隔离租约恢复与离线设备保留
-        │   │       ├── session_test.rs            键鼠挂接失败后的限频重试、取消、满队列状态与释放超时
+        │   │       ├── session_test.rs            键鼠挂接重试、退出后端点回收、满队列短按与滚轮补发、释放超时
         │   │       └── runtime/status_test.rs     实体重枚举与自动接管重试边界
         │   ├── keyboard/
         │   │   ├── state_test.rs                  跨位集字的独立按键状态

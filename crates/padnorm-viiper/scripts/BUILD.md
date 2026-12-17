@@ -4,7 +4,9 @@ PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 
 
 本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER v0.10.0](https://github.com/Alia5/VIIPER/tree/84adecba3a7e109a02a76a8c4ba63192adb9080a)，沿用 GPL-3.0。补丁将端口绑定与设备发布分开，提供实际监听端口查询，同步 USB/IP 总线访问，并修正高速轮询间隔。官方发行文件位于 `third_party/viiper/`。
 
-键鼠端点按提交顺序缓存最多 64 帧。补丁中 `SetKeyboardDeviceState` 和 `SetMouseDeviceState` 返回单字节状态，0 表示端点失效，1 表示成功，2 表示队列暂满。暂满时 `submit` 返回 `Ok(false)`，Core 保留端点并在下一帧重试最新状态。Windows 在后台独立挂接键盘和鼠标，挂接或提交失败后，只要仍有对应绑定，就会间隔 2 秒重试。
+键鼠端点按提交顺序缓存最多 64 帧。补丁中 `SetKeyboardDeviceState` 和 `SetMouseDeviceState` 返回单字节状态，0 表示端点失效，1 表示成功，2 表示队列暂满。暂满时 `submit` 返回 `Ok(false)`。Core 分别保留键盘和鼠标最近 64 次尚未提交的状态变化，按顺序重试。连续相同的状态只记录一次，超过上限时丢弃最早的待发变化。移除端点时清空待发状态。
+
+Windows 在后台独立挂接键盘和鼠标。挂接或提交失败后，只要仍有对应绑定，就会间隔 2 秒重试。会话退出时取消尚未完成的挂接并停止接收结果，挂接线程自行释放迟到的端点。已交给会话的端点仍按正常流程发送释放报告并清理。
 
 键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。卸载键鼠前，`ReleaseUSBInput` 提交中立帧并等待 USB/IP 服务写完相应报告，包括发生变化的媒体键报告。入队和写回共用 500 毫秒时限，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
 
