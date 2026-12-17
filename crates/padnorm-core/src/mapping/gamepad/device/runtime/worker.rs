@@ -215,7 +215,7 @@ impl Runtime {
 
         let id = current.id.clone();
         let switched = (|| {
-            current.release_injected_inputs()?;
+            current.release_inputs()?;
             let (sample, capabilities, failed) =
                 current.device.switch_output(kind, &mut self.pads)?;
             if let Some(error) = failed {

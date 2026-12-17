@@ -44,13 +44,31 @@ pub(super) struct Ds4State {
 }
 
 /// 虚拟槽随端点存在，按物理板和接触编号跟踪，移动和抬起其他手指不改变槽位。
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Encoder {
     slots: [Option<(TouchpadId, u32)>; 2],
     pub(super) pending_contacts: bool,
 }
 
 impl Encoder {
+    // 换指时先释放旧槽，再将同一份采样中的新触点入队。每帧入队成功才推进槽位。
+    pub(super) fn submit<T>(
+        &mut self,
+        encode: impl Fn(&mut Self) -> T,
+        send: impl Fn(T) -> u8,
+    ) -> u8 {
+        let mut next = *self;
+        loop {
+            if send(encode(&mut next)) != 1 {
+                return 0;
+            }
+            *self = next;
+            if !self.pending_contacts {
+                return 1;
+            }
+        }
+    }
+
     pub(super) fn dualshock4(&mut self, output: &GamepadOutput) -> Ds4State {
         let state = self.encode(OutputKind::DualShock4.output_buttons(), output, 942.0, 16.0);
         // PS 和触摸板点击在 DS4 中占低两位，方向键仍通过独立字段传递。
@@ -77,12 +95,23 @@ impl Encoder {
         self.pending_contacts = false;
         let pads = &output.touchpads;
         if pads.first.is_none() || pads.second.is_none() {
-            self.slots = [None; 2];
-            return pads
-                .first
-                .or(pads.second)
-                .unwrap_or_default()
-                .map(|slot| slot.map(|point| [point.x, point.y]));
+            let pad = if pads.first.is_some() {
+                TouchpadId::First
+            } else {
+                TouchpadId::Second
+            };
+            let contacts = pads[pad].unwrap_or_default();
+            return std::array::from_fn(|i| {
+                let key = contacts[i].map(|point| (pad, point.id));
+                let slot = &mut self.slots[i];
+                if slot.is_some() && key.is_some() && *slot != key {
+                    *slot = None;
+                    self.pending_contacts = true;
+                    return None;
+                }
+                *slot = key;
+                contacts[i].map(|point| [point.x, point.y])
+            });
         }
 
         let contacts = TouchpadId::ALL.into_iter().flat_map(|pad| {
@@ -109,7 +138,7 @@ impl Encoder {
             else {
                 break;
             };
-            // VIIPER 的触点槽只有坐标和按下状态。换指先报告抬起，下一帧再补位。
+            // VIIPER 的触点槽只有坐标和按下状态。换指先报告抬起，再补位。
             let Some(free) = self.slots.iter().position(Option::is_none) else {
                 self.pending_contacts = true;
                 break;

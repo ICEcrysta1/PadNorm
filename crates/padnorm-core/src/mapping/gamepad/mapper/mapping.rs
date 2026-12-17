@@ -162,6 +162,9 @@ pub(crate) struct Mapper {
     pub(super) profiles: [Layer; LAYER_COUNT],
     pub(super) capabilities: InputCapabilities,
     pub(super) bindings: [PressTable<Option<ButtonBinding>>; LAYER_COUNT],
+    /// 仅在绑定重建时计算，挂接失败或端点断开不会消耗需求。
+    #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+    pub(in crate::mapping::gamepad) input_devices: (bool, bool),
     /// 插件绑定的身份、来源、曲线与局部配置随配置或注册表快照预计算。
     pub(super) plugin_bindings: [LayerPlugins; LAYER_COUNT],
 }
@@ -181,6 +184,8 @@ impl Mapper {
             touchpad_split,
             output: Output::new(registry),
             bindings: Default::default(),
+            #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+            input_devices: (false, false),
             plugin_bindings: Default::default(),
         };
         mapper.prepare_bindings();
@@ -189,6 +194,8 @@ impl Mapper {
 
     fn prepare_bindings(&mut self) {
         let split = self.touchpad_split;
+        #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+        let (mut keyboard, mut mouse) = (false, false);
         self.bindings = self.profiles.each_ref().map(|layer| {
             PressTable::from_fn(|source| {
                 if !self.capabilities.supports(source) {
@@ -200,10 +207,23 @@ impl Mapper {
                     PressSource::Touchpad(_, TouchpadAction::Press) if binding.is_none() => {
                         Some(ButtonBinding::identity(GamepadButton::Touchpad))
                     }
-                    _ => binding.cloned(),
+                    _ => {
+                        let binding = binding?;
+                        #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+                        match binding.target {
+                            Target::Keyboard { .. } => keyboard = true,
+                            Target::Mouse { .. } => mouse = true,
+                            _ => {}
+                        }
+                        Some(binding.clone())
+                    }
                 }
             })
         });
+        #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+        {
+            self.input_devices = (keyboard, mouse);
+        }
         self.prepare_plugin_bindings();
     }
 

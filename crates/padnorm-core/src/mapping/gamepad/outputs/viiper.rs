@@ -3,16 +3,16 @@
 use std::io;
 use std::path::Path;
 
-use padnorm_gamepad::models::OutputKind;
 use padnorm_message::message;
 use padnorm_viiper::Endpoint;
+use padnorm_viiper::UsbOutput;
 
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::DeviceError;
 
 pub(in crate::mapping::gamepad) fn open(
     library: &Path,
-    kind: OutputKind,
+    kind: UsbOutput,
     output: &Output,
     attach_local: bool,
 ) -> io::Result<(Endpoint, u16, u32)> {

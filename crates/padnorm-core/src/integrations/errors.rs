@@ -43,6 +43,7 @@ pub fn to_text(error: &io::Error) -> Text {
         {
             return error.to_text();
         }
+        #[cfg(padnorm_uinput)]
         if let Some(error) = inner.downcast_ref::<crate::mapping::injection::OutputError>() {
             return error.to_text();
         }

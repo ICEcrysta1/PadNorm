@@ -6,12 +6,12 @@ use std::env;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(padnorm_desktop)");
-    let desktop = matches!(
-        env::var("CARGO_CFG_TARGET_OS").as_deref(),
-        Ok("windows" | "linux")
-    );
+    let target = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let desktop = matches!(target.as_str(), "windows" | "linux");
     if desktop {
         println!("cargo::rustc-cfg=padnorm_desktop");
     }
     println!("cargo::metadata=desktop={desktop}");
+    let uinput = target == "linux";
+    println!("cargo::metadata=uinput={uinput}");
 }

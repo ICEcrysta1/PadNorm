@@ -7,7 +7,6 @@ pub mod directory_watch;
 pub mod discovery;
 pub mod filesystem;
 pub mod hiding;
-pub mod input;
 pub mod locale;
 pub mod notification;
 pub mod process;

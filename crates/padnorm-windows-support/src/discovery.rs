@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use padnorm_gamepad::models::OutputKind;
+use padnorm_gamepad::models::UsbOutput;
 use padnorm_sdl::Discovery;
 use padnorm_sdl::Gamepads;
 use padnorm_sdl::Interface;
@@ -361,9 +362,10 @@ fn imported_port(records: &[u8], service: &str, bus: &str) -> Option<u32> {
 
 /// USBip 主控最多有 255 个端口。每次挂接只打开一次主控，等待期间复用查询缓冲区。
 pub(crate) fn wait_for_output(
-    kind: OutputKind,
+    kind: UsbOutput,
     tcp_port: u16,
     bus: u32,
+    cancelled: impl Fn() -> bool,
     ready: impl Fn(&str) -> bool,
 ) -> io::Result<bool> {
     const USBIP_VHCI: GUID = GUID::from_u128(0xb4030c06_dc5f_4fcc_87eb_e5515a0935c0);
@@ -378,14 +380,19 @@ pub(crate) fn wait_for_output(
     let bus = format!("{bus}-1");
     let size = (4 + IMPORT_SIZE as u32).to_le_bytes();
     let mut buffer = vec![0u8; 4 + 255 * IMPORT_SIZE];
-    let interface = if kind == OutputKind::Xbox360 {
-        XUSB_INTERFACE
-    } else {
-        HID_INTERFACE
+    let interface = match kind {
+        UsbOutput::Gamepad(OutputKind::Xbox360) => XUSB_INTERFACE,
+        UsbOutput::Gamepad(_) => HID_INTERFACE,
+        // 只在系统键鼠类驱动发布接口后才允许提交首个按键。
+        UsbOutput::Keyboard => GUID::from_u128(0x884b96c3_56ef_11d1_bc8c_00a0c91405dd),
+        UsbOutput::Mouse => GUID::from_u128(0x378de44c_56ef_11d1_bc8c_00a0c91405dd),
     };
     let (vendor, product) = kind.usb_id();
     let identity = format!("VID_{vendor:04X}&PID_{product:04X}");
     fs_kit::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let mut length = 0;
         // 同步查询，句柄和输入输出缓冲区在调用返回前均有效。
         if unsafe {
@@ -414,8 +421,8 @@ pub(crate) fn wait_for_output(
         for path in interfaces(&interface, None)? {
             let mut parent = 0;
             if path.to_ascii_uppercase().contains(&identity)
-                && let Ok(instance) = interface_instance(&path)
-                && let Ok(device) = usb_device(&instance)
+                && let Some((node, _)) = interface_node(&path)
+                && let Ok(device) = usb_location(node)
                 && device.port == port
                 && let Some((hub, _)) = interface_node(&device.hub_path)
                 && unsafe { CM_Get_Parent(&mut parent, hub, 0) } == CR_SUCCESS
@@ -626,6 +633,11 @@ pub(crate) fn usb_device(instance_id: &str) -> io::Result<UsbDevice> {
     if !matches!(device_class(node)?, HID_CLASS | XUSB_CLASS) {
         return Err(io::Error::other(Error::UnsupportedDevice));
     }
+    usb_location(node)
+}
+
+// 只读的端口定位也用于键鼠。隔离和重置设备仍由 usb_device 严格检查设备类。
+fn usb_location(mut node: u32) -> io::Result<UsbDevice> {
     loop {
         let mut parent = 0;
         check_config(unsafe { CM_Get_Parent(&mut parent, node, 0) })?;
