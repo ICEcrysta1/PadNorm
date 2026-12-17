@@ -41,7 +41,7 @@ crates/
 ├── fs-kit/src/wait.rs               Windows 设备与 SDL 共用的限时重试、就绪探测与可中断等待
 └── padnorm-viiper/
     ├── build.rs                     通过 Python 构建并部署对应平台的运行库
-    ├── patch/raw.patch              分离端口绑定和设备发布、查询实际端口、同步总线访问、修正高速轮询间隔、验证 DualSense 产品标识、按序交付键鼠状态及媒体键报告
+    ├── patch/raw.patch              分离端口绑定和设备发布、查询实际端口、同步总线访问、修正高速轮询间隔、验证 DualSense 产品标识与键盘报告、按序交付键鼠状态及确认释放报告写回
     ├── src/
     │   ├── lib.rs                   手柄与键鼠共用虚拟端点和 VIIPER C ABI 分派，按需注册反馈并提交中立帧后发布设备，按协议编码提交映射帧及释放设备
     │   ├── server.rs                定位并复用运行库、绑定 USB/IP 端口、分配总线、按设备合并各协议的分通道反馈及退出清理
@@ -51,8 +51,8 @@ crates/
     │   ├── xbox.rs                  Xbox 360 编码与反馈
     │   └── error.rs                 USB/IP 和虚拟端点错误
     ├── tests/src/lib_test.rs        各协议的摇杆量化与圆形边界、扳机、按键、触点和传感器编码，震动与灯色分通道更新
-    ├── tests/src/server_test.rs     离线查询手柄和键鼠的 USB/IP 设备清单，验证键鼠报告、运行库复用、服务并存、总线号分配、端口释放及占用后重试
-    └── scripts/                     build_viiper_raw.py 构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
+    ├── tests/src/server_test.rs     离线查询手柄和键鼠的 USB/IP 设备清单，验证键鼠报告、队列暂满后恢复、释放写回、运行库复用、服务并存、总线号分配、端口释放及占用后重试
+    └── scripts/                     build_viiper_raw.py 运行手柄、键鼠及 USB/IP 回归测试并构建 Windows DLL 与 Linux x86_64 共享库，BUILD.md 记录流程
 
 crates/padnorm-core/src/mapping/gamepad/
 ├── device/
@@ -63,7 +63,7 @@ crates/padnorm-core/src/mapping/gamepad/
 │   │   ├── worker.rs                 消费平台推送的清单和样本、按输入型号应用映射并解析默认输出、启停映射会话、监护中断时停止映射和统计耗时
 │   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
 │   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、电池状态、已记忆设备和插件状态的变更及结构化错误，同一连接中的未知读数保留最近有效状态
-│   ├── session.rs                    绑定平台首帧和虚拟手柄、按需挂接与释放键鼠端点、切换失败回退与转发反馈
+│   ├── session.rs                    绑定平台首帧和虚拟手柄、按需后台挂接与释放键鼠端点、独立限频重试、切换失败回退与转发反馈
 │   └── hiding.rs                     持久隔离设置、已记忆设备与结构化诊断
 ├── mapper/
 │   ├── mod.rs                        手柄映射模块声明与导出

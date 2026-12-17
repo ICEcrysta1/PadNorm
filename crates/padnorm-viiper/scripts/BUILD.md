@@ -2,7 +2,11 @@
 
 PadNorm 按映射配置选择 VIIPER 的 DualSense、DualSense Edge、DualShock 4、Nintendo Switch 2 Pro 或 Xbox 360 接口创建虚拟 USB 手柄。Windows 还根据各映射层的有效绑定创建 HID 键盘和鼠标。手柄与键鼠统一使用 `Endpoint::open`、`submit` 和 `release`，通过 `UsbOutput` 指定设备，提交相应的 `Frame`。Linux 键鼠仍由 uinput 提供。实体输入由 SDL Gamepad 提供。DualSense 的虚拟报告和 Feature 响应由 VIIPER 生成，震动和灯色按反馈更新标志经 SDL 返回实体。
 
-本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER v0.10.0](https://github.com/Alia5/VIIPER/tree/84adecba3a7e109a02a76a8c4ba63192adb9080a)，沿用 GPL-3.0。补丁将端口绑定与设备发布分开，提供实际监听端口查询，同步 USB/IP 总线访问，并修正高速轮询间隔。键鼠端点按提交顺序缓存最多 64 帧，队列已满时返回提交失败。键盘报告 1 携带修饰键和键位图，报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。官方发行文件位于 `third_party/viiper/`。
+本项目的源码补丁 [raw.patch](../patch/raw.patch) 基于 [VIIPER v0.10.0](https://github.com/Alia5/VIIPER/tree/84adecba3a7e109a02a76a8c4ba63192adb9080a)，沿用 GPL-3.0。补丁将端口绑定与设备发布分开，提供实际监听端口查询，同步 USB/IP 总线访问，并修正高速轮询间隔。官方发行文件位于 `third_party/viiper/`。
+
+键鼠端点按提交顺序缓存最多 64 帧。补丁中 `SetKeyboardDeviceState` 和 `SetMouseDeviceState` 返回单字节状态，0 表示端点失效，1 表示成功，2 表示队列暂满。暂满时 `submit` 返回 `Ok(false)`，Core 保留端点并在下一帧重试最新状态。Windows 在后台独立挂接键盘和鼠标，挂接或提交失败后，只要仍有对应绑定，就会间隔 2 秒重试。
+
+键盘报告 1 共 35 字节，包含报告 ID、修饰键、保留字节和键位图。报告 2 单独传输媒体键。鼠标空闲轮询只保留按钮。卸载键鼠前，`ReleaseUSBInput` 提交中立帧并等待 USB/IP 服务写完相应报告，包括发生变化的媒体键报告。入队和写回共用 500 毫秒时限，超时会记录诊断并继续清理。写回成功只表示 USB/IP 响应已发出。
 
 从仓库根目录运行 `cargo +1.100.1-x86_64-pc-windows-gnullvm build --release --locked`，由 `padnorm-viiper` 的 Cargo 构建入口准备 Windows x86_64 DLL。只构建该组件时可附加 `-p padnorm-viiper`。
 
@@ -24,4 +28,4 @@ cargo build -p padnorm-viiper --release --locked
 
 组件将 Linux x86_64 共享库放在主程序同级。CI 将共享库、许可证和补丁加入发行目录。虚拟手柄通过系统的 `usbip` 客户端挂接到内核 `vhci_hcd`。
 
-两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense 与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。
+两个平台使用同一个 Python 脚本，校验并缓存固定版本的源码和 Go 工具链，应用同一份 `raw.patch`，运行 DualSense、键盘、鼠标与 USB/IP 回归测试。Linux 默认在 `target/viiper_raw_linux/` 生成共享库、头文件和缓存签名。下载包和 Go 缓存位于 `.tmp/viiper_raw_linux/`。

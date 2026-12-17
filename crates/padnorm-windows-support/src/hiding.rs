@@ -485,7 +485,7 @@ impl HidingLease {
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
         self.check_isolation()?;
-        let open = || crate::virtual_usb::attach(UsbOutput::Gamepad(kind), open);
+        let open = || crate::virtual_usb::attach(UsbOutput::Gamepad(kind), || false, open);
         if self.transport.output_first(kind) {
             self.attach_before_resume(pads, open)
         } else {

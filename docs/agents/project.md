@@ -113,7 +113,7 @@ PadNorm/
 │   │   ├── patch/raw.patch            固定上游源码版本的补丁
 │   │   ├── src/                        lib.rs 统一手柄和键鼠虚拟端点、server.rs 服务、quantization.rs 量化、dualsense.rs、nintendo_switch_pro.rs、xbox.rs 编码与反馈、error.rs 错误
 │   │   ├── tests/src/lib_test.rs       协议 ABI、摇杆精度与圆形边界、按键、触点、传感器及多通道反馈
-│   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举、键鼠短按和媒体键报告
+│   │   ├── tests/src/server_test.rs    本地 USB/IP 服务的端口占用与释放、虚拟设备发布与枚举、键鼠短按、媒体键报告、队列恢复及释放写回
 │   │   └── scripts/                    构建说明和 Windows/Linux 共用的 build_viiper_raw.py，构建脚本复用 path_safety.py 检查路径
 │   └── padnorm-plugin-api/             插件声明和宿主与 Lua 交换的数据契约，详见 plugins.md
 │       ├── Cargo.toml                  继承 workspace 的接口包版本、最低 Rust 版本与 Serde 依赖
@@ -205,7 +205,7 @@ crates/padnorm-core/
 │   │   │   │   ├── mod.rs              设备运行入口与隔离设置
 │   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
-│   │   │   │   ├── session.rs          接收接管首帧、切换手柄与按需管理键鼠端点、失败回退与反馈
+│   │   │   │   ├── session.rs          接收接管首帧、切换手柄、键鼠端点的后台挂接、独立重试与释放、失败回退与反馈
 │   │   │   │   └── runtime/
 │   │   │   │       ├── mod.rs          设备运行时模块声明与导出
 │   │   │   │       ├── worker.rs       消费平台设备事件与采样、配置更新、会话启停与转发统计
@@ -255,6 +255,7 @@ crates/padnorm-core/
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
         │   │   └── device/
         │   │       ├── hiding_test.rs             隔离租约恢复与离线设备保留
+        │   │       ├── session_test.rs            键鼠挂接失败后的限频重试、取消、满队列状态与释放超时
         │   │       └── runtime/status_test.rs     实体重枚举与自动接管重试边界
         │   ├── keyboard/
         │   │   ├── state_test.rs                  跨位集字的独立按键状态

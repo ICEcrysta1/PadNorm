@@ -2,6 +2,20 @@
 
 use std::io;
 use std::path::PathBuf;
+#[cfg(not(padnorm_uinput))]
+use std::sync::Arc;
+#[cfg(not(padnorm_uinput))]
+use std::sync::atomic::AtomicBool;
+#[cfg(not(padnorm_uinput))]
+use std::sync::atomic::Ordering;
+#[cfg(not(padnorm_uinput))]
+use std::thread;
+#[cfg(not(padnorm_uinput))]
+use std::thread::JoinHandle;
+#[cfg(not(padnorm_uinput))]
+use std::time::Duration;
+#[cfg(not(padnorm_uinput))]
+use std::time::Instant;
 
 use padnorm_gamepad::discovery::DeviceInfo;
 use padnorm_gamepad::inputs::RawInput;
@@ -37,9 +51,9 @@ use crate::mapping::mouse::outputs::MouseOutput;
 pub(super) struct Session {
     events: Output,
     #[cfg(not(padnorm_uinput))]
-    keyboard: Option<(Endpoint, KeyboardState)>,
+    keyboard: Input<KeyboardState>,
     #[cfg(not(padnorm_uinput))]
-    mouse: Option<(Endpoint, MouseState)>,
+    mouse: Input<MouseState>,
     #[cfg(padnorm_uinput)]
     keyboard: KeyboardOutput,
     #[cfg(padnorm_uinput)]
@@ -48,56 +62,108 @@ pub(super) struct Session {
     library: PathBuf,
 }
 
-// 可选端点独立失败，避免一次键鼠错误中断手柄和另一类输入。
+// 键鼠各自最多有一个后台任务。映射线程只接收已完成的挂接并提交变化的状态。
 #[cfg(not(padnorm_uinput))]
-fn configure_input<S: Default>(
-    slot: &mut Option<(Endpoint, S)>,
-    needed: bool,
-    events: &Output,
-    open: impl FnOnce() -> io::Result<Endpoint>,
-) {
-    if needed == slot.is_some() {
-        return;
-    }
-    let result = if needed {
-        open().map(|endpoint| *slot = Some((endpoint, S::default())))
-    } else {
-        let result = release_input(slot);
-        *slot = None;
-        result
-    };
-    if let Err(error) = result {
-        events.error(Category::Mapping, to_text(&error));
-    }
+#[derive(Default)]
+struct Input<S> {
+    connected: Option<(Endpoint, S)>,
+    opening: Option<JoinHandle<io::Result<Endpoint>>>,
+    cancelled: Arc<AtomicBool>,
+    retiring: Option<JoinHandle<()>>,
+    retry_at: Option<Instant>,
 }
 
 #[cfg(not(padnorm_uinput))]
-fn submit_input<S: Copy + Eq>(
-    slot: &mut Option<(Endpoint, S)>,
-    next: S,
-    events: &Output,
-    encode: impl FnOnce(S, S) -> Frame<'static>,
-) {
-    if let Some((endpoint, held)) = slot
-        && next != *held
-    {
-        match endpoint.submit(encode(next, *held)) {
-            Ok(_) => *held = next,
-            Err(error) => {
-                *slot = None;
-                events.error(Category::Mapping, to_text(&outputs::device_error(error)));
+impl<S: Copy + Default + Eq> Input<S> {
+    fn sync(
+        &mut self,
+        needed: bool,
+        next: S,
+        events: &Output,
+        open: impl FnOnce(Arc<AtomicBool>) -> io::Result<JoinHandle<io::Result<Endpoint>>>,
+        encode: impl FnOnce(S, S) -> Frame<'static>,
+    ) {
+        if !needed {
+            self.stop(events);
+        }
+        if let Some(task) = self.opening.take_if(|task| task.is_finished()) {
+            let result = task
+                .join()
+                .unwrap_or_else(|_| Err(io::ErrorKind::Interrupted.into()));
+            match result {
+                Ok(endpoint) => {
+                    self.connected = Some((endpoint, S::default()));
+                    self.retry_at = None;
+                    if self.cancelled.load(Ordering::Relaxed) {
+                        self.stop(events);
+                    }
+                }
+                Err(error) if !self.cancelled.load(Ordering::Relaxed) => self.failed(events, error),
+                Err(_) => {}
+            }
+        }
+        if !needed || self.opening.is_some() {
+            return;
+        }
+        if let Some((endpoint, held)) = &mut self.connected {
+            if next != *held {
+                match endpoint.submit(encode(next, *held)) {
+                    Ok(true) => *held = next,
+                    // 队列暂满时保持上次成功提交的状态，下一帧重试最新值。
+                    Ok(false) => {}
+                    Err(error) => {
+                        self.stop(events);
+                        self.failed(events, outputs::device_error(error));
+                    }
+                }
+            }
+        } else if self.retiring.as_ref().is_none_or(JoinHandle::is_finished)
+            && self.retry_at.is_none_or(|at| Instant::now() >= at)
+        {
+            self.retiring = None;
+            self.cancelled.store(false, Ordering::Relaxed);
+            match open(self.cancelled.clone()) {
+                Ok(task) => self.opening = Some(task),
+                Err(error) => self.failed(events, error),
             }
         }
     }
-}
 
-#[cfg(not(padnorm_uinput))]
-fn release_input<S: Default>(slot: &mut Option<(Endpoint, S)>) -> io::Result<()> {
-    if let Some((endpoint, held)) = slot {
-        endpoint.release().map_err(outputs::device_error)?;
-        *held = S::default();
+    fn failed(&mut self, events: &Output, error: io::Error) {
+        if self.retry_at.is_none() {
+            events.error(Category::Mapping, to_text(&error));
+        }
+        self.retry_at = Some(Instant::now() + Duration::from_secs(2));
     }
-    Ok(())
+
+    fn stop(&mut self, events: &Output) {
+        self.retry_at = None;
+        if self.opening.is_some() {
+            self.cancelled.store(true, Ordering::Relaxed);
+        }
+        if let Some((mut endpoint, _)) = self.connected.take() {
+            let events = events.clone();
+            self.retiring = Some(thread::spawn(move || {
+                if let Err(error) = endpoint.release() {
+                    events.diagnostic(message::err_device_neutral_frame(&to_text(
+                        &outputs::device_error(error),
+                    )));
+                }
+                // 端点析构还会清理 USB/IP 重连，也留在后台执行。
+                drop(endpoint);
+            }));
+        }
+    }
+
+    fn finish(self) {
+        if let Some(task) = self.opening {
+            // 取消和枚举完成可能同时发生，未提交过按键的端点在这里一并回收。
+            let _ = task.join();
+        }
+        if let Some(task) = self.retiring {
+            let _ = task.join();
+        }
+    }
 }
 
 impl Session {
@@ -131,9 +197,9 @@ impl Session {
             Self {
                 events: events.clone(),
                 #[cfg(not(padnorm_uinput))]
-                keyboard: None,
+                keyboard: Input::default(),
                 #[cfg(not(padnorm_uinput))]
-                mouse: None,
+                mouse: Input::default(),
                 #[cfg(padnorm_uinput)]
                 keyboard: KeyboardOutput::new(events.clone()),
                 #[cfg(padnorm_uinput)]
@@ -199,50 +265,46 @@ impl Session {
     }
 
     #[cfg(not(padnorm_uinput))]
-    pub(super) fn sync_inputs(&mut self, mapping: &mut Mapper) -> io::Result<()> {
-        if let Some((keyboard, mouse)) = mapping.input_devices.take() {
-            let open = |kind| {
-                padnorm_platform::attach(kind, |local| {
-                    outputs::open(&self.library, kind, &self.events, local)
-                })
+    pub(super) fn sync_inputs(&mut self, mapping: &Mapper) -> io::Result<()> {
+        let open = |kind, cancelled: Arc<AtomicBool>| {
+            let library = self.library.clone();
+            let events = self.events.clone();
+            thread::Builder::new().spawn(move || {
+                padnorm_platform::attach(
+                    kind,
+                    || cancelled.load(Ordering::Relaxed),
+                    |local| outputs::open(&library, kind, &events, local),
+                )
                 .map_err(hiding::device_error)
-            };
-            configure_input(&mut self.keyboard, keyboard, &self.events, || {
-                open(UsbOutput::Keyboard)
-            });
-            configure_input(&mut self.mouse, mouse, &self.events, || {
-                open(UsbOutput::Mouse)
-            });
-        }
-        submit_input(
-            &mut self.keyboard,
+            })
+        };
+        let (keyboard, mouse) = mapping.input_devices;
+        self.keyboard.sync(
+            keyboard,
             mapping.keyboard_state(),
             &self.events,
+            |cancelled| open(UsbOutput::Keyboard, cancelled),
             |keys, _| Frame::Keyboard(keys.report()),
         );
-        submit_input(
-            &mut self.mouse,
+        self.mouse.sync(
+            mouse,
             mapping.mouse_state(),
             &self.events,
+            |cancelled| open(UsbOutput::Mouse, cancelled),
             |mouse, held| Frame::Mouse(mouse.report(held)),
         );
         Ok(())
     }
 
     #[cfg(padnorm_uinput)]
-    pub(super) fn sync_inputs(&mut self, mapping: &mut Mapper) -> io::Result<()> {
+    pub(super) fn sync_inputs(&mut self, mapping: &Mapper) -> io::Result<()> {
         self.keyboard.sync(mapping.keyboard_state())?;
         self.mouse.sync(mapping.mouse_state())
     }
 
+    #[cfg(padnorm_uinput)]
     pub(super) fn release_inputs(&mut self) -> io::Result<()> {
-        #[cfg(padnorm_uinput)]
         let (keys, mouse) = (self.keyboard.release(), self.mouse.release());
-        #[cfg(not(padnorm_uinput))]
-        let (keys, mouse) = (
-            release_input(&mut self.keyboard),
-            release_input(&mut self.mouse),
-        );
         let result = crate::with_cleanup(Ok(()), keys, crate::Cleanup::Keyboard);
         crate::with_cleanup(result, mouse, crate::Cleanup::Mouse)
     }
@@ -262,12 +324,32 @@ impl Session {
     }
 
     pub(super) fn close(mut self, pads: &mut Gamepads) -> io::Result<()> {
+        #[cfg(padnorm_uinput)]
+        let released = self.release_inputs();
+        #[cfg(not(padnorm_uinput))]
+        {
+            self.keyboard.stop(&self.events);
+            self.mouse.stop(&self.events);
+        }
         let retired = self.retire_output();
+        #[cfg(padnorm_uinput)]
         drop(self);
-        crate::with_cleanup(
+        let result = crate::with_cleanup(
             retired,
             pads.release().map_err(hiding::device_error),
             crate::Cleanup::Device,
-        )
+        );
+        #[cfg(not(padnorm_uinput))]
+        {
+            self.keyboard.finish();
+            self.mouse.finish();
+            result
+        }
+        #[cfg(padnorm_uinput)]
+        crate::with_cleanup(released, result, crate::Cleanup::Device)
     }
 }
+
+#[cfg(all(test, not(padnorm_uinput)))]
+#[path = "../../../../tests/src/mapping/gamepad/device/session_test.rs"]
+mod tests;

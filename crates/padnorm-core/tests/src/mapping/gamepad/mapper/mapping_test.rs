@@ -198,7 +198,7 @@ fn usb_inputs_follow_available_layers_and_wheel_edges() {
     };
     let caps = padnorm_gamepad::models::DUALSENSE.input_capabilities();
     let mut mapper = Mapper::new(profile, caps, Default::default());
-    assert_eq!(mapper.input_devices.take(), Some((true, true)));
+    assert_eq!(mapper.input_devices, (true, true));
     let mut raw = RawInput::default();
     set_button(&mut raw, GamepadButton::East, 255);
     mapper.apply(raw, &[]);
@@ -206,9 +206,9 @@ fn usb_inputs_follow_available_layers_and_wheel_edges() {
     assert_eq!(mouse.report(Default::default()).pan, -1);
     assert_eq!(mouse.report(mouse).pan, 0);
     mapper.set_input_capabilities(InputCapabilities::new([GamepadButton::East], [], &[]));
-    assert_eq!(mapper.input_devices.take(), Some((false, true)));
+    assert_eq!(mapper.input_devices, (false, true));
     mapper.replace(Profile::default());
-    assert_eq!(mapper.input_devices.take(), Some((false, false)));
+    assert_eq!(mapper.input_devices, (false, false));
 }
 
 #[test]

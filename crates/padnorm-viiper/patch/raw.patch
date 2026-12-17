@@ -39,7 +39,28 @@
  	if owningBus == nil {
  		return fmt.Errorf("device does not belong to any bus")
  	}
-@@ -931,6 +947,12 @@
+@@ -861,2 +877,3 @@
+ 				var respData []byte
++				var written chan struct{}
+ 				for {
+@@ -866,3 +883,9 @@
+ 					}
+-					respData = s.processSubmit(attemptCtx, dev, ep, dir, nil, nil)
++					if input, ok := dev.(interface {
++						InputReport(context.Context) ([]byte, chan struct{})
++					}); ok && ep == 1 {
++						respData, written = input.InputReport(attemptCtx)
++					} else {
++						respData = s.processSubmit(attemptCtx, dev, ep, dir, nil, nil)
++					}
+ 					expired := respData == nil && errors.Is(attemptCtx.Err(), context.DeadlineExceeded)
+@@ -901,2 +924,5 @@
+ 				err := writeRet(seq, uint32(len(respData)), 0, respData, nil, true)
++				if err == nil && written != nil {
++					close(written)
++				}
+ 				replyMu.Unlock()
+@@ -931,6 +957,12 @@
  		for _, epDesc := range desc.Interfaces[i].Endpoints {
  			if epDesc.BEndpointAddress != epAddr || epDesc.BMAttributes&0x03 != 0x03 {
  				continue
@@ -118,7 +139,21 @@
 +	go s.Serve()
 +	return !local || api.AttachLocalhostClient(context.Background(), d.exportMeta, s.GetListenPort(), true, slog.Default()) == nil
  }
-@@ -107,3 +121,11 @@
+@@ -107,3 +121,25 @@
++// ReleaseUSBInput 在同一时限内等待队列空位和 USB/IP 写回，主机停止轮询时也能退出。
++//
++//export ReleaseUSBInput
++func ReleaseUSBInput(handle C.uintptr_t) bool {
++	d := cgo.Handle(handle).Value().(*deviceHandleWrapper)
++	input, ok := d.device.(interface{ ReleaseInput(context.Context) bool })
++	if !ok {
++		return false
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++	defer cancel()
++	return input.ReleaseInput(ctx)
++}
++
 +// GetUSBServerPort 返回有效服务句柄的实际监听端口，供端口0的调用方清理连接。
 +//
 +//export GetUSBServerPort
@@ -162,44 +197,134 @@
 +		}
 +	}
 +}
+--- a/device/report.go
++++ b/device/report.go
+@@ -1,2 +1,4 @@
+ package device
++
++import "context"
+
+@@ -7 +9,44 @@
+ }
++
++// 键鼠的按下和释放必须按序交付，只有销毁前的中立帧需要等待写回。
++type InputFrame[T any] struct {
++	State   T
++	Written chan struct{}
++}
++
++type InputQueue[T any] struct {
++	ctx    context.Context
++	Frames chan InputFrame[T]
++}
++
++func NewInputQueue[T any](ctx context.Context) InputQueue[T] {
++	return InputQueue[T]{ctx: ctx, Frames: make(chan InputFrame[T], 64)}
++}
++
++// 0 表示端点已失效，1 表示入队成功，2 表示队列暂满。
++func (q InputQueue[T]) UpdateInputState(state T) uint8 {
++	if q.ctx.Err() != nil {
++		return 0
++	}
++	select {
++	case q.Frames <- InputFrame[T]{State: state}:
++		return 1
++	default:
++		return 2
++	}
++}
++
++func (q InputQueue[T]) ReleaseInput(ctx context.Context) bool {
++	written := make(chan struct{})
++	select {
++	case q.Frames <- InputFrame[T]{Written: written}:
++	case <-ctx.Done():
++		return false
++	}
++	select {
++	case <-written:
++		return true
++	case <-ctx.Done():
++		return false
++	}
++}
 --- a/device/keyboard/device.go
 +++ b/device/keyboard/device.go
-@@ -22,3 +22,5 @@
+@@ -17,8 +17,10 @@
+ type Keyboard struct {
+-	ctx context.Context
++	device.InputQueue[InputState]
+
+ 	tick        uint64
+-	inputCh     chan InputState
  	stateMu     sync.Mutex
  	inputState  InputState
 +	consumer    byte
 +	pending     bool
++	written     chan struct{}
  	ledState    uint8
-@@ -42,4 +44,4 @@
+@@ -31,3 +33,3 @@
+ 	d := &Keyboard{
+-		ctx:        ctx,
++		InputQueue: device.NewInputQueue[InputState](ctx),
+ 		descriptor: defaultDescriptor,
+@@ -42,4 +44,2 @@
  	}
 -	d.inputCh = make(chan InputState, 1)
 -	d.inputCh <- *NewInputState()
-+	// 仅在输入变化时入队。主机暂未轮询时仍须保留按下和释放的顺序。
-+	d.inputCh = make(chan InputState, 64)
  	return d, nil
-@@ -66,12 +68,10 @@
- // UpdateInputState updates the device's current input state (thread-safe).
+@@ -65,12 +65,37 @@
+
+-// UpdateInputState updates the device's current input state (thread-safe).
 -func (k *Keyboard) UpdateInputState(state InputState) {
--	k.stateMu.Lock()
++// 媒体键变化时，第二次轮询写完报告 2 才算完整交付该帧。
++func (k *Keyboard) InputReport(ctx context.Context) ([]byte, chan struct{}) {
++	atomic.AddUint64(&k.tick, 1)
+ 	k.stateMu.Lock()
 -	k.inputState = state
 -	k.stateMu.Unlock()
--	select {
++	defer k.stateMu.Unlock()
++	if k.pending {
++		k.pending = false
++		written := k.written
++		k.written = nil
++		return []byte{2, k.consumer}, written
++	}
++	var written chan struct{}
+ 	select {
 -	case <-k.inputCh:
 -	default:
 -	}
 -	k.inputCh <- state
--}
-+func (k *Keyboard) UpdateInputState(state InputState) bool {
-+	select {
-+	case k.inputCh <- state:
-+		return true
-+	default:
-+		return false
++	case <-ctx.Done():
++		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
++			return nil, nil
++		}
++	case frame := <-k.Frames:
++		st := frame.State
++		var media byte
++		for i, key := range [...]byte{KeyMute, KeyVolumeDown, KeyVolumeUp, KeyMediaPlayPause, KeyMediaStop, KeyMediaNext, KeyMediaPrevious} {
++			mask := byte(1 << (key % 8))
++			if st.KeyBitmap[key/8]&mask != 0 {
++				media |= 1 << i
++				st.KeyBitmap[key/8] &^= mask
++			}
++		}
++		k.inputState = st
++		if k.consumer != media {
++			k.consumer, k.pending, k.written = media, true, frame.Written
++		} else {
++			written = frame.Written
++		}
 +	}
-+}
-
-@@ -82,15 +82,36 @@
- 		case 1: // 0x81 - keyboard input reports
++	return append([]byte{1}, k.inputState.BuildReport()...), written
+ }
+@@ -79,21 +104,5 @@
+ func (k *Keyboard) HandleTransfer(ctx context.Context, ep uint32, dir uint32, out []byte) []byte {
+-	if dir == usbip.DirIn {
+-		switch ep {
+-		case 1: // 0x81 - keyboard input reports
 -			atomic.AddUint64(&k.tick, 1)
 -			select {
 -			case <-ctx.Done():
@@ -213,61 +338,25 @@
 -			case st := <-k.inputCh:
 -				return st.BuildReport()
 -			}
-+			atomic.AddUint64(&k.tick, 1)
-+			k.stateMu.Lock()
-+			if k.pending {
-+				k.pending = false
-+				report := []byte{2, k.consumer}
-+				k.stateMu.Unlock()
-+				return report
-+			}
-+			k.stateMu.Unlock()
-+			select {
-+			case <-ctx.Done():
-+				if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
-+					return nil
-+				}
-+			case st := <-k.inputCh:
-+				// Windows 通过独立的 Consumer Control 集合接收媒体键。
-+				var media byte
-+				for i, key := range [...]byte{KeyMute, KeyVolumeDown, KeyVolumeUp, KeyMediaPlayPause, KeyMediaStop, KeyMediaNext, KeyMediaPrevious} {
-+					mask := byte(1 << (key % 8))
-+					if st.KeyBitmap[key/8]&mask != 0 {
-+						media |= 1 << i
-+						st.KeyBitmap[key/8] &^= mask
-+					}
-+				}
-+				k.stateMu.Lock()
-+				k.inputState = st
-+				k.pending = k.consumer != media
-+				k.consumer = media
-+				k.stateMu.Unlock()
-+			}
-+			k.stateMu.Lock()
-+			st := k.inputState
-+			k.stateMu.Unlock()
-+			return append([]byte{1}, st.BuildReport()...)
- 		default:
-@@ -101,3 +122,4 @@
+-		default:
+-			return nil
+-		}
++	if dir == usbip.DirIn && ep == 1 {
++		report, _ := k.InputReport(ctx)
++		return report
+ 	}
+@@ -101,3 +110,4 @@
  		// 0x01 - LED state from host
 -		if len(out) >= 1 {
 +		if len(out) >= 2 && out[0] == 1 {
 +			out = out[1:]
  			k.stateMu.Lock()
-@@ -128,3 +150,4 @@
+@@ -128,2 +138,3 @@
  			Items: []hid.Item{
--				// Input Report: Modifiers (1 byte)
 +				hid.ReportID{ID: 1},
-+				// Input Report: Modifiers (1 byte)
- 				hid.UsagePage{Page: hid.UsagePageKeyboard},
-@@ -164,5 +187,15 @@
- 				hid.ReportCount{Count: 1},
--				hid.Output{Flags: hid.MainConst},
--			},
--		},
-+				hid.Output{Flags: hid.MainConst},
-+			},
-+		},
+ 				// Input Report: Modifiers (1 byte)
+@@ -167,2 +178,12 @@
+ 		},
 +		hid.UsagePage{Page: hid.UsagePageConsumer},
 +		hid.Usage{Usage: 0x01},
 +		hid.Collection{Kind: hid.CollectionApplication, Items: []hid.Item{
@@ -279,36 +368,105 @@
 +			hid.ReportCount{Count: 1}, hid.Input{Flags: hid.MainConst},
 +		}},
  	},
+--- a/device/keyboard/keyboard_test.go
++++ b/device/keyboard/keyboard_test.go
+@@ -111,3 +111,4 @@
+ 			}
+-			got, err := usbipClient.PollInputReport(imp.Conn, tc.expectedReport, 750*time.Millisecond)
++			want := append([]byte{1}, tc.expectedReport...)
++			got, err := usbipClient.PollInputReport(imp.Conn, want, 750*time.Millisecond)
+ 			if !assert.NoError(t, err) {
+@@ -115,5 +116,28 @@
+ 			}
+-			assert.Equal(t, tc.expectedReport, got)
++			assert.Equal(t, want, got)
+ 		})
+ 	}
++
++	t.Run("媒体键与普通键独立按下和释放", func(t *testing.T) {
++		for _, tc := range []struct {
++			state      keyboard.InputState
++			key, media byte
++		}{
++			{keyboard.PressKey(keyboard.KeyC, keyboard.KeyMediaPlayPause, keyboard.KeyVolumeUp), 0x40, 0x0c},
++			{keyboard.Release(), 0, 0},
++		} {
++			if !assert.NoError(t, stream.WriteBinary(&tc.state)) {
++				return
++			}
++			want := make([]byte, 35)
++			want[0], want[3] = 1, tc.key
++			got, err := usbipClient.PollInputReport(imp.Conn, want, 750*time.Millisecond)
++			if !assert.NoError(t, err) || !assert.Equal(t, want, got) {
++				return
++			}
++			got, err = usbipClient.ReadInputReportWithTimeout(imp.Conn, 750*time.Millisecond)
++			assert.NoError(t, err)
++			assert.Equal(t, []byte{2, tc.media}, got)
++		}
++	})
+ }
+@@ -201,3 +225,3 @@
+ 		t.Run(tc.name, func(t *testing.T) {
+-			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, tc.outPacket, nil)) {
++			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, append([]byte{1}, tc.outPacket...), nil)) {
+ 				return
 --- a/device/mouse/device.go
 +++ b/device/mouse/device.go
-@@ -39,4 +39,4 @@
+@@ -17,6 +17,5 @@
+ type Mouse struct {
+-	ctx context.Context
++	device.InputQueue[InputState]
+
+ 	tick       uint64
+-	inputCh    chan InputState
+ 	buttons    atomic.Uint32
+@@ -28,3 +27,3 @@
+ 	d := &Mouse{
+-		ctx:        ctx,
++		InputQueue: device.NewInputQueue[InputState](ctx),
+ 		descriptor: defaultDescriptor,
+@@ -39,4 +38,2 @@
  	}
 -	d.inputCh = make(chan InputState, 1)
 -	d.inputCh <- *NewInputState()
-+	// 仅在输入变化时入队。主机暂未轮询时仍须保留按下和释放的顺序。
-+	d.inputCh = make(chan InputState, 64)
  	return d, nil
-@@ -44,10 +44,10 @@
+@@ -44,9 +41,16 @@
 
 -func (m *Mouse) UpdateInputState(state InputState) {
 -	m.buttons.Store(uint32(state.Buttons))
--	select {
++func (m *Mouse) InputReport(ctx context.Context) ([]byte, chan struct{}) {
++	atomic.AddUint64(&m.tick, 1)
+ 	select {
 -	case <-m.inputCh:
 -	default:
--	}
++	case <-ctx.Done():
++		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
++			st := InputState{Buttons: uint8(m.buttons.Load())}
++			return st.BuildReport(), nil
++		}
++		return nil, nil
++	case frame := <-m.Frames:
++		// 空闲轮询只复用已交付的按钮，不重复消费滚轮等相对量。
++		m.buttons.Store(uint32(frame.State.Buttons))
++		return frame.State.BuildReport(), frame.Written
+ 	}
 -	m.inputCh <- state
--}
-+func (m *Mouse) UpdateInputState(state InputState) bool {
-+	select {
-+	case m.inputCh <- state:
-+		return true
-+	default:
-+		return false
-+	}
-+}
-
-@@ -66,9 +66,4 @@
- 			case st := <-m.inputCh:
+ }
+@@ -54,26 +58,5 @@
+ func (m *Mouse) HandleTransfer(ctx context.Context, ep uint32, dir uint32, out []byte) []byte {
+-	if dir == usbip.DirIn {
+-		switch ep {
+-		case 1: // 0x81 - main input reports
+-			atomic.AddUint64(&m.tick, 1)
+-			select {
+-			case <-ctx.Done():
+-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+-					st := InputState{Buttons: uint8(m.buttons.Load())}
+-					return st.BuildReport()
+-				}
+-				return nil
+-			case st := <-m.inputCh:
 -				if st.DX != 0 || st.DY != 0 || st.Wheel != 0 || st.Pan != 0 {
 -					zeroed := InputState{Buttons: st.Buttons}
 -					select {
@@ -316,11 +474,32 @@
 -					default:
 -					}
 -				}
-+				// 空闲轮询只复用已交付的按钮，不重复消费滚轮等相对量。
-+				m.buttons.Store(uint32(st.Buttons))
- 				return st.BuildReport()
+-				return st.BuildReport()
+-			}
+-		default:
+-			return nil
+-		}
++	if dir == usbip.DirIn && ep == 1 {
++		report, _ := m.InputReport(ctx)
++		return report
+ 	}
 --- a/lib/viiper/keyboard.go
 +++ b/lib/viiper/keyboard.go
+@@ -232,3 +232,3 @@
+ //export SetKeyboardDeviceState
+-func SetKeyboardDeviceState(handle C.KeyboardDeviceHandle, state C.KeyboardDeviceState) bool {
++func SetKeyboardDeviceState(handle C.KeyboardDeviceHandle, state C.KeyboardDeviceState) uint8 {
+ 	dh := cgo.Handle(handle)
+@@ -236,3 +236,3 @@
+ 	if !ok {
+-		return false
++		return 0
+ 	}
+@@ -240,3 +240,3 @@
+ 	if !ok {
+-		return false
++		return 0
+ 	}
 @@ -248,4 +248,3 @@
  	}
 -	kbDevice.UpdateInputState(s)
@@ -329,14 +508,25 @@
  }
 --- a/lib/viiper/mouse.go
 +++ b/lib/viiper/mouse.go
-@@ -131,3 +131,3 @@
+@@ -121,3 +121,3 @@
+ //export SetMouseDeviceState
+-func SetMouseDeviceState(handle C.MouseDeviceHandle, state C.MouseDeviceState) bool {
++func SetMouseDeviceState(handle C.MouseDeviceHandle, state C.MouseDeviceState) uint8 {
+ 	dh := cgo.Handle(handle)
+@@ -125,3 +125,3 @@
+ 	if !ok {
+-		return false
++		return 0
+ 	}
+@@ -129,5 +129,5 @@
+ 	if !ok {
+-		return false
++		return 0
  	}
 -	mouseDevice.UpdateInputState(mouse.InputState{
 +	return mouseDevice.UpdateInputState(mouse.InputState{
  		Buttons: uint8(state.Buttons),
-@@ -137,4 +137,3 @@
- 		Pan:     int16(state.Pan),
--	})
+@@ -138,3 +138,2 @@
+ 	})
 -	return true
-+	})
  }

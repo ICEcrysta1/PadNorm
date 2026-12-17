@@ -15,9 +15,9 @@ enum Cleanup {
     ProfileDelete,
     PluginRestore,
     PluginDirectory,
-    #[cfg(padnorm_desktop)]
+    #[cfg(padnorm_uinput)]
     Keyboard,
-    #[cfg(padnorm_desktop)]
+    #[cfg(padnorm_uinput)]
     Mouse,
     #[cfg(padnorm_desktop)]
     Device,
@@ -56,9 +56,9 @@ impl padnorm_message::ToText for CleanupError {
             }
             Cleanup::PluginRestore => message::err_plugin_restore(),
             Cleanup::PluginDirectory => message::err_plugin_cleanup_directory(),
-            #[cfg(padnorm_desktop)]
+            #[cfg(padnorm_uinput)]
             Cleanup::Keyboard => message::err_device_release_keyboard(),
-            #[cfg(padnorm_desktop)]
+            #[cfg(padnorm_uinput)]
             Cleanup::Mouse => message::err_device_release_mouse(),
             #[cfg(padnorm_desktop)]
             Cleanup::Device => message::err_device_restore(),

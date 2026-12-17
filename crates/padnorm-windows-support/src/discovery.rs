@@ -365,6 +365,7 @@ pub(crate) fn wait_for_output(
     kind: UsbOutput,
     tcp_port: u16,
     bus: u32,
+    cancelled: impl Fn() -> bool,
     ready: impl Fn(&str) -> bool,
 ) -> io::Result<bool> {
     const USBIP_VHCI: GUID = GUID::from_u128(0xb4030c06_dc5f_4fcc_87eb_e5515a0935c0);
@@ -389,6 +390,9 @@ pub(crate) fn wait_for_output(
     let (vendor, product) = kind.usb_id();
     let identity = format!("VID_{vendor:04X}&PID_{product:04X}");
     fs_kit::wait::wait_for(Duration::from_secs(10), Duration::from_millis(20), || {
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let mut length = 0;
         // 同步查询，句柄和输入输出缓冲区在调用返回前均有效。
         if unsafe {

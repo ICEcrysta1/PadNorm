@@ -45,7 +45,7 @@ impl Active {
 
     pub(super) fn forward(&mut self, next: Option<RawInput>) -> io::Result<Duration> {
         // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
-        self.device.sync_inputs(&mut self.mapping)?;
+        self.device.sync_inputs(&self.mapping)?;
         let received = next.is_some();
         self.plugins
             .poll((!received).then_some(INPUT_POLL_INTERVAL));
@@ -73,7 +73,7 @@ impl Active {
             let complete = self.device.submit(&mapped)?;
             self.previous = complete.then_some(mapped);
         }
-        self.device.sync_inputs(&mut self.mapping)?;
+        self.device.sync_inputs(&self.mapping)?;
         Ok(mapping_time)
     }
 
@@ -81,11 +81,13 @@ impl Active {
         // 清空上一帧缓存，恢复时按新采样重新提交手柄和键鼠状态。
         self.previous = None;
         self.mapping.clear_output();
-        self.device.release_inputs()
+        #[cfg(padnorm_uinput)]
+        return self.device.release_inputs();
+        #[cfg(not(padnorm_uinput))]
+        self.device.sync_inputs(&self.mapping)
     }
 
-    pub(super) fn close(mut self, pads: &mut Gamepads) -> io::Result<()> {
-        let released = self.release_inputs();
+    pub(super) fn close(self, pads: &mut Gamepads) -> io::Result<()> {
         let Self {
             device,
             mut plugins,
@@ -96,6 +98,6 @@ impl Active {
         for worker in stopped {
             let _ = worker.join();
         }
-        crate::with_cleanup(released, device_result, crate::Cleanup::Device)
+        device_result
     }
 }

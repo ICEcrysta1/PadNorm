@@ -162,9 +162,9 @@ pub(crate) struct Mapper {
     pub(super) profiles: [Layer; LAYER_COUNT],
     pub(super) capabilities: InputCapabilities,
     pub(super) bindings: [PressTable<Option<ButtonBinding>>; LAYER_COUNT],
-    /// 仅在绑定重建时交付各层实际使用的键鼠设备。
+    /// 仅在绑定重建时计算，挂接失败或端点断开不会消耗需求。
     #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
-    pub(in crate::mapping::gamepad) input_devices: Option<(bool, bool)>,
+    pub(in crate::mapping::gamepad) input_devices: (bool, bool),
     /// 插件绑定的身份、来源、曲线与局部配置随配置或注册表快照预计算。
     pub(super) plugin_bindings: [LayerPlugins; LAYER_COUNT],
 }
@@ -185,7 +185,7 @@ impl Mapper {
             output: Output::new(registry),
             bindings: Default::default(),
             #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
-            input_devices: None,
+            input_devices: (false, false),
             plugin_bindings: Default::default(),
         };
         mapper.prepare_bindings();
@@ -222,7 +222,7 @@ impl Mapper {
         });
         #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
         {
-            self.input_devices = Some((keyboard, mouse));
+            self.input_devices = (keyboard, mouse);
         }
         self.prepare_plugin_bindings();
     }

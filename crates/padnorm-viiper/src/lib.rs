@@ -233,7 +233,12 @@ impl Endpoint {
             feedback: None,
         };
         endpoint.register_feedback()?;
-        endpoint.release()?;
+        // 发布前尚无主机轮询，首帧只入队。销毁前才等待中立报告写回。
+        match kind {
+            Keyboard => endpoint.submit(Frame::Keyboard(KeyboardState::default()))?,
+            Mouse => endpoint.submit(Frame::Mouse(MouseState::default()))?,
+            Gamepad(_) => endpoint.submit(Frame::Gamepad(&GamepadOutput::default()))?,
+        };
         // 每个端点独占一个服务，回调与首帧就绪后才接收 USB/IP 请求。
         let server = &endpoint.server;
         let publish: unsafe extern "C" fn(usize, u8) -> u8 =
@@ -290,7 +295,7 @@ impl Endpoint {
             .map_or_else(Feedback::default, FeedbackTarget::latest)
     }
 
-    /// 返回本帧是否已完整提交。协议需要先释放旧触点时，下一轮仍须提交最新帧。
+    /// 旧触点尚未释放或键鼠队列暂满时返回 false，下一轮重新提交最新帧。
     pub fn submit(&mut self, frame: Frame<'_>) -> io::Result<bool> {
         let (submitted, complete) = unsafe {
             match (&mut self.protocol, frame) {
@@ -320,20 +325,31 @@ impl Endpoint {
                 _ => return Err(io::ErrorKind::InvalidInput.into()),
             }
         };
-        if submitted == 0 {
-            return Err(io::Error::other(Error::Submit(self.kind)));
+        match submitted {
+            1 => Ok(complete),
+            // 键鼠队列暂满，端点和上一帧均有效。
+            2 => Ok(false),
+            _ => Err(io::Error::other(Error::Submit(self.kind))),
         }
-        Ok(complete)
     }
 
-    /// 创建和释放端点时都提交对应设备的中立帧。
+    /// 提交中立帧。键鼠在卸载前还需等待 USB/IP 写完最后一份释放报告。
     pub fn release(&mut self) -> io::Result<()> {
-        match self.kind {
-            UsbOutput::Gamepad(_) => self.submit(Frame::Gamepad(&GamepadOutput::default())),
-            UsbOutput::Keyboard => self.submit(Frame::Keyboard(KeyboardState::default())),
-            UsbOutput::Mouse => self.submit(Frame::Mouse(MouseState::default())),
+        if matches!(self.kind, UsbOutput::Gamepad(_)) {
+            return self
+                .submit(Frame::Gamepad(&GamepadOutput::default()))
+                .map(drop);
         }
-        .map(drop)
+        // 运行库按同一设备句柄提交释放帧，最多等待 500 ms。
+        let release: unsafe extern "C" fn(usize) -> u8 =
+            unsafe { self.server.symbol(b"ReleaseUSBInput\0")? };
+        if unsafe { release(self.device) } == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                Error::Submit(self.kind),
+            ));
+        }
+        Ok(())
     }
 }
 

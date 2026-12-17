@@ -135,7 +135,7 @@ fn keyboard_and_mouse_preserve_short_presses() -> io::Result<()> {
             keys.press(0x04);
             keys.press(0xe8);
             endpoint.submit(Frame::Keyboard(keys))?;
-            endpoint.release()?;
+            endpoint.submit(Frame::Keyboard(KeyboardState::default()))?;
             let mut expected = [0; 35];
             expected[0] = 1;
             assert_eq!(neutral, expected);
@@ -153,11 +153,49 @@ fn keyboard_and_mouse_preserve_short_presses() -> io::Result<()> {
                 pan: -1,
                 ..Default::default()
             }))?;
-            endpoint.release()?;
+            endpoint.submit(Frame::Mouse(MouseState::default()))?;
             assert_eq!(poll()?, [0x1f, 0, 0, 0, 0, 1, 0, 255, 255]);
             assert_eq!(poll()?, neutral);
             assert_eq!(poll()?, neutral);
         }
+        // 暂停轮询并填满队列，恢复后同一个端点必须可以继续提交。
+        let pressed = || match kind {
+            UsbOutput::Keyboard => {
+                let mut keys = KeyboardState::default();
+                keys.press(0x1a);
+                keys.press(0xe8);
+                Frame::Keyboard(keys)
+            }
+            _ => Frame::Mouse(MouseState {
+                buttons: 1,
+                ..Default::default()
+            }),
+        };
+        for _ in 0..64 {
+            assert!(endpoint.submit(pressed())?);
+        }
+        assert!(!endpoint.submit(pressed())?);
+        assert_ne!(poll()?, neutral);
+        assert!(endpoint.submit(pressed())?);
+        if kind == UsbOutput::Keyboard {
+            assert_eq!(poll()?, [2, 8]);
+        }
+        std::thread::scope(|scope| -> io::Result<()> {
+            let released = scope.spawn(|| endpoint.release());
+            for _ in 0..64 {
+                assert_ne!(poll()?, neutral);
+            }
+            assert!(!released.is_finished());
+            // 等待后台任务提交的释放帧，期间空闲报告仍保持原来的按键。
+            while poll()? != neutral {
+                assert!(!released.is_finished());
+            }
+            if kind == UsbOutput::Keyboard {
+                assert!(!released.is_finished());
+                assert_eq!(poll()?, [2, 0]);
+            }
+            released.join().unwrap()
+        })?;
         devices.push((endpoint, stream));
     }
     Ok(())
