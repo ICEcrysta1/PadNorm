@@ -1,3 +1,23 @@
+--- a/internal/server/api/server.go
++++ b/internal/server/api/server.go
+@@ -128,2 +128,12 @@
+
++// 解析流路径时可能已经预读了首帧，设备必须继续从同一个缓冲区读取。
++type streamConn struct {
++	net.Conn
++	reader *bufio.Reader
++}
++
++func (c *streamConn) Read(p []byte) (int, error) {
++	return c.reader.Read(p)
++}
++
+ func (s *Server) handleConn(conn net.Conn) {
+@@ -281,3 +291,3 @@
+ 		// Stream handler takes ownership of connection
+-		if err := sh(conn, &dev, connLogger); err != nil {
++		if err := sh(&streamConn{Conn: conn, reader: r}, &dev, connLogger); err != nil {
+ 			connLogger.Error("api stream handler error", "path", path, "error", err)
 --- a/internal/server/usb/server.go
 +++ b/internal/server/usb/server.go
 @@ -204,3 +204,12 @@
