@@ -34,6 +34,7 @@ use crate::style::Transition;
 pub(super) struct Anchor {
     pub(super) bounds: Rectangle,
     pub(super) content: Rectangle,
+    pub(super) translation: Vector,
     pub(super) opacity: f32,
 }
 
@@ -321,6 +322,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         let anchor = Anchor {
             bounds: Rectangle::new(layout.position() + translation, layout.bounds().size()),
             content: layout.child(0).bounds() + translation,
+            translation,
             opacity: state.opacity,
         };
         let tree = &mut tree.children[1];

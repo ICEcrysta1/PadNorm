@@ -468,12 +468,23 @@ pub struct HidingLease {
 }
 
 impl HidingLease {
+    pub fn check_isolation(&self) -> io::Result<()> {
+        // 租约持有监护进程句柄，零超时检查不会阻塞采样。
+        match unsafe { WaitForSingleObject(self.guardian.as_raw_handle(), 0) } {
+            WAIT_TIMEOUT => Ok(()),
+            WAIT_FAILED => Err(io::Error::last_os_error()),
+            _ => Err(HidHideError::IsolationAck.into()),
+        }
+    }
+
     pub fn attach_output<T>(
         &mut self,
         pads: &mut Gamepads,
         kind: OutputKind,
-        open: impl FnOnce() -> io::Result<T>,
+        open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
+        self.check_isolation()?;
+        let open = || crate::virtual_usb::attach(kind, open);
         if self.transport.output_first(kind) {
             self.attach_before_resume(pads, open)
         } else {
@@ -657,12 +668,20 @@ pub fn recoverable_device(
     })
 }
 
+/// Windows 的隔离由 HidHide 监护进程管理，无需额外的临时系统授权。
+pub struct Authorization;
+
+pub fn authorize(_: &mut Gamepads, _: &mut DeviceInfo) -> io::Result<Option<Authorization>> {
+    Ok(Some(Authorization))
+}
+
 pub fn takeover<T>(
     pads: &mut Gamepads,
     expected: &DeviceInfo,
+    _: Authorization,
     hooks: Hooks,
     kind: OutputKind,
-    open: impl FnOnce() -> io::Result<T>,
+    open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
 ) -> io::Result<(HidingLease, T)> {
     let id = &expected.id;
     let current = pads.device(id);

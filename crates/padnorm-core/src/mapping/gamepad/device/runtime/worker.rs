@@ -64,7 +64,6 @@ pub(crate) fn run(
 ) -> io::Result<()> {
     let settings_path = crate::files::directory()?.join("settings.yaml");
     let persistent = hiding::sync_persistent(&settings_path, None);
-    padnorm_platform::input::prepare();
     let profiles: BTreeMap<_, _> = initial_profiles
         .into_iter()
         .map(|entry| (entry.device.id, entry.profile))
@@ -112,6 +111,10 @@ pub(crate) fn run(
         runtime.wake.clear();
         if should_stop() {
             break;
+        }
+        // 配置切换、实体采样和静止时的定时映射都要在监护有效时执行。
+        if let Err(error) = runtime.pads.check_isolation() {
+            let _ = runtime.close_active(Some(hiding::device_error(error)));
         }
         // 只在完整报告之间应用同型号配置，切换界面不会改动另一型号的实际映射。
         for next in mapping_updates.try_iter() {
@@ -326,7 +329,7 @@ impl Runtime {
         true
     }
 
-    fn enable(&mut self, expected: DeviceInfo) -> bool {
+    fn enable(&mut self, mut expected: DeviceInfo) -> bool {
         let id = &expected.id;
         if let Some(current) = &self.active {
             if !same_path(&current.id, id) {
@@ -346,14 +349,32 @@ impl Runtime {
             );
             return false;
         }
+        self.status.set_session(id, Phase::Starting, None);
+        let authorization = match self.pads.authorize(&mut expected) {
+            Ok(Some(authorization)) => authorization,
+            stopped => {
+                let phase = stopped
+                    .err()
+                    .map_or(Phase::Released, |error| Phase::Failed(to_text(&error)));
+                self.record_attempt(expected.id.clone());
+                self.status.set_session(&expected.id, phase, None);
+                return false;
+            }
+        };
+        let id = &expected.id;
         let Some(profile) = self.profiles.get(expected.model.id) else {
             self.status
                 .set_session(id, Phase::Failed(message::err_device_no_profile()), None);
             return false;
         };
-        self.status.set_session(id, Phase::Starting, None);
         let kind = profile.output_kind(expected.model);
-        let opened = Session::open(&expected, &mut self.pads, &self.status.output, kind);
+        let opened = Session::open(
+            &expected,
+            authorization,
+            &mut self.pads,
+            &self.status.output,
+            kind,
+        );
         let opened = opened.and_then(|(session, device, sample)| {
             let mut active = Active::new(
                 &device,
@@ -543,7 +564,11 @@ impl Runtime {
         );
         let phase = match &result {
             Ok(()) => Phase::Released,
-            Err(error) => Phase::Failed(to_text(error)),
+            Err(error) => {
+                // 恢复权限引起的重枚举不能触发同一设备再次自动接管。
+                self.record_attempt(id.clone());
+                Phase::Failed(to_text(error))
+            }
         };
         self.status.set_session(&id, phase, None);
         result

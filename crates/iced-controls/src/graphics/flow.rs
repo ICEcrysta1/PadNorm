@@ -1,4 +1,4 @@
-//! SVG 流光的动画计时、GPU 纹理与绘制管线。
+//! SVG 流光的动画计时、软件合成与 GPU 绘制管线。
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -16,6 +16,8 @@ use super::glow::GlowMask;
 use super::glow::OUTER_BLUR_RADII;
 use super::glow::OUTER_GLOW_OPACITY;
 use super::glow::glow_falloff;
+use super::glow::outer_blur_field;
+use super::glow::sample_falloff;
 use super::graphic::TEXTURE_SCALE;
 use super::graphic::raster_handle;
 use super::svg::IMAGE_PADDING;
@@ -26,9 +28,9 @@ use crate::interaction::Event;
 use crate::interaction::Shell;
 use crate::interaction::mouse;
 use crate::layout::Length;
+use crate::layout::Point;
 use crate::layout::Rectangle;
 use crate::layout::Size;
-use crate::layout::Vector;
 use crate::render::CoreRenderer as _;
 use crate::render::Layout;
 use crate::render::Renderer;
@@ -77,6 +79,24 @@ pub(super) struct FlowProgram {
 }
 
 impl FlowProgram {
+    fn animation(&self, state: &FlowAnimation) -> (f32, f32) {
+        let style = self.style;
+        let elapsed = state.elapsed.as_secs_f32();
+        let phase = if style.flow_period.is_zero() || style.flow.a == 0.0 {
+            0.0
+        } else {
+            (elapsed / style.flow_period.as_secs_f32()).fract()
+        };
+        let breath = if style.flow.a > 0.0 && !style.breath_period.is_zero() {
+            BREATH_BASE
+                + BREATH_AMPLITUDE
+                    * (elapsed * std::f32::consts::TAU / style.breath_period.as_secs_f32()).sin()
+        } else {
+            1.0
+        };
+        (phase, breath)
+    }
+
     pub(super) fn view<'a, Message: 'a>(self, size: Size) -> Element<'a, Message> {
         Element::new(FlowView {
             program: self,
@@ -113,20 +133,18 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         event: &Event,
         layout: Layout<'_>,
         cursor: mouse::Cursor,
-        renderer: &Renderer,
+        _: &Renderer,
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
         _: &Rectangle,
     ) {
-        if matches!(renderer, Renderer::Primary(_))
-            && let Some(action) = shader::Program::<Message>::update(
-                &self.program,
-                tree.state.downcast_mut::<FlowAnimation>(),
-                event,
-                layout.bounds(),
-                cursor,
-            )
-        {
+        if let Some(action) = shader::Program::<Message>::update(
+            &self.program,
+            tree.state.downcast_mut::<FlowAnimation>(),
+            event,
+            layout.bounds(),
+            cursor,
+        ) {
             shell.request_redraw_at(action.into_inner().1);
         }
     }
@@ -150,35 +168,26 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
-        let FlowProgram {
-            mask,
-            image,
-            highlight,
-            ..
-        } = &self.program;
         let state = tree.state.downcast_ref::<FlowAnimation>();
-        let sources = (image.id(), highlight.as_ref().map(|patch| patch.image.id()));
         let mut cache = state.software_image.borrow_mut();
-        if cache.as_ref().is_none_or(|image| image.sources != sources) {
-            *cache = software_image(image, highlight.as_ref(), sources);
+        let style = self.program.style;
+        let colors = [style.background, style.outer_glow, style.flow];
+        if cache.as_ref().is_none_or(|cached| {
+            cached.source != self.program.image.id()
+                || cached.size != self.size
+                || cached.colors != colors
+        }) {
+            *cache = SoftwareImage::new(&self.program, self.size, colors);
         }
-        if let Some(cached) = cache.as_ref() {
-            // 画布和底图按各自的纹理尺寸留白，缩放时按实际轮廓宽度对齐。
-            let mask_width = mask.width as f32;
-            let artwork_width = cached.size.width as f32;
-            let canvas_scale = self.size.width / mask_width;
-            let scale = canvas_scale * (mask_width - 2.0 * IMAGE_PADDING_PIXELS)
-                / (artwork_width - 2.0 * IMAGE_PADDING_PIXELS);
-            let offset = IMAGE_PADDING_PIXELS * (canvas_scale - scale);
-            let destination = Rectangle::new(
-                bounds.position() + Vector::new(offset, offset),
-                Size::new(artwork_width * scale, cached.size.height as f32 * scale),
-            );
+        if let Some(cached) = cache.as_mut() {
+            let (phase, breath) = self.program.animation(state);
+            let image = cached.render(self.program.highlight.as_ref(), phase, breath);
+            let size = Size::new(cached.base.width() as f32, cached.base.height() as f32);
+            let position = Point::new(bounds.x.round(), bounds.y.round());
             renderer.with_layer(clip, |renderer| {
                 renderer.draw_image(
-                    image::Image::new(cached.image.clone())
-                        .filter_method(image::FilterMethod::Linear),
-                    destination,
+                    image::Image::new(image).filter_method(image::FilterMethod::Linear),
+                    Rectangle::new(position, size),
                     clip,
                 );
             });
@@ -186,52 +195,226 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
     }
 }
 
+// 软件渲染按显示像素缓存线稿与轮廓采样点。选区和动画变化都不重新缩放整张线稿。
 struct SoftwareImage {
-    sources: (image::Id, Option<image::Id>),
-    image: image::Handle,
-    size: Size<u32>,
+    source: image::Id,
+    size: Size,
+    colors: [Color; 3],
+    transform: tiny_skia::Transform,
+    base: tiny_skia::Pixmap,
+    samples: Vec<GlowSample>,
+    frame: Option<SoftwareFrame>,
 }
 
-fn software_image(
-    base: &image::Handle,
-    highlight: Option<&HighlightPatch>,
-    sources: (image::Id, Option<image::Id>),
-) -> Option<SoftwareImage> {
-    let image::Handle::Rgba {
-        width,
-        height,
-        pixels,
-        ..
-    } = base
-    else {
-        return None;
-    };
-    let mut pixels = pixels.to_vec();
-    if let Some(HighlightPatch {
-        origin: [x, y],
-        image:
-            image::Handle::Rgba {
-                width: patch_width,
-                pixels: patch,
-                ..
-            },
-        ..
-    }) = highlight
-    {
-        // 高亮已与局部底图合成，替换对应像素以保留原有透明度。
-        let row_bytes = *patch_width as usize * 4;
-        for (row, patch) in patch.chunks_exact(row_bytes).enumerate() {
-            let start = ((*y as usize + row) * *width as usize + *x as usize) * 4;
-            pixels[start..start + row_bytes].copy_from_slice(patch);
+struct SoftwareFrame {
+    selection: Option<image::Id>,
+    base: tiny_skia::Pixmap,
+    highlight: Vec<(usize, [u8; 4])>,
+    last: Option<((f32, f32), image::Handle)>,
+}
+
+struct GlowSample {
+    index: usize,
+    phase: f32,
+    glow: f32,
+    flow: f32,
+}
+
+impl SoftwareImage {
+    fn new(program: &FlowProgram, size: Size, colors: [Color; 3]) -> Option<Self> {
+        let image::Handle::Rgba {
+            width,
+            height,
+            pixels,
+            ..
+        } = &program.image
+        else {
+            return None;
+        };
+        let artwork = tiny_skia::PixmapRef::from_bytes(pixels, *width, *height)?;
+        let mut base =
+            tiny_skia::Pixmap::new(size.width.round() as u32, size.height.round() as u32)?;
+        let mask = &program.mask;
+        // 画布与线稿各自预留固定宽度的边距，对齐两者的实际轮廓。
+        let canvas_scale = size.width / mask.width as f32;
+        let scale = canvas_scale * (mask.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
+            / (*width as f32 - 2.0 * IMAGE_PADDING_PIXELS);
+        let offset = IMAGE_PADDING_PIXELS * (canvas_scale - scale);
+        let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset, offset);
+        let paint = tiny_skia::PixmapPaint {
+            quality: tiny_skia::FilterQuality::Bilinear,
+            ..Default::default()
+        };
+        base.draw_pixmap(0, 0, artwork, &paint, transform, None);
+        let [background, outer, flow] = colors;
+        let mut samples = Vec::new();
+        if outer.a > 0.0 || flow.a > 0.0 {
+            let falloff = glow_falloff(background, outer, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
+            let width = mask.width as usize;
+            let field = outer_blur_field(mask);
+            let sample = |v: u32| ((v as f32 + 0.5) / canvas_scale) as usize;
+            for y in 0..base.height() {
+                let row = sample(y);
+                if !(2..mask.height as usize - 2).contains(&row) {
+                    continue;
+                }
+                for x in 0..base.width() {
+                    let col = sample(x);
+                    if !(2..width - 2).contains(&col) {
+                        continue;
+                    }
+                    let index = row * width + col;
+                    // 和着色器一样，轮廓内让出一个逻辑像素，照亮抗锯齿边缘。
+                    if field[index] == 0.0
+                        || (mask.pixels[index] != 0
+                            && [index - 2 * width, index + 2 * width]
+                                .into_iter()
+                                .all(|row| mask.pixels[row - 2] != 0 && mask.pixels[row + 2] != 0))
+                    {
+                        continue;
+                    }
+                    let [glow, strength] = sample_falloff(&falloff, field[index]);
+                    // 连峰值都不足半级透明度的模糊尾部，量化成 RGBA 时始终为零。
+                    let glow = glow * outer.a;
+                    if glow + strength * FLOW_ALPHA_GAIN * flow.a < 0.5 / 255.0 {
+                        continue;
+                    }
+                    let [cos, sin] = program.map.sample(index);
+                    let coherence = (cos * cos + sin * sin).min(1.0);
+                    samples.push(GlowSample {
+                        index: (y * base.width() + x) as usize,
+                        phase: (sin.atan2(cos) / std::f32::consts::TAU).rem_euclid(1.0),
+                        glow,
+                        flow: (strength * FLOW_ALPHA_GAIN).min(1.0)
+                            * flow.a
+                            * coherence
+                            * (1.0 - glow),
+                    });
+                }
+            }
+        }
+        Some(Self {
+            source: program.image.id(),
+            size,
+            colors,
+            transform,
+            base,
+            samples,
+            frame: None,
+        })
+    }
+
+    fn render(&mut self, patch: Option<&HighlightPatch>, phase: f32, breath: f32) -> image::Handle {
+        let selection = patch.map(|patch| patch.image.id());
+        if self
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.selection != selection)
+        {
+            self.frame = None;
+        }
+        let frame = self.frame.get_or_insert_with(|| {
+            SoftwareFrame::new(&self.base, self.transform, patch, selection)
+        });
+        if let Some(((angle, brightness), image)) = &frame.last
+            && *angle == phase
+            && *brightness == breath
+        {
+            return image.clone();
+        }
+
+        let mut output = frame.base.clone();
+        let pixels = output.data_mut().as_chunks_mut::<4>().0;
+        // 亮度只在选区内发光处变化，底色和描边直接复用。
+        let weight = (breath * 256.0 + 0.5) as u16;
+        for &(index, lit) in &frame.highlight {
+            let pixel = &mut pixels[index];
+            for (channel, light) in pixel.iter_mut().zip(lit) {
+                *channel =
+                    ((u16::from(*channel) * (256 - weight) + u16::from(light) * weight + 128) >> 8)
+                        as u8;
+            }
+        }
+
+        let [_, outer, flow] = self.colors;
+        let mut outer = outer.into_rgba8();
+        let mut flow = flow.into_rgba8();
+        // 透明度已计入采样权重，预乘合成时第四通道取满值。
+        outer[3] = 255;
+        flow[3] = 255;
+        for sample in &self.samples {
+            let distance = (sample.phase - phase).abs();
+            let beam = (1.0 - distance.min(1.0 - distance) / FLOW_BEAM_HALF_WIDTH).max(0.0);
+            let light = sample.flow * beam * beam * (3.0 - 2.0 * beam) * breath;
+            let pixel = &mut pixels[sample.index];
+            let exposure = (255 - pixel[3]) as f32 / 255.0;
+            for channel in 0..4 {
+                let color = outer[channel] as f32 * sample.glow + flow[channel] as f32 * light;
+                pixel[channel] = pixel[channel].saturating_add((color * exposure + 0.5) as u8);
+            }
+        }
+        let image = raster_handle(output, None);
+        frame.last = Some(((phase, breath), image.clone()));
+        image
+    }
+}
+
+impl SoftwareFrame {
+    fn new(
+        base: &tiny_skia::Pixmap,
+        transform: tiny_skia::Transform,
+        patch: Option<&HighlightPatch>,
+        selection: Option<image::Id>,
+    ) -> Self {
+        let mut base = base.clone();
+        let mut highlight = Vec::new();
+        if let Some(patch) = patch {
+            let draw = |output: &mut tiny_skia::Pixmap, image: &image::Handle| {
+                let image::Handle::Rgba {
+                    width,
+                    height,
+                    pixels,
+                    ..
+                } = image
+                else {
+                    return;
+                };
+                if let Some(source) = tiny_skia::PixmapRef::from_bytes(pixels, *width, *height) {
+                    // 选区已包含局部底图，直接替换，避免叠加两次透明度。
+                    let paint = tiny_skia::PixmapPaint {
+                        blend_mode: tiny_skia::BlendMode::Source,
+                        quality: tiny_skia::FilterQuality::Bilinear,
+                        ..Default::default()
+                    };
+                    let [x, y] = patch.origin;
+                    output.draw_pixmap(x as i32, y as i32, source, &paint, transform, None);
+                }
+            };
+            draw(&mut base, &patch.unlit);
+            if patch.unlit.id() != patch.image.id() {
+                let mut lit = base.clone();
+                draw(&mut lit, &patch.image);
+                for (index, (dark, bright)) in base
+                    .data()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(lit.data().as_chunks::<4>().0)
+                    .enumerate()
+                {
+                    if dark != bright {
+                        highlight.push((index, *bright));
+                    }
+                }
+            }
+        }
+        Self {
+            selection,
+            base,
+            highlight,
+            last: None,
         }
     }
-    let size = tiny_skia::IntSize::from_wh(*width, *height)?;
-    let pixmap = tiny_skia::Pixmap::from_vec(pixels, size)?;
-    Some(SoftwareImage {
-        sources,
-        image: raster_handle(pixmap, None),
-        size: Size::new(*width, *height),
-    })
 }
 
 /// 宿主可在窗口进入后台或移动时暂停动画，交互式缩放时限制长帧的相位步进。
@@ -321,7 +504,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
 
     fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
         let style = self.style;
-        let elapsed = state.elapsed.as_secs_f32();
+        let (phase, breath) = self.animation(state);
         FlowPrimitive {
             map: self.map.clone(),
             mask: self.mask.clone(),
@@ -329,19 +512,8 @@ impl<Message> shader::Program<Message> for FlowProgram {
             highlight: self.highlight.clone(),
             color: color::pack(style.flow).components(),
             falloff_colors: [style.background, style.outer_glow],
-            phase: if style.flow_period.is_zero() {
-                0.0
-            } else {
-                (elapsed / style.flow_period.as_secs_f32()).fract()
-            },
-            breath: if style.flow.a > 0.0 && !style.breath_period.is_zero() {
-                BREATH_BASE
-                    + BREATH_AMPLITUDE
-                        * (elapsed * std::f32::consts::TAU / style.breath_period.as_secs_f32())
-                            .sin()
-            } else {
-                1.0
-            },
+            phase,
+            breath,
             visible_uv: self.full_width.map_or([1.0; 2], |full_width| {
                 // 纹理高度向上取整，横纵都按同一个纹理像素比例采样。
                 let pixels_per_unit = self.mask.width as f32 / full_width;

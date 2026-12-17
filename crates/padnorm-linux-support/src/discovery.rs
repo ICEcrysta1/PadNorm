@@ -32,7 +32,19 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 pub fn same_path(left: &str, right: &str) -> bool {
-    left == right
+    if left == right {
+        return true;
+    }
+    // 临时授权撤回后 SDL 可能只能看到 evdev。只合并能复核为同一个 HID 实例的两种接口。
+    let cross_interface =
+        |a: &str, b: &str| a.starts_with("linux:evdev:") && b.starts_with("linux:hidraw:");
+    if !cross_interface(left, right) && !cross_interface(right, left) {
+        return false;
+    }
+    let (Ok(a), Ok(b)) = (DeviceNode::find(left), DeviceNode::find(right)) else {
+        return false;
+    };
+    a.hid().is_some_and(|hid| b.hid() == Some(hid))
 }
 
 pub fn arrival_timestamp() -> u64 {
@@ -160,7 +172,7 @@ impl DeviceNode {
         }) || (self.sysfs.starts_with("/sys/devices/virtual") && self.bluetooth().is_none())
     }
 
-    fn hid(&self) -> Option<&Path> {
+    pub(crate) fn hid(&self) -> Option<&Path> {
         self.sysfs
             .ancestors()
             .find(|path| property(path, "HID_ID").is_some())
@@ -246,6 +258,27 @@ impl DeviceNode {
         matches!(self.source, Source::Evdev)
     }
 
+    /// 一个 HID 实例至多对应一个 hidraw 节点，编号与 evdev 无关。
+    pub(crate) fn hidraw_path(&self) -> io::Result<Option<PathBuf>> {
+        if !self.is_evdev() {
+            return Ok(Some(self.path.clone()));
+        }
+        let Some(hid) = self.hid() else {
+            return Ok(None);
+        };
+        let entries = match fs::read_dir(hid.join("hidraw")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        };
+        for entry in entries {
+            let path = Path::new(Source::Hidraw.entries()).join(entry?.file_name());
+            if Source::Hidraw.owns(&path) {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) fn event_paths(&self) -> io::Result<Vec<PathBuf>> {
         let origin = self
             .hid()
@@ -256,10 +289,9 @@ impl DeviceNode {
             let entry = entry?;
             let path = Path::new(Source::Evdev.entries()).join(entry.file_name());
             if Source::Evdev.owns(&path)
-                && entry
-                    .path()
-                    .canonicalize()
-                    .is_ok_and(|node| node.starts_with(origin))
+                && let Ok(node) = entry.path().canonicalize()
+                && node.starts_with(origin)
+                && (path == self.path || !node.parent().is_some_and(motion_only))
             {
                 paths.push(path);
             }
@@ -267,6 +299,14 @@ impl DeviceNode {
         paths.sort_unstable();
         Ok(paths)
     }
+}
+
+// 同一 HID 下的独立体感节点可能没有手柄的访问权限。保留带按键或属性不明的接口。
+fn motion_only(input: &Path) -> bool {
+    read_sysfs(&input.join("properties"))
+        .and_then(|bits| u32::from_str_radix(bits.trim(), 16).ok())
+        .is_some_and(|bits| bits & (1 << libc::INPUT_PROP_ACCELEROMETER) != 0)
+        && read_sysfs(&input.join("capabilities/key")).is_some_and(|keys| keys.trim() == "0")
 }
 
 #[expect(

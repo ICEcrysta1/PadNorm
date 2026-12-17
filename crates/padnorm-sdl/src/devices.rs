@@ -592,8 +592,11 @@ fn identify_model(
         SDL_GAMEPAD_TYPE_STEAM if matches!(usb, (0x28de, 0x1302..=0x1305)) => {
             &models::STEAM_CONTROLLER
         }
+        // 部分输入后端只暴露标准按键，仍可通过厂商和产品 ID 识别 Edge。
         SDL_GAMEPAD_TYPE_PS5
-            if has(SDL_GAMEPAD_BUTTON_LEFT_PADDLE2) && has(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2) =>
+            if usb == (0x054c, 0x0df2)
+                || (has(SDL_GAMEPAD_BUTTON_LEFT_PADDLE2)
+                    && has(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2)) =>
         {
             &models::DUALSENSE_EDGE
         }

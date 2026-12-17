@@ -80,13 +80,16 @@ pub fn mapping<'a, Message: Clone + 'a>(
             }
             style
         });
+    if !dirty {
+        return button.into();
+    }
     let marker = container(
         space()
             .width(dimensions.indicator_size)
             .height(dimensions.indicator_size),
     )
     .style(move |_| container::Style {
-        background: dirty.then(|| palette.warning.scale_alpha(opacity).into()),
+        background: Some(palette.warning.scale_alpha(opacity).into()),
         border: Border {
             radius: palette.indicator_radius,
             ..Border::default()

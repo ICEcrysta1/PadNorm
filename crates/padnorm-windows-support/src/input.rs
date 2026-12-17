@@ -51,9 +51,6 @@ pub enum SubmitError {
     Rejected,
 }
 
-/// Windows 的 SendInput 直接提交事件，无需提前创建输入设备。
-pub fn prepare() {}
-
 /// 提交物理键边沿，键名使用应用映射的固定标识。
 pub fn keyboard(key: &str, pressed: bool) -> Result<(), SubmitError> {
     let input = keyboard_input(key, pressed).ok_or_else(|| {

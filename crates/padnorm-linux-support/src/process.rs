@@ -1,4 +1,4 @@
-//! 插件工作进程的本机通信与退出管理。
+//! 桌面进程启动、插件工作进程的本机通信与退出管理。
 
 use std::ffi::CStr;
 use std::ffi::OsStr;
@@ -12,10 +12,32 @@ use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
+use std::process::ExitCode;
 use std::process::Stdio;
 
 use tokio::net::UnixListener;
 use tokio::net::UnixStream;
+
+/// 原生 Wayland 窗口不需要 X11，避免 EGL 探测时等待无响应的 XWayland。
+pub fn prepare_desktop() -> io::Result<()> {
+    if std::env::var("WAYLAND_DISPLAY").is_ok_and(|name| !name.is_empty())
+        && std::env::var_os("DISPLAY").is_some_and(|name| !name.is_empty())
+    {
+        return Err(current_command()?.env_remove("DISPLAY").exec());
+    }
+    Ok(())
+}
+
+/// 保留启动参数，替换当前进程映像。
+pub fn relaunch_with_env(key: &str, value: &str) -> io::Result<ExitCode> {
+    Err(current_command()?.env(key, value).exec())
+}
+
+fn current_command() -> io::Result<Command> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command.args(std::env::args_os().skip(1));
+    Ok(command)
+}
 
 pub struct WorkerListener {
     socket: UnixListener,

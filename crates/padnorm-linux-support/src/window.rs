@@ -16,6 +16,14 @@ pub enum Error {
     System(io::Error),
 }
 
+/// Hyprland 可能无法导入 VMware SVGA3D 的 DMA-BUF，改用共享内存提交画面。
+pub fn avoid_adapter(name: &str, is_cpu: bool) -> bool {
+    is_cpu
+        || (name.contains("SVGA3D")
+            && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|id| !id.is_empty())
+            && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()))
+}
+
 pub fn move_state() -> (u64, bool) {
     // 移动由桌面环境处理，应用没有原生拖窗循环。
     (0, false)

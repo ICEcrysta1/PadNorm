@@ -17,6 +17,7 @@ pub use padnorm_sdl::LoadError;
 use crate::backend::discovery;
 use crate::backend::discovery::same_path;
 use crate::backend::hiding;
+pub use crate::backend::hiding::Authorization;
 
 pub struct Gamepads {
     active: Option<Active>,
@@ -126,6 +127,12 @@ impl Gamepads {
         })
     }
 
+    pub fn check_isolation(&self) -> io::Result<()> {
+        self.active
+            .as_ref()
+            .map_or(Ok(()), |active| active.lease.check_isolation())
+    }
+
     /// 同一路径重新到达或切换布局都属于新连接，不能继续向旧会话投递事件。
     pub fn dispatch(&mut self, mut consume: impl FnMut(InputCapabilities, RawInput)) -> Changes {
         // 先发布平台已确认的实体，自动接管完成或放弃后再由 SDL 发布完整清单。
@@ -189,12 +196,18 @@ impl Gamepads {
         }
     }
 
+    /// 手动接管和恢复映射使用相同的临时授权，授权可能令 SDL 重新选择输入接口。
+    pub fn authorize(&mut self, device: &mut DeviceInfo) -> io::Result<Option<Authorization>> {
+        hiding::authorize(&mut self.source, device)
+    }
+
     pub fn takeover<T>(
         &mut self,
         expected: &DeviceInfo,
+        authorization: Authorization,
         hooks: Hooks,
         kind: OutputKind,
-        open: impl FnOnce() -> io::Result<T>,
+        open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<Attached<T>> {
         if self.active.is_some() {
             return Err(io::ErrorKind::AlreadyExists.into());
@@ -207,7 +220,8 @@ impl Gamepads {
         {
             return Err(io::ErrorKind::NotConnected.into());
         }
-        let (lease, output) = hiding::takeover(&mut self.source, expected, hooks, kind, open)?;
+        let (lease, output) =
+            hiding::takeover(&mut self.source, expected, authorization, hooks, kind, open)?;
         let attached = self.attached(id, output)?;
         let _ = self.source.take_update_count(id);
         self.active = Some(Active {
@@ -239,7 +253,7 @@ impl Gamepads {
     pub fn attach_output<T>(
         &mut self,
         kind: OutputKind,
-        open: impl FnOnce() -> io::Result<T>,
+        open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<Attached<T>> {
         let active = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         let output = active.lease.attach_output(&mut self.source, kind, open)?;

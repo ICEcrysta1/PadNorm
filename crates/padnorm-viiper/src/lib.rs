@@ -65,10 +65,11 @@ impl Endpoint {
     pub unsafe fn open(
         path: &Path,
         kind: OutputKind,
+        attach_local: bool,
         cancel_reconnect: impl Fn(u16, u32) + Send + Sync + 'static,
     ) -> io::Result<(Self, u16, u32)> {
         let server = unsafe { UsbIpServer::load(path, Some(Box::new(cancel_reconnect)))? };
-        Self::attach(server, kind, true)
+        Self::attach(server, kind, attach_local)
     }
 
     /// 仅供测试使用，发布同一构建的回环服务，不挂接系统驱动。
