@@ -152,7 +152,18 @@ fn local_install_preferences_refresh_and_uninstall() {
             |path: &Path| install(&path.join("manifest.yaml"), &commands, &wake, &output);
         let online_install =
             |path: &Path| install_directory(path, PluginSource::Online, &commands, &wake, &output);
+        // 已提交的目录清理不完时，启动应报告警告并继续发布注册表。
+        let committed = directory().unwrap().join(".fs-kit/offline/committed");
+        fs::create_dir_all(&committed).unwrap();
+        let busy = committed.join("busy");
+        fs::write(&busy, "").unwrap();
         crate::plugins::publish_current(&output).unwrap();
+        let Event::Notification(warning) = events.try_recv().unwrap() else {
+            panic!("应报告插件目录清理警告");
+        };
+        assert_eq!(warning.category, Category::Plugin);
+        assert_eq!(warning.level, crate::integrations::output::Level::Warning);
+        fs::remove_file(busy).unwrap();
         let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
             panic!("启动时应发布插件注册表");
         };

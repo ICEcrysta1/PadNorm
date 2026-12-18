@@ -33,13 +33,26 @@ fn recovers_both_sides_of_the_directory_switch() {
     assert_eq!(failure.unwrap_err().to_string(), "校验未通过");
     assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
     replace_directory(&target, stage, || Ok(())).unwrap();
-    // 已提交，但上次清理只删除了部分备份。
+    // 用非空目录稳定复现提交标记删不掉，避免测试依赖系统权限。
     fs::create_dir_all(pending.join("自定义名称")).unwrap();
-    fs::create_dir(work.join("committed")).unwrap();
-    recover_directories(&root).unwrap();
-    recover_directories(&root).unwrap();
+    let committed = work.join("committed");
+    fs::create_dir(&committed).unwrap();
+    let busy = committed.join("busy");
+    fs::write(&busy, "").unwrap();
+    assert!(matches!(
+        recover_directories(&root).unwrap(),
+        DirectoryRecovery::CleanupPending(_)
+    ));
+    assert!(committed.exists());
     assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
-    assert!(!work.join("committed").exists());
+    assert!(replace_directory(&target, |_| panic!("清理失败时不能开始暂存"), || Ok(())).is_err());
+    fs::remove_file(busy).unwrap();
+    assert!(matches!(
+        recover_directories(&root).unwrap(),
+        DirectoryRecovery::Clean
+    ));
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
+    assert!(!committed.exists());
     // 外部目录没有暂存标记，不能因一份孤立记录而被移除。
     fs::create_dir_all(pending.join("自定义名称")).unwrap();
     assert!(recover_directories(&root).is_err());

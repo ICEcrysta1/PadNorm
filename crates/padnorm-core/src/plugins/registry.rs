@@ -12,6 +12,7 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use fs_kit::DirectoryRecovery;
 use fs_kit::checked_target;
 use fs_kit::read_text;
 use padnorm_message::Text;
@@ -32,6 +33,8 @@ use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::integrations::errors::to_text;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Category;
 #[cfg(padnorm_desktop)]
 use crate::integrations::output::Event;
 #[cfg(padnorm_desktop)]
@@ -83,6 +86,7 @@ pub struct Diagnostic {
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
     entries: Vec<PluginEntry>,
+    cleanup_warnings: Vec<Text>,
     installed: BTreeMap<PluginSource, BTreeMap<String, usize>>,
     pub(super) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
@@ -198,6 +202,9 @@ pub(crate) fn publish_current(output: &Output) -> io::Result<()> {
         .read()
         .map_err(|error| invalid(error.to_string()))?
         .clone();
+    for warning in &registry.cleanup_warnings {
+        output.warning(Category::Plugin, warning.clone());
+    }
     output.emit(Event::PluginRegistry(registry));
     Ok(())
 }
@@ -291,10 +298,19 @@ impl ButtonTarget {
 impl Registry {
     /// 首次扫描前恢复未完成的目录替换，安装中的校验直接调用 reload。
     pub fn load(directory: &Path) -> io::Result<Self> {
+        let mut warnings = Vec::new();
         for source in PluginSource::ALL {
-            fs_kit::recover_directories(&directory.join(source.folder()))?;
+            let root = directory.join(source.folder());
+            if let DirectoryRecovery::CleanupPending(error) = fs_kit::recover_directories(&root)? {
+                warnings.push(message::message_context(
+                    &message::err_plugin_cleanup_directory(),
+                    &message::message_context(&root, &to_text(&error)),
+                ));
+            }
         }
-        Self::default().reload(directory, None)
+        let mut registry = Self::default().reload(directory, None)?;
+        registry.cleanup_warnings = warnings;
+        Ok(registry)
     }
 
     /// 已替换的目录按冷启动规则参与注册，其他目录保留原有 GUID 归属。

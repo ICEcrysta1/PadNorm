@@ -12,6 +12,23 @@ use super::save_file;
 
 const MARKER: &str = ".fs-kit-pending";
 
+/// 恢复成功后，调用方根据后续操作决定是否需要干净的工作区。
+#[derive(Debug)]
+pub enum DirectoryRecovery {
+    Clean,
+    /// 新目录已提交，可以读取，旧备份或提交标记仍待清理。
+    CleanupPending(io::Error),
+}
+
+impl DirectoryRecovery {
+    fn require_clean(self) -> io::Result<()> {
+        match self {
+            Self::Clean => Ok(()),
+            Self::CleanupPending(error) => Err(error),
+        }
+    }
+}
+
 // 工作区在被管理目录之外，避免被调用方当作正常子目录扫描。
 fn workspace(root: &Path) -> io::Result<PathBuf> {
     let name = root.file_name().ok_or(FileError::MissingFilename)?;
@@ -42,17 +59,20 @@ fn remove_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn finish(pending: &Path, committed: &Path) -> io::Result<()> {
+fn finish(pending: &Path, committed: &Path) -> io::Result<DirectoryRecovery> {
     if !fs::metadata(committed)?.is_dir() {
         return Err(io::Error::from(io::ErrorKind::InvalidData));
     }
-    remove_directory(pending)?;
-    fs::remove_dir(committed)
+    let cleanup = remove_directory(pending).and_then(|()| fs::remove_dir(committed));
+    Ok(match cleanup {
+        Ok(()) => DirectoryRecovery::Clean,
+        Err(error) => DirectoryRecovery::CleanupPending(error),
+    })
 }
 
 // pending 中唯一的条目直接使用原目录名，目录本身就是备份，空文件代表新装。
 // 新目录移出后才会回滚旧目录，最后清理暂存。任一步中断均可重做。
-fn recover(root: &Path, work: &Path) -> io::Result<()> {
+fn recover(root: &Path, work: &Path) -> io::Result<DirectoryRecovery> {
     let staged = checked_target(Some(work), Path::new("new"))?;
     let pending = checked_target(Some(work), Path::new("pending"))?;
     let committed = checked_target(Some(work), Path::new("committed"))?;
@@ -91,21 +111,24 @@ fn recover(root: &Path, work: &Path) -> io::Result<()> {
         drop(entries);
         fs::remove_dir(pending)?;
     }
-    remove_directory(&staged)
+    remove_directory(&staged)?;
+    Ok(DirectoryRecovery::Clean)
 }
 
-/// 扫描 `root` 前恢复未提交的直属目录替换，清理已提交的备份。无记录时不创建目录。
-pub fn recover_directories(root: &Path) -> io::Result<()> {
+/// 对 `root` 下的目录替换执行一次恢复。未完成回滚或无法确认提交状态时返回错误。
+/// 仅已提交事务的清理失败会返回 [`DirectoryRecovery::CleanupPending`]。
+pub fn recover_directories(root: &Path) -> io::Result<DirectoryRecovery> {
     let work = workspace(root)?;
     if !work.try_exists()? {
-        return Ok(());
+        return Ok(DirectoryRecovery::Clean);
     }
     let _lock = lock(&work)?;
     recover(root, &work)
 }
 
 /// 在同卷暂存目录中准备内容，切换到 `target` 后执行校验。校验失败或提交前
-/// 进程退出时恢复原目录。调用方须在启动时对父目录调用 `recover_directories`。
+/// 进程退出时可通过 [`recover_directories`] 恢复原目录。再次替换前若上次的
+/// 备份仍无法清理，则返回清理错误，不调用 `prepare`。
 /// 父目录的同级 `.fs-kit/<父目录名>` 由本模块独占，同一父目录的操作互斥。
 /// 新目录顶层的 `.fs-kit-pending` 保留给校验期间的临时标记，提交后移除。
 pub fn replace_directory<T>(
@@ -118,7 +141,7 @@ pub fn replace_directory<T>(
     let work = workspace(root)?;
     fs::create_dir_all(&work)?;
     let _lock = lock(&work)?;
-    recover(root, &work)?;
+    recover(root, &work)?.require_clean()?;
     let staged = work.join("new");
     let pending = work.join("pending");
     let committed = work.join("committed");
@@ -153,7 +176,7 @@ pub fn replace_directory<T>(
             let _ = finish(&pending, &committed);
             Ok(value)
         }
-        Err(operation) => match recover(root, &work) {
+        Err(operation) => match recover(root, &work).and_then(DirectoryRecovery::require_clean) {
             Ok(()) => Err(operation),
             Err(cleanup) => Err(FileError::Cleanup { operation, cleanup }.into()),
         },
