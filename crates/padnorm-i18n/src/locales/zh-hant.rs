@@ -429,13 +429,12 @@ macro_rules! message {
     (err_plugin_open_file) => { "開啟外掛檔案失敗：{error}" };
     (err_plugin_source_conflict) => { "本機與線上外掛使用了相同 GUID，無法跨來源覆寫" };
     (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };
-    (err_plugin_backup_exists) => { "舊外掛備份仍存在，請先檢查上次更新結果" };
     (err_plugin_stop_interrupted) => { "停止外掛時通訊中斷" };
     (err_plugin_select_manifest) => { "請選擇外掛目錄中的 manifest.yaml" };
     (err_plugin_file_directory) => { "外掛檔案缺少所屬目錄" };
     (err_plugin_missing_main) => { "外掛必須在 files 中聲明 main.lua" };
     (err_plugin_id_conflict) => { "已安裝的外掛與新外掛有相同 GUID，但外掛 ID 不同，無法覆寫" };
-    (err_plugin_contains_library) => { "不能安裝包含程式外掛庫的目錄" };
+    (err_plugin_directory_overlap) => { "安裝套件目錄不能包含外掛庫，也不能位於要取代的外掛目錄內" };
     (err_plugin_regular_file) => { "外掛聲明項必須是普通檔案：{file}" };
     (err_plugin_install_registration) => { "安裝後的能力聲明未通過註冊，請檢查現有外掛" };
     (err_plugin_not_listed) => { "外掛已不在本機清單中" };

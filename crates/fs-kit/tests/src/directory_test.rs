@@ -1,0 +1,49 @@
+#![allow(clippy::disallowed_methods, reason = "直接构造和核对中断时的磁盘状态")]
+
+use super::*;
+
+#[test]
+fn recovers_both_sides_of_the_directory_switch() {
+    let base = std::env::temp_dir().join(format!("fs-kit-switch-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    let root = base.join("items");
+    let target = root.join("自定义名称");
+    let work = workspace(&root).unwrap();
+    recover_directories(&root).unwrap();
+    assert!(!work.exists());
+    let stage = |path: &Path| fs::write(path.join("data"), "new");
+    replace_directory(&target, stage, || Ok(())).unwrap();
+    fs::write(target.join("data"), "old").unwrap();
+
+    // 旧目录已移走，新目录还在暂存区。
+    let pending = work.join("pending");
+    fs::create_dir(&pending).unwrap();
+    fs::create_dir(work.join("new")).unwrap();
+    fs::rename(&target, pending.join("自定义名称")).unwrap();
+    recover_directories(&root).unwrap();
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
+    assert!(!work.join("new").exists());
+
+    // 校验期间另一进程不能把进行中的替换当作上次异常退出。
+    let failure = replace_directory(&target, stage, || {
+        assert!(recover_directories(&root).is_err());
+        assert_eq!(fs::read(target.join("data"))?, b"new");
+        Err::<(), _>(io::Error::other("校验未通过"))
+    });
+    assert_eq!(failure.unwrap_err().to_string(), "校验未通过");
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
+    replace_directory(&target, stage, || Ok(())).unwrap();
+    // 已提交，但上次清理只删除了部分备份。
+    fs::create_dir_all(pending.join("自定义名称")).unwrap();
+    fs::create_dir(work.join("committed")).unwrap();
+    recover_directories(&root).unwrap();
+    recover_directories(&root).unwrap();
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
+    assert!(!work.join("committed").exists());
+    // 外部目录没有暂存标记，不能因一份孤立记录而被移除。
+    fs::create_dir_all(pending.join("自定义名称")).unwrap();
+    assert!(recover_directories(&root).is_err());
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
+    assert!(pending.join("自定义名称").is_dir());
+    fs::remove_dir_all(base).unwrap();
+}

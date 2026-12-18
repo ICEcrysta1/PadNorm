@@ -20,6 +20,78 @@ const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
 const SECOND_GUID: &str = "00000000-0000-4000-8000-000000000001";
 
 #[test]
+fn startup_recovers_interrupted_plugin_installs() {
+    use std::io::BufRead;
+    use std::io::Read;
+    use std::io::Write;
+    use std::process::Stdio;
+
+    const CHILD: &str = "PADNORM_TEST_INTERRUPTED_INSTALL";
+    if let Some(path) = std::env::var_os(CHILD) {
+        replace_directory(
+            Path::new(&path),
+            |staged| fs::write(staged.join("main.lua"), "new"),
+            || {
+                // 通知父进程在目录已切换、校验尚未完成时强制终止本进程。
+                writeln!(io::stdout(), "switched")?;
+                io::stdin().read_exact(&mut [0])
+            },
+        )
+        .unwrap();
+        return;
+    }
+    let library = std::env::temp_dir().join(format!("padnorm-interrupt-{}", std::process::id()));
+    fs::create_dir(&library).unwrap();
+    for (source, guid) in [
+        (PluginSource::Offline, GUID),
+        (PluginSource::Online, SECOND_GUID),
+    ] {
+        let target = library.join(source.folder()).join("自定义目录");
+        for update in [false, true] {
+            if update {
+                fs::create_dir_all(&target).unwrap();
+                fs::write(target.join("main.lua"), "old").unwrap();
+                fs::write(
+                    target.join("manifest.yaml"),
+                    format!(
+                        "id: example\nguid: {guid}\nname: {{en: Example}}\nfiles: [main.lua]\n"
+                    ),
+                )
+                .unwrap();
+            }
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "plugins::manager::tests::startup_recovers_interrupted_plugin_installs",
+                    "--nocapture",
+                ])
+                .env(CHILD, &target)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped());
+            let mut child = padnorm_platform::process::background(&mut command)
+                .spawn()
+                .unwrap();
+            let mut output = io::BufReader::new(child.stdout.take().unwrap()).lines();
+            assert!(output.any(|line| line.unwrap().ends_with("switched")));
+            assert_eq!(fs::read(target.join("main.lua")).unwrap(), b"new");
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let restarted = Registry::load(&library).unwrap();
+            if update {
+                assert_eq!(fs::read(target.join("main.lua")).unwrap(), b"old");
+                let entry = restarted.installed(source, guid).unwrap();
+                assert_eq!(entry.directory, target);
+                assert!(entry.is_registered());
+            } else {
+                assert!(!target.exists());
+            }
+        }
+    }
+    fs::remove_dir_all(library).unwrap();
+}
+
+#[test]
 fn local_install_preferences_refresh_and_uninstall() {
     if std::env::var_os("PADNORM_TEST_MANAGEMENT_CHILD").is_some() {
         let root = std::env::current_exe()
@@ -109,6 +181,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         };
         assert!(std::sync::Arc::ptr_eq(&snapshot, &installed));
         let installed_directory = &installed.entries()[0].directory;
+        assert!(local_install(installed_directory).is_err());
         assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
         assert!(installed_directory.join("manifest.yaml").is_file());
         assert!(installed_directory.join("main.lua").is_file());
@@ -499,8 +572,8 @@ fn local_install_preferences_refresh_and_uninstall() {
             .unwrap();
         assert!(local_install(&source).is_err());
         drop(commands);
-        // 五次本地覆盖尝试、三次在线更新和三次卸载。身份或来源冲突不应停进程。
-        assert_eq!(stopped.join().unwrap(), 11);
+        // 四次本地覆盖、三次在线更新和三次卸载。暂存失败和身份冲突不应停进程。
+        assert_eq!(stopped.join().unwrap(), 10);
         assert_eq!(registry().unwrap().entries().len(), 1);
         let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
         external.language = Language::Ja;

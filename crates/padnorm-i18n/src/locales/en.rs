@@ -429,13 +429,12 @@ macro_rules! message {
     (err_plugin_open_file) => { "Failed to open plugin file: {error}" };
     (err_plugin_source_conflict) => { "Local and online plugins with the same GUID cannot replace each other" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };
-    (err_plugin_backup_exists) => { "An old plugin backup remains. Check the previous update first" };
     (err_plugin_stop_interrupted) => { "Communication interrupted while stopping the plugin" };
     (err_plugin_select_manifest) => { "Select manifest.yaml inside the plugin directory" };
     (err_plugin_file_directory) => { "Plugin file has no parent directory" };
     (err_plugin_missing_main) => { "Plugin must declare main.lua in files" };
     (err_plugin_id_conflict) => { "Cannot replace the installed plugin. The GUID matches but the plugin IDs differ" };
-    (err_plugin_contains_library) => { "Cannot install a directory containing the application's plugin library" };
+    (err_plugin_directory_overlap) => { "The source folder cannot contain the plugin library or be inside the plugin folder being replaced" };
     (err_plugin_regular_file) => { "Declared plugin entry must be a regular file: {file}" };
     (err_plugin_install_registration) => { "Installed plugin declaration could not be registered. Check existing plugins" };
     (err_plugin_not_listed) => { "Plugin is no longer in the local list" };

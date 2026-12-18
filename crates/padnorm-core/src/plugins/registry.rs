@@ -289,8 +289,11 @@ impl ButtonTarget {
 }
 
 impl Registry {
-    /// 仅扫描 offline 和 online 下的直属插件目录。
+    /// 首次扫描前恢复未完成的目录替换，安装中的校验直接调用 reload。
     pub fn load(directory: &Path) -> io::Result<Self> {
+        for source in PluginSource::ALL {
+            fs_kit::recover_directories(&directory.join(source.folder()))?;
+        }
         Self::default().reload(directory, None)
     }
 

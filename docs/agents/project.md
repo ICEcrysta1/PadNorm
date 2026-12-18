@@ -30,14 +30,15 @@ PadNorm/
 │   ├── padnorm-theme/                  与 padnorm-core 并列的主题库，供 GUI、TUI 等前端复用，Rust 导入名 padnorm_theme
 │   │   ├── Cargo.toml                  主题包元信息，仅依赖 padnorm-plugin-api
 │   │   └── src/lib.rs                  RGB 通道配色、语义圆角、动效时长与缓动曲线、默认字号与行高及字体族名，合并插件配色、圆角、动效及字体族覆盖
-│   ├── fs-kit/                         仅依赖标准库的文件与等待工具，原生目录通知由调用方提供
+│   ├── fs-kit/                         仅依赖标准库的文件、目录替换与等待工具，原生目录通知由调用方提供
 │   │   ├── Cargo.toml                  独立包元信息
-│   │   ├── src/lib.rs                  导出文件操作、监视、等待和结构化错误
+│   │   ├── src/lib.rs                  导出文件操作、目录替换与恢复、监视、等待和结构化错误
+│   │   ├── src/directory.rs            同卷目录暂存、跨进程互斥、提交与中断回滚
 │   │   ├── src/io.rs                   文本与字节读取、缺失时排他创建默认文本、同目录替换、流式写入、配置读改写和修复写回、校验目标后按内容复制产物
 │   │   ├── src/paths.rs                可移植相对路径、目录边界、链接及 Windows 重解析点校验
 │   │   ├── src/wait.rs                 文件监视、SDL 与 Windows 支持包共用的限时重试、就绪探测、可中断延时和事件等待
 │   │   ├── src/watch.rs                文件和目录监视、字节快照比较、同一快照的 UTF-8 解码、可中断等待及失败重试
-│   │   └── tests/src/                  文件操作、监视循环、探测间隔、截止时间、中断与错误返回测试
+│   │   └── tests/src/                  文件操作、目录替换与中断恢复、监视循环、探测间隔、截止时间、中断与错误返回测试
 │   ├── iced-controls/                 独立的 Iced 控件、SVG 光效及引线路由包，调用方提供内容、样式、消息及可选动画状态
 │   │   ├── src/
 │   │   │   ├── lib.rs                声明职责模块并重导出公开接口
@@ -159,6 +160,7 @@ PadNorm/
 │   ├── viiper_raw/、viiper_raw_linux/  VIIPER Windows DLL 或 Linux 共享库、头文件和缓存签名
 │   └── dist/                           按发布命令示例组装的发行目录
 │       └── plugins/                    运行时插件目录，按来源扫描直属插件目录
+│           ├── .fs-kit/<来源>/         运行时目录替换与启动恢复工作区，不参与插件扫描
 │           ├── offline/                本地安装插件，专属本地管理列表
 │           └── online/                 在线下载插件，专属在线管理列表
 └── .tmp/                               本地临时文件，不入库
@@ -174,11 +176,11 @@ crates/padnorm-core/
 │   │   └── output.rs                   对前端 crate 公开事件及数据，由调用方将出口传给发布方
 │   ├── plugins/
 │   │   ├── mod.rs                      插件模块声明与统一入口
-│   │   ├── registry.rs                 按来源扫描插件、校验 GUID 和控件 ID、识别冲突、复用未替换的清单实例并生成分类索引
+│   │   ├── registry.rs                 首次扫描前恢复未完成的目录替换、按来源扫描插件、校验 GUID 和控件 ID、识别冲突、复用未替换的清单实例并生成分类索引
 │   │   ├── preferences.rs              按 GUID 读取插件偏好，逐项恢复配置值，无法确认启停状态时停用受影响插件
 │   │   ├── manifest.rs                 插件清单读取、控件声明枚举、声明校验的字段诊断及相对路径校验
 │   │   ├── protocol.rs                 共享输入快照、主题刷新请求和结果及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、覆盖时核对来源、GUID和插件ID，本地允许任意版本、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、覆盖时核对来源、GUID和插件ID，本地允许任意版本、调用 fs-kit 暂存后停止输入和主题进程、校验注册和保存偏好、目录提交后发布快照及分类卸载
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、输入会话的host.warn及通用host.error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、host.request_theme_update通知及主题值反序列化、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，共用进程通信，分别管理主题刷新通知及输入会话的设备唤醒、警告和语言订阅，维护会话阶段、超时、重算、诊断和回收
@@ -264,7 +266,7 @@ crates/padnorm-core/
         ├── plugins/
         │   ├── registry_test.rs                   测试用内存注册、清单、控件索引、映射保留与资产路径
         │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
-        │   ├── manager_test.rs                    本地与在线安装、覆盖回滚、偏好刷新与卸载子进程
+        │   ├── manager_test.rs                    本地与在线安装、覆盖回滚、强制终止子进程后的启动恢复、偏好刷新与卸载
         │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
         │   ├── repository_test.rs                 清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存
         │   └── runtime_test.rs                    SDK 示例清单、配置与摇杆缩放、主题回调与主动刷新、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
