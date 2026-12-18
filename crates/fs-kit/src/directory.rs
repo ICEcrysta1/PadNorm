@@ -12,7 +12,7 @@ use super::save_file;
 
 const MARKER: &str = ".fs-kit-pending";
 
-/// 恢复成功后，调用方根据后续操作决定是否需要干净的工作区。
+/// 目录替换或恢复成功后的工作区状态。
 #[derive(Debug)]
 pub enum DirectoryRecovery {
     Clean,
@@ -127,15 +127,16 @@ pub fn recover_directories(root: &Path) -> io::Result<DirectoryRecovery> {
 }
 
 /// 在同卷暂存目录中准备内容，切换到 `target` 后执行校验。校验失败或提交前
-/// 进程退出时可通过 [`recover_directories`] 恢复原目录。再次替换前若上次的
-/// 备份仍无法清理，则返回清理错误，不调用 `prepare`。
+/// 进程退出时可通过 [`recover_directories`] 恢复原目录。
+/// 提交成功后返回校验结果和清理状态。清理失败时新目录仍然生效，
+/// 再次替换前若仍无法清理，则返回清理错误，不调用 `prepare`。
 /// 父目录的同级 `.fs-kit/<父目录名>` 由本模块独占，同一父目录的操作互斥。
 /// 新目录顶层的 `.fs-kit-pending` 保留给校验期间的临时标记，提交后移除。
 pub fn replace_directory<T>(
     target: &Path,
     prepare: impl FnOnce(&Path) -> io::Result<()>,
     validate: impl FnOnce() -> io::Result<T>,
-) -> io::Result<T> {
+) -> io::Result<(T, DirectoryRecovery)> {
     let root = target.parent().ok_or(FileError::MissingFilename)?;
     let name = Path::new(target.file_name().ok_or(FileError::MissingFilename)?);
     let work = workspace(root)?;
@@ -172,9 +173,10 @@ pub fn replace_directory<T>(
     })();
     match result {
         Ok(value) => {
-            // 提交已生效，清理失败留待下一次恢复重试。
-            let _ = finish(&pending, &committed);
-            Ok(value)
+            // 重命名已确认提交，即使此时无法读取提交标记，也只影响清理。
+            let cleanup =
+                finish(&pending, &committed).unwrap_or_else(DirectoryRecovery::CleanupPending);
+            Ok((value, cleanup))
         }
         Err(operation) => match recover(root, &work).and_then(DirectoryRecovery::require_clean) {
             Ok(()) => Err(operation),

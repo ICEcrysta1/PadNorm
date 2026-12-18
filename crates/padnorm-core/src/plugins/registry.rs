@@ -168,6 +168,16 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
         .join("plugins"))
 }
 
+pub(super) fn cleanup_warning(root: &Path, status: DirectoryRecovery) -> Option<Text> {
+    let DirectoryRecovery::CleanupPending(error) = status else {
+        return None;
+    };
+    Some(message::message_context(
+        &message::err_plugin_cleanup_directory(),
+        &message::message_context(&root, &to_text(&error)),
+    ))
+}
+
 /// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
     registry_slot()?
@@ -301,12 +311,7 @@ impl Registry {
         let mut warnings = Vec::new();
         for source in PluginSource::ALL {
             let root = directory.join(source.folder());
-            if let DirectoryRecovery::CleanupPending(error) = fs_kit::recover_directories(&root)? {
-                warnings.push(message::message_context(
-                    &message::err_plugin_cleanup_directory(),
-                    &message::message_context(&root, &to_text(&error)),
-                ));
-            }
+            warnings.extend(cleanup_warning(&root, fs_kit::recover_directories(&root)?));
         }
         let mut registry = Self::default().reload(directory, None)?;
         registry.cleanup_warnings = warnings;

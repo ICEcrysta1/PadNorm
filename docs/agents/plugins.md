@@ -104,7 +104,7 @@ PadNorm/
 │           │   ├── preferences.rs              按 GUID 读取启用状态和使用时间，逐项修复全局与局部配置值
 │           │   ├── manifest.rs                 本地与在线清单的映射和主题能力、设备会话需求、声明校验的字段诊断及相对路径校验
 │           │   ├── protocol.rs                 宿主和工作进程间的输入帧、曲线、主题刷新与求值结果、全局配置值与结构化错误，复位判断使用的来源表仅留在宿主
-│           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、覆盖时核对来源、GUID和插件ID，本地允许任意版本、调用 fs-kit 暂存后停止输入和主题进程、校验注册和保存偏好、目录提交后发布快照及分类卸载
+│           │   ├── manager.rs                 EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、覆盖时核对来源、GUID和插件ID，本地允许任意版本、调用 fs-kit 暂存后停止输入和主题进程、校验注册和保存偏好、目录提交后报告清理警告并发布快照、分类卸载
 │           │   ├── repository.rs              固定官方源与第三方源配置、GitHub链接转换、并行获取并逐源发布含可选插件更新时间的YAML索引及保留结果和错误、按GUID、版本及声明地址复用已校验清单、获取预览图标的原始字节、比较点分数字版本、按清单下载资源，经 fs-kit 包写入安装前暂存目录
 │           │   ├── lua.rs                     可信 LuaJIT、输入会话的 host.warn 与通用 host.error、插件模块搜索路径和按 DLL_EXTENSION 选择本地库后缀、host.config 全局值与 input.bindings 局部绑定、稳定的 host.curves 函数和当前曲线、语言变化回调、主题求值和 host.request_theme_update 通知、返回值转换与异步任务取消
 │           │   ├── runtime.rs                 按清单实例保留输入会话与输出并跟随索引变动，通知映射器撤销已退出的会话，替换目录后重建会话，仅对全局配置变化的插件原地重新 Init，分开处理主题刷新通知与输入会话的设备唤醒、警告和语言订阅，维护超时、输入调度、复位、诊断、工作进程连接与回收

@@ -384,7 +384,10 @@ fn install_directory(
     );
     // 目录提交后才发布新快照；回滚完成后再唤醒旧会话。
     match result {
-        Ok(next) => {
+        Ok((next, cleanup)) => {
+            if let Some(warning) = registry::cleanup_warning(&root, cleanup) {
+                output.warning(Category::Plugin, warning);
+            }
             super::publish(next, output)?;
             wake.signal();
             Ok(())

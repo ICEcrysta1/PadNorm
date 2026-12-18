@@ -12,7 +12,10 @@ fn recovers_both_sides_of_the_directory_switch() {
     recover_directories(&root).unwrap();
     assert!(!work.exists());
     let stage = |path: &Path| fs::write(path.join("data"), "new");
-    replace_directory(&target, stage, || Ok(())).unwrap();
+    assert!(matches!(
+        replace_directory(&target, stage, || Ok(())).unwrap(),
+        ((), DirectoryRecovery::Clean)
+    ));
     fs::write(target.join("data"), "old").unwrap();
 
     // 旧目录已移走，新目录还在暂存区。
@@ -32,13 +35,17 @@ fn recovers_both_sides_of_the_directory_switch() {
     });
     assert_eq!(failure.unwrap_err().to_string(), "校验未通过");
     assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
-    replace_directory(&target, stage, || Ok(())).unwrap();
-    // 用非空目录稳定复现提交标记删不掉，避免测试依赖系统权限。
-    fs::create_dir_all(pending.join("自定义名称")).unwrap();
+    // 让标记在提交后无法删除，同时验证校验结果和清理状态。
+    let result = replace_directory(&target, stage, || {
+        fs::write(target.join(MARKER).join("busy"), "")?;
+        Ok(42)
+    });
+    assert!(matches!(
+        result.unwrap(),
+        (42, DirectoryRecovery::CleanupPending(_))
+    ));
     let committed = work.join("committed");
-    fs::create_dir(&committed).unwrap();
     let busy = committed.join("busy");
-    fs::write(&busy, "").unwrap();
     assert!(matches!(
         recover_directories(&root).unwrap(),
         DirectoryRecovery::CleanupPending(_)
