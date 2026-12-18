@@ -43,7 +43,8 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 | DualShock4 | DualShock 4 | DualShock 4 |
 | Xbox 360 | Xbox 360 | Xbox 360 |
 | Xbox One S | Xbox One S | Xbox 360 |
-| Nintendo Switch Pro & Nintendo Switch 2 Pro | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
+| Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
+| Nintendo Switch 2 Pro | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
 | Steam Controller (2026) | Steam Controller (2026) | Xbox 360 |
 | D-input 等其他标准映射 | Standard Gamepad | Xbox 360 |
 
