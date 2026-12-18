@@ -12,6 +12,7 @@ use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use fs_kit::DirectoryRecovery;
 use fs_kit::checked_target;
 use fs_kit::read_text;
 use padnorm_message::Text;
@@ -32,6 +33,8 @@ use super::manifest::validate_manifest;
 use super::preferences::Preference;
 use super::preferences::with_preferences;
 use crate::integrations::errors::to_text;
+#[cfg(padnorm_desktop)]
+use crate::integrations::output::Category;
 #[cfg(padnorm_desktop)]
 use crate::integrations::output::Event;
 #[cfg(padnorm_desktop)]
@@ -83,6 +86,9 @@ pub struct Diagnostic {
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
     entries: Vec<PluginEntry>,
+    cleanup_warnings: Vec<Text>,
+    // 目录操作串行，切换中或回滚未完成的插件不能启动。此状态不写入用户偏好。
+    pub(super) suspended: Option<String>,
     installed: BTreeMap<PluginSource, BTreeMap<String, usize>>,
     pub(super) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
@@ -164,6 +170,16 @@ pub(crate) fn directory() -> io::Result<PathBuf> {
         .join("plugins"))
 }
 
+pub(super) fn cleanup_warning(root: &Path, status: DirectoryRecovery) -> Option<Text> {
+    let DirectoryRecovery::CleanupPending(error) = status else {
+        return None;
+    };
+    Some(message::message_context(
+        &message::err_plugin_cleanup_directory(),
+        &message::message_context(&root, &to_text(&error)),
+    ))
+}
+
 /// 首次调用在后台或设备线程加载；管理操作完成后统一发布新快照。
 pub fn registry() -> io::Result<Arc<Registry>> {
     registry_slot()?
@@ -198,6 +214,9 @@ pub(crate) fn publish_current(output: &Output) -> io::Result<()> {
         .read()
         .map_err(|error| invalid(error.to_string()))?
         .clone();
+    for warning in &registry.cleanup_warnings {
+        output.warning(Category::Plugin, warning.clone());
+    }
     output.emit(Event::PluginRegistry(registry));
     Ok(())
 }
@@ -289,9 +308,20 @@ impl ButtonTarget {
 }
 
 impl Registry {
-    /// 仅扫描 offline 和 online 下的直属插件目录。
+    /// 首次扫描前恢复未完成的目录替换，安装中的校验直接调用 reload。
     pub fn load(directory: &Path) -> io::Result<Self> {
-        Self::default().reload(directory, None)
+        Self::default().recover(directory)
+    }
+
+    pub(super) fn recover(&self, directory: &Path) -> io::Result<Self> {
+        let mut warnings = Vec::new();
+        for source in PluginSource::ALL {
+            let root = directory.join(source.folder());
+            warnings.extend(cleanup_warning(&root, fs_kit::recover_directories(&root)?));
+        }
+        let mut registry = self.reload(directory, None)?;
+        registry.cleanup_warnings = warnings;
+        Ok(registry)
     }
 
     /// 已替换的目录按冷启动规则参与注册，其他目录保留原有 GUID 归属。
@@ -495,8 +525,17 @@ impl Registry {
             })
     }
 
+    #[cfg(padnorm_desktop)]
+    pub(crate) fn suspend_directory(self: &mut Arc<Self>, directory: &Path) {
+        if let Some(index) = self.directories.iter().position(|path| path == directory) {
+            let guid = self.manifests[index].guid.clone();
+            Arc::make_mut(self).suspended = Some(guid);
+        }
+    }
+
     pub(crate) fn enabled(&self, guid: &str) -> bool {
-        self.preferences.get(guid).is_none_or(|item| item.enabled)
+        self.suspended.as_deref() != Some(guid)
+            && self.preferences.get(guid).is_none_or(|item| item.enabled)
     }
 
     pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {

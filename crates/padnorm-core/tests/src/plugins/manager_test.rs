@@ -12,12 +12,84 @@ use super::*;
 use crate::integrations::output::Event;
 
 fn error_text(error: io::Error) -> String {
-    render_in(Language::ZhHans, &Text::from(error)).into_owned()
+    render_in(Language::ZhHans, &to_text(&error)).into_owned()
 }
 use crate::plugins::preferences::read_preferences;
 
 const GUID: &str = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
 const SECOND_GUID: &str = "00000000-0000-4000-8000-000000000001";
+
+#[test]
+fn startup_recovers_interrupted_plugin_installs() {
+    use std::io::BufRead;
+    use std::io::Read;
+    use std::io::Write;
+    use std::process::Stdio;
+
+    const CHILD: &str = "PADNORM_TEST_INTERRUPTED_INSTALL";
+    if let Some(path) = std::env::var_os(CHILD) {
+        replace_directory(
+            Path::new(&path),
+            |staged| fs::write(staged.join("main.lua"), "new"),
+            || {
+                // 通知父进程在目录已切换、校验尚未完成时强制终止本进程。
+                writeln!(io::stdout(), "switched")?;
+                io::stdin().read_exact(&mut [0])
+            },
+        )
+        .unwrap();
+        return;
+    }
+    let library = std::env::temp_dir().join(format!("padnorm-interrupt-{}", std::process::id()));
+    fs::create_dir(&library).unwrap();
+    for (source, guid) in [
+        (PluginSource::Offline, GUID),
+        (PluginSource::Online, SECOND_GUID),
+    ] {
+        let target = library.join(source.folder()).join("自定义目录");
+        for update in [false, true] {
+            if update {
+                fs::create_dir_all(&target).unwrap();
+                fs::write(target.join("main.lua"), "old").unwrap();
+                fs::write(
+                    target.join("manifest.yaml"),
+                    format!(
+                        "id: example\nguid: {guid}\nname: {{en: Example}}\nfiles: [main.lua]\n"
+                    ),
+                )
+                .unwrap();
+            }
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "plugins::manager::tests::startup_recovers_interrupted_plugin_installs",
+                    "--nocapture",
+                ])
+                .env(CHILD, &target)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped());
+            let mut child = padnorm_platform::process::background(&mut command)
+                .spawn()
+                .unwrap();
+            let mut output = io::BufReader::new(child.stdout.take().unwrap()).lines();
+            assert!(output.any(|line| line.unwrap().ends_with("switched")));
+            assert_eq!(fs::read(target.join("main.lua")).unwrap(), b"new");
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let restarted = Registry::load(&library).unwrap();
+            if update {
+                assert_eq!(fs::read(target.join("main.lua")).unwrap(), b"old");
+                let entry = restarted.installed(source, guid).unwrap();
+                assert_eq!(entry.directory, target);
+                assert!(entry.is_registered());
+            } else {
+                assert!(!target.exists());
+            }
+        }
+    }
+    fs::remove_dir_all(library).unwrap();
+}
 
 #[test]
 fn local_install_preferences_refresh_and_uninstall() {
@@ -33,7 +105,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let manifest = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         fs::write(
                 source.join("manifest.yaml"),
-                format!("{manifest}default_language: fr\nconfig_file: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\nthemes: [{{id: colors, name: {{en: Colors, fr: Couleurs}}}}]\n"),
+                format!("{manifest}version: '0.1.0'\ndefault_language: fr\nconfig_file: settings/options.yaml\nfiles: [main.lua, settings/options.yaml]\nthemes: [{{id: colors, name: {{en: Colors, fr: Couleurs}}}}]\n"),
             )
             .unwrap();
         fs::create_dir(source.join("settings")).unwrap();
@@ -55,7 +127,56 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(source.join("settings/private.yaml"), "不应安装").unwrap();
         let wake = Wake::new().unwrap();
         let (output, events) = Output::capture();
+        let (commands, received) = mpsc::channel();
+        let stopped = std::thread::spawn(move || {
+            let mut stops = 0;
+            for command in received {
+                match command {
+                    crate::mapping::gamepad::Command::PluginsChanged { complete } => {
+                        complete.send(()).unwrap();
+                    }
+                    crate::mapping::gamepad::Command::StopPlugin {
+                        directory,
+                        complete,
+                    } => {
+                        assert!(directory.join("main.lua").is_file());
+                        // 在停机确认与目录切换之间制造冲突，旧目录在备份中，原路径被占用。
+                        if directory.join("block-rollback").exists() {
+                            let mut device = registry().unwrap();
+                            device.suspend_directory(&directory);
+                            assert!(!device.enabled(ONLINE_GUID));
+                            assert!(registry().unwrap().enabled(ONLINE_GUID));
+                            let pending =
+                                super::directory().unwrap().join(".fs-kit/online/pending");
+                            fs::create_dir(&pending).unwrap();
+                            fs::rename(&directory, pending.join(directory.file_name().unwrap()))
+                                .unwrap();
+                            fs::create_dir(&directory).unwrap();
+                        }
+                        complete.send(Ok(())).unwrap();
+                        stops += 1;
+                    }
+                    _ => panic!("只应收到插件管理命令"),
+                }
+            }
+            stops
+        });
+        let local_install =
+            |path: &Path| install(&path.join("manifest.yaml"), &commands, &wake, &output);
+        let online_install =
+            |path: &Path| install_directory(path, PluginSource::Online, &commands, &wake, &output);
+        // 已提交的目录清理不完时，启动应报告警告并继续发布注册表。
+        let committed = directory().unwrap().join(".fs-kit/offline/committed");
+        fs::create_dir_all(&committed).unwrap();
+        let busy = committed.join("busy");
+        fs::write(&busy, "").unwrap();
         crate::plugins::publish_current(&output).unwrap();
+        let Event::Notification(warning) = events.try_recv().unwrap() else {
+            panic!("应报告插件目录清理警告");
+        };
+        assert_eq!(warning.category, Category::Plugin);
+        assert_eq!(warning.level, crate::integrations::output::Level::Warning);
+        fs::remove_file(busy).unwrap();
         let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
             panic!("启动时应发布插件注册表");
         };
@@ -72,18 +193,19 @@ fn local_install_preferences_refresh_and_uninstall() {
                 declared.replace("[main.lua, settings/options.yaml]", files),
             )
             .unwrap();
-            assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
+            assert!(local_install(&source).is_err());
             assert!(registry().unwrap().entries().is_empty());
             assert!(!directory().unwrap().join("offline/source").exists());
         }
         fs::write(source.join("manifest.yaml"), declared).unwrap();
-        install(&source.join("manifest.yaml"), &wake, &output).unwrap();
+        local_install(&source).unwrap();
         let installed = registry().unwrap();
         let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
             panic!("安装后应发布插件注册表");
         };
         assert!(std::sync::Arc::ptr_eq(&snapshot, &installed));
         let installed_directory = &installed.entries()[0].directory;
+        assert!(local_install(installed_directory).is_err());
         assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
         assert!(installed_directory.join("manifest.yaml").is_file());
         assert!(installed_directory.join("main.lua").is_file());
@@ -178,7 +300,6 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert_eq!(registry().unwrap().global_config(GUID), reset);
         let target = installed.button_targets()[0].clone();
-        assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
         let original = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         fs::write(
             source.join("manifest.yaml"),
@@ -187,22 +308,23 @@ fn local_install_preferences_refresh_and_uninstall() {
                 .replace(GUID, "019B6BAE-8FC4-49C9-AEF2-2E392D022E7E"),
         )
         .unwrap();
-        assert!(
-            error_text(install(&source.join("manifest.yaml"), &wake, &output).unwrap_err())
-                .contains("相同 GUID")
-        );
+        assert!(error_text(local_install(&source).unwrap_err()).contains("插件 ID 不同"));
         fs::write(source.join("manifest.yaml"), &original).unwrap();
-        assert!(
-            directory()
-                .unwrap()
-                .join("offline/source/main.lua")
-                .is_file()
-        );
+        let installed_manifest = installed_directory.join("manifest.yaml");
+        assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), original);
+        // 即使快照仍是原插件，也不能覆盖磁盘上已换成另一 ID 的插件。
+        let changed = original.replace("id: local", "id: other");
+        fs::write(&installed_manifest, &changed).unwrap();
+        assert!(error_text(local_install(&source).unwrap_err()).contains("外部修改"));
+        assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), changed);
+        fs::write(&installed_manifest, &original).unwrap();
         let second_source = root.join("second-source");
         fs::create_dir(&second_source).unwrap();
         fs::write(
             second_source.join("manifest.yaml"),
-            original.replace(GUID, SECOND_GUID),
+            original
+                .replace(GUID, SECOND_GUID)
+                .replace("version: '0.1.0'\n", ""),
         )
         .unwrap();
         fs::copy(source.join("main.lua"), second_source.join("main.lua")).unwrap();
@@ -212,35 +334,14 @@ fn local_install_preferences_refresh_and_uninstall() {
             second_source.join("settings/options.yaml"),
         )
         .unwrap();
-        install(&second_source.join("manifest.yaml"), &wake, &output).unwrap();
+        local_install(&second_source).unwrap();
+        // 本地覆盖不要求清单提供版本号。
+        local_install(&second_source).unwrap();
         let both = registry().unwrap();
         assert_eq!(both.manifests().len(), 2);
         assert!(both.manifests().iter().all(|item| item.id == "local"));
         assert_ne!(both.button_targets()[0], both.button_targets()[1]);
         let second_directory = directory().unwrap().join("offline/second-source");
-        let (commands, received) = mpsc::channel();
-        let stopped = std::thread::spawn(move || {
-            let mut remaining = 6;
-            loop {
-                match received.recv().unwrap() {
-                    crate::mapping::gamepad::Command::PluginsChanged { complete } => {
-                        complete.send(()).unwrap();
-                    }
-                    crate::mapping::gamepad::Command::StopPlugin {
-                        directory,
-                        complete,
-                    } => {
-                        assert!(directory.join("main.lua").is_file());
-                        complete.send(Ok(())).unwrap();
-                        remaining -= 1;
-                        if remaining == 0 {
-                            break;
-                        }
-                    }
-                    _ => panic!("只应收到插件管理命令"),
-                }
-            }
-        });
         set_enabled(GUID, true, &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().enabled(GUID));
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
@@ -296,14 +397,45 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(!reloaded.enabled(SECOND_GUID));
         assert_eq!(reloaded.last_used(SECOND_GUID), 0);
         assert!(!reloaded.preferences.contains_key("local"));
-        assert!(
-            error_text(install_downloaded(GUID, &source, &commands, &wake, &output).unwrap_err())
-                .contains("本地")
+        // 另一目录的新版缺少配置文件，复制中途失败应恢复旧脚本和原注册快照。
+        let update = root.join("local-v2");
+        fs::create_dir(&update).unwrap();
+        let newer = original
+            .replace("0.1.0", "0.2.0")
+            .replace(GUID, &GUID.to_ascii_uppercase());
+        fs::write(update.join("manifest.yaml"), &newer).unwrap();
+        fs::write(update.join("main.lua"), "-- v2").unwrap();
+        assert!(local_install(&update).is_err());
+        assert_eq!(
+            fs::read(installed_directory.join("main.lua")).unwrap(),
+            fs::read(source.join("main.lua")).unwrap()
         );
+        assert_eq!(registry().unwrap().manifests(), reloaded.manifests());
+        fs::create_dir(update.join("settings")).unwrap();
+        fs::write(update.join("settings/options.yaml"), declaration).unwrap();
+        local_install(&update).unwrap();
+        let upgraded = registry().unwrap();
+        assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), newer);
+        assert!(!directory().unwrap().join("offline/local-v2").exists());
+        assert!(upgraded.enabled(GUID));
+        assert_eq!(upgraded.last_used(GUID), reloaded.last_used(GUID));
+        assert_eq!(upgraded.global_config(GUID), reset);
+        assert!(target.plugin_index(&upgraded).is_some());
+        // 清单不变也应重载脚本，随后允许用原包降级。
+        fs::write(update.join("main.lua"), "-- hotfix").unwrap();
+        local_install(&update).unwrap();
+        assert_eq!(
+            fs::read_to_string(installed_directory.join("main.lua")).unwrap(),
+            "-- hotfix"
+        );
+        assert!(!registry().unwrap().retains_session(&upgraded, GUID));
+        local_install(&source).unwrap();
+        assert_eq!(registry().unwrap().manifests(), reloaded.manifests());
+        assert!(error_text(online_install(&source).unwrap_err()).contains("本地"));
         const ONLINE_GUID: &str = "00000000-0000-4000-8000-000000000002";
         let online_source = root.join("online-source");
         fs::create_dir(&online_source).unwrap();
-        let online_manifest = format!("{}version: '0.1.0'\n", original.replace(GUID, ONLINE_GUID));
+        let online_manifest = original.replace(GUID, ONLINE_GUID);
         fs::write(online_source.join("manifest.yaml"), &online_manifest).unwrap();
         fs::copy(source.join("main.lua"), online_source.join("main.lua")).unwrap();
         fs::create_dir(online_source.join("settings")).unwrap();
@@ -314,7 +446,8 @@ fn local_install_preferences_refresh_and_uninstall() {
         .unwrap();
         fs::write(online_source.join("debug.log"), "不应安装").unwrap();
         fs::write(online_source.join("settings/private.yaml"), "不应安装").unwrap();
-        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap();
+        online_install(&online_source).unwrap();
+        assert!(error_text(local_install(&online_source).unwrap_err()).contains("跨来源"));
         let online = registry().unwrap();
         let online_entry = online
             .entries()
@@ -377,8 +510,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             &updated_declaration,
         )
         .unwrap();
-        let error =
-            install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap_err();
+        let error = online_install(&online_source).unwrap_err();
         assert!(error_text(error).contains("GUID 重复"));
         assert_eq!(
             fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
@@ -390,9 +522,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let saved_preferences = preferences.with_extension("saved");
         fs::rename(&preferences, &saved_preferences).unwrap();
         fs::create_dir(&preferences).unwrap();
-        assert!(
-            install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).is_err()
-        );
+        assert!(online_install(&online_source).is_err());
         assert_eq!(
             fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
             online_manifest
@@ -400,7 +530,31 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(registry().unwrap().enabled(ONLINE_GUID));
         fs::remove_dir(&preferences).unwrap();
         fs::rename(saved_preferences, &preferences).unwrap();
-        install_downloaded(ONLINE_GUID, &online_source, &commands, &wake, &output).unwrap();
+        fs::write(online_directory.join("block-rollback"), "").unwrap();
+        let error = online_install(&online_source).unwrap_err();
+        assert!(error_text(error).contains("恢复旧插件"));
+        assert!(online_install(&online_source).is_err());
+        assert!(set_enabled(ONLINE_GUID, true, &commands, &wake, &output).is_err());
+        record_usage(vec![GUID.into()], wake.clone(), &output);
+        let blocked = registry().unwrap();
+        let manifest = online_entry.manifest.as_ref().unwrap();
+        assert!(!blocked.needs_session(manifest));
+        assert!(
+            blocked
+                .themes()
+                .all(|(plugin, _)| plugin.guid != ONLINE_GUID)
+        );
+        assert!(blocked.enabled(GUID));
+        assert!(blocked.preferences[ONLINE_GUID].enabled);
+        fs::remove_dir(&online_directory).unwrap();
+        set_enabled(ONLINE_GUID, true, &commands, &wake, &output).unwrap();
+        assert!(registry().unwrap().needs_session(manifest));
+        assert_eq!(
+            fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
+            online_manifest
+        );
+        fs::remove_file(online_directory.join("block-rollback")).unwrap();
+        online_install(&online_source).unwrap();
         let updated = registry().unwrap();
         let restarted = Registry::load(&directory().unwrap()).unwrap();
         assert_eq!(restarted.manifests(), updated.manifests());
@@ -451,12 +605,11 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert_eq!(registry().unwrap().entries().len(), 1);
         assert!(!registry().unwrap().enabled(SECOND_GUID));
         uninstall(&second_directory, &commands, &wake, &output).unwrap();
-        stopped.join().unwrap();
         assert!(registry().unwrap().entries().is_empty());
         assert!(source.join("main.lua").is_file());
         assert!(target.plugin_index(&registry().unwrap()).is_none());
         // 重新安装、控制表重排后，保留在草稿中的引用仍指向原 GUID 和控件 ID。
-        install(&source.join("manifest.yaml"), &wake, &output).unwrap();
+        local_install(&source).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().global_config(GUID), reset);
@@ -465,7 +618,10 @@ fn local_install_preferences_refresh_and_uninstall() {
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",
             )
             .unwrap();
-        assert!(install(&source.join("manifest.yaml"), &wake, &output).is_err());
+        assert!(local_install(&source).is_err());
+        drop(commands);
+        // 四次本地覆盖、四次在线更新和三次卸载。暂存失败和身份冲突不应停进程。
+        assert_eq!(stopped.join().unwrap(), 11);
         assert_eq!(registry().unwrap().entries().len(), 1);
         let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
         external.language = Language::Ja;

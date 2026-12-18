@@ -1,10 +1,14 @@
-//! 通用文件读写、条件替换、路径校验、变更监视与可中断等待。
+//! 通用文件读写、可恢复的目录替换、路径校验、变更监视与可中断等待。
 
+mod directory;
 mod io;
 mod paths;
 pub mod wait;
 pub mod watch;
 
+pub use directory::DirectoryRecovery;
+pub use directory::recover_directories;
+pub use directory::replace_directory;
 pub use io::FileError;
 pub use io::WriteMode;
 pub use io::copy_if_changed;

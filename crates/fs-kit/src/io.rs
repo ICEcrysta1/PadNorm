@@ -27,6 +27,11 @@ pub enum FileError {
         operation: io::Error,
         cleanup: io::Error,
     },
+    /// 目录替换失败，且无法确认原目录已恢复。
+    DirectoryRollback {
+        operation: io::Error,
+        rollback: io::Error,
+    },
 }
 
 impl fmt::Display for FileError {
@@ -40,6 +45,12 @@ impl fmt::Display for FileError {
             Self::Cleanup { operation, cleanup } => {
                 write!(formatter, "{operation}，清理未完成的写入失败（{cleanup}）")
             }
+            Self::DirectoryRollback {
+                operation,
+                rollback,
+            } => {
+                write!(formatter, "{operation}，回滚目录替换失败（{rollback}）")
+            }
         }
     }
 }
@@ -49,6 +60,9 @@ impl std::error::Error for FileError {
         match self {
             Self::Read { source, .. }
             | Self::Cleanup {
+                operation: source, ..
+            }
+            | Self::DirectoryRollback {
                 operation: source, ..
             } => Some(source),
             Self::MissingFilename | Self::Changed => None,
@@ -61,7 +75,9 @@ impl From<FileError> for io::Error {
         let kind = match &error {
             FileError::Read { source, .. } => source.kind(),
             FileError::MissingFilename => io::ErrorKind::InvalidInput,
-            FileError::Changed | FileError::Cleanup { .. } => io::ErrorKind::Other,
+            FileError::Changed
+            | FileError::Cleanup { .. }
+            | FileError::DirectoryRollback { .. } => io::ErrorKind::Other,
         };
         Self::new(kind, error)
     }

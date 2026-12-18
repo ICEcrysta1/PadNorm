@@ -18,7 +18,7 @@ PadNorm 是一个面向 Windows 和 Linux x86_64 桌面的手柄映射工具，�
 - **四层配置**：通过 Shift 切换映射层，并可设置切层后是否继续传递触发输入。
 - **摇杆与扳机调整**：支持死区、响应曲线，摇杆另支持灵敏度、Y 轴反转与圆形边界。
 - **触摸板映射**：每块物理触摸板都能单独选择整板或左右分区，分别设置轻触和按压映射。按压需要设备提供对应的按键。
-- **LuaJIT 插件**：支持按钮、摇杆、扳机和界面主题，可从本地安装，或通过在线仓库安装与更新。
+- **LuaJIT 插件**：支持按钮、摇杆、扳机和界面主题，可从本地文件或在线仓库安装与更新。
 - **多语言界面**：支持简体中文、繁体中文、英语、日语、韩语、法语和德语。
 
 ## 运行要求
@@ -38,19 +38,15 @@ SDL 提供标准输入映射，且系统能定位到实体接口的手柄可以�
 
 | SDL 输入类型 | 映射配置 | 默认虚拟输出 |
 | --- | --- | --- |
-| PS5，设备 ID 为 `054C:0DF2` 或具备左右第二组额外按键 | DualSense Edge | DualSense Edge |
-| 其他 PS5、PS3 | DualSense | DualSense |
-| PS4 | DualShock 4 | DualShock 4 |
+| DualSense Edge | DualSense Edge | DualSense Edge |
+| DualSense5 & DualShock3 | DualSense | DualSense |
+| DualShock4 | DualShock 4 | DualShock 4 |
 | Xbox 360 | Xbox 360 | Xbox 360 |
-| Xbox One | Xbox One S | Xbox 360 |
-| Nintendo Switch Pro，具备 C、GL、GR | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
-| 其他 Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
-| Steam，Valve VID `28DE`、PID `1302` 至 `1305` | Steam Controller (2026) | Xbox 360 |
+| Xbox One S | Xbox One S | Xbox 360 |
+| Nintendo Switch Pro | Nintendo Switch Pro | Nintendo Switch 2 Pro |
+| Nintendo Switch 2 Pro | Nintendo Switch 2 Pro | Nintendo Switch 2 Pro |
+| Steam Controller (2026) | Steam Controller (2026) | Xbox 360 |
 | D-input 等其他标准映射 | Standard Gamepad | Xbox 360 |
-
-Steam Controller (2026) 的双板输入已通过 SDL 虚拟设备测试，实际连接方式和压力读数仍待实机验证。
-
-向 PlayStation 虚拟手柄转发触点时，单板保留原生槽位和整板坐标，双板分别映射到左、右半幅。逻辑分区只影响映射和触点占用。两个虚拟槽按接触先后分配，已有触点保持原槽。换指时先报告抬起，再由等待最久的未占用触点补上。
 
 Windows 接管要求 SDL 在保持 HidHide 隔离期间能够读取实体手柄。重枚举后无法确认隔离或恢复实体输入时，PadNorm 会回滚接管。
 
@@ -76,7 +72,9 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端提供虚拟手�
 
 [LuaJIT 插件 SDK](./docs/plugins/README.md) 提供可安装的[摇杆缩放示例](./docs/plugins/example/manifest.yaml)、编辑器类型提示、接口文档与发布说明。
 
-本地安装时，在插件页面点击“从文件安装”，选择插件的 `manifest.yaml`。通过插件管理器新装的插件默认停用，确认来源可信后再启用。手动放入插件目录且没有偏好记录的插件默认启用。
+本地安装时，在插件页面点击“从文件安装”，选择插件的 `manifest.yaml`。更新时直接选择新包的清单即可。只要本地插件的 `guid` 和 `id` 都匹配，就能升级、同版重装或降级，保留启用状态和用户配置。本地和在线插件不能相互覆盖。
+
+通过插件管理器新装的插件默认停用，手动放入插件目录且没有偏好记录的插件默认启用。安装或覆盖前请确认插件来源可信。
 
 ## 自行编译二进制
 
