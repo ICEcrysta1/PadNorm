@@ -128,6 +128,7 @@ pub fn recover_directories(root: &Path) -> io::Result<DirectoryRecovery> {
 
 /// 在同卷暂存目录中准备内容，切换到 `target` 后执行校验。校验失败或提交前
 /// 进程退出时可通过 [`recover_directories`] 恢复原目录。
+/// 回滚未完成时返回包含 [`FileError::DirectoryRollback`] 的错误，恢复成功前不能使用目标目录。
 /// 提交成功后返回校验结果和清理状态。清理失败时新目录仍然生效，
 /// 再次替换前若仍无法清理，则返回清理错误，不调用 `prepare`。
 /// 父目录的同级 `.fs-kit/<父目录名>` 由本模块独占，同一父目录的操作互斥。
@@ -180,7 +181,11 @@ pub fn replace_directory<T>(
         }
         Err(operation) => match recover(root, &work).and_then(DirectoryRecovery::require_clean) {
             Ok(()) => Err(operation),
-            Err(cleanup) => Err(FileError::Cleanup { operation, cleanup }.into()),
+            Err(rollback) => Err(FileError::DirectoryRollback {
+                operation,
+                rollback,
+            }
+            .into()),
         },
     }
 }

@@ -4,12 +4,14 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use fs_kit::FileError;
 use fs_kit::checked_target;
 use fs_kit::read_text;
 use fs_kit::replace_directory;
@@ -88,7 +90,10 @@ pub fn set_enabled(
     output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
-    let registry = (*registry()?).clone();
+    let mut registry = (*registry()?).clone();
+    if enabled && registry.suspended.as_deref() == Some(guid) {
+        registry = registry.recover(&directory()?)?;
+    }
     if !registry.manifests.iter().any(|item| item.guid == guid) {
         return Err(io::Error::other(message::err_plugin_invalid_manifest()));
     }
@@ -286,7 +291,23 @@ fn read_manifest(directory: &Path) -> io::Result<Manifest> {
     Ok(manifest)
 }
 
-/// 同来源、同 GUID 且声明 ID 一致才可替换，失败时恢复旧目录和快照。
+// 安装和卸载都会重新扫描两个来源，不能把尚未回滚的目录当作有效插件。
+fn registry_for_directory_change(
+    library: &Path,
+    wake: &Wake,
+    output: &Output,
+) -> io::Result<Arc<Registry>> {
+    let current = registry()?;
+    if current.suspended.is_none() {
+        return Ok(current);
+    }
+    let restored = with_preferences(current.recover(library)?)?;
+    super::publish(restored, output)?;
+    wake.signal();
+    registry()
+}
+
+/// 同来源、同 GUID 且声明 ID 一致才可替换，回滚成功后才能恢复旧会话。
 fn install_directory(
     source: &Path,
     origin: PluginSource,
@@ -300,7 +321,8 @@ fn install_directory(
     if !manifest.files.iter().any(|file| file == "main.lua") {
         return Err(io::Error::other(message::err_plugin_missing_main()));
     }
-    let current = registry()?;
+    let library = directory()?;
+    let current = registry_for_directory_change(&library, wake, output)?;
     let guid = &manifest.guid;
     if PluginSource::ALL
         .into_iter()
@@ -308,7 +330,6 @@ fn install_directory(
     {
         return Err(io::Error::other(message::err_plugin_source_conflict()));
     }
-    let library = directory()?;
     let root = checked_target(Some(&library), Path::new(origin.folder()))?;
     fs::create_dir_all(&root)?;
     let canonical_source = source.canonicalize()?;
@@ -382,7 +403,6 @@ fn install_directory(
             })
         },
     );
-    // 目录提交后才发布新快照；回滚完成后再唤醒旧会话。
     match result {
         Ok((next, cleanup)) => {
             if let Some(warning) = registry::cleanup_warning(&root, cleanup) {
@@ -392,11 +412,23 @@ fn install_directory(
             wake.signal();
             Ok(())
         }
-        Err(error) if stopped => {
-            let restore = super::publish((*current).clone(), output).map(|_| wake.signal());
+        Err(error) => {
+            let pending = matches!(
+                error
+                    .get_ref()
+                    .and_then(|inner| inner.downcast_ref::<FileError>()),
+                Some(FileError::DirectoryRollback { .. })
+            );
+            if !stopped && !pending {
+                return Err(error);
+            }
+            let mut next = (*current).clone();
+            if pending {
+                next.suspended = Some(guid.clone());
+            }
+            let restore = super::publish(next, output).map(|_| wake.signal());
             crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore)
         }
-        Err(error) => Err(error),
     }
 }
 
@@ -430,13 +462,13 @@ pub fn uninstall(
     output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
-    let current = registry()?;
+    let library = directory()?;
+    let current = registry_for_directory_change(&library, wake, output)?;
     let entry = current
         .entries()
         .iter()
         .find(|entry| entry.directory == path)
         .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;
-    let library = directory()?;
     let (root, relative) =
         installed_directory(entry, &library, message::err_plugin_uninstall_directory)?;
     stop_plugin(path, commands, wake)?;

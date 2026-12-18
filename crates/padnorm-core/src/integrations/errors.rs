@@ -73,6 +73,14 @@ fn file_error(error: &FileError) -> Text {
             &message::err_cleanup_write(),
             &to_text(cleanup),
         ),
+        FileError::DirectoryRollback {
+            operation,
+            rollback,
+        } => message::err_cleanup(
+            &to_text(operation),
+            &message::err_plugin_restore(),
+            &to_text(rollback),
+        ),
     }
 }
 

@@ -302,6 +302,8 @@ impl Runtime {
                 directory,
                 complete,
             } => {
+                // 目录切换期间手柄可能重连，设备线程在收到下一份快照前不能重启该插件。
+                self.plugin_registry.suspend_directory(&directory);
                 let workers = self
                     .active
                     .as_mut()

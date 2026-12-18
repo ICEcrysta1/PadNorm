@@ -87,6 +87,8 @@ pub struct Diagnostic {
 pub struct Registry {
     entries: Vec<PluginEntry>,
     cleanup_warnings: Vec<Text>,
+    // 目录操作串行，切换中或回滚未完成的插件不能启动。此状态不写入用户偏好。
+    pub(super) suspended: Option<String>,
     installed: BTreeMap<PluginSource, BTreeMap<String, usize>>,
     pub(super) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
@@ -308,12 +310,16 @@ impl ButtonTarget {
 impl Registry {
     /// 首次扫描前恢复未完成的目录替换，安装中的校验直接调用 reload。
     pub fn load(directory: &Path) -> io::Result<Self> {
+        Self::default().recover(directory)
+    }
+
+    pub(super) fn recover(&self, directory: &Path) -> io::Result<Self> {
         let mut warnings = Vec::new();
         for source in PluginSource::ALL {
             let root = directory.join(source.folder());
             warnings.extend(cleanup_warning(&root, fs_kit::recover_directories(&root)?));
         }
-        let mut registry = Self::default().reload(directory, None)?;
+        let mut registry = self.reload(directory, None)?;
         registry.cleanup_warnings = warnings;
         Ok(registry)
     }
@@ -519,8 +525,17 @@ impl Registry {
             })
     }
 
+    #[cfg(padnorm_desktop)]
+    pub(crate) fn suspend_directory(self: &mut Arc<Self>, directory: &Path) {
+        if let Some(index) = self.directories.iter().position(|path| path == directory) {
+            let guid = self.manifests[index].guid.clone();
+            Arc::make_mut(self).suspended = Some(guid);
+        }
+    }
+
     pub(crate) fn enabled(&self, guid: &str) -> bool {
-        self.preferences.get(guid).is_none_or(|item| item.enabled)
+        self.suspended.as_deref() != Some(guid)
+            && self.preferences.get(guid).is_none_or(|item| item.enabled)
     }
 
     pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {

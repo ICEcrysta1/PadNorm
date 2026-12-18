@@ -35,6 +35,22 @@ fn recovers_both_sides_of_the_directory_switch() {
     });
     assert_eq!(failure.unwrap_err().to_string(), "校验未通过");
     assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
+    // 校验失败后，新目录无法移回已被占用的暂存路径。
+    let failure = replace_directory(&target, stage, || {
+        fs::create_dir(work.join("new"))?;
+        Err::<(), _>(io::Error::other("校验未通过"))
+    })
+    .unwrap_err();
+    assert!(matches!(
+        failure.get_ref().and_then(|error| error.downcast_ref::<FileError>()),
+        Some(FileError::DirectoryRollback { operation, rollback })
+            if operation.to_string() == "校验未通过" && rollback.kind() == io::ErrorKind::AlreadyExists
+    ));
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
+    fs::remove_dir(work.join("new")).unwrap();
+    recover_directories(&root).unwrap();
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
+
     // 让标记在提交后无法删除，同时验证校验结果和清理状态。
     let result = replace_directory(&target, stage, || {
         fs::write(target.join(MARKER).join("busy"), "")?;

@@ -12,7 +12,7 @@ use super::*;
 use crate::integrations::output::Event;
 
 fn error_text(error: io::Error) -> String {
-    render_in(Language::ZhHans, &Text::from(error)).into_owned()
+    render_in(Language::ZhHans, &to_text(&error)).into_owned()
 }
 use crate::plugins::preferences::read_preferences;
 
@@ -140,6 +140,19 @@ fn local_install_preferences_refresh_and_uninstall() {
                         complete,
                     } => {
                         assert!(directory.join("main.lua").is_file());
+                        // 在停机确认与目录切换之间制造冲突，旧目录在备份中，原路径被占用。
+                        if directory.join("block-rollback").exists() {
+                            let mut device = registry().unwrap();
+                            device.suspend_directory(&directory);
+                            assert!(!device.enabled(ONLINE_GUID));
+                            assert!(registry().unwrap().enabled(ONLINE_GUID));
+                            let pending =
+                                super::directory().unwrap().join(".fs-kit/online/pending");
+                            fs::create_dir(&pending).unwrap();
+                            fs::rename(&directory, pending.join(directory.file_name().unwrap()))
+                                .unwrap();
+                            fs::create_dir(&directory).unwrap();
+                        }
                         complete.send(Ok(())).unwrap();
                         stops += 1;
                     }
@@ -517,6 +530,30 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(registry().unwrap().enabled(ONLINE_GUID));
         fs::remove_dir(&preferences).unwrap();
         fs::rename(saved_preferences, &preferences).unwrap();
+        fs::write(online_directory.join("block-rollback"), "").unwrap();
+        let error = online_install(&online_source).unwrap_err();
+        assert!(error_text(error).contains("恢复旧插件"));
+        assert!(online_install(&online_source).is_err());
+        assert!(set_enabled(ONLINE_GUID, true, &commands, &wake, &output).is_err());
+        record_usage(vec![GUID.into()], wake.clone(), &output);
+        let blocked = registry().unwrap();
+        let manifest = online_entry.manifest.as_ref().unwrap();
+        assert!(!blocked.needs_session(manifest));
+        assert!(
+            blocked
+                .themes()
+                .all(|(plugin, _)| plugin.guid != ONLINE_GUID)
+        );
+        assert!(blocked.enabled(GUID));
+        assert!(blocked.preferences[ONLINE_GUID].enabled);
+        fs::remove_dir(&online_directory).unwrap();
+        set_enabled(ONLINE_GUID, true, &commands, &wake, &output).unwrap();
+        assert!(registry().unwrap().needs_session(manifest));
+        assert_eq!(
+            fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
+            online_manifest
+        );
+        fs::remove_file(online_directory.join("block-rollback")).unwrap();
         online_install(&online_source).unwrap();
         let updated = registry().unwrap();
         let restarted = Registry::load(&directory().unwrap()).unwrap();
@@ -583,8 +620,8 @@ fn local_install_preferences_refresh_and_uninstall() {
             .unwrap();
         assert!(local_install(&source).is_err());
         drop(commands);
-        // 四次本地覆盖、三次在线更新和三次卸载。暂存失败和身份冲突不应停进程。
-        assert_eq!(stopped.join().unwrap(), 10);
+        // 四次本地覆盖、四次在线更新和三次卸载。暂存失败和身份冲突不应停进程。
+        assert_eq!(stopped.join().unwrap(), 11);
         assert_eq!(registry().unwrap().entries().len(), 1);
         let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
         external.language = Language::Ja;
