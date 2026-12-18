@@ -427,14 +427,14 @@ macro_rules! message {
     (err_plugin_manifest_filter) => { "プラグイン宣言 (manifest.yaml)" };
     (err_plugin_manifest_title) => { "プラグインの manifest.yaml を選択" };
     (err_plugin_open_file) => { "プラグインファイルを開けません：{error}" };
-    (err_plugin_offline_guid) => { "この GUID はローカルにインストール済みです。オンライン版の前にローカルプラグインから削除してください" };
+    (err_plugin_source_conflict) => { "同じ GUID のローカルプラグインとオンラインプラグインは相互に上書きできません" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };
     (err_plugin_backup_exists) => { "以前のプラグインのバックアップが残っています。前回の更新結果を確認してください" };
     (err_plugin_stop_interrupted) => { "プラグインの停止中に通信が切断されました" };
     (err_plugin_select_manifest) => { "プラグインディレクトリ内の manifest.yaml を選択してください" };
     (err_plugin_file_directory) => { "プラグインファイルに親ディレクトリがありません" };
     (err_plugin_missing_main) => { "プラグインは files に main.lua を宣言してください" };
-    (err_plugin_already_installed) => { "同じ GUID のプラグインがインストール済みです。先に削除してください" };
+    (err_plugin_id_conflict) => { "GUID は同じですが、プラグイン ID が異なるため上書きできません" };
     (err_plugin_contains_library) => { "アプリのプラグインライブラリを含むディレクトリはインストールできません" };
     (err_plugin_regular_file) => { "プラグインの宣言項目は通常のファイルにしてください：{file}" };
     (err_plugin_install_registration) => { "インストールしたプラグインを登録できません。既存のプラグインを確認してください" };

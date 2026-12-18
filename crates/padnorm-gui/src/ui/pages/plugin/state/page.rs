@@ -309,7 +309,7 @@ impl Page {
                         plugins::set_enabled(&id, enabled, &commands, &wake, &output)
                     }
                     Message::Install => match dialog::choose_manifest()? {
-                        Some(path) => plugins::install(&path, &wake, &output),
+                        Some(path) => plugins::install(&path, &commands, &wake, &output),
                         None => Ok(()),
                     },
                     Message::Uninstall(path) => {

@@ -183,13 +183,26 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
     }
 }
 
-/// 安装能力声明文件清单中的 Lua、模块及图片。
-pub fn install(manifest_path: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
-    let _operation = begin_operation()?;
-    install_directory(manifest_path, wake, PluginSource::Offline, None, output)
+/// 从文件安装，同一插件允许覆盖任意版本。
+pub fn install(
+    manifest_path: &Path,
+    commands: &mpsc::Sender<Command>,
+    wake: &Wake,
+    output: &Output,
+) -> io::Result<()> {
+    if manifest_path
+        .file_name()
+        .is_none_or(|name| name != "manifest.yaml")
+    {
+        return Err(io::Error::other(message::err_plugin_select_manifest()));
+    }
+    let source = manifest_path
+        .parent()
+        .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
+    install_directory(source, PluginSource::Offline, commands, wake, output)
 }
 
-/// 下载完成后才进入安装锁；更新时先停止旧进程，失败则恢复旧目录及快照。
+/// 下载完成后才进入安装锁。
 pub fn install_online(
     plugin: &super::repository::Plugin,
     commands: &mpsc::Sender<Command>,
@@ -211,7 +224,7 @@ pub fn install_online(
     let source = scratch.join(&plugin.release().guid);
     let result = (|| {
         super::repository::download(plugin, &source)?;
-        install_downloaded(&plugin.release().guid, &source, commands, wake, output)
+        install_directory(&source, PluginSource::Online, commands, wake, output)
     })();
     let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
         if directory.try_exists()? {
@@ -257,30 +270,65 @@ fn stop_plugin(path: &Path, commands: &mpsc::Sender<Command>, wake: &Wake) -> io
         .map_err(io::Error::other)
 }
 
-fn install_downloaded(
-    guid: &str,
+fn read_manifest(directory: &Path) -> io::Result<Manifest> {
+    let path = checked_target(Some(directory), Path::new("manifest.yaml"))?;
+    let mut manifest: Manifest =
+        serde_saphyr::from_str(&read_text(&path)?).map_err(io::Error::other)?;
+    manifest.guid.make_ascii_lowercase();
+    Ok(manifest)
+}
+
+/// 同来源、同 GUID 且声明 ID 一致才可替换，失败时恢复旧目录和快照。
+fn install_directory(
     source: &Path,
+    origin: PluginSource,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
-    let current = registry()?;
-    if current.installed(PluginSource::Offline, guid).is_some() {
-        return Err(io::Error::other(message::err_plugin_offline_guid()));
+    let manifest = read_manifest(source)?;
+    validate_manifest(&manifest)?;
+    if !manifest.files.iter().any(|file| file == "main.lua") {
+        return Err(io::Error::other(message::err_plugin_missing_main()));
     }
-    let Some(existing) = current.installed(PluginSource::Online, guid) else {
-        return install_directory(
-            &source.join("manifest.yaml"),
+    let current = registry()?;
+    let guid = &manifest.guid;
+    if PluginSource::ALL
+        .into_iter()
+        .any(|other| other != origin && current.installed(other, guid).is_some())
+    {
+        return Err(io::Error::other(message::err_plugin_source_conflict()));
+    }
+    let install = |replacement| {
+        copy_and_register(
+            source,
+            &manifest,
+            origin,
+            replacement,
+            &current,
             wake,
-            PluginSource::Online,
-            None,
             output,
-        );
+        )
     };
+    let Some(existing) = current.installed(origin, guid) else {
+        return install(None);
+    };
+    if existing
+        .manifest
+        .as_ref()
+        .is_none_or(|old| old.id != manifest.id)
+    {
+        return Err(io::Error::other(message::err_plugin_id_conflict()));
+    }
     let library = directory()?;
     let (root, relative) =
         installed_directory(existing, &library, message::err_plugin_update_directory)?;
+    // 扫描后目录可能被手动替换，先核对磁盘上的身份再停止原会话。
+    let installed = read_manifest(&existing.directory)?;
+    if installed.guid != manifest.guid || installed.id != manifest.id {
+        return Err(io::Error::other(message::err_plugin_config_changed()));
+    }
     let backup_name = format!("padnorm-plugin-backup-{guid}");
     let backup = Path::new(&backup_name);
     let backup_path = checked_target(Some(&library), backup)?;
@@ -293,15 +341,8 @@ fn install_downloaded(
         let restore = super::publish((*current).clone(), output).map(|_| wake.signal());
         return crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore);
     }
-    let result = install_directory(
-        &source.join("manifest.yaml"),
-        wake,
-        PluginSource::Online,
-        Some(&existing.directory),
-        output,
-    );
-    if let Err(error) = result {
-        // install_directory 已清理本次失败目录，回滚后才重新唤醒运行时。
+    if let Err(error) = install(Some(&existing.directory)) {
+        // 失败目录已清理，回滚后才重新唤醒运行时。
         let restore = (|| {
             fs::rename(
                 checked_target(Some(&library), backup)?,
@@ -316,38 +357,15 @@ fn install_downloaded(
     fs::remove_dir_all(checked_target(Some(&library), backup)?)
 }
 
-fn install_directory(
-    manifest_path: &Path,
-    wake: &Wake,
+fn copy_and_register(
+    source: &Path,
+    manifest: &Manifest,
     origin: PluginSource,
     replacement: Option<&Path>,
+    current: &Registry,
+    wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
-    if manifest_path
-        .file_name()
-        .is_none_or(|name| name != "manifest.yaml")
-    {
-        return Err(io::Error::other(message::err_plugin_select_manifest()));
-    }
-    let source = manifest_path
-        .parent()
-        .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
-    let manifest_path = checked_target(Some(source), Path::new("manifest.yaml"))?;
-    let mut manifest: Manifest =
-        serde_saphyr::from_str(&read_text(&manifest_path)?).map_err(io::Error::other)?;
-    manifest.guid.make_ascii_lowercase();
-    validate_manifest(&manifest)?;
-    if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(io::Error::other(message::err_plugin_missing_main()));
-    }
-    let current = registry()?;
-    if PluginSource::ALL
-        .into_iter()
-        .filter_map(|source| current.installed(source, &manifest.guid))
-        .any(|entry| replacement != Some(entry.directory.as_path()))
-    {
-        return Err(io::Error::other(message::err_plugin_already_installed()));
-    }
     let library = directory()?;
     let root = checked_target(Some(&library), Path::new(origin.folder()))?;
     fs::create_dir_all(&root)?;
@@ -391,9 +409,15 @@ fn install_directory(
                 &manifest.guid,
             )));
         }
+        if installed.manifest.as_deref() != Some(manifest) {
+            return Err(io::Error::other(message::err_plugin_config_changed()));
+        }
         save(next, wake, output, |registry| {
             if replacement.is_none() {
-                let preference = registry.preferences.entry(manifest.guid).or_default();
+                let preference = registry
+                    .preferences
+                    .entry(manifest.guid.clone())
+                    .or_default();
                 preference.enabled = false;
                 preference.last_used = 0;
             }

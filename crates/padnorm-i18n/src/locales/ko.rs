@@ -427,14 +427,14 @@ macro_rules! message {
     (err_plugin_manifest_filter) => { "플러그인 매니페스트 (manifest.yaml)" };
     (err_plugin_manifest_title) => { "플러그인의 manifest.yaml 선택" };
     (err_plugin_open_file) => { "플러그인 파일 열기 실패: {error}" };
-    (err_plugin_offline_guid) => { "이 GUID는 이미 로컬에 설치되어 있습니다. 온라인 설치 전에 로컬 플러그인에서 제거하세요" };
+    (err_plugin_source_conflict) => { "GUID가 같은 로컬 플러그인과 온라인 플러그인은 서로 덮어쓸 수 없습니다" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
     (err_plugin_backup_exists) => { "이전 플러그인 백업이 남아 있습니다. 이전 업데이트 결과를 먼저 확인하세요" };
     (err_plugin_stop_interrupted) => { "플러그인 중지 중 통신이 끊겼습니다" };
     (err_plugin_select_manifest) => { "플러그인 디렉터리 내부의 manifest.yaml을 선택하세요" };
     (err_plugin_file_directory) => { "플러그인 파일에 상위 디렉터리가 없습니다" };
     (err_plugin_missing_main) => { "플러그인은 files에 main.lua를 선언해야 합니다" };
-    (err_plugin_already_installed) => { "같은 GUID의 플러그인이 설치되어 있습니다. 먼저 제거하세요" };
+    (err_plugin_id_conflict) => { "GUID는 같지만 플러그인 ID가 달라 덮어쓸 수 없습니다" };
     (err_plugin_contains_library) => { "앱의 플러그인 라이브러리를 포함한 디렉터리는 설치할 수 없습니다" };
     (err_plugin_regular_file) => { "선언된 플러그인 항목은 일반 파일이어야 합니다: {file}" };
     (err_plugin_install_registration) => { "설치한 플러그인 선언을 등록할 수 없습니다. 기존 플러그인을 확인하세요" };

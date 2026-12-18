@@ -178,7 +178,7 @@ crates/padnorm-core/
 │   │   ├── preferences.rs              按 GUID 读取插件偏好，逐项恢复配置值，无法确认启停状态时停用受影响插件
 │   │   ├── manifest.rs                 插件清单读取、控件声明枚举、声明校验的字段诊断及相对路径校验
 │   │   ├── protocol.rs                 共享输入快照、主题刷新请求和结果及宿主与子进程的消息收发，私有协议传递结构化宿主错误
-│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、拒绝跨来源覆盖、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
+│   │   ├── manager.rs                  EXE同级config/plugins.yaml按GUID保存启停、使用时间及全局配置覆盖值并发布、损坏偏好抢救可识别条目（与settings/profile一视同仁、落盘失败重读区分并发修改与I/O故障并以磁盘真实内容为基线）、安装目录的配置仅提供声明及默认值、offline与online统一仅复制manifest及files清单、覆盖时核对来源、GUID和插件ID，本地允许任意版本、替换目录前停止输入和主题进程、分类卸载及更新回滚和列表刷新
 │   │   ├── repository.rs               固定官方源与第三方源配置、第三方源按url三方合并（草稿改过优先、外部其它改动保留）、并行获取多语言YAML索引并记录独立错误和成功时间、逐项校验并复用清单、获取预览图标的原始字节、比较点分数字版本、按manifest相对files列表下载且不绑定服务器
 │   │   ├── lua.rs                      可信LuaJIT、输入会话的host.warn及通用host.error、通过平台文件系统接口传递插件目录和模块搜索路径、host.config全局值与逻辑控件config局部值、Init建立稳定host.curves函数、Process更新当前曲线数据、host.language与可选language_changed回调、独立theme回调、host.request_theme_update通知及主题值反序列化、返回值转换与异步任务取消
 │   │   ├── runtime.rs                  依据已注册清单实例复用工作进程、输入、输出与失败状态，共用进程通信，分别管理主题刷新通知及输入会话的设备唤醒、警告和语言订阅，维护会话阶段、超时、重算、诊断和回收
@@ -264,7 +264,7 @@ crates/padnorm-core/
         ├── plugins/
         │   ├── registry_test.rs                   测试用内存注册、清单、控件索引、映射保留与资产路径
         │   ├── lua_test.rs                        外置JIT模块、FFI、异步任务与复位，提供模拟同步阻塞和获取子进程 PID 的 Lua 测试入口
-        │   ├── manager_test.rs                    本地安装、偏好刷新与卸载子进程
+        │   ├── manager_test.rs                    本地与在线安装、覆盖回滚、偏好刷新与卸载子进程
         │   ├── preferences_test.rs                损坏偏好的可识别条目恢复
         │   ├── repository_test.rs                 清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存
         │   └── runtime_test.rs                    SDK 示例清单、配置与摇杆缩放、主题回调与主动刷新、语言热更新、worker重用、进程回收及JIT超限，通过平台夹具独立确认进程退出
@@ -315,7 +315,7 @@ crates/padnorm-gui/
 │   │   │   │   ├── state/
 │   │   │   │   │   ├── mod.rs          状态与消息模块声明及导出
 │   │   │   │   │   ├── message.rs      页面操作与后台结果消息
-│   │   │   │   │   └── page.rs         插件快照、配置草稿、按目录区分同 GUID 副本、选区、图标、安装启停卸载和在线更新
+│   │   │   │   │   └── page.rs         插件快照、配置草稿、按目录区分同 GUID 副本、选区、图标、安装启停卸载及本地与在线更新
 │   │   │   │   └── view/
 │   │   │   │       ├── mod.rs          插件视图模块声明
 │   │   │   │       ├── layout.rs       插件页切换、标题区与列表布局
