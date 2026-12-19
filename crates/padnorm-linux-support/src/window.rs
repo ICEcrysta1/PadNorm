@@ -5,7 +5,7 @@ use std::io;
 use raw_window_handle::HasWindowHandle;
 use raw_window_handle::RawWindowHandle;
 
-pub const TITLEBAR_HEIGHT: f32 = 0.0;
+pub const TITLEBAR_HEIGHT: f32 = 40.0;
 pub const CLIENT_TITLEBAR: bool = false;
 pub const DECORATIONS: bool = true;
 

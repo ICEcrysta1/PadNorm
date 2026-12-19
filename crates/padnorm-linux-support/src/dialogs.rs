@@ -1,4 +1,4 @@
-//! Linux 桌面文件选择和导出路径确认。
+//! Linux 桌面文件选择、导出路径确认与系统默认浏览器。
 
 use std::ffi::OsString;
 use std::io;
@@ -6,6 +6,15 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
+
+pub fn open_url(url: &str) -> io::Result<()> {
+    let status = Command::new("xdg-open").arg(url).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(status.to_string()))
+    }
+}
 
 pub struct Filter<'a> {
     pub label: &'a str,

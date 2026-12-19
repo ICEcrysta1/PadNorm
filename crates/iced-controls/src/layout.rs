@@ -71,6 +71,48 @@ pub fn panel<'a, Message: 'a>(
         })
 }
 
+/// 展开状态由调用方持有。标题与尾部操作分别接收点击，折叠时不构建内容。
+pub fn collapsible<'a, Message: Clone + 'a>(
+    palette: impl Into<Style>,
+    title: impl Into<Cow<'a, str>>,
+    expanded: bool,
+    on_toggle: Message,
+    action: Option<Element<'a, Message>>,
+    content: impl FnOnce() -> Element<'a, Message>,
+) -> Column<'a, Message> {
+    let palette = palette.into();
+    let dim = palette.dimensions;
+    let arrow = palette.section_arrow.map(|svg| {
+        let angle = if expanded {
+            0.0
+        } else {
+            -std::f32::consts::FRAC_PI_2
+        };
+        crate::graphics::operation_icon(svg, dim.section_arrow_size, palette.text)
+            .aligned_rotation(Radians(angle))
+    });
+    let heading = crate::button::view(
+        palette,
+        row![label(palette, title).color_maybe(None::<Color>), arrow]
+            .height(Fill)
+            .spacing(dim.section_arrow_spacing)
+            .align_y(Center),
+        crate::button::Tone::Text,
+    )
+    .width(Fill)
+    .height(dim.control_height)
+    .padding(dim.section_padding)
+    .on_press(on_toggle);
+    let section = column![row![heading, action].align_y(Center)]
+        .spacing(dim.section_spacing)
+        .width(Fill);
+    if expanded {
+        section.push(content())
+    } else {
+        section
+    }
+}
+
 /// 设备与插件列表共用左侧选中标记，标记随内容高度变化。
 pub fn list_entry<'a, Message: 'a>(
     palette: impl Into<Style>,

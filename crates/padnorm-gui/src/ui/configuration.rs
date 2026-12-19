@@ -137,7 +137,7 @@ pub(in crate::ui) struct WindowLayout {
 impl Default for WindowLayout {
     fn default() -> Self {
         Self {
-            left_width: 280.0,
+            left_width: 256.0,
             main_width: 680.0,
             right_width: 440.0,
             height: 720.0,

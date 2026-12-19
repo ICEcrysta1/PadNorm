@@ -58,14 +58,14 @@ use super::pages::setting;
 use super::theme::Palette;
 use super::titlebar;
 
-const BODY_PADDING: f32 = 4.0;
+const BODY_PADDING: f32 = 8.0;
 const PANE_SPACING: f32 = 4.0;
 const MIN_LEFT_WIDTH: f32 = 220.0;
 const MIN_MAIN_WIDTH: f32 = 468.0;
 const MIN_RIGHT_WIDTH: f32 = 340.0;
 const MIN_PANELS_WIDTH: f32 =
     MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH + 2.0 * PANE_SPACING;
-const MIN_WINDOW_SIZE: Size = Size::new(MIN_PANELS_WIDTH + 2.0 * BODY_PADDING, 720.0);
+const MIN_WINDOW_SIZE: Size = Size::new(MIN_PANELS_WIDTH + BODY_PADDING, 720.0);
 
 fn clamp_widths(mut window: WindowLayout) -> WindowLayout {
     for (width, minimum) in [
@@ -91,7 +91,10 @@ pub(super) fn svg_animation_status() -> iced_controls::graphics::AnimationStatus
     let (movement, moving) = padnorm_platform::window::move_state();
     // 任一来源的切换都要留下记录，即使暂停和恢复之间没有重绘。
     iced_controls::graphics::AnimationStatus {
-        background: (background.wrapping_add(movement), background & 1 == 1 || moving),
+        background: (
+            background.wrapping_add(movement),
+            background & 1 == 1 || moving,
+        ),
         resizing: padnorm_platform::window::resize_state(),
     }
 }
@@ -114,43 +117,52 @@ enum Panel {
 #[derive(Clone)]
 struct Panels {
     state: pane_grid::State<Panel>,
-    // 其他配置与设置页共用两栏布局，将主区与属性区合为一块。
-    two_panel_state: pane_grid::State<Panel>,
-    two_panel_split: pane_grid::Split,
-    left_split: pane_grid::Split,
+    // 其他配置与设置页合并主区与属性区，两种布局复用左侧分隔线。
+    merged: pane_grid::State<Panel>,
+    left_split: Option<pane_grid::Split>,
     right_split: pane_grid::Split,
     sidebar_widths: [f32; 2],
 }
 
 impl Panels {
-    #[expect(clippy::expect_used, reason = "只拆分同一布局中刚创建的固定窗格")]
     fn new(window: WindowLayout) -> Self {
         let window = clamp_widths(window);
-        let (mut state, left) = pane_grid::State::new(Panel::Left);
-        let (main, left_split) = state
-            .split(pane_grid::Axis::Vertical, left, Panel::Main)
-            .expect("固定布局中左栏存在");
+        Self::layout(
+            true,
+            [window.left_width.round(), window.right_width],
+            Self::window_size(window).width - BODY_PADDING,
+        )
+    }
+
+    #[expect(clippy::expect_used, reason = "只拆分同一布局中刚创建的固定窗格")]
+    fn layout(visible: bool, [left, right]: [f32; 2], width: f32) -> Self {
+        let (mut state, first) =
+            pane_grid::State::new(if visible { Panel::Left } else { Panel::Main });
+        let (main, left_split) = if visible {
+            let (main, split) = state
+                .split(pane_grid::Axis::Vertical, first, Panel::Main)
+                .expect("固定布局中左栏存在");
+            (main, Some(split))
+        } else {
+            (first, None)
+        };
+        let merged = state.clone();
         let (_, right_split) = state
             .split(pane_grid::Axis::Vertical, main, Panel::Right)
             .expect("固定布局中主页存在");
-        let (mut two_panel_state, two_panel_left) = pane_grid::State::new(Panel::Left);
-        let (_, two_panel_split) = two_panel_state
-            .split(pane_grid::Axis::Vertical, two_panel_left, Panel::Main)
-            .expect("两栏布局中左栏存在");
         let mut panels = Self {
             state,
-            two_panel_state,
-            two_panel_split,
+            merged,
             left_split,
             right_split,
-            sidebar_widths: [window.left_width, window.right_width],
+            sidebar_widths: [left, right],
         };
-        panels.set_widths(
-            window.left_width.round(),
-            window.right_width,
-            Self::window_size(window).width - 2.0 * BODY_PADDING,
-        );
+        panels.set_widths(left, right, width);
         panels
+    }
+
+    fn toggle_sidebar(&mut self, size: Size) {
+        *self = Self::layout(self.left_split.is_none(), self.sidebar_widths, size.width);
     }
 
     fn window_size(window: WindowLayout) -> Size {
@@ -160,7 +172,7 @@ impl Panels {
                 + window.main_width
                 + window.right_width
                 + 2.0 * PANE_SPACING
-                + 2.0 * BODY_PADDING)
+                + BODY_PADDING)
                 .max(MIN_WINDOW_SIZE.width),
             window.height.max(MIN_WINDOW_SIZE.height),
         )
@@ -181,17 +193,31 @@ impl Panels {
             };
             widths[index] = regions[pane].width;
         }
+        // 隐藏只影响当前显示，保存时将临时让给主区的宽度还给左栏。
+        if self.left_split.is_none() {
+            widths[0] = self.sidebar_widths[0];
+            widths[1] -= widths[0] + PANE_SPACING;
+        }
         widths
     }
 
+    fn main_and_right_width(&self, width: f32, left: f32) -> f32 {
+        if self.left_split.is_some() {
+            width - left - PANE_SPACING
+        } else {
+            width
+        }
+    }
+
     fn set_widths(&mut self, left: f32, right: f32, width: f32) {
-        self.state
-            .resize(self.left_split, (left + PANE_SPACING / 2.0) / width);
-        self.two_panel_state
-            .resize(self.two_panel_split, (left + PANE_SPACING / 2.0) / width);
+        if let Some(split) = self.left_split {
+            let ratio = (left + PANE_SPACING / 2.0) / width;
+            self.state.resize(split, ratio);
+            self.merged.resize(split, ratio);
+        }
         self.state.resize(
             self.right_split,
-            1.0 - (right + PANE_SPACING / 2.0) / (width - left - PANE_SPACING),
+            1.0 - (right + PANE_SPACING / 2.0) / self.main_and_right_width(width, left),
         );
         self.sidebar_widths = [left, right];
     }
@@ -216,7 +242,7 @@ impl Panels {
         self.constrain(size);
         let [mut left, mut right] = self.sidebar_widths;
         // 两个边界均限制中心宽度，只调整相邻两区。
-        if event.split == self.left_split {
+        if Some(event.split) == self.left_split {
             left = (size.width * event.ratio - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
@@ -224,7 +250,8 @@ impl Panels {
                     (size.width - right - MIN_MAIN_WIDTH - 2.0 * PANE_SPACING).floor(),
                 );
         } else {
-            right = ((size.width - left - PANE_SPACING) * (1.0 - event.ratio) - PANE_SPACING / 2.0)
+            right = (self.main_and_right_width(size.width, left) * (1.0 - event.ratio)
+                - PANE_SPACING / 2.0)
                 .round()
                 .clamp(
                     MIN_RIGHT_WIDTH,
@@ -278,6 +305,7 @@ enum Message {
     Exit,
     ThemeFrame(u64, Option<window::Screenshot>),
     Titlebar(titlebar::Message),
+    ToggleSidebar,
     LeftSidebar(left::Message),
     MainPage(main::Message),
     Display(Vec<Event>),
@@ -340,7 +368,7 @@ pub(super) fn run(
                     theme_change: None,
                     screen: screen.clone(),
                     panels: panels.clone(),
-                    panels_size: Size::new(size.width - 2.0 * BODY_PADDING, size.height),
+                    panels_size: Size::new(size.width - BODY_PADDING, size.height),
                     height: size.height,
                     directory: directory.clone(),
                     gui_config: loaded_gui.clone(),
@@ -506,6 +534,7 @@ impl Window {
             | Message::LeftSidebar(_)
             | Message::Display(_)
             | Message::GuiConfig(_)
+            | Message::ToggleSidebar
             | Message::Titlebar(_)
                 if self.closing =>
             {
@@ -539,21 +568,44 @@ impl Window {
             }
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
             Message::BackgroundChanged => Task::none(),
+            Message::ToggleSidebar => {
+                self.panels.toggle_sidebar(self.panels_size);
+                Task::none()
+            }
+            Message::LeftSidebar(left::Message::Navigate(page)) => {
+                self.main_page.navigate(page).map(Message::MainPage)
+            }
+            Message::LeftSidebar(left::Message::OpenRepository) => {
+                let output = self.output.clone();
+                super::task::background_task(
+                    Background::Detached,
+                    |_| {
+                        padnorm_platform::dialogs::open_url("https://github.com/ICEcrysta1/PadNorm")
+                    },
+                    move |result| {
+                        if let Err(error) = result {
+                            output.error(Category::App, error);
+                        }
+                    },
+                )
+                .discard()
+            }
             Message::LeftSidebar(message) => {
-                let navigation = if let left::Message::Navigate(page) = &message {
-                    self.main_page.navigate(*page).map(Message::MainPage)
+                let select = matches!(
+                    message,
+                    left::Message::Select(_) | left::Message::SetEnabled(..)
+                );
+                self.left_sidebar.update(message);
+                if select {
+                    self.main_page
+                        .select(
+                            self.left_sidebar.selected_model(),
+                            self.left_sidebar.selected_device(),
+                        )
+                        .map(Message::MainPage)
                 } else {
                     Task::none()
-                };
-                self.left_sidebar.update(message);
-                let selection = self
-                    .main_page
-                    .select(
-                        self.left_sidebar.selected_model(),
-                        self.left_sidebar.selected_device(),
-                    )
-                    .map(Message::MainPage);
-                Task::batch([navigation, selection])
+                }
             }
             Message::Titlebar(message) => match self.titlebar.update(previous, message) {
                 Ok(task) => task.map(Message::Titlebar),
@@ -695,7 +747,9 @@ impl Window {
                 }),
             background_subscription(),
             self.main_page.theme().subscription().map(|generation| {
-                Message::MainPage(main::Message::Setting(setting::Message::RefreshTheme(generation)))
+                Message::MainPage(main::Message::Setting(setting::Message::RefreshTheme(
+                    generation,
+                )))
             }),
             Subscription::run_with(self.directory.clone(), |directory| {
                 gui_config_messages(directory)
@@ -705,11 +759,8 @@ impl Window {
 
     fn view(&self) -> Element<'_, Message> {
         let palette = self.visible_palette();
-        let titlebar = padnorm_platform::window::CLIENT_TITLEBAR.then_some(&self.titlebar);
-        // 客户区内的标题栏已占用顶部留白，面板和下拉菜单共用同一个起点。
-        let titlebar_height = titlebar.map_or(0.0, |bar| bar.height);
-        let origin = Vector::new(BODY_PADDING, titlebar_height.max(BODY_PADDING));
-        let body_padding = Padding::new(BODY_PADDING).top(origin.y - titlebar_height);
+        let origin = Vector::new(0.0, self.titlebar.height);
+        let body_padding = Padding::ZERO.right(BODY_PADDING).bottom(BODY_PADDING);
         let panels = responsive(move |mut size| {
             // 平铺器可能忽略窗口下限。此时保持原字号和分栏宽度，允许横向滚动。
             let overflow = size.width < MIN_PANELS_WIDTH;
@@ -719,7 +770,7 @@ impl Window {
                 main::Page::OtherConfig | main::Page::Setting
             );
             let state = if two_panel {
-                &self.panels.two_panel_state
+                &self.panels.merged
             } else {
                 &self.panels.state
             };
@@ -733,7 +784,14 @@ impl Window {
                     Panel::Right => dimensions.property_padding,
                 };
                 let mut palette = palette;
-                palette.select_menu_bounds = Some((regions[&pane] + origin).shrink(padding));
+                // 左栏隐藏时把外侧留白放在主区内部，分隔线与保存的栏宽不随显隐偏移。
+                let inset = if matches!(panel, Panel::Main) && self.panels.left_split.is_none() {
+                    BODY_PADDING
+                } else {
+                    0.0
+                };
+                let bounds = (regions[&pane] + origin).shrink(Padding::ZERO.left(inset));
+                palette.select_menu_bounds = Some(bounds.shrink(padding));
                 let content = match panel {
                     Panel::Left => self.left_sidebar.view(
                         palette,
@@ -741,7 +799,9 @@ impl Window {
                         self.main_page.profiles(palette).map(Message::MainPage),
                         Message::LeftSidebar,
                     ),
-                    Panel::Main => self.main_page.view(palette).map(Message::MainPage),
+                    Panel::Main => container(self.main_page.view(palette).map(Message::MainPage))
+                        .padding(Padding::ZERO.left(inset))
+                        .into(),
                     Panel::Right => Element::from(control_panel(
                         palette,
                         self.main_page.properties(palette),
@@ -760,12 +820,7 @@ impl Window {
                 style.picked_split.color = palette.drag_handle;
                 style
             })
-            .on_resize(4, move |mut event| {
-                if two_panel {
-                    event.split = self.panels.left_split;
-                }
-                Message::PanelsResized(event, size)
-            });
+            .on_resize(4, move |event| Message::PanelsResized(event, size));
             let grid = sensor(grid).on_resize(Message::PanelsSizeChanged);
             if overflow {
                 scrollable(grid).horizontal().into()
@@ -778,16 +833,16 @@ impl Window {
             .height(Fill)
             .padding(body_padding)
             .style(move |_| container::background(palette.background));
-        let content: Element<'_, Message> = if let Some(titlebar) = titlebar {
-            column![
-                titlebar.view(palette, self.title()).map(Message::Titlebar),
-                body,
-            ]
-            .into()
-        } else {
-            body.into()
-        };
-        let mut layers = stack![content];
+        let titlebar = self.titlebar.view(
+            palette,
+            self.panels.left_split.is_some(),
+            Message::ToggleSidebar,
+            self.main_page
+                .history()
+                .map(|action| action.map(Message::MainPage)),
+            Message::Titlebar,
+        );
+        let mut layers = stack![column![titlebar, body]];
         if let Some(ThemeChange::Revealing(frame)) = &self.theme_change {
             layers = layers.push(theme_reveal(
                 frame,

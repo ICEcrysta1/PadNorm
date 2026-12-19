@@ -74,7 +74,25 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         view.as_widget_mut()
             .operate(&mut tree, Layout::new(&node), renderer, &mut text);
         let (heading, bounds) = text.0.first().unwrap();
-        assert_eq!(bounds.y, 12.0, "面包屑顶部未对齐：{heading}");
+        if heading == APP_NAME {
+            assert!(
+                (bounds.center_y() - 24.0).abs() < 1.0,
+                "品牌未居中：{bounds:?}"
+            );
+            let viewport = text.2.first().unwrap();
+            for name in [
+                message::mapping_title(),
+                message::plugin_title(),
+                message::other_configuration_title(),
+            ] {
+                let (_, line) = text.0.iter().find(|(label, _)| label == name).unwrap();
+                assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "导航文字换行：{name}");
+            }
+            assert_eq!(viewport.y, 48.0);
+            assert_eq!(viewport.height, size.height - 96.0);
+        } else {
+            assert_eq!(bounds.y, 12.0, "面包屑顶部未对齐：{heading}");
+        }
         let plugin_headers: Vec<_> = [
             message::plugin_local_library(),
             message::plugin_online_library(),
@@ -566,10 +584,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
 fn resizing_preserves_other_sidebar_and_minimum_widths() {
     let mut panels = Panels::new(WindowLayout::default());
     let initial = Size::new(
-        Panels::window_size(WindowLayout::default()).width - 2.0 * BODY_PADDING,
+        Panels::window_size(WindowLayout::default()).width - BODY_PADDING,
         672.0,
     );
-    assert_eq!(panels.widths(initial), [280.0, 680.0, 440.0]);
+    assert_eq!(panels.widths(initial), [256.0, 680.0, 440.0]);
 
     for size in [
         initial,
@@ -580,7 +598,7 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
         Size::new(2384.0, 1032.0),
     ] {
         panels.constrain(size);
-        for (split, unchanged) in [(panels.left_split, 2), (panels.right_split, 0)] {
+        for (split, unchanged) in [(panels.left_split.unwrap(), 2), (panels.right_split, 0)] {
             for ratio in [0.3, 1.0, 0.0, 0.6] {
                 let before = panels.widths(size);
                 panels.resize(pane_grid::ResizeEvent { split, ratio }, size);
@@ -596,12 +614,12 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
                         .all(|(width, minimum)| width.round() >= minimum)
                 );
                 assert_eq!(after.iter().sum::<f32>() + 2.0 * PANE_SPACING, size.width);
-                let two_panel_regions = panels.two_panel_state.layout().pane_regions(
+                let two_panel_regions = panels.merged.layout().pane_regions(
                     PANE_SPACING,
                     MIN_LEFT_WIDTH.min(MIN_RIGHT_WIDTH),
                     size,
                 );
-                for (pane, panel) in panels.two_panel_state.iter() {
+                for (pane, panel) in panels.merged.iter() {
                     assert_eq!(
                         two_panel_regions[pane].width,
                         match panel {
@@ -659,7 +677,7 @@ fn saved_panel_widths_restore_window_size_without_height_drift() {
     };
     let size = Panels::window_size(window);
     assert_eq!(size, Size::new(1776.5, window.height));
-    let body = Size::new(size.width - 2.0 * BODY_PADDING, 832.0);
+    let body = Size::new(size.width - BODY_PADDING, 832.0);
     let panels = Panels::new(window);
     assert_eq!(panels.widths(body), [310.0, 950.0, 500.5]);
 
@@ -673,7 +691,7 @@ fn saved_panel_widths_restore_window_size_without_height_drift() {
     assert_eq!(size, MIN_WINDOW_SIZE);
     let panels = Panels::new(small);
     assert_eq!(
-        panels.widths(Size::new(size.width - 2.0 * BODY_PADDING, 672.0)),
+        panels.widths(Size::new(size.width - BODY_PADDING, 672.0)),
         [MIN_LEFT_WIDTH, MIN_MAIN_WIDTH, MIN_RIGHT_WIDTH]
     );
 }
@@ -766,6 +784,36 @@ fn test_window(debug: bool) -> Window {
         gui_config: Ok(gui),
         errors,
     }
+}
+
+#[test]
+fn sidebar_visibility_preserves_widths_and_page_history() {
+    let mut window = test_window(true);
+    let ready = || std::future::ready(());
+    let size = Size::new(1384.0, 720.0);
+    drop(window.update(Message::PanelsSizeChanged(size), ready));
+    let widths = window.panels.widths(size);
+    let go = |page| Message::LeftSidebar(left::Message::Navigate(page));
+    drop(window.update(go(main::Page::OtherConfig), ready));
+    drop(window.update(go(main::Page::OtherConfig), ready));
+    drop(window.update(Message::ToggleSidebar, ready));
+    assert_eq!(window.panels.merged.iter().count(), 1);
+    assert_eq!(window.panels.state.iter().count(), 2);
+    assert_eq!(window.panels.widths(size), widths);
+    drop(window.update(Message::MainPage(main::Message::Back), ready));
+    assert_eq!(window.main_page.active, main::Page::Mapping);
+    assert!(matches!(
+        window.main_page.history(),
+        [None, Some(main::Message::Forward)]
+    ));
+    drop(window.update(Message::MainPage(main::Message::Forward), ready));
+    assert_eq!(window.main_page.active, main::Page::OtherConfig);
+    drop(window.update(Message::ToggleSidebar, ready));
+    assert_eq!(window.panels.widths(size), widths);
+    drop(window.update(Message::MainPage(main::Message::Back), ready));
+    drop(window.update(go(main::Page::Setting), ready));
+    assert!(window.main_page.history()[1].is_none());
+    std::fs::remove_dir_all(&window.directory).unwrap();
 }
 
 #[test]

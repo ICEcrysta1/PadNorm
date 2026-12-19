@@ -29,7 +29,7 @@ fn battery_fill_reaches_the_svg_outline() {
     use resvg::tiny_skia;
     use resvg::usvg;
 
-    let size = SIDEBAR_ICON_SIZE * 2;
+    let size = BATTERY_ICON_SIZE * 2;
     let scale = size as f32 / 24.0;
     let pixel = |coordinate: f32| (coordinate * scale) as u32;
     let mut palette = Palette::default();
@@ -105,19 +105,39 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
 
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
-        .block_on(Renderer::new(theme::Palette::default().font(), theme::TEXT_SIZE.into(), Some("tiny-skia")))
+        .block_on(Renderer::new(
+            theme::Palette::default().font(),
+            theme::TEXT_SIZE.into(),
+            Some("tiny-skia"),
+        ))
         .unwrap();
     let (commands, _received) = mpsc::channel();
-    let sidebar = Sidebar::new(commands, false, padnorm_platform::wait::Wake::new().unwrap());
+    let sidebar = Sidebar::new(
+        commands,
+        false,
+        padnorm_platform::wait::Wake::new().unwrap(),
+    );
     let palette = Palette::default();
     let mut expected = None;
     for (model, name) in [
-        (&models::DUALSENSE_EDGE, "DualSense Edge Wireless Controller"),
-        (&models::DUALSENSE, "A very long third-party Bluetooth gamepad model name"),
+        (
+            &models::DUALSENSE_EDGE,
+            "DualSense Edge Wireless Controller",
+        ),
+        (
+            &models::DUALSENSE,
+            "A very long third-party Bluetooth gamepad model name",
+        ),
         (&models::XBOX_360, "Xbox 360 Controller"),
     ] {
         for connection in [Connection::Wired, Connection::Wireless, Connection::Unknown] {
-            for battery in [Battery::NoBattery, Battery::Unknown, Battery::Percent(70), Battery::Estimated(70), Battery::UnknownLevel] {
+            for battery in [
+                Battery::NoBattery,
+                Battery::Unknown,
+                Battery::Percent(70),
+                Battery::Estimated(70),
+                Battery::UnknownLevel,
+            ] {
                 for metrics in [
                     None,
                     Some(Metrics {
@@ -138,6 +158,8 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
                         &layout::Limits::new(Size::ZERO, Size::new(240.0, 200.0)),
                     );
                     let size = node.size();
+                    // 上下各 8，标题 20，间隔 8，状态行按电池图标保留 17。
+                    assert_eq!(size.height, 61.0);
                     assert_eq!(size, *expected.get_or_insert(size));
                 }
             }
@@ -170,7 +192,13 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         ]
         .into_iter(),
     );
-    assert!(sidebar.devices.iter().map(|device| device.info.id.as_str()).eq(["1", "2", "3"]));
+    assert!(
+        sidebar
+            .devices
+            .iter()
+            .map(|device| device.info.id.as_str())
+            .eq(["1", "2", "3"])
+    );
     assert_eq!(sidebar.selected_device().unwrap().phase, Phase::Active);
     assert_eq!(sidebar.selected_name(), Some("edge One"));
     assert!(
@@ -195,12 +223,20 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
     assert!(
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );
-    sidebar
-        .update_devices([DeviceUpdate::Inventory(vec![device("3", "8BitDo Pro 2", xbox)])].into_iter());
+    sidebar.update_devices(
+        [DeviceUpdate::Inventory(vec![device(
+            "3",
+            "8BitDo Pro 2",
+            xbox,
+        )])]
+        .into_iter(),
+    );
     assert_eq!(sidebar.selected_name(), Some("8BitDo Pro 2"));
     assert_eq!(sidebar.selected_model(), Some(xbox));
     sidebar.update(Message::SetEnabled("3".into(), true));
-    assert!(matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "3"));
+    assert!(
+        matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "3")
+    );
 }
 
 #[test]

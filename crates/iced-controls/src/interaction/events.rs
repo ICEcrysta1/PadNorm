@@ -23,6 +23,7 @@ use iced::touch;
 pub use iced::widget::mouse_area;
 pub use iced::widget::operation;
 pub use iced::widget::sensor;
+pub use iced::widget::tooltip;
 
 /// 暂停提交输入，继续用原来的控件和状态布局、绘制及处理窗口事件。
 pub fn lock_input<'a, Message: 'a>(

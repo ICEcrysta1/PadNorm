@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "Loading…" };
     (ui_unread) => { "Not loaded yet" };
     (ui_workspace) => { "Workspace" };
+    (ui_github_source) => { "View source code on GitHub" };
 
     // 导航与页面标题。
-    (mapping_title) => { "Button Mapping" };
+    (mapping_title) => { "Controller Mapping" };
     (other_configuration_title) => { "Other Settings" };
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "The default profile cannot be renamed" };
     (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
     (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing" };
-    (profile_list_title) => { "My Profiles" };
+    (profile_list_title) => { "Profiles" };
     (profile_name) => { "Profile name" };
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles" };
     (profile_default) => { "Default Profile" };

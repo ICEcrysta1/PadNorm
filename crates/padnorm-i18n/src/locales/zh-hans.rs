@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "正在读取…" };
     (ui_unread) => { "尚未读取" };
     (ui_workspace) => { "工作空间" };
+    (ui_github_source) => { "在 GitHub 上查看源代码" };
 
     // 导航与页面标题。
-    (mapping_title) => { "按钮映射" };
+    (mapping_title) => { "手柄映射" };
     (other_configuration_title) => { "其他配置" };
     (other_configuration_output_model) => { "输出" };
     (other_configuration_output_mode) => { "输出模式" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "不能重命名默认配置" };
     (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
     (profile_external_change) => { "配置已被外部修改，当前草稿已保留，请撤销修改并重新加载后再编辑" };
-    (profile_list_title) => { "我的配置" };
+    (profile_list_title) => { "配置" };
     (profile_name) => { "配置名称" };
     (profile_actions_hint) => { "保存或撤销修改后可切换、新建或删除配置" };
     (profile_default) => { "默认配置" };

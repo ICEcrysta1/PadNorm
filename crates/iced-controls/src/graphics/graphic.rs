@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 
+use iced::Radians;
 use resvg::tiny_skia;
 use resvg::usvg;
 
@@ -142,6 +143,7 @@ pub struct Graphic {
     size: Size,
     color: Option<[u8; 3]>,
     fit_svg_content: bool,
+    aligned_rotation: Option<Radians>,
     opacity: Option<f32>,
 }
 
@@ -152,6 +154,7 @@ impl Graphic {
             size,
             color: None,
             fit_svg_content: false,
+            aligned_rotation: None,
             opacity: Some(1.0),
         }
     }
@@ -163,6 +166,12 @@ impl Graphic {
     pub fn color(mut self, color: Color) -> Self {
         let [r, g, b, _] = color.into_rgba8();
         self.color = Some([r, g, b]);
+        self
+    }
+
+    /// 只对齐旋转框的起点，保持图标尺寸，避免奇数宽高在半像素处丢掉一行。
+    pub(crate) fn aligned_rotation(mut self, rotation: Radians) -> Self {
+        self.aligned_rotation = Some(rotation);
         self
     }
 
@@ -328,7 +337,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
     ) {
         use crate::render::image::Renderer as _;
 
-        let bounds = layout.bounds();
+        let mut bounds = layout.bounds();
+        if self.aligned_rotation.is_some() {
+            bounds.x = bounds.x.round();
+            bounds.y = bounds.y.round();
+        }
         if !bounds.intersects(viewport) {
             return;
         }
@@ -341,6 +354,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
             );
             renderer.draw_image(
                 image::Image::new(handle)
+                    .rotation(self.aligned_rotation.unwrap_or(Radians(0.0)))
                     .filter_method(image::FilterMethod::Linear)
                     .opacity(self.opacity.unwrap_or(style.text_color.a)),
                 Rectangle::new(position, size),

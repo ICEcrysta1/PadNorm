@@ -74,7 +74,7 @@ pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> 
     popup::panel(
         palette,
         graphics::operation_icon(action::PLUS, 16, palette.text),
-        6,
+        8,
         enabled,
         items,
     )
@@ -141,12 +141,12 @@ pub(super) fn view(
     };
     popup::panel(
         palette,
-        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.axis).opacity(if enabled {
+        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.text).opacity(if enabled {
             1.0_f32
         } else {
             0.4_f32
         }),
-        6,
+        8,
         enabled,
         items,
     )

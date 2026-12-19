@@ -43,7 +43,7 @@ use crate::ui::task::background_task;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
-/// 三栏共用面包屑行高和下方留白，较高的标题只占用留白，不下推首张卡片或操作行。
+/// 主区与属性区共用面包屑行高和下方留白，较高的标题只占用留白，不下推首张卡片或操作行。
 pub(super) fn panel_header<'a, M: 'a>(
     heading: impl Into<Element<'a, M>>,
     first_row: impl Into<Element<'a, M>>,
@@ -77,6 +77,8 @@ pub(in crate::ui) enum Page {
 #[derive(Clone)]
 pub(in crate::ui) struct MainPage {
     pub(in crate::ui) active: Page,
+    back: Vec<Page>,
+    forward: Vec<Page>,
     catalog: Catalog,
     mapping: workspace::Workspace,
     plugin: plugin::Page,
@@ -86,6 +88,8 @@ pub(in crate::ui) struct MainPage {
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
+    Back,
+    Forward,
     Catalog(catalog::Message),
     Mapping(workspace::Message),
     Plugin(plugin::Message),
@@ -265,6 +269,8 @@ impl MainPage {
     ) -> Self {
         Self {
             active: Page::Mapping,
+            back: Vec::new(),
+            forward: Vec::new(),
             catalog: Catalog::new(directory.clone(), revision, output.clone()),
             online: OnlineCatalog::new(settings.repositories.clone(), output.clone()),
             setting: setting::Page::new(
@@ -293,6 +299,21 @@ impl MainPage {
     }
 
     pub(in crate::ui) fn navigate(&mut self, page: Page) -> Task<Message> {
+        if self.active != page {
+            self.back.push(self.active);
+            self.forward.clear();
+        }
+        self.show(page)
+    }
+
+    pub(in crate::ui) fn history(&self) -> [Option<Message>; 2] {
+        [
+            self.back.last().map(|_| Message::Back),
+            self.forward.last().map(|_| Message::Forward),
+        ]
+    }
+
+    fn show(&mut self, page: Page) -> Task<Message> {
         self.active = page;
         if matches!(page, Page::Setting | Page::Plugin) {
             let refresh = if self.online.catalog.indexes.is_empty() {
@@ -334,6 +355,18 @@ impl MainPage {
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Back | Message::Forward => {
+                let (from, to) = if matches!(message, Message::Back) {
+                    (&mut self.back, &mut self.forward)
+                } else {
+                    (&mut self.forward, &mut self.back)
+                };
+                let Some(page) = from.pop() else {
+                    return Task::none();
+                };
+                to.push(self.active);
+                self.show(page)
+            }
             Message::RefreshRepositories => self.online.refresh(self.plugin.online_logos()),
             Message::RepositoryUpdated(sources, update) => {
                 if self.online.apply(&sources, update) {

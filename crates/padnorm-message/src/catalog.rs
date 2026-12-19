@@ -24,6 +24,7 @@ macro_rules! catalog {
                 ui_reading,
                 ui_unread,
                 ui_workspace,
+                ui_github_source,
                 mapping_title,
                 other_configuration_title,
                 other_configuration_output_model,

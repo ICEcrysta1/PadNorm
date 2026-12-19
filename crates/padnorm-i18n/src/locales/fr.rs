@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "Chargement…" };
     (ui_unread) => { "Pas encore chargé" };
     (ui_workspace) => { "Espace de travail" };
+    (ui_github_source) => { "Voir le code source sur GitHub" };
 
     // 导航与页面标题。
-    (mapping_title) => { "Affectation des boutons" };
+    (mapping_title) => { "Mappage manette" };
     (other_configuration_title) => { "Autres paramètres" };
     (other_configuration_output_model) => { "Sortie" };
     (other_configuration_output_mode) => { "Mode de sortie" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
     (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition" };
-    (profile_list_title) => { "Mes profils" };
+    (profile_list_title) => { "Profils" };
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil" };
     (profile_default) => { "Profil par défaut" };

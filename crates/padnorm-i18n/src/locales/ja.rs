@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "読み込んでいます…" };
     (ui_unread) => { "未読み込み" };
     (ui_workspace) => { "ワークスペース" };
+    (ui_github_source) => { "GitHub でソースコードを表示" };
 
     // 导航与页面标题。
-    (mapping_title) => { "ボタンマッピング" };
+    (mapping_title) => { "コントローラー割り当て" };
     (other_configuration_title) => { "その他の設定" };
     (other_configuration_output_model) => { "出力" };
     (other_configuration_output_mode) => { "出力モード" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
     (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
     (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください" };
-    (profile_list_title) => { "マイプロファイル" };
+    (profile_list_title) => { "プロファイル" };
     (profile_name) => { "プロファイル名" };
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能" };
     (profile_default) => { "既定のプロファイル" };

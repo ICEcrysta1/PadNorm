@@ -9,6 +9,7 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::interaction::mouse_area;
+use iced_controls::interaction::tooltip;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
@@ -41,7 +42,7 @@ use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
 
 use super::main::Page;
-use super::main::panel_header;
+use crate::assets::logo;
 use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::theme;
@@ -49,6 +50,7 @@ use crate::ui::theme::Palette;
 
 pub(super) const SIDEBAR_NAV_PADDING: f32 = 8.0;
 const SIDEBAR_ICON_SIZE: u32 = 16;
+const BATTERY_ICON_SIZE: u32 = 17;
 static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
@@ -60,6 +62,8 @@ pub(in crate::ui) struct Sidebar {
     remembered_devices: BTreeMap<String, String>,
     selected: Option<Selection>,
     debug: bool,
+    devices_collapsed: bool,
+    workspace_collapsed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +83,9 @@ pub(in crate::ui) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
     Navigate(Page),
+    ToggleDevices,
+    ToggleWorkspace,
+    OpenRepository,
 }
 
 impl Sidebar {
@@ -97,6 +104,8 @@ impl Sidebar {
                 .filter(|_| debug)
                 .map(|model| Selection::Preview(model.id)),
             debug,
+            devices_collapsed: false,
+            workspace_collapsed: false,
         }
     }
 
@@ -144,8 +153,9 @@ impl Sidebar {
                     self.selected = Some(Selection::Preview(id));
                 }
             }
-            // 页面选择交给主页面，导航不改变设备状态。
-            Message::Navigate(_) => {}
+            Message::ToggleDevices => self.devices_collapsed = !self.devices_collapsed,
+            Message::ToggleWorkspace => self.workspace_collapsed = !self.workspace_collapsed,
+            Message::Navigate(_) | Message::OpenRepository => {}
         }
     }
 
@@ -248,105 +258,151 @@ impl Sidebar {
         profiles: Element<'a, M>,
         on_message: impl Fn(Message) -> M + 'a,
     ) -> Element<'a, M> {
-        let navigation = segmented::navigation(
-            palette,
-            [
-                (Page::Mapping, message::mapping_title()),
-                (Page::Plugin, message::plugin_title()),
-                (Page::OtherConfig, message::other_configuration_title()),
-            ]
-            .map(|(page, title)| {
-                let selected = active == page;
-                (
-                    selected,
-                    row![
-                        navigation_icon(palette, page).color(if selected {
-                            palette.text_bright
-                        } else {
-                            palette.text
-                        }),
-                        text(title)
-                            .size(theme::TEXT_SIZE)
-                            .font(palette.font())
-                            .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                    ]
-                    .spacing(8)
-                    .align_y(alignment::Vertical::Center)
-                    .into(),
-                    Message::Navigate(page),
-                )
-            }),
-            SIDEBAR_NAV_PADDING,
-            2.0,
-        );
-
-        let heading = control_text::caption(
-            palette,
-            padnorm_i18n::display::breadcrumb(&[
-                message::ui_workspace(),
-                message::message_device(),
-            ]),
-        );
-        let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
-            self.device_card(
+        let navigation = || {
+            segmented::navigation(
                 palette,
-                message::device_gamepad(),
-                Some(control_text::caption(palette, message::device_disconnected()).into()),
-                None,
-                None,
+                [
+                    (Page::Mapping, message::mapping_title()),
+                    (Page::Plugin, message::plugin_title()),
+                    (Page::OtherConfig, message::other_configuration_title()),
+                ]
+                .map(|(page, title)| {
+                    let selected = active == page;
+                    (
+                        selected,
+                        row![
+                            navigation_icon(page).color(if selected {
+                                palette.text_bright
+                            } else {
+                                palette.text
+                            }),
+                            text(title)
+                                .size(theme::TEXT_SIZE)
+                                .font(palette.font())
+                                .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
+                        ]
+                        .spacing(8)
+                        .align_y(alignment::Vertical::Center)
+                        .into(),
+                        Message::Navigate(page),
+                    )
+                }),
+                SIDEBAR_NAV_PADDING,
+                2.0,
             )
-        } else {
-            column(
-                self.devices
-                    .iter()
-                    .map(|device| self.connected_device_card(palette, device))
-                    .chain(
-                        self.previews()
-                            .map(|model| self.preview_card(palette, model)),
-                    ),
-            )
-            .spacing(8)
-            .into()
         };
-        // 发现/映射/插件错误均经 messages 原生弹窗投递，侧栏不再内联错误块。
-        let navigation: Element<'_, Message> = column![
-            panel_header(heading, devices),
-            control_text::caption(palette, message::ui_workspace()),
+
+        let devices = control_layout::collapsible(
+            palette,
+            message::message_device(),
+            !self.devices_collapsed,
+            Message::ToggleDevices,
+            None,
+            || {
+                if self.devices.is_empty() && !self.debug {
+                    self.device_card(
+                        palette,
+                        message::device_gamepad(),
+                        Some(control_text::caption(palette, message::device_disconnected()).into()),
+                        None,
+                        None,
+                    )
+                } else {
+                    column(
+                        self.devices
+                            .iter()
+                            .map(|device| self.connected_device_card(palette, device))
+                            .chain(
+                                self.previews()
+                                    .map(|model| self.preview_card(palette, model)),
+                            ),
+                    )
+                    .spacing(2)
+                    .into()
+                }
+            },
+        );
+        let workspace = control_layout::collapsible(
+            palette,
+            message::ui_workspace(),
+            !self.workspace_collapsed,
+            Message::ToggleWorkspace,
+            None,
             navigation,
+        );
+        let groups: Element<'_, Message> = column![devices, workspace].spacing(12).into();
+
+        let github = if palette.background.relative_luminance() > 0.179 {
+            navigation::GITHUB_BLACK
+        } else {
+            navigation::GITHUB_WHITE
+        };
+        let source = tooltip(
+            button::view(
+                palette,
+                graphics::Graphic::square(graphics::embedded_svg(github), 20),
+                button::Tone::Text,
+            )
+            .padding(0)
+            .on_press(on_message(Message::OpenRepository)),
+            control_text::caption(palette, message::ui_github_source()),
+            tooltip::Position::Bottom,
+        )
+        .padding(8)
+        .gap(6)
+        .style(move |_| container::Style {
+            background: Some(palette.control.into()),
+            border: iced_controls::style::Border::default().rounded(palette.radii.control),
+            ..Default::default()
+        });
+        let brand = row![
+            graphics::operation_icon(logo::PADNORM, 20, palette.text_bright),
+            text(padnorm_i18n::display::APP_NAME)
+                .size(19)
+                .font(Font {
+                    weight: font::Weight::Semibold,
+                    ..palette.font()
+                })
+                .color(palette.text_bright)
+                .width(Fill),
+            source,
         ]
-        .spacing(24)
-        .into();
-        let padding = 12.0;
-        let (scrollbar_inset, content_inset) =
-            control_layout::panel_scroll_insets(palette, padding);
+        .height(48)
+        .padding([8, 22])
+        .spacing(12)
+        .align_y(alignment::Vertical::Center);
         let settings = button::view(
             palette,
             row![
-                navigation_icon(palette, Page::Setting).color(palette.text),
+                navigation_icon(Page::Setting).color(palette.text),
                 text(message::settings_title())
                     .size(theme::TEXT_SIZE)
                     .font(palette.font())
                     .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                control_text::caption(palette, APP_VERSION.as_str()).color(palette.text_tertiary),
+                control_text::caption(palette, APP_VERSION.as_str()).color(palette.text),
             ]
-            .spacing(10)
+            .spacing(8)
             .align_y(alignment::Vertical::Center),
             button::Tone::Text,
         )
         .width(Fill)
-        .height(20)
-        .padding(0)
+        .height(
+            iced_controls::style::Style::from(palette)
+                .dimensions
+                .control_height,
+        )
+        .padding(SIDEBAR_NAV_PADDING)
         .on_press(on_message(Message::Navigate(Page::Setting)));
         let content = control_layout::panel_scroll(
             palette,
-            column![navigation.map(on_message), profiles].spacing(24),
-            Padding::ZERO.vertical(content_inset).left(padding),
-            palette.panel,
+            column![groups.map(on_message), profiles].spacing(12),
+            Padding::ZERO.left(12).bottom(12),
+            palette.background,
         );
-        // 设置入口固定在底部，不随设备、导航和配置列表滚动。
-        let footer = container(settings).padding(Padding::new(padding).top(SIDEBAR_NAV_PADDING));
-        control_layout::panel(palette, column![content, footer], palette.panel)
-            .padding(Padding::ZERO.top(scrollbar_inset))
+        let footer = container(settings).padding(Padding::new(12.0).bottom(4));
+        column![brand, content, footer]
+            .width(Fill)
+            .height(Fill)
             .into()
     }
 
@@ -366,7 +422,10 @@ impl Sidebar {
                 && find_by_path(&self.remembered_devices, &device.info.id).is_some());
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let switch = toggle::view(
-            palette,
+            iced_controls::style::Style {
+                text: palette.active_thumb,
+                ..palette.into()
+            },
             enabled,
             (!busy && (device.info.can_takeover || enabled))
                 .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
@@ -385,7 +444,7 @@ impl Sidebar {
             connection.map(|label| control_text::caption(palette, label)),
             battery_indicator(palette, device.battery),
         ]
-        .height(theme::CAPTION_LINE_HEIGHT)
+        .height(BATTERY_ICON_SIZE as f32)
         .spacing(6)
         .align_y(alignment::Vertical::Center);
         let metrics = device
@@ -476,8 +535,11 @@ impl Sidebar {
             switch,
         ]
         .align_y(alignment::Vertical::Center);
-        let card =
-            control_layout::list_entry(palette, highlighted, column![heading, info].spacing(6));
+        let card = control_layout::list_entry(
+            palette,
+            highlighted,
+            column![heading.height(20), info].spacing(8),
+        );
         if let Some(selection) = selection {
             mouse_area(card).on_press(Message::Select(selection)).into()
         } else {
@@ -519,7 +581,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
         Battery::NoBattery | Battery::Unknown | Battery::UnknownLevel => {
             return graphics::operation_icon(
                 status::BATTERY_UNKNOWN,
-                SIDEBAR_ICON_SIZE,
+                BATTERY_ICON_SIZE,
                 palette.text,
             )
             .into();
@@ -612,14 +674,14 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
     if percent == 0 {
         return graphics::operation_icon(
             status::BATTERY.as_bytes(),
-            SIDEBAR_ICON_SIZE,
+            BATTERY_ICON_SIZE,
             palette.text,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
     graphics::Graphic::square(
         svg::Handle::from_memory(source.into_bytes()),
-        SIDEBAR_ICON_SIZE,
+        BATTERY_ICON_SIZE,
     )
 }
 
@@ -648,15 +710,9 @@ fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
         .replacen("<rect ", &fill, 1)
 }
 
-fn navigation_icon(palette: Palette, page: Page) -> graphics::Graphic {
+fn navigation_icon(page: Page) -> graphics::Graphic {
     let data = match page {
-        Page::Mapping => {
-            return graphics::operation_icon(
-                navigation::GAMEPAD.as_bytes(),
-                SIDEBAR_ICON_SIZE,
-                palette.curve,
-            );
-        }
+        Page::Mapping => navigation::GAMEPAD.as_bytes(),
         Page::OtherConfig => navigation::SLIDERS_HORIZONTAL,
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,

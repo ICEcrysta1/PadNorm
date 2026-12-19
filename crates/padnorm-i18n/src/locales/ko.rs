@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "불러오는 중…" };
     (ui_unread) => { "아직 불러오지 않음" };
     (ui_workspace) => { "작업 공간" };
+    (ui_github_source) => { "GitHub에서 소스 코드 보기" };
 
     // 导航与页面标题。
-    (mapping_title) => { "버튼 매핑" };
+    (mapping_title) => { "컨트롤러 매핑" };
     (other_configuration_title) => { "기타 설정" };
     (other_configuration_output_model) => { "출력" };
     (other_configuration_output_mode) => { "출력 모드" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
     (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
     (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요" };
-    (profile_list_title) => { "내 프로필" };
+    (profile_list_title) => { "프로필" };
     (profile_name) => { "프로필 이름" };
     (profile_actions_hint) => { "프로필 전환·생성·삭제 전 변경을 저장하거나 취소하세요" };
     (profile_default) => { "기본 프로필" };

@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use iced_controls::runtime::Task;
-
 use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
@@ -165,8 +164,11 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
 
-    // 新建：空名不触发写入；命名提交后置忙。
+    // 折叠时也能通过加号新建，自动展开名称编辑器。
+    drop(catalog.update(Message::ToggleProfiles));
+    assert!(catalog.profiles_collapsed);
     drop(catalog.update(Message::NewProfile));
+    assert!(!catalog.profiles_collapsed);
     assert!(catalog.profile_edit_active());
     drop(catalog.update(Message::ProfileName("   ".into())));
     drop(catalog.update(Message::SubmitProfileName));
@@ -275,9 +277,12 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let mut tree = Tree::new(&view);
     let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let entry = |node: &layout::Node, index| {
-        layout::Layout::new(node)
+        let row = layout::Layout::new(node)
             .children()
             .nth(1)
+            .unwrap()
+            .children()
+            .next()
             .unwrap()
             .children()
             .nth(index)
@@ -285,8 +290,9 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
             .children()
             .next()
             .unwrap()
-            .bounds()
-            .center()
+            .bounds();
+        assert_eq!(row.height, 32.0);
+        row.center()
     };
     let default = entry(&node, 0);
     let first = entry(&node, 1);

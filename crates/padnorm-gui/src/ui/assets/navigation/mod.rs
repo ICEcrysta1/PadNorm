@@ -3,6 +3,13 @@
     reason = "资源分类入口集中声明嵌入资源"
 )]
 
+pub(crate) const ARROW_LEFT: &[u8] = include_bytes!("Vector/arrow-left.svg");
+pub(crate) const ARROW_RIGHT: &[u8] = include_bytes!("Vector/arrow-right.svg");
+pub(crate) const GITHUB_BLACK: &[u8] = include_bytes!("Vector/GitHub_Invertocat_Black.svg");
+pub(crate) const GITHUB_WHITE: &[u8] = include_bytes!("Vector/GitHub_Invertocat_White.svg");
+pub(crate) const PANEL_LEFT_CLOSE: &[u8] = include_bytes!("Vector/panel-left-close.svg");
+pub(crate) const PANEL_LEFT_OPEN: &[u8] = include_bytes!("Vector/panel-left-open.svg");
+pub(crate) const TRIANGLE_DOWN: &[u8] = include_bytes!("Vector/triangle-down.svg");
 pub(crate) const ARROW_DOWN_WIDE_NARROW: &[u8] =
     include_bytes!("Vector/arrow-down-wide-narrow.svg");
 pub(crate) const ELLIPSIS: &[u8] = include_bytes!("Vector/ellipsis.svg");

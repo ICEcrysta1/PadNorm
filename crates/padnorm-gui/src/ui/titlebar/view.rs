@@ -1,59 +1,68 @@
-//! 显示品牌标志和居中的窗口标题，并为原生按钮保留透明区域。
+//! 侧栏显隐、页面导航和窗口拖动，右侧留给原生窗口按钮。
 
 use iced_controls::Element;
+use iced_controls::button;
 use iced_controls::graphics::operation_icon;
 use iced_controls::interaction::mouse_area;
+use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
-use iced_controls::style::Font;
-use iced_controls::style::font;
-use iced_controls::text::text;
 
 use super::Message;
 use super::Titlebar;
-use crate::assets::logo;
-use crate::ui::theme;
+use crate::assets::navigation;
 use crate::ui::theme::Palette;
 
-const LOGO_SIZE: u32 = 18;
-
 impl Titlebar {
-    pub(in crate::ui) fn view(&self, palette: Palette, title: String) -> Element<'_, Message> {
-        let logo_side = self.height;
-        let side_width = logo_side.max(self.buttons_width);
-        let title = container(
-            text(title)
-                .size(theme::TEXT_SIZE)
-                .font(Font {
-                    weight: font::Weight::Medium,
-                    ..palette.font()
-                })
-                .color(palette.text),
-        )
-        .center(Fill)
-        // 补齐标志和原生按钮的宽度差，让标题相对整个窗口居中。
-        .padding(
-            Padding::ZERO
-                .left(side_width - logo_side)
-                .right(side_width - self.buttons_width),
-        );
-        let content = container(
+    pub(in crate::ui) fn view<'a, M: Clone + 'a>(
+        &self,
+        palette: Palette,
+        sidebar_visible: bool,
+        toggle: M,
+        [back, forward]: [Option<M>; 2],
+        on_window: impl Fn(Message) -> M,
+    ) -> Element<'a, M> {
+        let control = |icon, action: Option<M>| {
+            let color = if action.is_some() {
+                palette.text_bright
+            } else {
+                palette.text_tertiary
+            };
+            button::view(
+                palette,
+                operation_icon(icon, 14, color),
+                button::Tone::Standard,
+            )
+            .padding(5)
+            .on_press_maybe(action)
+        };
+        let sidebar = if sidebar_visible {
+            navigation::PANEL_LEFT_CLOSE
+        } else {
+            navigation::PANEL_LEFT_OPEN
+        };
+        let drag = mouse_area(space().width(Fill).height(Fill))
+            .on_press(on_window(Message::Drag))
+            .on_double_click(on_window(Message::Maximize));
+        let content = row![
             row![
-                container(operation_icon(logo::PADNORM, LOGO_SIZE, palette.text)).center(logo_side),
-                title,
+                control(sidebar, Some(toggle)),
+                control(navigation::ARROW_LEFT, back),
+                control(navigation::ARROW_RIGHT, forward),
             ]
-            .height(self.height),
-        )
-        .style(move |_| container::background(palette.background));
-
+            .spacing(8),
+            drag,
+        ]
+        .align_y(Center)
+        .height(self.height)
+        .padding(Padding::ZERO.left(8));
         row![
-            mouse_area(content)
-                .on_press(Message::Drag)
-                .on_double_click(Message::Maximize),
-            // 留出原生窗口按钮区域，由平台绘制和响应。
+            container(content)
+                .width(Fill)
+                .style(move |_| container::background(palette.background)),
             space().width(self.buttons_width).height(self.height),
         ]
         .into()

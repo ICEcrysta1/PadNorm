@@ -23,9 +23,10 @@ macro_rules! message {
     (ui_reading) => { "正在讀取…" };
     (ui_unread) => { "尚未讀取" };
     (ui_workspace) => { "工作空間" };
+    (ui_github_source) => { "在 GitHub 上查看原始碼" };
 
     // 导航与页面标题。
-    (mapping_title) => { "按鈕映射" };
+    (mapping_title) => { "手把映射" };
     (other_configuration_title) => { "其他設定" };
     (other_configuration_output_model) => { "輸出" };
     (other_configuration_output_mode) => { "輸出模式" };
@@ -73,7 +74,7 @@ macro_rules! message {
     (err_mapping_rename_default) => { "無法重新命名預設設定檔" };
     (err_mapping_rename_rollback) => { "重新命名失敗：{error}；還原原設定檔失敗：{rollback}" };
     (profile_external_change) => { "設定檔已被外部修改，目前草稿已保留，請復原修改並重新載入後再編輯" };
-    (profile_list_title) => { "我的設定檔" };
+    (profile_list_title) => { "設定檔" };
     (profile_name) => { "設定檔名稱" };
     (profile_actions_hint) => { "儲存或復原修改後可切換、新建或刪除設定檔" };
     (profile_default) => { "預設設定檔" };
