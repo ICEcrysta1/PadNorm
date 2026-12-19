@@ -141,6 +141,7 @@ pub struct Graphic {
     source: Icon,
     size: Size,
     color: Option<[u8; 3]>,
+    fit_svg_content: bool,
     opacity: Option<f32>,
 }
 
@@ -150,6 +151,7 @@ impl Graphic {
             source: source.into(),
             size,
             color: None,
+            fit_svg_content: false,
             opacity: Some(1.0),
         }
     }
@@ -166,6 +168,12 @@ impl Graphic {
 
     pub fn opacity(mut self, opacity: f32) -> Self {
         self.opacity = Some(opacity);
+        self
+    }
+
+    /// 按键图标按含描边的可见范围等比缩放，忽略 SVG 画布留白。
+    pub(crate) fn fit_svg_content(mut self) -> Self {
+        self.fit_svg_content = true;
         self
     }
 
@@ -194,7 +202,12 @@ impl Graphic {
                         usvg::Tree::from_data(&fs_kit::read_bytes(path).ok()?, &options).ok()?
                     }
                 };
-                let natural = Size::new(tree.size().width(), tree.size().height());
+                let bounds = if self.fit_svg_content {
+                    tree.root().abs_stroke_bounding_box()
+                } else {
+                    tree.size().to_rect(0.0, 0.0)?
+                };
+                let natural = Size::new(bounds.width(), bounds.height());
                 let fitted = ContentFit::Contain.fit(natural, size);
                 let (width, height) = texture_size(fitted);
                 let render = || {
@@ -204,7 +217,8 @@ impl Graphic {
                         tiny_skia::Transform::from_scale(
                             width as f32 / natural.width,
                             height as f32 / natural.height,
-                        ),
+                        )
+                        .pre_translate(-bounds.x(), -bounds.y()),
                         &mut pixmap.as_mut(),
                     );
                     Some((raster_handle(pixmap, self.color), fitted))
@@ -253,12 +267,14 @@ impl Graphic {
         if cache.as_ref().is_none_or(|raster| {
             raster.size != size
                 || raster.color != self.color
+                || raster.fit_svg_content != self.fit_svg_content
                 || !raster.source.matches(&self.source)
         }) {
             *cache = Some(Raster {
                 source: self.source.clone(),
                 size,
                 color: self.color,
+                fit_svg_content: self.fit_svg_content,
                 image: render(),
             });
         }
@@ -270,6 +286,7 @@ struct Raster {
     source: Icon,
     size: Size,
     color: Option<[u8; 3]>,
+    fit_svg_content: bool,
     image: Option<(image::Handle, Size)>,
 }
 

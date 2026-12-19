@@ -7,7 +7,6 @@ use iced_controls::button;
 use iced_controls::graphics::operation_icon;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -38,17 +37,17 @@ pub(in crate::ui::pages) fn setting_row<'a, M: 'a>(
     container(
         row![
             column![
-                control_text::label(palette, title).line_height(Pixels(19.0)),
-                control_text::caption(palette, hint).line_height(Pixels(16.0)),
+                control_text::label(palette, title),
+                control_text::caption(palette, hint),
             ]
-            .spacing(3)
+            .spacing(4)
             .width(Fill),
             control.into(),
         ]
         .spacing(12)
         .align_y(iced_controls::layout::Center),
     )
-    .padding(12)
+    .padding([10, 8])
     .into()
 }
 
@@ -68,11 +67,10 @@ impl Page {
                     operation_icon(action::ROTATE_CCW, 14, palette.text_primary),
                     control_text::label(palette, message::ui_reload())
                 ]
-                .spacing(7)
+                .spacing(9)
                 .align_y(iced_controls::layout::Center),
                 button::Tone::Standard,
             )
-            .height(38)
             .on_press(Message::Reload),
             button::view(
                 palette,
@@ -81,11 +79,10 @@ impl Page {
                     control_text::label(palette, message::ui_save_apply())
                         .color_maybe(None::<Color>)
                 ]
-                .spacing(7)
+                .spacing(9)
                 .align_y(iced_controls::layout::Center),
                 button::Tone::Success,
             )
-            .height(38)
             .on_press(Message::Save),
         ]
         .spacing(8)
@@ -130,7 +127,7 @@ impl Page {
         .style(move |_| container::Style {
             background: Some(palette.control.into()),
             border: Border {
-                radius: palette.radii.card.into(),
+                radius: palette.radii.control.into(),
                 ..Border::default()
             },
             ..container::Style::default()
@@ -151,8 +148,8 @@ impl Page {
             self.draft_theme.as_ref(),
             self.draft_font.as_deref(),
         );
-        let list = column![repositories, mappings, appearance].spacing(20);
-        let content = column![header, status].spacing(20);
+        let list = column![repositories, mappings, appearance].spacing(12);
+        let content = column![header, status].spacing(12);
         let locked = work.is_some();
         control_layout::list_panel(
             palette,

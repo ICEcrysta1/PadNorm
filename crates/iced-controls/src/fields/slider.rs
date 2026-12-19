@@ -60,7 +60,7 @@ pub fn view<'a, Message: Clone + 'a>(
                         backgrounds: (palette.blue.into(), palette.control_outline.into()),
                         width: dimensions.slider_rail_thickness,
                         border: Border {
-                            radius: palette.slider_radius,
+                            radius: palette.radius,
                             ..Border::default()
                         },
                     },
@@ -75,7 +75,7 @@ pub fn view<'a, Message: Clone + 'a>(
         )
     } else {
         (
-            label(palette, display).color(palette.blue_text).into(),
+            label(palette, display).color(palette.text_tertiary).into(),
             container(
                 progress_bar(range, value)
                     .girth(dimensions.slider_rail_thickness)
@@ -83,7 +83,7 @@ pub fn view<'a, Message: Clone + 'a>(
                         background: palette.control_outline.scale_alpha(0.5).into(),
                         bar: palette.blue.scale_alpha(0.5).into(),
                         border: Border {
-                            radius: palette.read_only_slider_radius,
+                            radius: palette.radius,
                             ..Border::default()
                         },
                     }),
@@ -94,14 +94,15 @@ pub fn view<'a, Message: Clone + 'a>(
         )
     };
 
-    column![
-        row![container(heading).width(Fill), number]
-            .spacing(dimensions.slider_header_spacing)
-            .align_y(iced::Center),
-        track,
+    row![
+        column![heading.into(), track]
+            .width(Fill)
+            .spacing(dimensions.slider_spacing),
+        number,
     ]
     .width(Fill)
-    .spacing(dimensions.slider_spacing)
+    .spacing(dimensions.slider_value_spacing)
+    .align_y(iced::Center)
     .into()
 }
 

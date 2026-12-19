@@ -78,7 +78,7 @@ pub fn preview<Message: 'static>(
         border: Border {
             color: palette.control_outline,
             width: palette.dimensions.outline_width,
-            radius: palette.curve_radius,
+            radius: palette.radius,
         },
         ..container::Style::default()
     })
@@ -269,7 +269,11 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
     ) {
         let palette = self.palette;
         let bounds = layout.bounds();
-        let marker_size = palette.dimensions.curve_marker_size;
+        let marker_size = if self.markers.is_empty() {
+            0.0
+        } else {
+            palette.dimensions.curve_marker_size
+        };
         if bounds.width <= marker_size || !bounds.intersects(viewport) {
             return;
         }
@@ -292,7 +296,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                 color,
             );
         };
-        let [right, bottom] = [origin.x + side, origin.y + side];
+        let right = origin.x + side;
         rect(
             origin.x,
             origin.y,
@@ -307,14 +311,20 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             side,
             palette.curve.scale_alpha(0.10),
         );
-        for fraction in [0.25, 0.5, 0.75, 1.0] {
-            let grid = palette.control_outline.scale_alpha(0.55);
-            rect(origin.x + fraction * side - 0.5, origin.y, 1.0, side, grid);
-            rect(origin.x, origin.y + fraction * side - 0.5, side, 1.0, grid);
+        for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let grid = if fraction == 0.0 || fraction == 1.0 {
+                palette.control_outline
+            } else {
+                palette.control
+            };
+            let offset = fraction * (side - 1.0).max(0.0);
+            rect(origin.x + offset, origin.y, 1.0, side, grid);
+            rect(origin.x, origin.y + offset, side, 1.0, grid);
         }
-        rect(origin.x - 0.5, origin.y, 1.0, side, palette.axis);
-        rect(origin.x, bottom - 0.5, side, 1.0, palette.axis);
         for (x, color) in [(start, palette.warning), (end, palette.blue_text)] {
+            if x <= origin.x || x >= right {
+                continue;
+            }
             for offset in (0..side.ceil() as u32).step_by(10) {
                 let height = (side - offset as f32).clamp(0.0, 5.0);
                 rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
@@ -330,12 +340,14 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             &mut buffers,
             self.digital.iter().copied().map(position),
             digital_tint,
+            palette.dimensions.curve_line_width,
         );
         let digital_end = buffers.vertices.len();
         stroke(
             &mut buffers,
             self.points.iter().copied().map(position),
             palette.curve,
+            palette.dimensions.curve_line_width,
         );
         let pending = tree
             .state
@@ -353,7 +365,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                         Size::new(marker_size, marker_size),
                     ),
                     border: Border {
-                        radius: palette.curve_marker_radius,
+                        radius: palette.radius,
                         ..Border::default()
                     },
                     ..renderer::Quad::default()
@@ -392,6 +404,7 @@ fn stroke(
     buffers: &mut mesh::Indexed<mesh::SolidVertex2D>,
     points: impl Iterator<Item = Point>,
     tint: Color,
+    width: f32,
 ) {
     let mut points: Vec<_> = points.collect();
     points.dedup();
@@ -414,6 +427,7 @@ fn stroke(
             let b = normal(point, points[index + 1]);
             (a + b) / (1.0 + a.x * b.x + a.y * b.y).max(0.5)
         };
+        let offset = offset * (width / 2.0);
         for end in [point + offset, point - offset] {
             buffers.vertices.push(mesh::SolidVertex2D {
                 position: [end.x, end.y],

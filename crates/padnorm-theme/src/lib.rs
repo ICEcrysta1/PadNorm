@@ -9,10 +9,10 @@ use padnorm_plugin_api::ThemeRadii;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
 pub const FONT_FAMILY: &str = "Noto Sans SC";
-pub const CAPTION_SIZE: f32 = 13.0;
-pub const CAPTION_LINE_HEIGHT: f32 = 17.0;
+pub const CAPTION_SIZE: f32 = 12.0;
+pub const CAPTION_LINE_HEIGHT: f32 = 12.0;
 pub const TEXT_SIZE: f32 = 14.0;
-pub const TEXT_LINE_HEIGHT: f32 = 20.0;
+pub const TEXT_LINE_HEIGHT: f32 = 14.0;
 pub const TITLE_SIZE: f32 = 24.0;
 pub const TITLE_LINE_HEIGHT: f32 = 35.0;
 
@@ -135,21 +135,10 @@ macro_rules! palette {
 }
 
 radii! {
-    // 圆角以界面逻辑像素计，0 表示直角。字段与插件返回的 radii 表一一对应。
-    /// 按钮、输入框、下拉触发器、分段控件和曲线预览外框。
-    control = 6.0;
-    /// 设备卡片、选中项摘要、搜索栏和工具栏底板。
-    card = 6.0;
-    /// 左右侧栏、主工作区、配置菜单和插件排序菜单的外框。
-    panel = 10.0;
-    /// 分段控件内单个选项的圆角。
-    segment_option = 4.0;
-    /// 下拉菜单内单条选项的圆角。菜单外框跟随触发器。
-    select_option = 4.0;
-    /// 开关轨道，滑块圆角扣除轨道内边距后最小为 0。
-    toggle = 9.0;
-    /// 参数滑条、只读进度条和滚动条滑块。
-    track = 2.0;
+    /// 控件、面板和菜单外框，实际圆角受部件短边限制。
+    control = 12.0;
+    /// 分段控件内的选项。
+    segment = 10.0;
 }
 
 motion! {
@@ -198,7 +187,7 @@ palette! {
     // 公共控件。
     /// 普通按钮、映射目标卡片及配置控件的背景。
     control = 0x232530;
-    /// 普通按钮、选项及开关等控件悬停时的背景。
+    /// 控件悬停、选中导航和分段选项、关闭的开关轨道。
     control_hover = 0x2d303e;
     /// 控件默认描边及滑条未填充部分。
     control_outline = 0x373b4c;
@@ -226,11 +215,9 @@ palette! {
     accent_emphasis = 0x626eab;
     /// 开关打开且可操作时的滑块颜色。
     active_thumb = 0xffffff;
-    /// 当前导航项及插件列表选中项的背景。
-    navigation_background = 0x252a3e;
     /// 通用强调色，用于选中高亮、焦点描边、选中的映射连接线及滑条已填充部分。
     blue = 0x919bcc;
-    /// 强调按钮、选中项及参数数值的文字。
+    /// 强调按钮和重点提示文字。
     blue_text = 0xb4bde5;
     /// 响应曲线、活动状态提示及部分功能图标。
     curve = 0xa5abdb;

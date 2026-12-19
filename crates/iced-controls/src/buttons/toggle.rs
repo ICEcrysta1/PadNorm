@@ -45,7 +45,7 @@ pub fn view<'a, Message: Clone + 'a>(
         value,
         transition: palette.toggle_transition,
         size: dimensions.toggle_thumb_size,
-        radius: palette.toggle_thumb_radius,
+        radius: palette.radius,
         progress: Rc::clone(&progress),
     };
 
@@ -60,7 +60,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 button::Status::Disabled => palette.control_hover.scale_alpha(0.45),
                 button::Status::Hovered => mix(palette.outline, palette.blue, t),
                 button::Status::Active | button::Status::Pressed => {
-                    mix(palette.control_outline, palette.accent_emphasis, t)
+                    mix(palette.control_hover, palette.accent_emphasis, t)
                 }
             };
             button::Style {
@@ -70,7 +70,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 } else {
                     mix(palette.text, palette.active_thumb, t)
                 },
-                border: Border::default().rounded(palette.toggle_track_radius),
+                border: Border::default().rounded(palette.radius),
                 ..button::Style::default()
             }
         })
@@ -149,13 +149,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Thumb {
             return;
         }
         let width = self.size.width.min(bounds.width);
+        let height = self.size.height.min(bounds.height);
         renderer.fill_quad(
             renderer::Quad {
                 bounds: Rectangle {
                     x: bounds.x + (bounds.width - width) * self.progress.get(),
-                    y: bounds.y,
+                    y: bounds.center_y() - height / 2.0,
                     width,
-                    height: self.size.height.min(bounds.height),
+                    height,
                 },
                 border: Border::default().rounded(self.radius),
                 snap: false,

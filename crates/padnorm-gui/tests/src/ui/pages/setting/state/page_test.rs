@@ -189,7 +189,7 @@ fn newer_preferences_reject_stale_theme_loads() {
     assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
     assert!(page.update(Message::Saved(Err("保存失败".into()))).units() > 0);
     let mut updated = Theme::default();
-    updated.radii.panel = 16.0;
+    updated.radii.control = 16.0;
     drop(page.update(Message::ThemeRefreshed(
         page.theme_request,
         Ok(Box::new(updated)),
@@ -219,7 +219,7 @@ fn newer_preferences_reject_stale_theme_loads() {
     assert_eq!(page.theme.palette(), previous);
     assert_eq!(page.theme.generation(), generation);
     assert!(retry.units() > 0);
-    updated.radii.panel = 9.0;
+    updated.radii.control = 9.0;
     drop(page.update(Message::ThemeRefreshed(
         page.theme_request,
         Ok(Box::new(updated)),

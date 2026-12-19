@@ -19,7 +19,6 @@ use super::layout;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
 use crate::ui::pages::setting::setting_row;
-use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui::pages) fn view<'a>(
@@ -79,8 +78,6 @@ pub(in crate::ui::pages) fn view<'a>(
                 (None, Some(name)) => padnorm_i18n::display::detail(default_label, name),
                 (None, None) => default_label.to_owned(),
             },
-            7,
-            (theme::CAPTION_SIZE, 16.0),
         ))
         .width(200),
     )];

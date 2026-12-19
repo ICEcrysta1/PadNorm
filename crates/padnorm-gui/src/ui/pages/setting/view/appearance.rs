@@ -78,8 +78,6 @@ pub(super) fn view<'a>(
                 Some(language),
                 Some(Message::Language),
                 ToString::to_string,
-                7,
-                (theme::CAPTION_SIZE, 16.0),
             ),
         ),
         control_layout::divider(palette),
@@ -93,8 +91,6 @@ pub(super) fn view<'a>(
                 selected_theme,
                 Some(|theme: ThemeChoice| Message::Theme(theme.selection)),
                 ToString::to_string,
-                7,
-                (theme::CAPTION_SIZE, 16.0),
             ),
         ),
         control_layout::divider(palette),
@@ -110,8 +106,6 @@ pub(super) fn view<'a>(
                 |font| font
                     .unwrap_or_else(message::settings_follow_theme)
                     .to_owned(),
-                7,
-                (theme::CAPTION_SIZE, 16.0),
             ),
         ),
         control_layout::divider(palette),

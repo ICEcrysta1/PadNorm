@@ -8,13 +8,11 @@ use iced_controls::input;
 use iced_controls::layout::Container;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::popup;
 use iced_controls::render::image;
-use iced_controls::style::DEFAULT_POPUP_PADDING;
 use iced_controls::text as control_text;
 use padnorm_core::plugins::PluginEntry;
 use padnorm_i18n::display::detail;
@@ -25,7 +23,7 @@ use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
 use crate::assets::navigation;
-use crate::ui::theme;
+use crate::ui::theme::POPUP_PADDING;
 use crate::ui::theme::Palette;
 
 impl std::fmt::Display for Filter {
@@ -76,7 +74,9 @@ impl Page {
         entry: &PluginEntry,
         size: u32,
     ) -> Element<'static, Message> {
-        let color = if self.registry().entry_enabled(entry) || self.selected.as_ref() == Some(&entry.directory) {
+        let color = if self.registry().entry_enabled(entry)
+            || self.selected.as_ref() == Some(&entry.directory)
+        {
             palette.curve
         } else {
             palette.text
@@ -115,7 +115,7 @@ pub(super) fn sort_menu(
                 button::Tone::Menu,
             )
             .width(Fill)
-            .padding([8.0, DEFAULT_POPUP_PADDING])
+            .padding([8.0, POPUP_PADDING])
             .on_press(on_select(order))
         };
         column![
@@ -147,15 +147,8 @@ pub(super) fn search_input(
 ) -> Container<'_, Message> {
     let input = input::view(palette, message::plugin_search(), value)
         .width(384)
-        .size(theme::CAPTION_SIZE)
-        .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-        .padding([6.5, 12.0])
-        .on_input(on_input)
-        .style(move |theme, status| {
-            let mut style = input::style(palette, theme, status);
-            style.background = palette.panel.into();
-            style
-        });
+        .padding(8)
+        .on_input(on_input);
     container(input).width(Fill)
 }
 

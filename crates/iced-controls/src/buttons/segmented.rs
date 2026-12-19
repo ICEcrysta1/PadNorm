@@ -59,15 +59,12 @@ where
     Message: Clone + 'a,
 {
     let palette = palette.into();
-    let padding = palette.dimensions.segmented_padding;
-    let height = match appearance {
-        Appearance::Inset => (palette.dimensions.control_height - 2.0 * padding).max(0.0),
-        Appearance::Tabs => palette.dimensions.segmented_tab_height,
-    };
-    let (text_size, line_height) = if matches!(appearance, Appearance::Tabs) {
-        (palette.caption_size, palette.caption_line_height)
-    } else {
-        (palette.text_size, palette.text_line_height)
+    let dimensions = palette.dimensions;
+    let padding = dimensions.segmented_padding;
+    let height = (dimensions.control_height - 2.0 * padding).max(0.0);
+    let (width, inset) = match appearance {
+        Appearance::Inset => (Length::Fill, Padding::ZERO),
+        Appearance::Tabs => (Length::Shrink, dimensions.tab_padding),
     };
 
     let mut selected = Vec::new();
@@ -82,14 +79,17 @@ where
             container(
                 text(option.to_string())
                     .font(palette.font)
-                    .size(text_size)
-                    .line_height(Pixels(line_height)),
+                    .size(palette.text_size)
+                    .wrapping(text::Wrapping::None)
+                    .line_height(Pixels(palette.text_line_height)),
             )
-            .center(Fill),
+            .center_x(width)
+            .center_y(Fill)
+            .clip(true),
         )
-        .width(Fill)
+        .width(width)
         .height(height)
-        .padding(Padding::ZERO)
+        .padding(inset)
         .on_press_maybe(on_press(option))
         .style(move |_, status| button::Style {
             text_color: if status == button::Status::Disabled {
@@ -104,23 +104,20 @@ where
 
     container(Element::new(Group {
         buttons: Row::with_children(buttons)
-            .spacing(palette.dimensions.segmented_spacing)
-            .width(Fill)
+            .spacing(dimensions.segmented_spacing)
+            .width(width)
             .into(),
         selected,
         background: palette.control_hover,
-        hover: Some(palette.control),
+        hover: palette.control,
         border: Border::default().rounded(palette.segment_radius),
         transition: palette.selection_transition,
     }))
-    .width(Fill)
+    .width(width)
     .padding(padding)
     .style(move |_| container::Style {
-        background: match appearance {
-            Appearance::Inset => Some(palette.background.into()),
-            Appearance::Tabs => Some(palette.panel.into()),
-        },
-        border: Border::default().rounded(palette.segment_group_radius),
+        background: Some(palette.background.into()),
+        border: Border::default().rounded(palette.radius),
         ..container::Style::default()
     })
 }
@@ -142,7 +139,7 @@ pub fn navigation<'a, Message: Clone + 'a>(
             let button = if active {
                 selected.push(index);
                 button::raw(content).style(move |_, _| button::Style {
-                    text_color: palette.blue_text,
+                    text_color: palette.text_bright,
                     ..button::Style::default()
                 })
             } else {
@@ -158,13 +155,9 @@ pub fn navigation<'a, Message: Clone + 'a>(
     Element::new(Group {
         buttons: Column::with_children(buttons).spacing(spacing).into(),
         selected,
-        background: palette.navigation_background,
-        hover: None,
-        border: Border {
-            color: palette.navigation_background,
-            width: palette.dimensions.outline_width,
-            radius: palette.button_radius,
-        },
+        background: palette.control_hover,
+        hover: palette.control,
+        border: Border::default().rounded(palette.radius),
         transition: palette.selection_transition,
     })
 }
@@ -173,7 +166,7 @@ struct Group<'a, Message> {
     buttons: Element<'a, Message>,
     selected: Vec<usize>,
     background: Color,
-    hover: Option<Color>,
+    hover: Color,
     border: Border,
     transition: Transition,
 }
@@ -318,19 +311,26 @@ impl<Message> Widget<Message, Theme, Renderer> for Group<'_, Message> {
             ..renderer::Quad::default()
         };
         // 悬停底色在滑块下方，指针经过中间项时不会截断高亮。
-        if let Some(color) = self.hover
-            && let Some(item) = layout.children().find(|item| cursor.is_over(item.bounds()))
+        if let Some(item) = layout.children().find(|item| cursor.is_over(item.bounds()))
             && self.mouse_interaction(tree, layout, cursor, viewport, renderer)
                 == mouse::Interaction::Pointer
         {
-            renderer.fill_quad(quad(item.bounds()), color);
+            renderer.fill_quad(quad(item.bounds()), self.hover);
         }
         let offset = tree.state.downcast_ref::<Slide>().offset;
         for &index in &self.selected {
             let mut bounds = layout.child(index).bounds();
             if offset != 0.0 {
-                let step = layout.child(1).position() - layout.child(0).position();
-                bounds = bounds + step * offset;
+                // 标签按内容取宽，位置和宽度都沿实际相邻选项插值。
+                let last = tree.children.len() - 1;
+                let position = (index as f32 + offset).clamp(0.0, last as f32);
+                let left = position as usize;
+                let a = layout.child(left).bounds();
+                let b = layout.child((left + 1).min(last)).bounds();
+                let t = position - left as f32;
+                bounds = a + (b.position() - a.position()) * t;
+                bounds.width += (b.width - a.width) * t;
+                bounds.height += (b.height - a.height) * t;
             }
             renderer.fill_quad(quad(bounds), self.background);
         }

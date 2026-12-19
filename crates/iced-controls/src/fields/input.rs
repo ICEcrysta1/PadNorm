@@ -37,9 +37,9 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
                 Status::Active | Status::Disabled => palette.control_outline,
             },
             width: palette.dimensions.outline_width,
-            radius: palette.input_radius,
+            radius: palette.radius,
         },
-        icon: palette.text,
+        icon: palette.text_tertiary,
         placeholder: palette.text_tertiary,
         value: if matches!(status, Status::Disabled) {
             palette.text

@@ -13,4 +13,4 @@ pub(crate) const LAYERS: &[u8] = include_bytes!("Vector/layers.svg");
 pub(crate) const PLUGIN: &str = include_str!("Vector/plugin.svg");
 pub(crate) const SETTINGS: &[u8] = include_bytes!("Vector/settings.svg");
 pub(crate) const SLIDERS_HORIZONTAL: &[u8] = include_bytes!("Vector/sliders-horizontal.svg");
-pub(crate) const TRIANGLE_DOWN: &[u8] = include_bytes!("Vector/triangle-down.svg");
+pub(crate) const CHEVRON_DOWN: &[u8] = include_bytes!("Vector/chevron-down.svg");

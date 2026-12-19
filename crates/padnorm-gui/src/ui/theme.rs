@@ -11,6 +11,7 @@ use iced_controls::layout::Rectangle;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::futures::stream;
 use iced_controls::style::Color;
+use iced_controls::style::Dimensions;
 use iced_controls::style::Easing;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
@@ -21,18 +22,23 @@ use padnorm_core::plugins::ThemeSession;
 use padnorm_core::settings::Language;
 use padnorm_message::message;
 use padnorm_plugin_api::ThemeAppearance;
-use padnorm_theme::Theme;
-
 pub(in crate::ui) use padnorm_theme::CAPTION_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::CAPTION_SIZE;
 pub(in crate::ui) use padnorm_theme::TEXT_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::TEXT_SIZE;
 pub(in crate::ui) use padnorm_theme::TITLE_LINE_HEIGHT;
 pub(in crate::ui) use padnorm_theme::TITLE_SIZE;
+use padnorm_theme::Theme;
+
+pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
+pub(in crate::ui) const POPUP_PADDING: f32 = 8.0;
+pub(in crate::ui) const PROPERTY_PADDING: f32 = 12.0;
 
 pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
     let families = system_font_families();
-    let index = families.binary_search_by(|family| family.as_str().cmp(name)).ok()?;
+    let index = families
+        .binary_search_by(|family| family.as_str().cmp(name))
+        .ok()?;
     Some(families[index].as_str())
 }
 
@@ -132,7 +138,10 @@ impl Deref for Palette {
 }
 
 impl Palette {
-    #[expect(clippy::disallowed_methods, reason = "将共享主题的 RGB 转换为 Iced 颜色")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "将共享主题的 RGB 转换为 Iced 颜色"
+    )]
     fn from_theme(theme: Theme<'static>) -> Self {
         Self {
             revision: 0,
@@ -156,7 +165,10 @@ impl Palette {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "将共享主题的字体族转换为 Iced 字体")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "将共享主题的字体族转换为 Iced 字体"
+    )]
     pub(in crate::ui) fn font(&self) -> Font {
         Font::with_name(self.theme.font_family)
     }
@@ -231,11 +243,46 @@ fn transition(duration_ms: u32, easing: padnorm_theme::Easing) -> Transition {
 
 impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
-        let mut defaults = Self::default();
-        defaults.dimensions.select_menu_bounds = palette.select_menu_bounds;
         let radii = palette.radii;
         let motion = palette.motion;
         Self {
+            dimensions: Dimensions {
+                button_padding: 9.into(),
+                input_padding: [9, 8].into(),
+                toggle_padding: 3.into(),
+                segmented_padding: 2.0,
+                tab_padding: [0, 8].into(),
+                segmented_spacing: 2.0,
+                select_spacing: 8.0,
+                select_option_spacing: 2.0,
+                select_padding: 8.into(),
+                select_scrollbar_spacing: 4.0,
+                select_menu_bounds: palette.select_menu_bounds,
+                slider_value_spacing: 12.0,
+                slider_spacing: 2.0,
+                number_input_padding: 8.into(),
+                number_input_glyph_width_ratio: 0.5,
+                indicator_inset: 3.0,
+                popup_padding: POPUP_PADDING,
+                popup_gap: 6.0,
+                panel_scroll_inset: 4.0,
+                entry_marker_width: 1.25,
+                entry_padding: 8.into(),
+                list_padding: 12.0,
+                list_spacing: 12.0,
+                property_padding: PROPERTY_PADDING,
+                property_spacing: 8.0,
+                field_spacing: 12.0,
+                summary_text_spacing: 4.0,
+                summary_spacing: 8.0,
+                summary_padding: 8.into(),
+                notice_title_spacing: 6.0,
+                notice_detail_spacing: 4.0,
+                curve_padding: 8.into(),
+                curve_spacing: 8.0,
+                mapping_button_size: MAPPING_BUTTON_SIZE,
+                ..Dimensions::default()
+            },
             selection_transition: transition(motion.selection_duration_ms, motion.selection_easing),
             toggle_transition: transition(motion.toggle_duration_ms, motion.toggle_easing),
             popup_transition: transition(motion.popup_duration_ms, motion.popup_easing),
@@ -243,7 +290,6 @@ impl From<Palette> for Style {
             accent_background: palette.accent_background,
             accent_emphasis: palette.accent_emphasis,
             active_thumb: palette.active_thumb,
-            axis: palette.axis,
             background: palette.background,
             blue: palette.blue,
             blue_text: palette.blue_text,
@@ -253,7 +299,6 @@ impl From<Palette> for Style {
             curve: palette.curve,
             danger: palette.danger,
             drag_handle: palette.drag_handle,
-            navigation_background: palette.navigation_background,
             outline: palette.outline,
             panel: palette.panel,
             success: palette.success,
@@ -271,25 +316,9 @@ impl From<Palette> for Style {
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,
             caption_line_height: CAPTION_LINE_HEIGHT,
-            dropdown_arrow: Some(crate::assets::navigation::TRIANGLE_DOWN),
-            button_radius: radii.control.into(),
-            input_radius: radii.control.into(),
-            number_radius: radii.control.into(),
-            segment_group_radius: radii.control.into(),
-            select_trigger_radius: radii.control.into(),
-            summary_radius: radii.card.into(),
-            curve_radius: radii.control.into(),
-            panel_radius: radii.panel.into(),
-            segment_radius: radii.segment_option.into(),
-            select_option_radius: radii.select_option.into(),
-            toggle_track_radius: radii.toggle.into(),
-            toggle_thumb_radius: (radii.toggle - defaults.dimensions.toggle_padding.top)
-                .max(0.0)
-                .into(),
-            slider_radius: radii.track.into(),
-            read_only_slider_radius: radii.track.into(),
-            scrollbar_radius: radii.track.into(),
-            ..defaults
+            dropdown_arrow: Some(crate::assets::navigation::CHEVRON_DOWN),
+            radius: radii.control.into(),
+            segment_radius: radii.segment.into(),
         }
     }
 }

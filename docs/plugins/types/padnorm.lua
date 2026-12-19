@@ -158,13 +158,8 @@
 
 --- 主题圆角，单位为逻辑像素。各项可省略，沿用宿主默认值。
 ---@class PadNorm.ThemeRadii
----@field control? number
----@field card? number
----@field panel? number
----@field segment_option? number
----@field select_option? number
----@field toggle? number
----@field track? number
+---@field control? number 控件和面板外框，默认 12。
+---@field segment? number 分段控件内的选项，默认 10。
 
 ---@alias PadNorm.Easing "linear" | "ease_in_out" | "ease_out_cubic"
 
@@ -206,7 +201,6 @@
 ---@field accent_background? integer
 ---@field accent_emphasis? integer
 ---@field active_thumb? integer 开关开启且可操作时的滑块颜色。
----@field navigation_background? integer
 ---@field blue? integer
 ---@field blue_text? integer
 ---@field curve? integer

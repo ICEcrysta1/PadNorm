@@ -106,28 +106,31 @@ impl Page {
                             .into(),
                         online: Some((&index.source, plugin)),
                         installed,
-                        enabled: installed.is_some_and(|entry| self.registry().entry_enabled(entry)),
+                        enabled: installed
+                            .is_some_and(|entry| self.registry().entry_enabled(entry)),
                         has_update: Self::has_update(plugin, installed),
                     }
                 })
             })
             .collect();
-        let listed = plugins.iter().filter_map(|item| Some(item.installed?.directory.as_path())).collect();
-        plugins.extend(
-            self.unlisted_online_entries(listed)
-                .map(|entry| Entry {
-                    guid: entry
-                        .manifest
-                        .as_ref()
-                        .map(|manifest| manifest.guid.as_str()),
-                    id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
-                    name: plugin_name(entry, language),
-                    online: None,
-                    installed: Some(entry),
-                    enabled: self.registry().entry_enabled(entry),
-                    has_update: false,
-                }),
-        );
+        let listed = plugins
+            .iter()
+            .filter_map(|item| Some(item.installed?.directory.as_path()))
+            .collect();
+        plugins.extend(self.unlisted_online_entries(listed).map(|entry| {
+            Entry {
+                guid: entry
+                    .manifest
+                    .as_ref()
+                    .map(|manifest| manifest.guid.as_str()),
+                id: entry.manifest.as_ref().map(|manifest| manifest.id.as_str()),
+                name: plugin_name(entry, language),
+                online: None,
+                installed: Some(entry),
+                enabled: self.registry().entry_enabled(entry),
+                has_update: false,
+            }
+        }));
         let enabled_count = plugins
             .iter()
             .filter(|item| item.enabled)
@@ -194,7 +197,7 @@ impl Page {
                 .style(move |_| container::Style {
                     background: Some(palette.control.into()),
                     border: Border {
-                        radius: palette.radii.card.into(),
+                        radius: palette.radii.control.into(),
                         ..Border::default()
                     },
                     ..container::Style::default()
@@ -214,8 +217,7 @@ impl Page {
                 |filter| filter == self.online_filter,
                 |filter| Some(Message::OnlineFilter(filter)),
                 segmented::Appearance::Tabs,
-            )
-            .width(315);
+            );
             let sort = sort_menu(palette, self.online_sort, Message::OnlineSort);
             if size.width < 650.0 {
                 column![tabs, container(sort).align_right(Fill)]
@@ -230,7 +232,7 @@ impl Page {
         })
         .height(iced_controls::layout::Shrink);
         // 仓库抓取错误经 messages 原生弹窗投递，列表不再内联错误块。
-        let content = column![status, filters].spacing(16).width(Fill);
+        let content = column![status, filters].spacing(12).width(Fill);
         let query = self.search.trim().to_lowercase();
         plugins.retain(|item| {
             matches_search(&item.name, item.id, &query)
@@ -316,7 +318,7 @@ impl Page {
                     container::Style {
                         background: Some(palette.warning.into()),
                         border: Border {
-                            radius: 3.0.into(),
+                            radius: palette.radii.control.into(),
                             ..Border::default()
                         },
                         ..container::Style::default()
@@ -378,16 +380,16 @@ impl Page {
         } else {
             button::view(
                 palette,
-                container(operation_icon(action::DOWNLOAD, 14, palette.curve)).center(30),
+                container(operation_icon(action::DOWNLOAD, 16, palette.text_bright)).center(32),
                 button::Tone::Standard,
             )
-            .width(30)
-            .height(30)
             .padding(0)
             .on_press_with(move || Message::Download(Box::new(plugin.clone())))
             .into()
         };
-        container(
+        control_layout::list_entry(
+            palette,
+            selected,
             row![
                 select,
                 row![
@@ -410,12 +412,6 @@ impl Page {
             .spacing(14)
             .align_y(iced_controls::layout::Center),
         )
-        .padding(12)
-        .style(move |_| container::Style {
-            background: selected.then_some(palette.navigation_background.into()),
-            ..container::Style::default()
-        })
-        .into()
     }
 
     pub(super) fn online_properties<'a>(
@@ -464,7 +460,7 @@ impl Page {
             palette,
             container(
                 row![
-                    operation_icon(action::DOWNLOAD, 14, palette.success_foreground),
+                    operation_icon(action::DOWNLOAD, 16, palette.success_foreground),
                     control_text::label(palette, message::plugin_install())
                         .color_maybe(None::<iced_controls::style::Color>)
                 ]
@@ -475,8 +471,8 @@ impl Page {
             button::Tone::Success,
         )
         .width(Fill)
-        .height(40)
-        .padding([10, 0])
+        .height(32)
+        .padding([8, 0])
         .on_press_with(move || Message::Download(Box::new(plugin.clone())));
         control_layout::property_panel(
             palette,

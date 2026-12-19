@@ -138,8 +138,6 @@ fn dropdown_follows_horizontal_pane_scroll_but_keeps_vertical_limits() {
         Some(0),
         Some(std::convert::identity),
         ToString::to_string,
-        7,
-        (13.0, 16.0),
     );
     // 外层向右滚动 444，面板内容向下滚动 240，触发器落在 (276, 60)。
     let content = iced::widget::pin(container(control).width(300))
@@ -177,8 +175,6 @@ fn long_menu_fits_the_panel_and_responds_to_window_clipping() {
             Some(0),
             Some(std::convert::identity),
             ToString::to_string,
-            7,
-            (13.0, 16.0),
         );
         let mut root = View::new(
             container(control).width(200).into(),
@@ -222,9 +218,12 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             background: Color::WHITE,
             control_outline: Color::WHITE,
             drag_handle: Color::BLACK,
-            select_trigger_radius: 12.0.into(),
-            scrollbar_radius: 0.0.into(),
-            accent_background: Color::WHITE,
+            radius: 12.0.into(),
+            dimensions: Dimensions {
+                select_scrollbar_spacing: 4.0,
+                ..Dimensions::default()
+            },
+            control_hover: Color::WHITE,
             ..Style::default()
         },
         &[10_u8, 20, 30],
@@ -343,7 +342,8 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         let thumb_end = inner_edge - 4;
         let thumb_start = thumb_end - 4;
         assert_eq!(pixel(&pixels, thumb_start + 2, 4), 255);
-        assert_eq!(pixel(&pixels, thumb_start + 2, 5), 0);
+        assert!(pixel(&pixels, thumb_start + 2, 5) < 128);
+        assert_eq!(pixel(&pixels, thumb_start + 2, 7), 0);
         assert_eq!(pixel(&pixels, thumb_start - 1, 14), 255);
         assert_eq!(pixel(&pixels, thumb_start, 14), 0);
         assert_eq!(pixel(&pixels, thumb_end - 1, 14), 0);
@@ -364,7 +364,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             assert!(messages.is_empty());
             let pixels = snapshot(menu, &mut renderer);
             assert_eq!(
-                pixel(&pixels, thumb_start + 2, 5),
+                pixel(&pixels, thumb_start + 2, 7),
                 if at_bottom { 255 } else { 0 }
             );
         }
@@ -409,7 +409,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         }
         let pixels = snapshot(menu, &mut renderer);
         let bottom = corner.height as usize - 5;
-        assert_eq!(pixel(&pixels, thumb_start + 2, bottom - 1), 0);
+        assert_eq!(pixel(&pixels, thumb_start + 2, bottom - 3), 0);
         assert_eq!(pixel(&pixels, thumb_start + 2, bottom), 255);
 
         let last_option = Point::new(row.center().x, viewport.y + viewport.height - 8.0);

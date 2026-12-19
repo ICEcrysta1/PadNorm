@@ -74,7 +74,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         view.as_widget_mut()
             .operate(&mut tree, Layout::new(&node), renderer, &mut text);
         let (heading, bounds) = text.0.first().unwrap();
-        assert_eq!(bounds.y, 20.0, "面包屑顶部未对齐：{heading}");
+        assert_eq!(bounds.y, 12.0, "面包屑顶部未对齐：{heading}");
         let plugin_headers: Vec<_> = [
             message::plugin_local_library(),
             message::plugin_online_library(),
@@ -86,7 +86,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .1
                 .iter()
                 .filter(|bounds| {
-                    bounds.width >= size.width - 40.1 && bounds.contains(title.center())
+                    bounds.width >= size.width - 24.1 && bounds.contains(title.center())
                 })
                 .min_by(|a, b| a.height.total_cmp(&b.height))
                 .unwrap()
@@ -109,7 +109,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     *text
                         .1
                         .iter()
-                        .find(|bounds| bounds.height == 36.0 && bounds.contains(label.center()))
+                        .find(|bounds| bounds.height == 32.0 && bounds.contains(label.center()))
                         .unwrap()
                 })
                 .collect();
@@ -117,12 +117,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(plugin_headers[0].height, plugin_headers[1].height);
             for (header, filter) in plugin_headers.iter().zip(&filters) {
                 assert!(
-                    (filter.y - header.y - header.height - 16.0).abs() < 0.1,
+                    (filter.y - header.y - header.height - 12.0).abs() < 0.1,
                     "插件库标题与筛选栏间距异常：{header:?} {filter:?}"
                 );
             }
             let viewport = text.2.first().unwrap();
-            assert!((viewport.y - filters[0].y - filters[0].height - 16.0).abs() < 0.1);
+            assert!((viewport.y - filters[0].y - filters[0].height - 12.0).abs() < 0.1);
             assert!(plugin_headers[1].y >= viewport.y);
             assert!(plugin_headers[1].y + plugin_headers[1].height <= viewport.y + viewport.height);
         }
@@ -210,7 +210,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             for value in [language_value, theme_value] {
                 assert!(text.1.iter().any(|bounds| {
                     bounds.width == 200.0
-                        && bounds.height == 30.0
+                        && bounds.height == 32.0
                         && bounds.contains(value.center())
                 }));
             }
@@ -265,30 +265,32 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .iter()
                 .find(|bounds| {
                     bounds.width == 200.0
-                        && bounds.height == 30.0
+                        && bounds.height == 32.0
                         && bounds.contains(value.center())
                 })
-                .expect("输出下拉框应与设置页的 200×30 控件同尺寸");
+                .expect("输出下拉框应与设置页的 200×32 控件同尺寸");
             let row = text
                 .1
                 .iter()
                 .find(|bounds| {
-                    bounds.height == 62.0
+                    bounds.height == 52.0
                         && bounds.contains(label.center())
                         && bounds.contains(hint.center())
                         && bounds.contains(select.center())
                 })
-                .expect("输出选项行应与设置页的 62px 行等高");
-            assert_eq!(label.height, 19.0);
-            assert_eq!(hint.height, 16.0);
+                .expect("输出选项行应与设置页的 52px 行等高");
+            assert_eq!(label.height, theme::TEXT_LINE_HEIGHT);
+            assert_eq!(hint.height, theme::CAPTION_LINE_HEIGHT);
             assert_eq!(hint.x, label.x);
-            assert_eq!(hint.y - label.y - label.height, 3.0);
+            assert_eq!(hint.y - label.y - label.height, 4.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
-            let radius = iced_controls::style::Style::from(theme::Palette::default())
-                .panel_radius
-                .top_left;
-            assert_eq!(row.x + row.width, size.width - 2.0 * radius);
-            assert_eq!(row.x + row.width - select.x - select.width, 12.0);
+            let dimensions =
+                iced_controls::style::Style::from(theme::Palette::default()).dimensions;
+            assert_eq!(
+                row.x + row.width,
+                size.width - 2.0 * dimensions.panel_scroll_inset - dimensions.scrollbar_width
+            );
+            assert_eq!(row.x + row.width - select.x - select.width, 8.0);
 
             let find = |name| {
                 text.0
@@ -324,11 +326,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .1
                     .iter()
                     .filter(|container| {
-                        container.height == 30.0 && container.contains(bounds.center())
+                        container.height == 32.0 && container.contains(bounds.center())
                     })
                     .map(|container| container.width)
                     .min_by(f32::total_cmp)
-                    .expect("添加按钮应有30px高的容纳框");
+                    .expect("添加按钮应有32px高的容纳框");
                 assert!(width >= 100.0, "添加按钮小于100px：{width}");
                 if padnorm_i18n::language() == padnorm_core::settings::Language::En {
                     assert_eq!(width, 100.0);

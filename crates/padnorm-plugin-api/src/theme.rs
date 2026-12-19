@@ -33,7 +33,6 @@ pub struct ThemeAppearance {
     pub accent_emphasis: Option<u32>,
     /// 开关打开且可操作时的滑块颜色。
     pub active_thumb: Option<u32>,
-    pub navigation_background: Option<u32>,
     pub blue: Option<u32>,
     pub blue_text: Option<u32>,
     pub curve: Option<u32>,
@@ -84,22 +83,12 @@ pub struct ThemeMotion {
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ThemeRadii {
+    /// 控件和面板外框。
     #[serde(deserialize_with = "deserialize_theme_radius")]
     pub control: Option<f32>,
+    /// 分段控件内的选项。
     #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub card: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub panel: Option<f32>,
-    /// 分段按钮组内的选项。
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub segment_option: Option<f32>,
-    /// 下拉列表中的选项。
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub select_option: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub toggle: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub track: Option<f32>,
+    pub segment: Option<f32>,
 }
 
 fn deserialize_theme_radius<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>

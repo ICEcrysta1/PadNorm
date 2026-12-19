@@ -29,7 +29,7 @@ fn track_dimensions_can_be_overridden_for_one_instance() {
     let defaults = view(Style::default(), false, Some(()));
     assert_eq!(
         defaults.as_widget().size(),
-        Size::new(Length::Fixed(30.0), Length::Fixed(18.0))
+        Size::new(Length::Fixed(34.0), Length::Fixed(18.0))
     );
 }
 
@@ -38,7 +38,12 @@ fn track_dimensions_can_be_overridden_for_one_instance() {
 fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
     let mut renderer = headless_renderer();
     let mut style = Style {
-        control_outline: Color::BLACK,
+        control_hover: Color::BLACK,
+        dimensions: Dimensions {
+            toggle_track_size: Size::new(30.0, 18.0),
+            toggle_padding: 3.into(),
+            ..Dimensions::default()
+        },
         accent_emphasis: [1.0, 0.0, 0.0].into(),
         text: [0.0, 1.0, 0.0].into(),
         active_thumb: [0.0, 1.0, 1.0].into(),

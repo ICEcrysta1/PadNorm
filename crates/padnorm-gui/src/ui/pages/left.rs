@@ -20,7 +20,6 @@ use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::segmented;
-use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::Font;
 use iced_controls::style::font;
@@ -48,8 +47,8 @@ use crate::assets::status;
 use crate::ui::theme;
 use crate::ui::theme::Palette;
 
-pub(super) const SIDEBAR_NAV_PADDING: f32 = 10.0;
-const SIDEBAR_ICON_SIZE: u32 = 17;
+pub(super) const SIDEBAR_NAV_PADDING: f32 = 8.0;
+const SIDEBAR_ICON_SIZE: u32 = 16;
 static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
@@ -194,7 +193,9 @@ impl Sidebar {
             .selected_device()
             .or_else(|| {
                 let model = preview?;
-                self.devices.iter().find(|device| device.info.model == model)
+                self.devices
+                    .iter()
+                    .find(|device| device.info.model == model)
             })
             .map(Selection::device)
             .or_else(|| preview.map(|model| Selection::Preview(model.id)))
@@ -232,7 +233,11 @@ impl Sidebar {
 
     fn previews(&self) -> impl Iterator<Item = &'static DeviceDefinition> {
         DEVICES.iter().copied().filter(|model| {
-            self.debug && !self.devices.iter().any(|device| device.info.model == *model)
+            self.debug
+                && !self
+                    .devices
+                    .iter()
+                    .any(|device| device.info.model == *model)
         })
     }
 
@@ -256,7 +261,7 @@ impl Sidebar {
                     selected,
                     row![
                         navigation_icon(palette, page).color(if selected {
-                            palette.curve
+                            palette.text_bright
                         } else {
                             palette.text
                         }),
@@ -265,19 +270,22 @@ impl Sidebar {
                             .font(palette.font())
                             .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
                     ]
-                    .spacing(10)
+                    .spacing(8)
                     .align_y(alignment::Vertical::Center)
                     .into(),
                     Message::Navigate(page),
                 )
             }),
             SIDEBAR_NAV_PADDING,
-            6.0,
+            2.0,
         );
 
         let heading = control_text::caption(
             palette,
-            padnorm_i18n::display::breadcrumb(&[message::ui_workspace(), message::message_device()]),
+            padnorm_i18n::display::breadcrumb(&[
+                message::ui_workspace(),
+                message::message_device(),
+            ]),
         );
         let devices: Element<'_, Message> = if self.devices.is_empty() && !self.debug {
             self.device_card(
@@ -308,7 +316,7 @@ impl Sidebar {
         ]
         .spacing(24)
         .into();
-        let padding = 20.0;
+        let padding = 12.0;
         let (scrollbar_inset, content_inset) =
             control_layout::panel_scroll_insets(palette, padding);
         let settings = button::view(
@@ -468,26 +476,12 @@ impl Sidebar {
             switch,
         ]
         .align_y(alignment::Vertical::Center);
-        let card = container(column![heading, info].spacing(6))
-            .width(Fill)
-            .padding(10)
-            .style(move |_| container::Style {
-                background: Some(palette.background.into()),
-                border: Border {
-                    color: if highlighted {
-                        palette.blue
-                    } else {
-                        palette.control_outline
-                    },
-                    width: 1.0,
-                    radius: palette.radii.card.into(),
-                },
-                ..container::Style::default()
-            });
+        let card =
+            control_layout::list_entry(palette, highlighted, column![heading, info].spacing(6));
         if let Some(selection) = selection {
             mouse_area(card).on_press(Message::Select(selection)).into()
         } else {
-            card.into()
+            card
         }
     }
 }
@@ -512,7 +506,9 @@ fn connected_device_name(name: &str) -> &str {
     .into_iter()
     .find_map(|suffix| {
         let (product, ending) = name.split_at_checked(name.len().checked_sub(suffix.len())?)?;
-        ending.eq_ignore_ascii_case(suffix).then_some(product.trim_end())
+        ending
+            .eq_ignore_ascii_case(suffix)
+            .then_some(product.trim_end())
     })
     .filter(|name| !matches!(*name, "" | "Wireless" | "Wired"))
     .unwrap_or(name)
@@ -521,8 +517,12 @@ fn connected_device_name(name: &str) -> &str {
 fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Message> {
     let percent = match battery {
         Battery::NoBattery | Battery::Unknown | Battery::UnknownLevel => {
-            return graphics::operation_icon(status::BATTERY_UNKNOWN, SIDEBAR_ICON_SIZE, palette.text)
-                .into();
+            return graphics::operation_icon(
+                status::BATTERY_UNKNOWN,
+                SIDEBAR_ICON_SIZE,
+                palette.text,
+            )
+            .into();
         }
         Battery::Percent(percent) | Battery::Estimated(percent) => percent,
     };

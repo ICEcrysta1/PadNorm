@@ -19,11 +19,6 @@ pub use iced::border::Radius;
 pub use iced::font;
 pub use iced::theme;
 
-pub const DEFAULT_MAPPING_BUTTON_SIZE: f32 = 40.0;
-pub const DEFAULT_PANEL_SCROLL_INSET: f32 = 8.0;
-pub const DEFAULT_POPUP_PADDING: f32 = 10.0;
-pub const DEFAULT_PROPERTY_PADDING: f32 = 20.0;
-
 /// 返回渲染器可用的系统字体族。保留字体库中的名称，供 Iced 查询。
 pub fn system_font_families() -> &'static [String] {
     static FAMILIES: OnceLock<Vec<String>> = OnceLock::new();
@@ -43,7 +38,7 @@ pub fn system_font_families() -> &'static [String] {
     })
 }
 
-/// 控件预设的尺寸和间距。调用方可为单个实例修改其中任意一项。
+/// 控件的固有尺寸可逐项覆盖。内边距和间距默认均为零，由调用方按布局指定。
 #[derive(Clone, Copy)]
 pub struct Dimensions {
     // 共用描边与按钮。
@@ -62,13 +57,13 @@ pub struct Dimensions {
     pub toggle_thumb_size: Size,
     pub toggle_padding: Padding,
     pub segmented_padding: f32,
+    pub tab_padding: Padding,
     pub segmented_spacing: f32,
-    pub segmented_tab_height: f32,
     pub select_spacing: f32,
-    pub select_arrow_max_size: f32,
+    pub select_option_spacing: f32,
+    pub select_arrow_size: f32,
     pub select_icon_size: u32,
-    pub icon_select_arrow_size: f32,
-    pub icon_select_padding: Padding,
+    pub select_padding: Padding,
     pub select_panel_padding: Padding,
     /// 下拉菜单可展开的面板区域，使用横向滚动前的窗口逻辑坐标。未指定时使用整个窗口。
     pub select_menu_bounds: Option<Rectangle>,
@@ -78,7 +73,7 @@ pub struct Dimensions {
     // 滑块与数值输入。
     pub slider_height: f32,
     pub slider_rail_thickness: f32,
-    pub slider_header_spacing: f32,
+    pub slider_value_spacing: f32,
     pub slider_spacing: f32,
     pub number_input_padding: Padding,
     pub number_input_min_chars: usize,
@@ -91,6 +86,8 @@ pub struct Dimensions {
     pub scrollbar_width: f32,
     pub panel_scroll_inset: f32,
     pub panel_scroll_fade: f32,
+    pub entry_marker_width: f32,
+    pub entry_padding: Padding,
     pub list_padding: f32,
     pub list_spacing: f32,
     pub property_padding: f32,
@@ -105,6 +102,7 @@ pub struct Dimensions {
     pub notice_detail_spacing: f32,
     pub curve_padding: Padding,
     pub curve_spacing: f32,
+    pub curve_line_width: f32,
     pub curve_marker_size: f32,
 }
 
@@ -112,54 +110,57 @@ impl Default for Dimensions {
     fn default() -> Self {
         Self {
             outline_width: 1.0,
-            control_height: 40.0,
-            button_padding: [9, 13].into(),
+            control_height: 32.0,
+            button_padding: Padding::ZERO,
             text_button_padding: Padding::ZERO,
-            mapping_button_size: DEFAULT_MAPPING_BUTTON_SIZE,
+            mapping_button_size: 40.0,
             mapping_icon_size: 32,
             indicator_size: 6.0,
-            indicator_inset: 3.0,
-            input_padding: [9, 10].into(),
-            toggle_track_size: Size::new(30.0, 18.0),
+            indicator_inset: 0.0,
+            input_padding: Padding::ZERO,
+            toggle_track_size: Size::new(34.0, 18.0),
             toggle_thumb_size: Size::new(12.0, 12.0),
-            toggle_padding: 3.into(),
-            segmented_padding: 3.0,
-            segmented_spacing: 3.0,
-            segmented_tab_height: 30.0,
-            select_spacing: 8.0,
-            select_arrow_max_size: 8.0,
-            select_icon_size: 32,
-            icon_select_arrow_size: 12.0,
-            icon_select_padding: [4, 12].into(),
-            select_panel_padding: 1.into(),
+            toggle_padding: Padding::ZERO,
+            segmented_padding: 0.0,
+            tab_padding: Padding::ZERO,
+            segmented_spacing: 0.0,
+            select_spacing: 0.0,
+            select_option_spacing: 0.0,
+            select_arrow_size: 16.0,
+            select_icon_size: 16,
+            select_padding: Padding::ZERO,
+            select_panel_padding: Padding::ZERO,
             select_menu_bounds: None,
-            select_scrollbar_spacing: 4.0,
+            select_scrollbar_spacing: 0.0,
             slider_height: 14.0,
             slider_rail_thickness: 4.0,
-            slider_header_spacing: 8.0,
-            slider_spacing: 5.0,
-            number_input_padding: [0, 4].into(),
-            number_input_min_chars: 5,
+            slider_value_spacing: 0.0,
+            slider_spacing: 0.0,
+            number_input_padding: Padding::ZERO,
+            number_input_min_chars: 4,
             number_input_glyph_width_ratio: 0.65,
-            popup_padding: DEFAULT_POPUP_PADDING,
-            popup_gap: 6.0,
+            popup_padding: 0.0,
+            popup_gap: 0.0,
             scrollbar_width: 4.0,
-            panel_scroll_inset: DEFAULT_PANEL_SCROLL_INSET,
+            panel_scroll_inset: 0.0,
             panel_scroll_fade: 20.0,
-            list_padding: 20.0,
-            list_spacing: 16.0,
-            property_padding: DEFAULT_PROPERTY_PADDING,
-            property_spacing: 14.0,
-            field_spacing: 10.0,
-            summary_text_spacing: 4.0,
-            summary_spacing: 8.0,
-            summary_padding: 8.into(),
+            entry_marker_width: 0.0,
+            entry_padding: Padding::ZERO,
+            list_padding: 0.0,
+            list_spacing: 0.0,
+            property_padding: 0.0,
+            property_spacing: 0.0,
+            field_spacing: 0.0,
+            summary_text_spacing: 0.0,
+            summary_spacing: 0.0,
+            summary_padding: Padding::ZERO,
             divider_thickness: 1.0,
             notice_dot_size: 5.0,
-            notice_title_spacing: 6.0,
-            notice_detail_spacing: 5.0,
-            curve_padding: 12.into(),
-            curve_spacing: 8.0,
+            notice_title_spacing: 0.0,
+            notice_detail_spacing: 0.0,
+            curve_padding: Padding::ZERO,
+            curve_spacing: 0.0,
+            curve_line_width: 1.5,
             curve_marker_size: 5.0,
         }
     }
@@ -171,7 +172,7 @@ pub struct Transition {
     pub easing: Easing,
 }
 
-/// 单个实例可以使用结构体更新语法覆盖颜色、尺寸、动效或任一部件的圆角。
+/// 所有圆角默认均为零。调用方可按实例覆盖颜色、尺寸、动效及各部件圆角。
 #[derive(Clone, Copy)]
 pub struct Style {
     pub dimensions: Dimensions,
@@ -181,7 +182,6 @@ pub struct Style {
     pub reorder_transition: Transition,
     pub accent_background: Color,
     pub accent_emphasis: Color,
-    pub axis: Color,
     pub background: Color,
     pub blue: Color,
     pub blue_text: Color,
@@ -191,7 +191,6 @@ pub struct Style {
     pub curve: Color,
     pub danger: Color,
     pub drag_handle: Color,
-    pub navigation_background: Color,
     pub outline: Color,
     pub panel: Color,
     pub success: Color,
@@ -211,25 +210,8 @@ pub struct Style {
     pub caption_line_height: f32,
     pub active_thumb: Color,
     pub dropdown_arrow: Option<&'static [u8]>,
-    pub button_radius: Radius,
-    pub indicator_radius: Radius,
-    pub input_radius: Radius,
-    pub number_radius: Radius,
-    pub panel_radius: Radius,
-    pub summary_radius: Radius,
-    pub notice_radius: Radius,
-    pub divider_radius: Radius,
-    pub segment_group_radius: Radius,
+    pub radius: Radius,
     pub segment_radius: Radius,
-    pub select_trigger_radius: Radius,
-    pub select_option_radius: Radius,
-    pub toggle_track_radius: Radius,
-    pub toggle_thumb_radius: Radius,
-    pub slider_radius: Radius,
-    pub read_only_slider_radius: Radius,
-    pub scrollbar_radius: Radius,
-    pub curve_radius: Radius,
-    pub curve_marker_radius: Radius,
 }
 
 impl Default for Style {
@@ -255,7 +237,6 @@ impl Default for Style {
             },
             accent_background: palette.primary.weak.color,
             accent_emphasis: palette.primary.base.color,
-            axis: palette.background.base.text,
             background: palette.background.base.color,
             blue: palette.primary.base.color,
             blue_text: palette.primary.weak.text,
@@ -265,7 +246,6 @@ impl Default for Style {
             curve: palette.primary.base.color,
             danger: palette.danger.base.color,
             drag_handle: palette.background.strong.color,
-            navigation_background: palette.primary.weak.color,
             outline: palette.background.strong.text,
             panel: palette.background.weak.color,
             success: palette.success.base.color,
@@ -280,30 +260,13 @@ impl Default for Style {
             warning_text: palette.warning.weak.text,
             font: Font::DEFAULT,
             text_size: 14.0,
-            text_line_height: 20.0,
+            text_line_height: 14.0,
             caption_size: 12.0,
-            caption_line_height: 17.0,
+            caption_line_height: 12.0,
             active_thumb: Color::WHITE,
             dropdown_arrow: None,
-            button_radius: 6.0.into(),
-            indicator_radius: 3.0.into(),
-            input_radius: 6.0.into(),
-            number_radius: 6.0.into(),
-            panel_radius: 10.0.into(),
-            summary_radius: 6.0.into(),
-            notice_radius: 2.5.into(),
-            divider_radius: 0.0.into(),
-            segment_group_radius: 6.0.into(),
-            segment_radius: 4.0.into(),
-            select_trigger_radius: 6.0.into(),
-            select_option_radius: 0.0.into(),
-            toggle_track_radius: 9.0.into(),
-            toggle_thumb_radius: 6.0.into(),
-            slider_radius: 2.0.into(),
-            read_only_slider_radius: 2.0.into(),
-            scrollbar_radius: 2.0.into(),
-            curve_radius: 6.0.into(),
-            curve_marker_radius: 2.5.into(),
+            radius: Radius::default(),
+            segment_radius: Radius::default(),
         }
     }
 }

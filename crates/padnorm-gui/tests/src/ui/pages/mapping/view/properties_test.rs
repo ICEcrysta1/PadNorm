@@ -16,6 +16,7 @@ use iced_controls::render::widget;
 use iced_controls::style::Theme;
 
 use super::*;
+use crate::ui::theme;
 
 #[test]
 fn custom_curve_preview_keeps_markers_on_curve_and_samples_short_segments() {
@@ -291,7 +292,14 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
         );
         let frame = Headless::screenshot(&mut renderer, pixels, 1.0, palette.background);
         let x = plot.center_x() as usize;
-        let y = plot.y + 2.5 + (1.0 - y as f32) * (plot.height - 5.0);
+        let marker = if has_marker {
+            iced_controls::style::Style::from(palette)
+                .dimensions
+                .curve_marker_size
+        } else {
+            0.0
+        };
+        let y = plot.y + marker / 2.0 + (1.0 - y as f32) * (plot.height - marker);
         let tint = palette.curve.into_rgba8();
         let is_curve_color = |row: f32| {
             let offset = (row as usize * pixels.width as usize + x) * 4;
@@ -594,14 +602,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let mut tree = widget::Tree::new(&editor);
     let limits = layout::Limits::new(Size::ZERO, size);
     let mut node = editor.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    let number = Layout::new(&node)
-        .children()
-        .next()
-        .unwrap()
-        .children()
-        .nth(1)
-        .unwrap()
-        .bounds();
+    let number = Layout::new(&node).child(1).bounds();
     let cursor = mouse::Cursor::Available(number.center());
     let pressed = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     struct TestClipboard;

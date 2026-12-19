@@ -52,77 +52,14 @@ pub fn view<'a, T, Message>(
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
     label: impl Fn(&T) -> String + 'a,
-    padding: impl Into<Padding>,
-    (text_size, line_height): (f32, f32),
 ) -> Element<'a, Message>
 where
     T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
-    let palette = palette.into();
-    let padding = padding.into();
-    let selected_text = selected.as_ref().map(&label).unwrap_or_default();
-    if on_select.is_none() {
-        let appearance = header_style(palette, button::Status::Disabled);
-        return container(
-            crate::text::label(palette, selected_text)
-                .size(text_size)
-                .wrapping(text::Wrapping::None)
-                .line_height(text::LineHeight::Absolute(line_height.into()))
-                .color(palette.text_primary.scale_alpha(0.5))
-                .width(Fill),
-        )
-        .width(Fill)
-        .clip(true)
-        .padding(padding)
-        .style(move |_| container::Style {
-            background: appearance.background,
-            border: appearance.border,
-            ..Default::default()
-        })
-        .into();
-    }
-    let arrow_width = text_size.min(palette.dimensions.select_arrow_max_size);
-    // 视口贴合三角形轮廓，避免字体字形留白使箭头偏离右内边距。
-    let arrow: Element<'_, ()> = match palette.dropdown_arrow {
-        Some(svg) => Graphic::new(embedded_svg(svg), Size::new(arrow_width, arrow_width / 2.0))
-            .color(palette.text)
-            .into(),
-        None => text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
-            .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
-            .size(arrow_width)
-            .color(palette.text)
-            .into(),
-    };
-    let header = button::raw(
-        row![
-            crate::text::label(palette, selected_text)
-                .size(text_size)
-                .wrapping(text::Wrapping::None)
-                .line_height(text::LineHeight::Absolute(line_height.into()))
-                .width(Fill),
-            arrow,
-        ]
-        .spacing(palette.dimensions.select_spacing)
-        .align_y(iced::Center),
-    )
-    .width(Fill)
-    .padding(padding)
-    .clip(true)
-    .style(move |_, status| header_style(palette, status));
-    let row = move |option: &T| {
-        let label = label(option);
-        let row = option_row(
-            crate::text::label(palette, label.clone())
-                .size(text_size)
-                .line_height(text::LineHeight::Absolute(line_height.into()))
-                .color_maybe(None::<iced::Color>)
-                .width(Fill),
-            padding,
-        );
-        (label, row)
-    };
-    dropdown(palette, options, selected, on_select, header, row)
+    selector(palette.into(), options, selected, on_select, label, |_| {
+        None
+    })
 }
 
 /// 当前选中项与展开列表共用调用方提供的标签和图标。
@@ -138,81 +75,108 @@ where
     T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
-    let palette = palette.into();
-    let dimensions = palette.dimensions;
-    let icon_size = dimensions.select_icon_size;
-    let selected_icon: Element<'_, ()> = selected
-        .as_ref()
-        .map(|value| icon(value.clone()).view(icon_size, 1.0))
-        .unwrap_or_else(|| {
-            space()
-                .width(icon_size as f32)
-                .height(icon_size as f32)
-                .into()
+    selector(
+        palette.into(),
+        options,
+        selected,
+        on_select,
+        label,
+        move |item| Some(icon(item)),
+    )
+}
+
+fn selector<'a, T, Message>(
+    palette: Style,
+    options: &[T],
+    selected: Option<T>,
+    on_select: Option<impl Fn(T) -> Message + 'a>,
+    label: impl Fn(&T) -> String + 'a,
+    icon: impl Fn(T) -> Option<Icon> + 'a,
+) -> Element<'a, Message>
+where
+    T: Clone + PartialEq + 'static,
+    Message: Clone + 'a,
+{
+    let dim = palette.dimensions;
+    let arrow = palette
+        .dropdown_arrow
+        .filter(|_| on_select.is_some() && !options.is_empty())
+        .map(|svg| {
+            Graphic::new(
+                embedded_svg(svg),
+                Size::new(dim.select_arrow_size, dim.select_arrow_size),
+            )
+            .color(palette.text)
         });
+    let leading = move |value| {
+        icon(value).map(|image| Graphic::square(image, dim.select_icon_size).fit_svg_content())
+    };
+    let content = move |value: String| {
+        crate::text::label(palette, value)
+            .wrapping(text::Wrapping::None)
+            .color_maybe(None::<Color>)
+            .width(Fill)
+    };
     let header = button::raw(
         row![
-            selected_icon,
-            text(selected.as_ref().map(&label).unwrap_or_default())
-                .font(palette.font)
-                .size(palette.text_size)
-                .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
-                .width(Fill),
-            text(<Renderer as iced::advanced::text::Renderer>::ARROW_DOWN_ICON.to_string())
-                .font(<Renderer as iced::advanced::text::Renderer>::ICON_FONT)
-                .size(dimensions.icon_select_arrow_size)
-                .color(palette.text),
+            selected.clone().and_then(&leading),
+            content(selected.as_ref().map(&label).unwrap_or_default()),
+            arrow,
         ]
-        .spacing(dimensions.select_spacing)
+        .spacing(dim.select_spacing)
+        .height(Fill)
         .align_y(iced::Center),
     )
     .width(Fill)
-    .height(palette.dimensions.control_height)
-    .padding(dimensions.icon_select_padding)
-    .style(move |_, status| header_style(palette, status));
+    .height(dim.control_height)
+    .padding(dim.select_padding)
+    .clip(true)
+    .style(move |_, status| {
+        let disabled = status == button::Status::Disabled;
+        button::Style {
+            background: Some(
+                if disabled {
+                    palette.background
+                } else {
+                    palette.control
+                }
+                .into(),
+            ),
+            text_color: if disabled {
+                palette.text
+            } else {
+                palette.text_bright
+            },
+            border: Border {
+                color: if status == button::Status::Hovered {
+                    palette.outline
+                } else {
+                    palette.control_outline
+                },
+                width: dim.outline_width,
+                radius: palette.radius,
+            },
+            ..button::Style::default()
+        }
+    });
     let row = move |option: &T| {
         let label = label(option);
-        let row = option_row(
+        let row = button::raw(
             row![
-                Graphic::square(icon(option.clone()), icon_size).inherit_opacity(),
-                text(label.clone())
-                    .font(palette.font)
-                    .size(palette.text_size)
-                    .line_height(text::LineHeight::Absolute(palette.text_line_height.into()))
-                    .width(Fill),
+                leading(option.clone()).map(Graphic::inherit_opacity),
+                content(label.clone()),
             ]
-            .spacing(dimensions.select_spacing)
+            .spacing(dim.select_spacing)
+            .height(Fill)
             .align_y(iced::Center),
-            dimensions.icon_select_padding,
         )
-        .height(palette.dimensions.control_height);
+        .width(Fill)
+        .height(dim.control_height)
+        .padding(dim.select_padding)
+        .clip(true);
         (label, row)
     };
     dropdown(palette, options, selected, on_select, header, row)
-}
-
-fn header_style(palette: Style, status: button::Status) -> button::Style {
-    button::Style {
-        background: Some(palette.background.into()),
-        text_color: palette.text_primary,
-        border: Border {
-            color: if status == button::Status::Hovered {
-                palette.outline
-            } else {
-                palette.control_outline
-            },
-            width: palette.dimensions.outline_width,
-            radius: palette.select_trigger_radius,
-        },
-        ..Default::default()
-    }
-}
-
-fn option_row<'a, Message: 'a>(
-    content: impl Into<Element<'a, Message>>,
-    padding: Padding,
-) -> button::Button<'a, Message> {
-    button::raw(content).width(Fill).padding(padding)
 }
 
 fn option_style(
@@ -223,10 +187,8 @@ fn option_style(
 ) -> button::Style {
     button::Style {
         background: Some(
-            if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+            if is_selected || matches!(status, button::Status::Hovered | button::Status::Pressed) {
                 palette.control_hover
-            } else if is_selected {
-                palette.accent_background
             } else {
                 Color::TRANSPARENT
             }
@@ -234,13 +196,13 @@ fn option_style(
             .into(),
         ),
         text_color: if is_selected {
-            palette.blue_text
+            palette.text_bright
         } else {
             palette.text_primary
         }
         .scale_alpha(opacity),
         border: Border {
-            radius: palette.select_option_radius,
+            radius: palette.radius,
             ..Border::default()
         },
         ..button::Style::default()
@@ -361,7 +323,7 @@ fn menu<'a, Message: 'a>(
                 margin,
                 width: palette.dimensions.scrollbar_width,
                 color: palette.drag_handle,
-                radius: palette.scrollbar_radius,
+                radius: palette.radius,
             },
         }),
     }
@@ -418,8 +380,10 @@ where
         });
         let mut content = menu(
             palette,
-            anchor.trigger_radius(palette.select_trigger_radius),
-            Column::with_children(rows).width(Fill),
+            anchor.trigger_radius(palette.radius),
+            Column::with_children(rows)
+                .spacing(palette.dimensions.select_option_spacing)
+                .width(Fill),
             opacity,
         );
         content.element = Element::new(Menu {

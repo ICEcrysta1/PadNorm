@@ -70,7 +70,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                     return { blue = 0x919bcc }
                 end
                 if host.language == 'fr' then
-                    return { radii = { select_option = 3 } }
+                    return { radii = { segment = 3 } }
                 end
                 if host.language == 'de' then
                     return { motion = { popup_easing = 'invalid' } }
@@ -87,8 +87,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                          controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
                          controller_inner_glow = 0x2f81f7,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
-                         radii = { control = 0, panel = 11.5,
-                                   segment_option = 4.5, select_option = 2 } }
+                         radii = { control = 0, segment = 4.5 } }
             end }
         "#,
     );
@@ -156,10 +155,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         appearance.radii,
         padnorm_plugin_api::ThemeRadii {
             control: Some(0.0),
-            panel: Some(11.5),
-            segment_option: Some(4.5),
-            select_option: Some(2.0),
-            ..Default::default()
+            segment: Some(4.5),
         }
     );
     let mut updates = session.updates();
@@ -184,9 +180,9 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let defaults = session.refresh(Language::En).unwrap();
     assert_eq!(defaults.active_thumb, None);
     assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
-    let dropdown = session.refresh(Language::Fr).unwrap();
-    assert_eq!(dropdown.radii.segment_option, None);
-    assert_eq!(dropdown.radii.select_option, Some(3.0));
+    let segments = session.refresh(Language::Fr).unwrap();
+    assert_eq!(segments.radii.control, None);
+    assert_eq!(segments.radii.segment, Some(3.0));
     stop_themes(&directory).unwrap();
     assert!(session.refresh(Language::Ja).is_err());
     registry.preferences.insert(

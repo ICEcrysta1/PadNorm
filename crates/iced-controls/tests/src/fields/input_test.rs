@@ -6,7 +6,7 @@ use crate::style::Radius;
 fn focus_and_hover_styles_preserve_the_instance_border() {
     let radius = Radius::new(9.0).bottom_left(3.0);
     let palette = ControlStyle {
-        input_radius: radius,
+        radius,
         dimensions: Dimensions {
             outline_width: 2.0,
             ..Dimensions::default()

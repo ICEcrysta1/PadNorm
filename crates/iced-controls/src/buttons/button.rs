@@ -91,7 +91,7 @@ pub fn mapping<'a, Message: Clone + 'a>(
     .style(move |_| container::Style {
         background: Some(palette.warning.scale_alpha(opacity).into()),
         border: Border {
-            radius: palette.indicator_radius,
+            radius: palette.radius,
             ..Border::default()
         },
         ..container::Style::default()
@@ -165,7 +165,7 @@ fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
             } else {
                 palette.dimensions.outline_width
             },
-            radius: palette.button_radius,
+            radius: palette.radius,
         },
         ..Style::default()
     };

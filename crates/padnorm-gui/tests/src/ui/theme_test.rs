@@ -25,56 +25,28 @@ impl std::ops::DerefMut for Palette {
 fn theme_radii_apply_to_each_component_group() {
     use iced_controls::style::Radius;
 
+    let plain = Style::default();
+    assert_eq!(plain.radius, Radius::default());
+    assert_eq!(plain.segment_radius, Radius::default());
+
     let mut palette = Palette::default();
     let defaults = Style::from(palette);
-    assert_eq!(defaults.segment_radius, Radius::from(4.0));
-    assert_eq!(defaults.select_option_radius, Radius::from(4.0));
-    assert_eq!(defaults.toggle_thumb_radius, Radius::from(6.0));
-
+    assert_eq!(defaults.radius, Radius::from(12.0));
+    assert_eq!(defaults.segment_radius, Radius::from(10.0));
     palette.apply(
         plugin_palette(ThemeAppearance {
             radii: ThemeRadii {
                 control: Some(0.0),
-                card: Some(12.0),
-                segment_option: Some(3.5),
-                select_option: Some(1.5),
-                toggle: Some(2.0),
-                track: Some(1.0),
-                ..ThemeRadii::default()
+                segment: Some(3.5),
             },
             ..ThemeAppearance::default()
         })
         .unwrap(),
     );
     assert_eq!(palette.revision(), 1);
-
     let style = Style::from(palette);
-    assert_eq!(
-        [
-            style.button_radius,
-            style.input_radius,
-            style.number_radius,
-            style.segment_group_radius,
-            style.select_trigger_radius,
-            style.curve_radius,
-        ],
-        [Radius::from(0.0); 6],
-    );
-    assert_eq!(palette.radii.card, 12.0);
-    assert_eq!(style.summary_radius, Radius::from(12.0));
-    assert_eq!(style.panel_radius, Radius::from(10.0));
+    assert_eq!(style.radius, Radius::from(0.0));
     assert_eq!(style.segment_radius, Radius::from(3.5));
-    assert_eq!(style.select_option_radius, Radius::from(1.5));
-    assert_eq!(style.toggle_track_radius, Radius::from(2.0));
-    assert_eq!(style.toggle_thumb_radius, Radius::from(0.0));
-    assert_eq!(
-        [
-            style.slider_radius,
-            style.read_only_slider_radius,
-            style.scrollbar_radius,
-        ],
-        [Radius::from(1.0); 3],
-    );
 }
 
 #[test]
@@ -171,7 +143,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
         themed_input.placeholder.into_rgba8(),
         [0xab, 0xcd, 0x12, 255]
     );
-    assert_eq!(themed_input.icon, defaults.text);
+    assert_eq!(themed_input.icon, palette.text_tertiary);
     assert_eq!(themed_input.value, defaults.text_primary);
     assert_eq!(
         Style::from(palette).active_thumb.into_rgba8(),

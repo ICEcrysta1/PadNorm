@@ -7,7 +7,6 @@ use iced_controls::input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -26,7 +25,6 @@ use super::setting_row;
 use crate::assets::action;
 use crate::assets::status;
 use crate::ui::display::elapsed_since;
-use crate::ui::theme;
 use crate::ui::theme::Palette;
 
 pub(super) fn view<'a>(
@@ -54,16 +52,8 @@ pub(super) fn view<'a>(
     }
     let input = input::view(palette, "https://example.com/online_repo.yaml", address)
         .width(340)
-        .size(theme::CAPTION_SIZE)
-        .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-        .padding([6.5, 12.0])
         .on_input(Message::Address)
-        .on_submit(Message::Add)
-        .style(move |theme, status| {
-            let mut style = input::style(palette, theme, status);
-            style.background = palette.panel.into();
-            style
-        });
+        .on_submit(Message::Add);
     let add = setting_row(
         palette,
         message::settings_add_repository(),
@@ -75,11 +65,8 @@ pub(super) fn view<'a>(
                 column![
                     container(
                         row![
-                            // 偶数图标槽让13px SVG落在整像素上，避免30px按钮中半像素采样丢线。
-                            container(operation_icon(action::PLUS, 13, palette.success_foreground))
-                                .width(14)
-                                .height(14),
-                            control_text::caption(palette, message::ui_add())
+                            operation_icon(action::PLUS, 14, palette.success_foreground),
+                            control_text::label(palette, message::ui_add())
                                 .color_maybe(None::<Color>)
                         ]
                         .spacing(6)
@@ -92,33 +79,29 @@ pub(super) fn view<'a>(
                 .align_x(iced_controls::layout::Center),
                 button::Tone::Success,
             )
-            .height(30)
-            .padding([6.5, 0.0])
+            .height(32)
+            .padding([9, 0])
             .on_press(Message::Add),
         ]
         .spacing(8)
         .align_y(iced_controls::layout::Center),
     );
-    list = list
-        .push(add)
-        .push(control_layout::divider(palette))
-        .push(
-            container(
-                row![
-                    operation_icon(status::SHIELD_ALERT, 13, palette.warning),
-                    control_text::caption(palette, message::settings_repository_warning())
-                        .width(Fill),
-                ]
-                .spacing(8)
-                .align_y(iced_controls::layout::Center),
-            )
-            .padding(Padding {
-                top: 10.0,
-                right: 12.0,
-                bottom: 4.0,
-                left: 12.0,
-            }),
-        );
+    list = list.push(add).push(control_layout::divider(palette)).push(
+        container(
+            row![
+                operation_icon(status::SHIELD_ALERT, 13, palette.warning),
+                control_text::caption(palette, message::settings_repository_warning()).width(Fill),
+            ]
+            .spacing(8)
+            .align_y(iced_controls::layout::Center),
+        )
+        .padding(Padding {
+            top: 10.0,
+            right: 12.0,
+            bottom: 4.0,
+            left: 12.0,
+        }),
+    );
     list.into()
 }
 
@@ -194,11 +177,9 @@ fn source_row(
             space().width(Fill),
             button::view(
                 palette,
-                container(operation_icon(action::TRASH, 13, palette.text)).center(30),
+                container(operation_icon(action::TRASH, 18, palette.text)).center(34),
                 button::Tone::Outline
             )
-            .width(30)
-            .height(30)
             .padding(0)
             .on_press(Message::Remove(source.url.clone())),
         ]

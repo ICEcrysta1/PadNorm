@@ -35,11 +35,10 @@ impl Page {
                         operation_icon(action::REFRESH_CW, 14, palette.text_primary),
                         control_text::label(palette, message::plugin_check_updates())
                     ]
-                    .spacing(7)
+                    .spacing(9)
                     .align_y(iced_controls::layout::Center),
                     button::Tone::Standard,
                 )
-                .height(38)
                 .on_press(MainMessage::RefreshRepositories)
             ),
             iced_controls::interaction::lock_input(
@@ -51,11 +50,10 @@ impl Page {
                         control_text::label(palette, message::plugin_install_file())
                             .color_maybe(None::<iced_controls::style::Color>)
                     ]
-                    .spacing(7)
+                    .spacing(9)
                     .align_y(iced_controls::layout::Center),
                     button::Tone::Success
                 )
-                .height(38)
                 .on_press(MainMessage::Plugin(Message::Install))
             )
         ]
@@ -65,12 +63,11 @@ impl Page {
             control_text::caption(palette, message::plugin_breadcrumb()),
             title,
         );
-        // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
         let (filters, list) = self.local_view(palette);
-        let content = column![header, filters.map(MainMessage::Plugin)].spacing(20);
+        let content = column![header, filters.map(MainMessage::Plugin)].spacing(12);
         let entries: Element<'_, Message> =
             column![list, self.online_view(palette, catalog, refreshing)]
-                .spacing(16)
+                .spacing(12)
                 .into();
         control_layout::list_panel(palette, content, entries.map(MainMessage::Plugin))
     }

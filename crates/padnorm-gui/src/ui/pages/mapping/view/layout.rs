@@ -81,12 +81,12 @@ impl Page {
             )
             .map(move |message| WorkspaceMessage::ButtonMapping(id, message));
         let body = column![header, bar, diagram]
-            .spacing(20)
+            .spacing(12)
             .width(Fill)
             .height(Fill);
         lock_input(
             catalog.mapping_busy(),
-            control_layout::panel(palette, body, palette.background).padding(20),
+            control_layout::panel(palette, body, palette.panel).padding(12),
         )
     }
 
@@ -134,7 +134,7 @@ pub(super) fn header(
                 label(palette, message::ui_reload())
                     .color_maybe(None::<iced_controls::style::Color>),
             ]
-            .spacing(7)
+            .spacing(9)
             .align_y(iced_controls::layout::Center),
             button::Tone::Standard,
         )
@@ -150,7 +150,7 @@ pub(super) fn header(
                 label(palette, message::ui_save_apply())
                     .color_maybe(None::<iced_controls::style::Color>),
             ]
-            .spacing(7)
+            .spacing(9)
             .align_y(iced_controls::layout::Center),
             button::Tone::Success,
         )
@@ -206,7 +206,7 @@ pub(super) fn profile_bar<'a>(
         .style(move |_| container::Style {
             background: Some(palette.control.into()),
             border: Border {
-                radius: palette.radii.card.into(),
+                radius: palette.radii.control.into(),
                 ..Border::default()
             },
             ..Default::default()

@@ -19,7 +19,7 @@ use crate::tests::headless_renderer;
 fn configured_border_applies_to_outlined_buttons() {
     let radius = Radius::new(6.0).top_right(2.0);
     let palette = ControlStyle {
-        button_radius: radius,
+        radius,
         dimensions: Dimensions {
             outline_width: 2.5,
             ..Dimensions::default()
@@ -60,7 +60,7 @@ fn mapping_icon_uses_instance_size_and_disabled_opacity() {
             &renderer,
             &layout::Limits::new(Size::ZERO, viewport.size()),
         );
-        let icon = &node.children()[0].children()[0].children()[0];
+        let icon = &node.children()[0].children()[0];
         assert_eq!(icon.size(), Size::new(icon_size as f32, icon_size as f32));
         renderer.reset(viewport);
         control.as_widget().draw(

@@ -38,7 +38,7 @@ pub(super) fn details_header<'a>(
         control_text::label(palette, message::plugin_details())
             .color(palette.text_bright)
             .width(Fill),
-        operation_icon(status::INFO, 15, palette.text),
+        operation_icon(status::INFO, 12, palette.text),
     ]
     .spacing(8)
     .align_y(control_layout::Center);
@@ -126,7 +126,9 @@ impl Page {
                 index
                     .plugins
                     .iter()
-                    .find(|plugin| registered.is_some_and(|item| item.guid == plugin.release().guid))
+                    .find(|plugin| {
+                        registered.is_some_and(|item| item.guid == plugin.release().guid)
+                    })
                     .map(|plugin| (&index.source, plugin))
             })
         });
@@ -177,8 +179,12 @@ impl Page {
             }
             let status = match self.registry().plugin_phase(entry, &self.phases) {
                 Some(PluginPhase::Disabled) => Some((message::plugin_disabled(), palette.text)),
-                Some(PluginPhase::WaitingForGamepad) => Some((message::plugin_waiting_gamepad(), palette.text)),
-                Some(PluginPhase::Running) => Some((message::plugin_running(), palette.success_outline)),
+                Some(PluginPhase::WaitingForGamepad) => {
+                    Some((message::plugin_waiting_gamepad(), palette.text))
+                }
+                Some(PluginPhase::Running) => {
+                    Some((message::plugin_running(), palette.success_outline))
+                }
                 Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
                 // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                 Some(PluginPhase::Failed) | None => None,
@@ -264,7 +270,7 @@ impl Page {
             palette,
             container(
                 row![
-                    operation_icon(icon, 14, foreground),
+                    operation_icon(icon, 16, foreground),
                     control_text::label(palette, label).color(foreground),
                 ]
                 .spacing(8)
@@ -274,14 +280,14 @@ impl Page {
             tone,
         )
         .width(Fill)
-        .height(40)
-        .padding([10, 0])
+        .height(32)
+        .padding([8, 0])
         .on_press(action);
         let mut footer = column![
             control_text::caption(palette, message::plugin_uninstall_hint()).width(Fill),
             action
         ]
-        .spacing(16)
+        .spacing(8)
         .width(Fill);
         if let Some((_, plugin)) = online
             && Self::has_update(plugin, Some(entry))
@@ -297,7 +303,6 @@ impl Page {
                     button::Tone::Success,
                 )
                 .width(Fill)
-                .height(40)
                 .on_press_with(move || Message::Download(Box::new(plugin.clone()))),
             );
         }

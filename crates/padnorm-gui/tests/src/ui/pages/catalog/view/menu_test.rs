@@ -23,11 +23,15 @@ fn finish_transition<M>(
     viewport: Size,
     now: &mut std::time::Instant,
 ) {
-    let duration = iced_controls::style::Style::from(theme::Palette::default()).popup_transition.duration;
+    let duration = iced_controls::style::Style::from(theme::Palette::default())
+        .popup_transition
+        .duration;
     for instant in [*now, *now + duration] {
         let node = panel.layout(renderer, viewport);
         panel.update(
-            &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(instant)),
+            &Event::Window(iced_controls::runtime::window::Event::RedrawRequested(
+                instant,
+            )),
             Layout::new(&node),
             mouse::Cursor::Unavailable,
             renderer,
@@ -123,7 +127,10 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 content.bounds().height,
                 items_height + 4.0 * (children.len() - 1) as f32
             );
-            assert_eq!(panel_node.size().height, content.bounds().height + 20.0);
+            assert_eq!(
+                panel_node.size().height,
+                content.bounds().height + 2.0 * POPUP_PADDING
+            );
             let bounds = panel_node.bounds();
             let empty_areas = [
                 Point::new(bounds.center_x(), bounds.y + 5.0),
@@ -180,16 +187,19 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     .x,
                 Layout::new(&node).children().next().unwrap().bounds().x
             );
-            assert_eq!(content.bounds().x - panel_node.bounds().x, 10.0);
-            assert_eq!(content.bounds().y - panel_node.bounds().y, 10.0);
+            assert_eq!(content.bounds().x - panel_node.bounds().x, POPUP_PADDING);
+            assert_eq!(content.bounds().y - panel_node.bounds().y, POPUP_PADDING);
             let first_button = content.children().next().unwrap();
             let button_content = first_button.children().next().unwrap();
-            assert_eq!(button_content.bounds().x - first_button.bounds().x, 10.0);
+            assert_eq!(
+                button_content.bounds().x - first_button.bounds().x,
+                POPUP_PADDING
+            );
             assert!(
                 first_button.bounds().x + first_button.bounds().width
                     - button_content.bounds().x
                     - button_content.bounds().width
-                    >= 10.0
+                    >= POPUP_PADDING
             );
             let target = content.children().nth(index).unwrap().bounds().center();
             if index == 0 {
@@ -302,7 +312,10 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                 content.bounds().height,
                 items[0].bounds().height + items[1].bounds().height + 4.0
             );
-            assert_eq!(panel_node.size().height, content.bounds().height + 20.0);
+            assert_eq!(
+                panel_node.size().height,
+                content.bounds().height + 2.0 * POPUP_PADDING
+            );
             let target = index.map_or(Point::ORIGIN, |index| items[index].bounds().center());
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
@@ -432,7 +445,7 @@ mod selection {
         }
 
         let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
-        let renderer = runtime
+        let mut renderer = runtime
             .block_on(<Renderer as renderer::Headless>::new(
                 theme::Palette::default().font(),
                 theme::TEXT_SIZE.into(),
@@ -447,8 +460,6 @@ mod selection {
                 Some(0),
                 None::<fn(i32) -> usize>,
                 ToString::to_string,
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
             select::view(
                 palette,
@@ -456,8 +467,6 @@ mod selection {
                 Some(0),
                 None::<fn(i32) -> usize>,
                 ToString::to_string,
-                [7, 10],
-                (theme::CAPTION_SIZE, 16.0),
             ),
             slider::view(
                 palette,
@@ -516,15 +525,26 @@ mod selection {
                 );
             }
         }
+        use iced_controls::render::CoreRenderer as _;
+        use iced_controls::render::renderer::Headless;
+        use padnorm_core::mapping::GamepadButton;
+
+        let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
         let make_selector = || {
-            select::view(
+            select::with_icon(
                 palette,
                 &[0, 1],
                 Some(0),
                 Some(|value| value),
                 ToString::to_string,
-                7,
-                (theme::CAPTION_SIZE, 16.0),
+                |_| {
+                    crate::assets::keys::button_icon(
+                        GamepadButton::South,
+                        device,
+                        palette.mapping_icon_foreground,
+                    )
+                    .into()
+                },
             )
         };
         let mut selector = make_selector();
@@ -535,14 +555,32 @@ mod selection {
             &renderer,
             &layout::Limits::new(Size::new(200.0, 0.0), selector_viewport.size()),
         );
-        assert_eq!(selector_node.size().height, 30.0);
+        assert_eq!(selector_node.size().height, 32.0);
         let content = Layout::new(&selector_node).children().next().unwrap();
-        let arrow = content.children().nth(1).unwrap().bounds();
-        assert_eq!(content.bounds().x, 7.0);
-        assert_eq!(content.bounds().y, 7.0);
-        assert_eq!(selector_node.size().width - arrow.x - arrow.width, 7.0);
+        let arrow = content.children().last().unwrap().bounds();
+        assert_eq!(arrow.size(), Size::new(16.0, 16.0));
+        assert_eq!(content.bounds().x, 8.0);
+        assert_eq!(content.bounds().y, 8.0);
+        assert_eq!(selector_node.size().width - arrow.x - arrow.width, 8.0);
         assert_eq!(arrow.center_y(), selector_node.size().height / 2.0);
-        assert_eq!(content.children().next().unwrap().bounds().x, 7.0);
+        assert_eq!(content.child(0).bounds().x, 8.0);
+        assert_eq!(content.child(1).bounds().x, 32.0);
+        // 叉键原素材四周有留白，实际圆形轮廓应占满 16px 图标槽。
+        renderer.reset(selector_viewport);
+        selector.as_widget().draw(
+            &selector_tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            Layout::new(&selector_node),
+            mouse::Cursor::Unavailable,
+            &selector_viewport,
+        );
+        let pixels =
+            Headless::screenshot(&mut renderer, Size::new(200, 400), 1.0, palette.background);
+        for x in [8, 23] {
+            assert!(pixels[(16 * 200 + x) * 4] > 180);
+        }
         let mut selected = Vec::new();
         for event in [
             mouse::Event::ButtonPressed(mouse::Button::Left),
@@ -575,6 +613,10 @@ mod selection {
             let menu = overlay.as_overlay_mut();
             super::finish_transition(menu, &renderer, selector_viewport.size(), &mut now);
             let node = menu.layout(&renderer, selector_viewport.size());
+            let rows = Layout::new(&node).child(0).child(0);
+            let first = rows.child(0).bounds();
+            let second = rows.child(1).bounds();
+            assert!((second.y - first.y - first.height - 2.0).abs() < 0.01);
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
                 mouse::Event::ButtonReleased(mouse::Button::Left),
@@ -582,7 +624,7 @@ mod selection {
                 menu.update(
                     &Event::Mouse(event),
                     Layout::new(&node),
-                    mouse::Cursor::Available(Point::new(50.0, 76.0)),
+                    mouse::Cursor::Available(second.center()),
                     &renderer,
                     &mut clipboard::Null,
                     &mut Shell::new(&mut selected),
@@ -667,7 +709,8 @@ mod selection {
         let icons = Default::default();
         let mut properties = page.properties(palette, false, &registry, &icons);
         let mut properties_tree = widget::Tree::new(&properties);
-        let viewport = Rectangle::with_size(Size::new(280.0, 480.0));
+        // 确保属性内容超过视口，两侧留白都能触发滚动。
+        let viewport = Rectangle::with_size(Size::new(280.0, 320.0));
         let properties_node = properties.as_widget_mut().layout(
             &mut properties_tree,
             &renderer,
@@ -727,8 +770,6 @@ mod selection {
                 builds.set(builds.get() + 1);
                 option.to_string()
             },
-            [10, 12],
-            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         );
         let mut control_tree = widget::Tree::new(&control);
         let trigger_node = control

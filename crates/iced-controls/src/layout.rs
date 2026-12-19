@@ -50,7 +50,7 @@ use crate::style::Style;
 use crate::text::caption;
 use crate::text::label;
 
-/// 三个区域共用的面板，页面继续设置自身的内边距和内容。
+/// 面板的背景和内边距由调用方指定。
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
     content: impl Into<Element<'a, Message>>,
@@ -65,13 +65,38 @@ pub fn panel<'a, Message: 'a>(
             border: Border {
                 color: palette.outline,
                 width: palette.dimensions.outline_width,
-                radius: palette.panel_radius,
+                radius: palette.radius,
             },
             ..container::Style::default()
         })
 }
 
-/// 映射与插件右栏共用选中项卡片；图标直接等比展示，不添加底色和描边。
+/// 设备与插件列表共用左侧选中标记，标记随内容高度变化。
+pub fn list_entry<'a, Message: 'a>(
+    palette: impl Into<Style>,
+    selected: bool,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let palette = palette.into();
+    stack![
+        container(content)
+            .width(Fill)
+            .padding(palette.dimensions.entry_padding),
+        rule::vertical(palette.dimensions.entry_marker_width).style(move |_| rule::Style {
+            color: if selected {
+                palette.blue
+            } else {
+                palette.outline
+            },
+            radius: Default::default(),
+            fill_mode: rule::FillMode::Full,
+            snap: false,
+        }),
+    ]
+    .into()
+}
+
+/// 映射与插件属性共用选中项摘要。
 pub fn selection_summary<'a, Message: 'a>(
     palette: impl Into<Style>,
     icon: Element<'a, Message>,
@@ -102,7 +127,7 @@ pub fn selection_summary<'a, Message: 'a>(
     .style(move |_| container::Style {
         background: Some(palette.accent_background.into()),
         border: Border {
-            radius: palette.summary_radius,
+            radius: palette.radius,
             ..Border::default()
         },
         ..container::Style::default()
@@ -121,9 +146,9 @@ pub(super) fn scrollable_style(
     style.vertical_rail.background = None;
     style.horizontal_rail.background = None;
     style.vertical_rail.scroller.background = palette.drag_handle.into();
-    style.vertical_rail.scroller.border.radius = palette.scrollbar_radius;
+    style.vertical_rail.scroller.border.radius = palette.radius;
     style.horizontal_rail.scroller.background = palette.drag_handle.into();
-    style.horizontal_rail.scroller.border.radius = palette.scrollbar_radius;
+    style.horizontal_rail.scroller.border.radius = palette.radius;
     style
 }
 
@@ -198,7 +223,7 @@ pub fn panel_scroll<'a, Message: 'a>(
     background: Color,
 ) -> scrollable::Scrollable<'a, Message> {
     let palette = palette.into();
-    let padding = padding.right(panel_scroll_gutter(palette));
+    let padding = padding.right(padding.right.max(panel_scroll_gutter(palette)));
     let fade = Element::new(ScrollFade {
         background,
         height: palette.dimensions.panel_scroll_fade,
@@ -244,12 +269,12 @@ pub fn list_panel<'a, Message: 'a>(
                 palette,
                 content,
                 Padding::ZERO.bottom(content_inset).left(padding),
-                palette.background,
+                palette.panel,
             ),
         ]
         .spacing(palette.dimensions.list_spacing)
         .padding(Padding::ZERO.top(padding).bottom(scroll_inset)),
-        palette.background,
+        palette.panel,
     )
     .into()
 }
@@ -291,8 +316,8 @@ pub fn field<'a, Message: 'a>(
 pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
     let palette = palette.into();
     rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
-        color: palette.control_hover,
-        radius: palette.divider_radius,
+        color: palette.outline,
+        radius: Default::default(),
         fill_mode: rule::FillMode::Full,
         snap: true,
     })
@@ -309,7 +334,7 @@ pub fn notice<'a, Message: 'a>(
     let dot = container(space().width(size).height(size)).style(move |_| container::Style {
         background: Some(palette.warning.into()),
         border: Border {
-            radius: palette.notice_radius,
+            radius: palette.radius,
             ..Border::default()
         },
         ..container::Style::default()

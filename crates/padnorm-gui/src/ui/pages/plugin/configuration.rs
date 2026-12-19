@@ -6,7 +6,6 @@ use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::slider;
-use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text as control_text;
 use iced_controls::toggle;
 use padnorm_core::mapping::gamepad::PressSource;
@@ -20,6 +19,7 @@ use crate::assets::action;
 use crate::ui::display::localized_text;
 use crate::ui::pages::mapping::Selection;
 use crate::ui::pages::mapping::touchpad_action_label;
+use crate::ui::theme::PROPERTY_PADDING;
 use crate::ui::theme::Palette;
 
 pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
@@ -172,7 +172,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            slider::parallel(first, editor(index, next), DEFAULT_PROPERTY_PADDING)
+            slider::parallel(first, editor(index, next), PROPERTY_PADDING)
         } else {
             first
         });

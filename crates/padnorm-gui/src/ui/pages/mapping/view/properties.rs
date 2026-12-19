@@ -18,8 +18,6 @@ use iced_controls::layout::space;
 use iced_controls::segmented;
 use iced_controls::select;
 use iced_controls::slider;
-use iced_controls::style::Border;
-use iced_controls::style::DEFAULT_PROPERTY_PADDING;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;
@@ -75,7 +73,7 @@ use crate::assets::keys::button_label;
 use crate::assets::navigation;
 use crate::ui::display::localized_text;
 use crate::ui::pages::main::panel_header;
-use crate::ui::theme;
+use crate::ui::theme::PROPERTY_PADDING;
 use crate::ui::theme::Palette;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
@@ -85,7 +83,10 @@ fn localized_label(value: &impl ToText) -> String {
     padnorm_i18n::render(&value.to_text()).into_owned()
 }
 
-fn plugin_label(key: &PluginItemRef, declaration: Option<(&Manifest, &ControlDeclaration)>) -> String {
+fn plugin_label(
+    key: &PluginItemRef,
+    declaration: Option<(&Manifest, &ControlDeclaration)>,
+) -> String {
     let Some((manifest, control)) = declaration else {
         return message::err_plugin_unloaded(&key.plugin, &key.id);
     };
@@ -126,8 +127,6 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'static>(
                     .as_ref()
                     .map_or_else(|| message::mapping_no_plugin().to_owned(), &label)
             },
-            [10, 12],
-            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),
     )
     .into()
@@ -223,7 +222,7 @@ pub(super) fn view<'a>(
     let heading = row![
         caption(palette, breadcrumb(&[message::mapping_properties(), kind])),
         space().width(Fill),
-        graphics::operation_icon(navigation::SLIDERS_HORIZONTAL, 15, palette.text),
+        graphics::operation_icon(navigation::SLIDERS_HORIZONTAL, 12, palette.text),
     ]
     .spacing(8)
     .align_y(alignment::Vertical::Center);
@@ -352,7 +351,7 @@ pub(super) fn view<'a>(
             palette,
             container(
                 row![
-                    graphics::operation_icon(action::ROTATE_CCW, 14, palette.text),
+                    graphics::operation_icon(action::ROTATE_CCW, 16, palette.text),
                     body(palette, reset),
                 ]
                 .spacing(8)
@@ -362,11 +361,11 @@ pub(super) fn view<'a>(
             button::Tone::Outline,
         )
         .width(Fill)
-        .height(40)
-        .padding([10, 0])
+        .height(32)
+        .padding([8, 0])
         .on_press(Message::ResetSelected),
     ]
-    .spacing(16)
+    .spacing(8)
     .width(Fill);
 
     control_layout::property_panel(
@@ -656,19 +655,13 @@ fn stick_fields<'a>(
     } else {
         message::gamepad_right_stick()
     };
-    let fixed_output = container(body(palette, output))
-        .width(Fill)
-        .height(40)
-        .padding([10, 12])
-        .style(move |_| container::Style {
-            background: Some(palette.background.into()),
-            border: Border {
-                color: palette.control_outline,
-                width: 1.0,
-                radius: palette.radii.control.into(),
-            },
-            ..container::Style::default()
-        });
+    let fixed_output = select::view(
+        palette,
+        &[],
+        Some(output),
+        None::<fn(&str) -> Message>,
+        ToString::to_string,
+    );
     column![
         axis_plugin_picker(
             palette,
@@ -792,8 +785,6 @@ fn trigger_fields<'a>(
                 Some(config.output_mode),
                 (!digital_only).then_some(Message::TriggerOutput),
                 localized_label,
-                [10, 12],
-                (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
             ),
         ),
         curve_selector(palette, config.curve),
@@ -875,8 +866,6 @@ fn curve_selector(palette: Palette, curve: Curve) -> Column<'static, Message> {
             Some(curve),
             Some(|kind| Message::Curve(CurveEdit::Kind(kind))),
             localized_label,
-            [10, 12],
-            (theme::TEXT_SIZE, theme::TEXT_LINE_HEIGHT),
         ),
     )
 }
@@ -998,7 +987,7 @@ fn curve_fields(
                 slider::parallel(
                     coordinate(0, "X", x),
                     coordinate(1, "Y", y),
-                    DEFAULT_PROPERTY_PADDING,
+                    PROPERTY_PADDING,
                 ),
             )
         });

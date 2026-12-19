@@ -8,7 +8,6 @@ use iced_controls::graphics::operation_icon;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
@@ -60,22 +59,19 @@ pub(super) fn view(
                                 name.as_str()
                             }
                         )
-                        .line_height(Pixels(19.0))
                         .width(Fill),
                         button::view(
                             palette,
-                            container(operation_icon(action::TRASH, 13, palette.text)).center(30),
+                            container(operation_icon(action::TRASH, 18, palette.text)).center(34),
                             button::Tone::Outline,
                         )
-                        .width(30)
-                        .height(30)
                         .padding(0)
                         .on_press(Message::RemoveMapping(id.clone())),
                     ]
                     .spacing(12)
                     .align_y(iced_controls::layout::Center),
                 )
-                .padding(12),
+                .padding([5, 8]),
             )
             .push(control_layout::divider(palette));
     }

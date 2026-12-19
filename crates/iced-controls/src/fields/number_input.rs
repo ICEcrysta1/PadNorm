@@ -2,7 +2,6 @@
 
 use std::ops::RangeInclusive;
 
-use iced::Color;
 use iced::Element;
 use iced::Event;
 use iced::Length;
@@ -65,18 +64,13 @@ fn number_editor(palette: Style, value: &str, width: f32) -> TextInput<'static, 
     input::view(palette, "", value)
         .width(width)
         .padding(palette.dimensions.number_input_padding)
-        .align_x(iced::alignment::Horizontal::Right)
+        .align_x(iced::alignment::Horizontal::Center)
         .on_input(NumberEdit::Input)
         .on_submit(NumberEdit::Submit)
         .style(move |theme, status| {
             let mut style = input::style(palette, theme, status);
-            style.border.radius = palette.number_radius;
             if !matches!(status, text_input::Status::Focused { .. }) {
-                style.background = Color::TRANSPARENT.into();
-                style.value = palette.blue_text;
-                if status != text_input::Status::Hovered {
-                    style.border.width = 0.0;
-                }
+                style.value = palette.text_tertiary;
             }
             style
         })

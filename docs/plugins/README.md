@@ -137,7 +137,7 @@ end
 | `text_primary` | `0xd4d6e1` | 正文、输入内容和按钮文字 |
 | `text_bright` | `0xeeeef5` | 标题和重点文字 |
 | `control` | `0x232530` | 控件背景 |
-| `control_hover` | `0x2d303e` | 控件悬停背景 |
+| `control_hover` | `0x2d303e` | 控件悬停、选中导航和分段选项、关闭的开关轨道 |
 | `control_outline` | `0x373b4c` | 控件默认描边、滑条未填充部分 |
 | `mapping_line` | `0x373b4c` | 未选中的映射连接线 |
 | `mapping_icon_foreground` | `0xffffff` | 映射提示 SVG 的白色与近白色部分 |
@@ -149,9 +149,8 @@ end
 | `accent_background` | `0x292e48` | 强调按钮、选中摘要和文字选择背景 |
 | `accent_emphasis` | `0x626eab` | 开关启用背景 |
 | `active_thumb` | `0xffffff` | 开关开启且可操作时的滑块颜色 |
-| `navigation_background` | `0x252a3e` | 当前导航项、插件列表选中背景 |
 | `blue` | `0x919bcc` | 强调色、选中轮廓和连接线、滑条填充 |
-| `blue_text` | `0xb4bde5` | 强调文字和参数数值 |
+| `blue_text` | `0xb4bde5` | 强调按钮和重点提示文字 |
 | `curve` | `0xa5abdb` | 响应曲线和活动状态提示 |
 | `axis` | `0x777d95` | 未激活的轴和曲线图标 |
 | `success` | `0x287f53` | 确认、保存等按钮背景 |
@@ -172,7 +171,7 @@ return {
     theme = function(id, host)
         return {
             background = 0x14151b,
-            radii = { control = 8, segment_option = 6, select_option = 2 },
+            radii = { control = 8, segment = 6 },
         }
     end,
 }
@@ -180,15 +179,10 @@ return {
 
 | `radii` 字段 | 默认值 | 用途 |
 | --- | --- | --- |
-| `control` | `6` | 普通按钮、输入框、下拉触发框、分段控件外框、曲线预览底框 |
-| `card` | `6` | 设备卡片、插件和设置页卡片、选中项摘要 |
-| `panel` | `10` | 侧栏、工作区、配置加号菜单、配置三点菜单和插件排序菜单的外框 |
-| `segment_option` | `4` | 分段控件内单个选项的圆角 |
-| `select_option` | `4` | 下拉菜单内单条选项的圆角 |
-| `toggle` | `9` | 开关轨道，滑块圆角取轨道圆角减去 `3`，最小为 `0` |
-| `track` | `2` | 滑条轨道和滚动条滑块 |
+| `control` | `12` | 控件、面板、下拉菜单及其选项、开关、滑条和滚动条 |
+| `segment` | `10` | 分段控件内的选项 |
 
-下拉选择列表的外框跟随触发控件的圆角。状态圆点和曲线控制点沿用自身形状。
+各部件的实际圆角最多为短边的一半。下拉列表外框跟随触发控件的圆角。
 
 ## 主题动效
 

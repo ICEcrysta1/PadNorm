@@ -49,7 +49,10 @@ impl Page {
             .filter(|entry| entry.source == PluginSource::Offline)
             .collect();
         let library_empty = entries.is_empty();
-        let count = entries.iter().filter(|entry| self.registry().entry_enabled(entry)).count();
+        let count = entries
+            .iter()
+            .filter(|entry| self.registry().entry_enabled(entry))
+            .count();
         let status = iced_controls::layout::responsive(move |size| {
             let search = search_input(palette, &self.local_search, Message::LocalSearch);
             let title = row![
@@ -88,7 +91,7 @@ impl Page {
                 .style(move |_| container::Style {
                     background: Some(palette.control.into()),
                     border: Border {
-                        radius: palette.radii.card.into(),
+                        radius: palette.radii.control.into(),
                         ..Border::default()
                     },
                     ..container::Style::default()
@@ -103,8 +106,7 @@ impl Page {
                 |filter| filter == self.filter,
                 |filter| Some(Message::Filter(filter)),
                 segmented::Appearance::Tabs
-            )
-            .width(237),
+            ),
             space().width(Fill),
             sort_menu(palette, self.sort, Message::Sort)
         ]
@@ -177,7 +179,7 @@ impl Page {
                 },
             ));
         }
-        (column![status, filters].spacing(16).into(), list)
+        (column![status, filters].spacing(12).into(), list)
     }
 
     pub(super) fn entry<'a>(
@@ -214,17 +216,16 @@ impl Page {
         }
         if !entry.is_registered() {
             let failed = message::plugin_load_failed();
-            let error = if entry.source == PluginSource::Online && manifest.is_some()
+            let error = if entry.source == PluginSource::Online
+                && manifest.is_some()
                 && let Some(directory) = entry.directory.file_name()
             {
                 padnorm_i18n::display::detail(failed, directory.to_string_lossy())
             } else {
                 failed.to_owned()
             };
-            description = description.push(
-                control_text::caption(palette, error)
-                    .color(palette.danger_text),
-            );
+            description =
+                description.push(control_text::caption(palette, error).color(palette.danger_text));
         } else if self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed) {
             description = description.push(
                 control_text::caption(palette, message::plugin_runtime_failed())
@@ -251,7 +252,9 @@ impl Page {
                 .filter(|_| entry.is_registered())
                 .map(|manifest| Message::Toggle(manifest.guid.clone(), !enabled)),
         );
-        container(
+        control_layout::list_entry(
+            palette,
+            selected,
             row![
                 select,
                 row![
@@ -267,11 +270,5 @@ impl Page {
             .spacing(14)
             .align_y(iced_controls::layout::Center),
         )
-        .padding(12)
-        .style(move |_| container::Style {
-            background: selected.then_some(palette.navigation_background.into()),
-            ..container::Style::default()
-        })
-        .into()
     }
 }
