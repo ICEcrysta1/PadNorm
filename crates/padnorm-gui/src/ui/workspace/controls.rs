@@ -156,6 +156,16 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     .into()
 }
 
+pub(in crate::ui) fn setting_rows<'a, M: 'a>(
+    items: impl IntoIterator<Item = Element<'a, M>>,
+) -> Element<'a, M> {
+    column(items)
+        .width(Fill)
+        .spacing(2)
+        .padding(Padding::ZERO.left(8))
+        .into()
+}
+
 pub(in crate::ui) fn setting_row<'a, M: 'a>(
     palette: Palette,
     title: impl Into<Cow<'a, str>>,

@@ -281,6 +281,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
+            assert_eq!(language_label.x, other.x + 8.0);
             assert_eq!(language_label.x, theme_label.x);
             assert_eq!(language_value.x, theme_value.x);
             assert_eq!(language_value.width, theme_value.width);
@@ -373,6 +374,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .find(|(label, _)| label == name)
                     .map(|(_, bounds)| bounds)
             };
+            let output = find(message::other_configuration_output_model()).unwrap();
+            assert_eq!(label.x, output.x + 8.0);
             let toggles: Vec<_> = text
                 .0
                 .iter()
@@ -390,6 +393,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     _ => message::gamepad_right_touchpad(),
                 };
                 let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
+                assert_eq!(touchpad.x, output.x);
+                assert_eq!(toggle.x, touchpad.x + 8.0);
                 assert!(bottom < touchpad.y && touchpad.y < toggle.y && toggle.y < trigger.y);
                 bottom = toggle.y + toggle.height;
             }

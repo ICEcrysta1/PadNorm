@@ -13,6 +13,7 @@ pub(super) use controls::save_actions;
 pub(super) use controls::search_header;
 pub(super) use controls::section_style;
 pub(super) use controls::setting_row;
+pub(super) use controls::setting_rows;
 pub(super) use history::History;
 pub(super) use history::edit_finished;
 pub(super) use view::View;

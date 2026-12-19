@@ -4,7 +4,6 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::list_panel;
@@ -27,6 +26,7 @@ use crate::ui::workspace::icon_action;
 use crate::ui::workspace::save_actions;
 use crate::ui::workspace::search_header;
 use crate::ui::workspace::section_style;
+use crate::ui::workspace::setting_rows;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -62,6 +62,7 @@ impl Page {
         );
         let search = self.search.trim().to_lowercase();
         View::new(move |palette| {
+            let style = section_style(palette);
             let mut sections = Vec::new();
             for (group, title) in [
                 (
@@ -103,7 +104,7 @@ impl Page {
                 });
                 sections.push(
                     collapsible(
-                        section_style(palette),
+                        style,
                         title,
                         !self.collapsed.contains(&group),
                         Message::ToggleSection(group),
@@ -120,7 +121,9 @@ impl Page {
             if sections.is_empty() {
                 sections.push(caption(palette, message::ui_no_results()).into());
             }
-            let list = column(sections).spacing(12).width(Fill);
+            let list = column(sections)
+                .spacing(style.dimensions.list_spacing)
+                .width(Fill);
             list_panel(palette, None, lock_input(locked, list))
         })
         .header(lock_input(locked, header))
@@ -135,13 +138,7 @@ pub(super) fn matches(query: &str, values: &[&str]) -> bool {
 }
 
 pub(super) fn rows(items: Vec<Element<'_, Message>>) -> Option<Element<'_, Message>> {
-    (!items.is_empty()).then(|| {
-        column(items)
-            .width(Fill)
-            .spacing(2)
-            .padding(Padding::ZERO.left(8))
-            .into()
-    })
+    (!items.is_empty()).then(|| setting_rows(items))
 }
 
 pub(super) fn remove_button(palette: Palette, message: Message) -> Element<'static, Message> {

@@ -2,12 +2,11 @@
 
 use iced_controls::Element;
 use iced_controls::interaction::lock_input;
-use iced_controls::layout as control_layout;
-use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::list_panel;
 use iced_controls::select;
-use iced_controls::text as control_text;
+use iced_controls::text::label;
 use iced_controls::toggle;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -22,7 +21,9 @@ use crate::assets::keys::touchpad_label;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::workspace::View;
+use crate::ui::workspace::section_style;
 use crate::ui::workspace::setting_row;
+use crate::ui::workspace::setting_rows;
 
 pub(in crate::ui::pages) fn view<'a>(
     palette: Palette,
@@ -39,6 +40,15 @@ pub(in crate::ui::pages) fn view<'a>(
 }
 
 fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, WorkspaceMessage> {
+    let dimensions = section_style(palette).dimensions;
+    let category = |title: &'static str, item: Option<_>| {
+        column![
+            container(label(palette, title).color(palette.text))
+                .padding(dimensions.section_padding),
+            item.map(|item| setting_rows([item])),
+        ]
+        .spacing(dimensions.section_spacing)
+    };
     let output_models: Vec<_> = std::iter::once(None)
         .chain(OutputKind::ALL.into_iter().map(Some))
         .collect();
@@ -49,9 +59,8 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
     });
     let default_label = message::other_configuration_default_output();
     let default_output = selected.map(|page| page.device.default_output.name());
-    let mut categories = column![category(
+    let output = setting_row(
         palette,
-        message::other_configuration_output_model(),
         message::other_configuration_output_mode(),
         message::other_configuration_output_mode_hint(),
         container(select::view(
@@ -66,13 +75,18 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
             },
         ))
         .width(200),
-    )];
+    );
+    let mut categories = column![category(
+        message::other_configuration_output_model(),
+        Some(output)
+    )]
+    .spacing(dimensions.list_spacing);
     if let Some(page) = selected {
         for id in page.capabilities.touchpads() {
             let split = page.draft.touchpad_split[id];
-            categories = categories.push(category(
+            let title = touchpad_label(id.region(TouchpadSide::Whole), page.capabilities);
+            let row = setting_row(
                 palette,
-                touchpad_label(id.region(TouchpadSide::Whole), page.capabilities),
                 message::other_configuration_touchpad_split(),
                 message::other_configuration_touchpad_split_hint(),
                 toggle::view(
@@ -83,29 +97,13 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
                         Message::TouchpadSplit(id, !split),
                     )),
                 ),
-            ));
+            );
+            categories = categories.push(category(title, Some(row)));
         }
     }
-    let categories = categories
-        .push(control_text::caption(
-            palette,
-            message::other_configuration_adaptive_triggers(),
-        ))
-        .spacing(20);
-    control_layout::list_panel(palette, None, categories)
-}
-
-fn category<'a>(
-    palette: Palette,
-    title: &'static str,
-    label: &'static str,
-    hint: &'static str,
-    control: impl Into<Element<'a, WorkspaceMessage>>,
-) -> Element<'a, WorkspaceMessage> {
-    column![
-        container(control_text::caption(palette, title)).padding(Padding::ZERO.bottom(10.0)),
-        setting_row(palette, label, hint, control),
-        control_layout::divider(palette),
-    ]
-    .into()
+    categories = categories.push(category(
+        message::other_configuration_adaptive_triggers(),
+        None,
+    ));
+    list_panel(palette, None, categories)
 }
