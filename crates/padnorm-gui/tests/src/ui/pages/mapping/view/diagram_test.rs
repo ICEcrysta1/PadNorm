@@ -351,7 +351,7 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
 #[test]
 #[ignore = "需要GPU的无窗口事件回归"]
 fn stick_rings_and_touchpad_slots_select_independently() {
-    let mut palette = crate::ui::theme::Palette::default();
+    let mut palette = crate::ui::app::theme::Palette::default();
     palette.mapping_line = palette.success_text;
     use iced_controls::interaction::Event;
     use iced_controls::interaction::Shell;
@@ -740,7 +740,7 @@ fn diagram_keeps_only_the_latest_request_and_reuses_its_layout() {
 #[test]
 #[ignore = "需要GPU的纹理首帧回归"]
 fn every_selected_controller_texture_is_visible_on_its_first_frame() {
-    let mut palette = crate::ui::theme::Palette::default();
+    let mut palette = crate::ui::app::theme::Palette::default();
     palette.controller_glow = palette.background;
     palette.controller_flow = palette.background;
     palette.blue = palette.warning;
@@ -1056,7 +1056,7 @@ fn triangle_leader_clears_circle() {
 
 #[test]
 fn small_canvases_never_submit_empty_mesh_buffers() {
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     for device in DEVICES {
         let builtin = Builtin::load(device, Touchpads::default()).unwrap();
         let mut empty = false;
@@ -1294,6 +1294,7 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
     use crate::ui::pages::catalog;
     use crate::ui::pages::catalog::Catalog;
     use crate::ui::pages::mapping::workspace::Message::ButtonMapping;
+    use crate::ui::pages::mapping::workspace::Message::Catalog as CatalogEvent;
     use crate::ui::pages::mapping::workspace::Workspace;
     use crate::ui::test_helpers::default_snapshot;
 
@@ -1312,12 +1313,14 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         ))
         .unwrap();
     let icons = Default::default();
+    let registry = Default::default();
     let mut tree = Tree::empty();
     let size = Size::new(760.0, 700.0);
     let viewport = Rectangle::with_size(size);
     let now = std::time::Instant::now() + std::time::Duration::from_secs(4);
     let mut draw = |workspace: &Workspace, catalog: &Catalog| {
-        let mut view = workspace.view(palette, catalog, &icons);
+        let page = workspace.view(palette, catalog, &registry, &icons);
+        let mut view = (page.body)(palette);
         tree.diff(&view);
         let node =
             view.as_widget_mut()
@@ -1345,12 +1348,11 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         );
         let pixels =
             Headless::screenshot(&mut renderer, Size::new(760, 700), 1.0, palette.background);
-        // 略去顶部标题与配置栏，只比较手柄图、引线和所有映射图标。
+        // 略去顶部层选择器，只比较手柄图、引线和所有映射图标。
         (pixels[760 * 240 * 4..].to_vec(), messages)
     };
     let mut ready = Vec::new();
     let mut delayed = None;
-    let registry = Default::default();
     for device in [
         &models::DUALSENSE_EDGE,
         &models::XBOX_360,
@@ -1361,14 +1363,15 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         if !ready.is_empty() {
             assert!(draw(&workspace, &catalog).0 == ready, "等待配置时旧图消失");
         }
-        drop(workspace.apply_catalog(
-            &mut catalog,
-            catalog::Message::Synced(
+        drop(workspace.update(
+            CatalogEvent(catalog::Message::Synced(
                 device.id,
                 0,
                 std::time::Instant::now(),
                 Arc::new(default_snapshot(&directory, device)),
-            ),
+            )),
+            &mut catalog,
+            &registry,
         ));
         let (waiting, messages) = draw(&workspace, &catalog);
         if !ready.is_empty() {

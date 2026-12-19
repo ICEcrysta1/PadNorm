@@ -89,7 +89,8 @@ where
         )
         .width(width)
         .height(height)
-        .padding(inset)
+        // 页签先按文字的实际宽度布局，横向内距由整组分享剩余空间。
+        .padding(Padding::ZERO.top(inset.top).bottom(inset.bottom))
         .on_press_maybe(on_press(option))
         .style(move |_, status| button::Style {
             text_color: if status == button::Status::Disabled {
@@ -107,6 +108,7 @@ where
             .spacing(dimensions.segmented_spacing)
             .width(width)
             .into(),
+        tab_padding: inset,
         selected,
         background: palette.control_hover,
         hover: palette.control,
@@ -154,6 +156,7 @@ pub fn navigation<'a, Message: Clone + 'a>(
         });
     Element::new(Group {
         buttons: Column::with_children(buttons).spacing(spacing).into(),
+        tab_padding: Padding::ZERO,
         selected,
         background: palette.control_hover,
         hover: palette.control,
@@ -164,6 +167,7 @@ pub fn navigation<'a, Message: Clone + 'a>(
 
 struct Group<'a, Message> {
     buttons: Element<'a, Message>,
+    tab_padding: Padding,
     selected: Vec<usize>,
     background: Color,
     hover: Color,
@@ -218,7 +222,36 @@ impl<Message> Widget<Message, Theme, Renderer> for Group<'_, Message> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        self.buttons.as_widget_mut().layout(tree, renderer, limits)
+        let row = self.buttons.as_widget_mut().layout(tree, renderer, limits);
+        let count = row.children().len() as f32;
+        let padding = self.tab_padding.left + self.tab_padding.right;
+        let free = limits.max().width - row.size().width;
+        if padding == 0.0 || free <= 0.0 || count == 0.0 {
+            return row;
+        }
+        // 保留调用方指定的左右比例。按钮的命中、悬停和选中动画共用扩展后的边界。
+        let extra = padding.min(free / count);
+        let offset = Vector::new(extra * self.tab_padding.left / padding, 0.0);
+        let children = row
+            .children()
+            .iter()
+            .enumerate()
+            .map(|(index, button)| {
+                let bounds = button.bounds();
+                let content = button
+                    .children()
+                    .iter()
+                    .cloned()
+                    .map(|node| node.translate(offset))
+                    .collect();
+                layout::Node::with_children(Size::new(bounds.width + extra, bounds.height), content)
+                    .move_to((bounds.x + index as f32 * extra, bounds.y))
+            })
+            .collect();
+        layout::Node::with_children(
+            Size::new(row.size().width + extra * count, row.size().height),
+            children,
+        )
     }
 
     fn operate(

@@ -1,5 +1,6 @@
 //! 插件页面状态与消息。
 
+mod images;
 mod message;
 mod page;
 

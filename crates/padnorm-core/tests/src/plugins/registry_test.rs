@@ -12,6 +12,15 @@ use crate::plugins::manifest::validate_configuration;
 
 // 测试可在内存中构造清单，注册索引仍由正式加载流程的实现生成。
 impl Registry {
+    pub(crate) fn enable_registered(&mut self) {
+        for manifest in &self.manifests {
+            self.preferences
+                .entry(manifest.guid.clone())
+                .or_default()
+                .enabled = true;
+        }
+    }
+
     pub(crate) fn register(&mut self, manifest: Manifest) -> io::Result<()> {
         self.register_at(manifest, Path::new(""))
     }

@@ -3,7 +3,6 @@
 use std::ops::RangeInclusive;
 
 use iced::Border;
-use iced::Color;
 use iced::Element;
 use iced::Fill;
 use iced::widget::Slider;
@@ -12,6 +11,7 @@ use iced::widget::container;
 use iced::widget::progress_bar;
 use iced::widget::row;
 use iced::widget::slider as native_slider;
+use iced::widget::stack;
 
 use super::number_input::number_input;
 use crate::style::Style;
@@ -48,49 +48,40 @@ pub fn view<'a, Message: Clone + 'a>(
         (range, value, on_change)
     };
 
+    // 轨道贴齐字段底边。编辑和只读使用同一条轨道，拖动仍覆盖完整命中区。
+    let opacity = if on_change.is_some() { 1.0 } else { 0.5 };
+    let rail = container(
+        progress_bar(range.clone(), value)
+            .girth(dimensions.slider_rail_thickness)
+            .style(move |_| progress_bar::Style {
+                background: palette.control_outline.scale_alpha(opacity).into(),
+                bar: palette.blue.scale_alpha(opacity).into(),
+                border: Border {
+                    radius: palette.radius,
+                    ..Border::default()
+                },
+            }),
+    )
+    .width(Fill)
+    .align_bottom(dimensions.slider_height);
     let (number, track): (_, Element<'a, Message>) = if let Some(change) = on_change {
+        let slider = Slider::new(range.clone(), value, change.clone())
+            .step(step)
+            .width(Fill)
+            .height(dimensions.slider_height)
+            .style(|theme, status| {
+                let mut style = native_slider::default(theme, status).with_circular_handle(0);
+                style.rail.width = 0.0;
+                style
+            });
         (
-            number_input(palette, value, display, range.clone(), change.clone()),
-            Slider::new(range, value, change)
-                .step(step)
-                .width(Fill)
-                .height(dimensions.slider_height)
-                .style(move |_, _| native_slider::Style {
-                    rail: native_slider::Rail {
-                        backgrounds: (palette.blue.into(), palette.control_outline.into()),
-                        width: dimensions.slider_rail_thickness,
-                        border: Border {
-                            radius: palette.radius,
-                            ..Border::default()
-                        },
-                    },
-                    handle: native_slider::Handle {
-                        shape: native_slider::HandleShape::Circle { radius: 0.0 },
-                        background: Color::TRANSPARENT.into(),
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                    },
-                })
-                .into(),
+            number_input(palette, value, display, range, change),
+            stack![rail, slider].into(),
         )
     } else {
         (
             label(palette, display).color(palette.text_tertiary).into(),
-            container(
-                progress_bar(range, value)
-                    .girth(dimensions.slider_rail_thickness)
-                    .style(move |_| progress_bar::Style {
-                        background: palette.control_outline.scale_alpha(0.5).into(),
-                        bar: palette.blue.scale_alpha(0.5).into(),
-                        border: Border {
-                            radius: palette.radius,
-                            ..Border::default()
-                        },
-                    }),
-            )
-            .width(Fill)
-            .center_y(dimensions.slider_height)
-            .into(),
+            rail.into(),
         )
     };
 

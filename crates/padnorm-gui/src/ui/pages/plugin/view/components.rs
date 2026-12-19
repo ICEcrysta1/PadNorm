@@ -1,38 +1,45 @@
-//! 本地和在线插件库共用的图标、分组标题、搜索和排序控件。
+//! 两个插件分组共用的筛选、排序和列表行。
 
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::graphics::operation_icon;
-use iced_controls::input;
-use iced_controls::layout::Container;
+use iced_controls::interaction::lock_input;
+use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::list_entry;
 use iced_controls::layout::row;
 use iced_controls::popup;
-use iced_controls::render::image;
-use iced_controls::text as control_text;
-use padnorm_core::plugins::PluginEntry;
-use padnorm_i18n::display::detail;
+use iced_controls::segmented;
+use iced_controls::text::caption;
+use iced_controls::text::label;
+use iced_controls::toggle;
+use padnorm_core::plugins::PluginPhase;
+use padnorm_core::plugins::PluginSource;
+use padnorm_i18n::display::version;
 use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use super::list::Entry;
+use super::list::Origin;
+use crate::assets::action;
 use crate::assets::navigation;
-use crate::ui::theme::POPUP_PADDING;
-use crate::ui::theme::Palette;
+use crate::ui::app::theme::POPUP_PADDING;
+use crate::ui::app::theme::Palette;
+use crate::ui::workspace::icon_action;
 
 impl std::fmt::Display for Filter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::All => message::plugin_filter_all(),
+            Self::All => message::ui_all(),
+            Self::Downloadable => message::plugin_filter_downloadable(),
             Self::Enabled => message::plugin_filter_enabled(),
             Self::Disabled => message::plugin_filter_disabled(),
-            Self::Updates => message::plugin_filter_updates(),
         })
     }
 }
@@ -47,67 +54,136 @@ impl SortOrder {
     }
 }
 
-pub(super) fn group_heading(
-    palette: Palette,
-    enabled: bool,
-    count: usize,
-) -> Element<'static, Message> {
-    let filter = if enabled {
-        Filter::Enabled
-    } else {
-        Filter::Disabled
-    };
-    container(control_text::caption(palette, detail(filter, count)))
-        .padding(Padding {
-            top: 0.0,
-            right: 12.0,
-            bottom: 12.0,
-            left: 12.0,
-        })
-        .into()
-}
-
 impl Page {
-    pub(super) fn logo(
-        &self,
-        palette: Palette,
-        entry: &PluginEntry,
-        size: u32,
-    ) -> Element<'static, Message> {
-        let color = if self.registry().entry_enabled(entry)
-            || self.selected.as_ref() == Some(&entry.directory)
-        {
-            palette.curve
-        } else {
-            palette.text
+    pub(super) fn filters(&self, palette: Palette) -> Element<'_, Message> {
+        row![
+            container(segmented::view(
+                palette,
+                &[
+                    Filter::All,
+                    Filter::Downloadable,
+                    Filter::Enabled,
+                    Filter::Disabled
+                ],
+                |filter| filter == self.filter,
+                |filter| Some(Message::Filter(filter)),
+                segmented::Appearance::Tabs,
+            ))
+            .width(Fill),
+            sort_menu(palette, self.sort)
+        ]
+        .align_y(Center)
+        .spacing(8)
+        .padding(8)
+        .into()
+    }
+
+    pub(super) fn entry<'a>(&'a self, palette: Palette, item: &Entry<'a>) -> Element<'a, Message> {
+        let installed = item.origin.installed();
+        let (selected, select, icon) = match item.origin {
+            Origin::Online(source, plugin, _) => {
+                let release = plugin.release();
+                let selected = match &self.online_selected {
+                    Some((url, guid)) => url == &source.url && guid == &release.guid,
+                    None => installed
+                        .is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)),
+                };
+                (
+                    selected,
+                    Message::SelectOnline(source.url.clone(), release.guid.clone()),
+                    installed
+                        .and_then(|entry| self.logos.get(&entry.directory))
+                        .or_else(|| self.online_logos.get(release)),
+                )
+            }
+            Origin::Directory(entry) => (
+                self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory),
+                Message::Select(entry.directory.clone()),
+                self.logos.get(&entry.directory),
+            ),
         };
-        plugin_logo(self.logos.get(&entry.directory), size, color)
+        let logo: Element<'_, Message> = if let Some(icon) = icon {
+            graphics::Graphic::square(graphics::Icon::Png(icon.clone()), 40).into()
+        } else {
+            operation_icon(navigation::PLUGIN.as_bytes(), 40, palette.text_bright).into()
+        };
+        let mut info = column![label(palette, item.name.clone()).color(palette.text_bright)]
+            .spacing(4)
+            .width(Fill);
+        if let Some(entry) = installed
+            && !entry.is_registered()
+        {
+            let failed = message::plugin_load_failed();
+            let error = if entry.source == PluginSource::Online
+                && entry.manifest.is_some()
+                && let Some(directory) = entry.directory.file_name()
+            {
+                padnorm_i18n::display::detail(failed, directory.to_string_lossy())
+            } else {
+                failed.to_owned()
+            };
+            info = info.push(caption(palette, error).color(palette.danger_text));
+        } else if installed.is_some_and(|entry| {
+            self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed)
+        }) {
+            info = info.push(
+                caption(palette, message::plugin_runtime_failed()).color(palette.danger_text),
+            );
+        } else if !item.description.is_empty() {
+            info = info.push(caption(palette, item.description));
+        }
+        let select = button::view(
+            palette,
+            row![logo, info].spacing(10).align_y(Center),
+            button::Tone::ListEntry,
+        )
+        .width(Fill)
+        .on_press(select);
+        let action: Element<'_, Message> = match item.origin {
+            Origin::Directory(entry) | Origin::Online(_, _, Some(entry)) => toggle::view(
+                palette,
+                item.enabled,
+                entry
+                    .manifest
+                    .as_ref()
+                    .filter(|_| entry.is_registered())
+                    .map(|manifest| Message::Toggle(manifest.guid.clone(), !item.enabled)),
+            ),
+            Origin::Online(_, plugin, None) => icon_action(palette, action::DOWNLOAD, palette.blue)
+                .on_press_with(move || Message::Download(Box::new(plugin.clone())))
+                .into(),
+        };
+        let version = item
+            .version
+            .filter(|value| !value.is_empty())
+            .map(version)
+            .unwrap_or_default();
+        let actions = row![
+            caption(palette, version).color(if item.has_update {
+                palette.warning_text
+            } else {
+                palette.text
+            }),
+            lock_input(self.operation.running(), action),
+        ]
+        .padding(8)
+        .spacing(16)
+        .align_y(Center);
+        list_entry(
+            palette,
+            selected,
+            row![select, actions].spacing(10).align_y(Center),
+        )
     }
 }
 
-pub(super) fn plugin_logo(
-    handle: Option<&image::Handle>,
-    size: u32,
-    color: iced_controls::style::Color,
-) -> Element<'static, Message> {
-    if let Some(handle) = handle {
-        graphics::Graphic::square(graphics::Icon::Png(handle.clone()), size).into()
-    } else {
-        operation_icon(navigation::PLUGIN.as_bytes(), size, color).into()
-    }
-}
-
-pub(super) fn sort_menu(
-    palette: Palette,
-    current: SortOrder,
-    on_select: fn(SortOrder) -> Message,
-) -> Element<'static, Message> {
+fn sort_menu(palette: Palette, current: SortOrder) -> Element<'static, Message> {
     let items = move |opacity| {
         let palette = palette.scale_alpha(opacity);
         let item = |order: SortOrder| {
             button::view(
                 palette,
-                control_text::label(palette, order.label()).color(if order == current {
+                label(palette, order.label()).color(if order == current {
                     palette.blue_text
                 } else {
                     palette.text_primary
@@ -116,12 +192,12 @@ pub(super) fn sort_menu(
             )
             .width(Fill)
             .padding([8.0, POPUP_PADDING])
-            .on_press(on_select(order))
+            .on_press(Message::Sort(order))
         };
         column![
             item(SortOrder::Name),
             item(SortOrder::Time),
-            item(SortOrder::Recent),
+            item(SortOrder::Recent)
         ]
         .spacing(4)
         .width(94)
@@ -129,31 +205,13 @@ pub(super) fn sort_menu(
     popup::panel(
         palette,
         row![
-            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.axis),
-            control_text::caption(palette, padnorm_i18n::display::sort_label(current.label())),
+            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.text),
+            label(palette, padnorm_i18n::display::sort_label(current.label())).color(palette.text),
         ]
-        .spacing(6)
-        .align_y(iced_controls::layout::Center),
-        6,
+        .spacing(8)
+        .align_y(Center),
+        8,
         true,
         items,
     )
-}
-
-pub(super) fn search_input(
-    palette: Palette,
-    value: &str,
-    on_input: fn(String) -> Message,
-) -> Container<'_, Message> {
-    let input = input::view(palette, message::plugin_search(), value)
-        .width(384)
-        .padding(8)
-        .on_input(on_input);
-    container(input).width(Fill)
-}
-
-pub(super) fn matches_search(name: &str, id: Option<&str>, query: &str) -> bool {
-    query.is_empty()
-        || name.to_lowercase().contains(query)
-        || id.is_some_and(|id| id.to_lowercase().contains(query))
 }

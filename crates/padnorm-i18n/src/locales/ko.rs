@@ -36,11 +36,8 @@ macro_rules! message {
     (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
     (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
+    (settings_search) => { "설정 이름 검색" };
     (settings_title) => { "설정" };
-    (mapping_breadcrumb) => { "작업 공간   /   {}   /   {}   /   버튼 매핑" };
-    (plugin_breadcrumb) => { "작업 공간   /   플러그인" };
-    (settings_breadcrumb) => { "작업 공간   /   설정" };
-    (settings_global_configuration) => { "전역 설정" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "장치 스레드가 종료되어 컨트롤러 제어 상태를 변경할 수 없습니다" };
@@ -81,26 +78,19 @@ macro_rules! message {
     (mapping_loading) => { "매핑 프로필을 불러오는 중…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "레이어" };
     (mapping_no_plugin) => { "플러그인 사용 안 함" };
+    (ui_undo) => { "실행 취소" };
+    (ui_redo) => { "다시 실행" };
+    (ui_no_results) => { "일치하는 항목 없음" };
     (ui_stick) => { "스틱" };
     (mapping_reset_stick) => { "스틱 설정 초기화" };
     (ui_trigger) => { "트리거" };
     (mapping_reset_trigger) => { "트리거 설정 초기화" };
-    (ui_button) => { "버튼" };
     (mapping_reset_button) => { "이 버튼 초기화" };
     (mapping_reset_region) => { "이 영역 초기화" };
-    (ui_keyboard) => { "키보드" };
     (ui_mouse) => { "마우스" };
     (ui_system) => { "시스템" };
-    (ui_plugin) => { "플러그인" };
-    (mapping_properties) => { "매핑 속성" };
     (mapping_press_mapping) => { "누름 매핑" };
-    (mapping_region_dirty) => { "이 영역의 매핑에 적용할 변경 사항이 있습니다" };
-    (mapping_property_dirty) => { "설정에 적용할 변경 사항이 있습니다" };
-    (mapping_apply_hint) => { "아직 미적용. 위쪽의 저장 후 적용을 누르세요" };
-    (mapping_settings_saved) => { "현재 설정이 저장되었습니다" };
-    (mapping_edit_apply_hint) => { "변경 후 위쪽의 저장 후 적용을 누르세요" };
     (mapping_touch) => { "터치" };
     (mapping_press) => { "누르기" };
     (mapping_unmapped) => { "매핑 안 함" };
@@ -222,28 +212,24 @@ macro_rules! message {
     (gamepad_right_fn) => { "오른쪽 Fn 버튼" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "전체" };
+    (ui_all) => { "전체" };
     (plugin_filter_enabled) => { "활성" };
-    (plugin_filter_disabled) => { "비활성" };
-    (plugin_filter_updates) => { "업데이트" };
+    (plugin_filter_disabled) => { "비활성화" };
+    (plugin_filter_downloadable) => { "다운로드 가능" };
+    (plugin_downloadable_count) => { "다운로드 가능한 플러그인 {count}개" };
+    (plugin_sort_label) => { "{label}순" };
     (plugin_sort_name) => { "이름" };
     (plugin_sort_time) => { "시간" };
     (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
-    (plugin_no_matches) => { "조건에 맞는 플러그인이 없습니다" };
-    (plugin_install_file) => { "파일에서 설치" };
     (plugin_local_library) => { "로컬 플러그인" };
-    (plugin_enabled_count) => { "•  활성: {count}개" };
-    (plugin_local_empty) => { "로컬 플러그인이 없습니다. 파일에서 설치를 눌러 플러그인의 manifest.yaml을 선택하세요" };
-    (plugin_enabled_empty) => { "활성화된 플러그인이 없습니다" };
-    (plugin_disabled_empty) => { "비활성화된 플러그인이 없습니다" };
+    (plugin_local_empty) => { "로컬 플러그인 없음" };
     (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };
     (plugin_configuration) => { "플러그인 설정" };
     (plugin_config_connect_hint) => { "버튼을 설정하려면 컨트롤러를 선택하세요" };
     (plugin_config_no_button) => { "선택 안 함" };
     (plugin_config_unsupported_button) => { "현재 컨트롤러는 설정된 버튼을 지원하지 않습니다" };
-    (plugin_details) => { "플러그인 상세 정보" };
     (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요" };
     (plugin_integration) => { "연동 정보" };
     (plugin_license) => { "라이선스" };
@@ -260,19 +246,14 @@ macro_rules! message {
     (plugin_running) => { "실행 중" };
     (plugin_starting) => { "시작 중…" };
     (plugin_waiting_gamepad) => { "활성 · 컨트롤러 제어 대기 중" };
-    (plugin_config_save) => { "설정 저장" };
     (plugin_uninstall) => { "플러그인 제거" };
-    (plugin_uninstall_hint) => { "제거 후 이 플러그인을 쓰는 버튼 매핑의 대상을 다시 지정하세요" };
     (plugin_update_version) => { "v{}로 업데이트" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "업데이트 확인" };
     (plugin_online_library) => { "온라인 플러그인" };
     (plugin_checking) => { "확인 중…" };
     (plugin_unchecked) => { "아직 확인하지 않음" };
-    (plugin_last_check) => { "마지막 확인 · {age}" };
-    (plugin_online_counts) => { "•  활성: {enabled_count}개 · 업데이트: {updates}개" };
-    (plugin_online_empty) => { "온라인 플러그인이 없습니다. 업데이트 확인을 눌러 다시 시도하세요" };
+    (plugin_online_empty) => { "온라인 플러그인 없음" };
     (plugin_install) => { "플러그인 설치" };
     (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
     (plugin_fetch_failed) => { "가져오기 실패" };
@@ -297,9 +278,7 @@ macro_rules! message {
     (settings_follow_theme) => { "테마 글꼴 사용" };
     (settings_interface_font_hint) => { "시스템 글꼴을 선택하면 테마 글꼴보다 우선합니다" };
     (settings_status_reloading) => { "다시 불러오는 중…" };
-    (settings_status_dirty) => { "적용할 변경 사항 있음" };
     (settings_status_loading_sources) => { "저장소를 불러오는 중…" };
-    (settings_status_synced) => { "동기화됨 · 적용할 변경 사항 없음" };
     (settings_online_repositories) => { "온라인 저장소" };
     (settings_add_repository) => { "타사 저장소 추가" };
     (settings_repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };
@@ -425,13 +404,9 @@ macro_rules! message {
     (err_plugin_no_config) => { "플러그인에 설정 파일이 선언되지 않았습니다" };
     (err_plugin_config_changed) => { "플러그인 설정이 외부에서 변경되었습니다. 앱을 다시 시작한 후 편집하세요" };
     (err_plugin_save_usage) => { "플러그인 사용 시간 저장 실패: {error}" };
-    (err_plugin_manifest_filter) => { "플러그인 매니페스트 (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "플러그인의 manifest.yaml 선택" };
-    (err_plugin_open_file) => { "플러그인 파일 열기 실패: {error}" };
     (err_plugin_source_conflict) => { "GUID가 같은 로컬 플러그인과 온라인 플러그인은 서로 덮어쓸 수 없습니다" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
     (err_plugin_stop_interrupted) => { "플러그인 중지 중 통신이 끊겼습니다" };
-    (err_plugin_select_manifest) => { "플러그인 디렉터리 내부의 manifest.yaml을 선택하세요" };
     (err_plugin_file_directory) => { "플러그인 파일에 상위 디렉터리가 없습니다" };
     (err_plugin_missing_main) => { "플러그인은 files에 main.lua를 선언해야 합니다" };
     (err_plugin_id_conflict) => { "GUID는 같지만 플러그인 ID가 달라 덮어쓸 수 없습니다" };

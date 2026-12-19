@@ -3,7 +3,7 @@
     reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
-use super::icons::GamepadVisuals;
+use super::GamepadVisuals;
 use crate::assets::navigation;
 
 pub(super) const NINTENDO_SWITCH_2_PRO: GamepadVisuals = GamepadVisuals {

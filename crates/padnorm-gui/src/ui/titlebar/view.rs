@@ -21,8 +21,8 @@ use padnorm_platform::window::CaptionAction;
 use super::Message;
 use super::Titlebar;
 use crate::assets::navigation;
-use crate::ui::theme;
-use crate::ui::theme::Palette;
+use crate::ui::app::theme;
+use crate::ui::app::theme::Palette;
 
 impl Titlebar {
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(

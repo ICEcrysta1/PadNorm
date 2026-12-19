@@ -185,13 +185,11 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert_eq!(segments.radii.segment, Some(3.0));
     stop_themes(&directory).unwrap();
     assert!(session.refresh(Language::Ja).is_err());
-    registry.preferences.insert(
-        selection.plugin.clone(),
-        crate::plugins::preferences::Preference {
-            enabled: false,
-            ..Default::default()
-        },
-    );
+    registry
+        .preferences
+        .get_mut(&selection.plugin)
+        .unwrap()
+        .enabled = false;
     assert_eq!(registry.themes().count(), 0);
     assert!(start_theme(&registry, &selection, Language::Ja).is_err());
     registry
@@ -391,6 +389,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     registry
         .register_at((*second_registry.manifests[0]).clone(), &second)
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default(); 2]);
     wait(&mut runtime, |runtime| {
@@ -655,6 +654,7 @@ fn reinit_one_plugin_does_not_reset_another() {
     manifest.id = "isolate-second".into();
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
     registry.register_at(manifest, &second).unwrap();
+    registry.enable_registered();
     let frames = |first: &str, second: &str| {
         let mut frames = vec![PluginInput::default(); 2];
         for (frame, source) in frames.iter_mut().zip([first, second]) {
@@ -915,6 +915,7 @@ fn sdk_example_scales_the_bound_stick_with_declared_defaults() {
             .unwrap();
     let mut registry = Registry::default();
     registry.register_at(manifest, &directory).unwrap();
+    registry.enable_registered();
     let manifest = &registry.manifests()[0];
     for file in ["main.lua", manifest.config_file.as_deref().unwrap()] {
         assert!(
@@ -1020,21 +1021,15 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         let mut registry = Registry::load(&library).unwrap();
         let phases = Default::default();
         let entry = &registry.entries()[0];
-        let guid = entry.manifest.as_ref().unwrap().guid.clone();
         assert_eq!(
             registry.plugin_phase(entry, &phases),
-            Some(PluginPhase::WaitingForGamepad)
-        );
-        registry
-            .preferences
-            .entry(guid.clone())
-            .or_default()
-            .enabled = false;
-        assert_eq!(
-            registry.plugin_phase(&registry.entries()[0], &phases),
             Some(PluginPhase::Disabled)
         );
-        registry.preferences.remove(&guid);
+        registry.enable_registered();
+        assert_eq!(
+            registry.plugin_phase(&registry.entries()[0], &phases),
+            Some(PluginPhase::WaitingForGamepad)
+        );
         let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
         runtime.input(vec![InputFrame::default()]);
         wait(&mut runtime, |runtime| {
@@ -1045,7 +1040,8 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         std::fs::create_dir_all(&duplicate).unwrap();
         std::fs::write(duplicate.join("manifest.yaml"), &manifest).unwrap();
         std::fs::copy(root.join("main.lua"), duplicate.join("main.lua")).unwrap();
-        let refreshed = registry.reload(&library, None).unwrap();
+        let mut refreshed = registry.reload(&library, None).unwrap();
+        refreshed.preferences = registry.preferences;
         assert_eq!(refreshed.manifests().len(), 1);
         assert_eq!(refreshed.directories[0], original);
         assert!(
@@ -1104,6 +1100,7 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
         .unwrap();
     next.register_at((*registry.manifests[0]).clone(), &directory)
         .unwrap();
+    next.enable_registered();
     next.manifests[1] = registry.manifests[0].clone();
     runtime.configure(&next);
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
@@ -1332,6 +1329,7 @@ fn worker_owner_entry() {
             &directory,
         )
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
@@ -1499,6 +1497,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
             &directory,
         )
         .unwrap();
+    registry.enable_registered();
     (registry, directory)
 }
 
@@ -1736,6 +1735,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
     registry
         .register_at((*fast.manifests[0]).clone(), &fast_directory)
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
         runtime

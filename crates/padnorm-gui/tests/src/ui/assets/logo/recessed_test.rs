@@ -53,7 +53,9 @@ fn recessed_logo_light_edges_and_contrast() {
             &tree,
             &mut renderer,
             &Theme::Dark,
-            &Style { text_color: Color::BLACK },
+            &Style {
+                text_color: Color::BLACK,
+            },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
             &viewport,

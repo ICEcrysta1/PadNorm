@@ -14,8 +14,6 @@ pub(crate) mod runtime;
 mod worker;
 
 #[cfg(padnorm_desktop)]
-pub use manager::install;
-#[cfg(padnorm_desktop)]
 pub use manager::install_online;
 #[cfg(padnorm_desktop)]
 pub use manager::save_configuration;

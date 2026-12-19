@@ -10,7 +10,7 @@ use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Selection;
-use crate::ui::theme::MAPPING_BUTTON_SIZE;
+use crate::ui::app::theme::MAPPING_BUTTON_SIZE;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const BUTTON_PITCH: f32 = 50.0;

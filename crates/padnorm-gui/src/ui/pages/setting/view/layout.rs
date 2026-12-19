@@ -1,55 +1,32 @@
-//! 设置页标题、操作入口、状态和分区布局，以及映射和设置共用的选项行。
-
-use std::borrow::Cow;
+//! 设置页的搜索、分组折叠和操作区。
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::graphics::operation_icon;
-use iced_controls::layout as control_layout;
+use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
+use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
-use iced_controls::layout::container;
-use iced_controls::layout::row;
-use iced_controls::style::Border;
-use iced_controls::style::Color;
-use iced_controls::text as control_text;
+use iced_controls::layout::list_panel;
+use iced_controls::text::caption;
+use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
+use super::super::state::Section;
 use super::super::state::Work;
 use super::appearance;
 use super::mappings;
 use super::repositories;
 use crate::assets::action;
-use crate::assets::navigation;
-use crate::ui::pages::main::page_title;
-use crate::ui::pages::main::panel_header;
-use crate::ui::theme::Palette;
-
-pub(in crate::ui::pages) fn setting_row<'a, M: 'a>(
-    palette: Palette,
-    title: impl Into<Cow<'a, str>>,
-    hint: impl Into<Cow<'a, str>>,
-    control: impl Into<Element<'a, M>>,
-) -> Element<'a, M> {
-    container(
-        row![
-            column![
-                control_text::label(palette, title),
-                control_text::caption(palette, hint),
-            ]
-            .spacing(4)
-            .width(Fill),
-            control.into(),
-        ]
-        .spacing(12)
-        .align_y(iced_controls::layout::Center),
-    )
-    .padding([10, 8])
-    .into()
-}
+use crate::ui::app::theme::Palette;
+use crate::ui::workspace::View;
+use crate::ui::workspace::icon_action;
+use crate::ui::workspace::save_actions;
+use crate::ui::workspace::search_header;
+use crate::ui::workspace::section_style;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -57,104 +34,118 @@ impl Page {
         palette: Palette,
         catalog: &'a Catalog,
         refreshing: bool,
-        registry: &padnorm_core::plugins::Registry,
-    ) -> Element<'a, Message> {
-        let title = row![
-            page_title(palette, message::settings_title()),
-            button::view(
-                palette,
-                row![
-                    operation_icon(action::ROTATE_CCW, 14, palette.text_primary),
-                    control_text::label(palette, message::ui_reload())
-                ]
-                .spacing(9)
-                .align_y(iced_controls::layout::Center),
-                button::Tone::Standard,
-            )
-            .on_press(Message::Reload),
-            button::view(
-                palette,
-                row![
-                    operation_icon(action::CHECK, 14, palette.success_foreground),
-                    control_text::label(palette, message::ui_save_apply())
-                        .color_maybe(None::<Color>)
-                ]
-                .spacing(9)
-                .align_y(iced_controls::layout::Center),
-                button::Tone::Success,
-            )
-            .on_press(Message::Save),
-        ]
-        .spacing(8)
-        .align_y(iced_controls::layout::Center);
-        let header = panel_header(
-            control_text::caption(palette, message::settings_breadcrumb()),
-            title,
-        );
+        registry: &'a Registry,
+    ) -> View<'a, Message> {
         let work = self.preference_work();
-        let (status, color) = match work {
-            Some(Work::Save) => (message::ui_saving(), palette.warning_text),
-            Some(Work::Reload) => (message::settings_status_reloading(), palette.warning_text),
-            None if self.draft_changed() => {
-                (message::settings_status_dirty(), palette.warning_text)
-            }
-            None if refreshing => (message::settings_status_loading_sources(), palette.curve),
-            None => (message::settings_status_synced(), palette.success_text),
-        };
-        let status = container(
-            row![
-                row![
-                    operation_icon(navigation::LAYERS, 14, palette.curve),
-                    control_text::label(palette, message::settings_global_configuration())
-                        .color(palette.text_bright)
-                ]
-                .spacing(9)
-                .align_y(iced_controls::layout::Center)
-                .width(Fill),
-                control_text::caption(palette, padnorm_i18n::display::status_with_bullet(status))
-                    .color(color),
-                button::view(
-                    palette,
-                    control_text::caption(palette, message::ui_defaults()),
-                    button::Tone::Text
-                )
-                .on_press(Message::Defaults),
-            ]
-            .spacing(10)
-            .align_y(iced_controls::layout::Center),
-        )
-        .padding(12)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: Border {
-                radius: palette.radii.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-        let repositories = repositories::view(
-            palette,
-            catalog,
-            refreshing,
-            self.sources(),
-            &self.draft,
-            &self.address,
-        );
-        let mappings = mappings::view(palette, self.draft_restore_mapping, &self.draft_mappings);
-        let appearance = appearance::view(
-            palette,
-            registry,
-            self.draft_language,
-            self.draft_theme.as_ref(),
-            self.draft_font.as_deref(),
-        );
-        let list = column![repositories, mappings, appearance].spacing(12);
-        let content = column![header, status].spacing(12);
         let locked = work.is_some();
-        control_layout::list_panel(
+        let status = match work {
+            Some(Work::Save) => Some(message::ui_saving()),
+            Some(Work::Reload) => Some(message::settings_status_reloading()),
+            None if refreshing => Some(message::settings_status_loading_sources()),
+            None => None,
+        };
+        let actions = save_actions(
             palette,
-            iced_controls::interaction::lock_input(locked, content),
-            iced_controls::interaction::lock_input(locked, list),
-        )
+            self.history.can_undo().then_some(Message::Undo),
+            self.history.can_redo().then_some(Message::Redo),
+            Some(Message::Reload),
+            self.draft_changed().then_some(Message::Save),
+        );
+        let header = search_header(
+            palette,
+            message::settings_title(),
+            message::settings_search(),
+            &self.search,
+            Message::Search,
+            status.map(str::to_owned),
+            actions,
+        );
+        let search = self.search.trim().to_lowercase();
+        View::new(move |palette| {
+            let mut sections = Vec::new();
+            for (group, title) in [
+                (
+                    Section::Repositories,
+                    message::settings_online_repositories(),
+                ),
+                (Section::Mappings, message::settings_persistent_mapping()),
+                (Section::Other, message::settings_other()),
+            ] {
+                // 命中分组名时保留整组内容，切换搜索不改变用户的折叠选择。
+                let query = if matches(&search, &[title]) {
+                    ""
+                } else {
+                    &search
+                };
+                let build = || match group {
+                    Section::Repositories => {
+                        repositories::view(palette, self, catalog, refreshing, query)
+                    }
+                    Section::Mappings => mappings::view(palette, self, query),
+                    Section::Other => appearance::view(palette, self, registry, query),
+                };
+                let content = if query.is_empty() {
+                    None
+                } else if let Some(filtered) = build() {
+                    Some(filtered)
+                } else {
+                    continue;
+                };
+                let defaults = (group == Section::Other).then(|| {
+                    button::view(
+                        palette,
+                        caption(palette, message::ui_defaults()),
+                        button::Tone::Text,
+                    )
+                    .padding(8)
+                    .on_press(Message::Defaults)
+                    .into()
+                });
+                sections.push(
+                    collapsible(
+                        section_style(palette),
+                        title,
+                        !self.collapsed.contains(&group),
+                        Message::ToggleSection(group),
+                        defaults,
+                        || {
+                            content
+                                .or_else(build)
+                                .unwrap_or_else(|| iced_controls::layout::space().into())
+                        },
+                    )
+                    .into(),
+                );
+            }
+            if sections.is_empty() {
+                sections.push(caption(palette, message::ui_no_results()).into());
+            }
+            let list = column(sections).spacing(12).width(Fill);
+            list_panel(palette, None, lock_input(locked, list))
+        })
+        .header(lock_input(locked, header))
     }
+}
+
+pub(super) fn matches(query: &str, values: &[&str]) -> bool {
+    query.is_empty()
+        || values
+            .iter()
+            .any(|value| value.to_lowercase().contains(query))
+}
+
+pub(super) fn rows(items: Vec<Element<'_, Message>>) -> Option<Element<'_, Message>> {
+    (!items.is_empty()).then(|| {
+        column(items)
+            .width(Fill)
+            .spacing(2)
+            .padding(Padding::ZERO.left(8))
+            .into()
+    })
+}
+
+pub(super) fn remove_button(palette: Palette, message: Message) -> Element<'static, Message> {
+    icon_action(palette, action::TRASH, palette.danger)
+        .on_press(message)
+        .into()
 }

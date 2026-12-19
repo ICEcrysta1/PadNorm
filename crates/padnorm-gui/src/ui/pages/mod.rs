@@ -1,10 +1,11 @@
-//! 功能页面及主页面的两侧面板。
+//! 页面、配置目录与页面导航。
 
-pub(super) mod catalog;
-pub(super) mod left;
-pub(super) mod main;
+mod catalog;
 pub(super) mod mapping;
-pub(super) mod plugin;
+mod plugin;
+mod router;
 pub(super) mod setting;
 
-use left::input_name;
+pub(super) use router::Message;
+pub(super) use router::Page;
+pub(super) use router::Pages;

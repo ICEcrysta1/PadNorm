@@ -4,117 +4,102 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
 use iced_controls::input;
-use iced_controls::layout as control_layout;
+use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
-use iced_controls::layout::space;
 use iced_controls::style::Border;
-use iced_controls::style::Color;
-use iced_controls::text as control_text;
+use iced_controls::text::caption;
+use iced_controls::text::label;
 use iced_controls::toggle;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_core::plugins::repository::Source;
-use padnorm_core::plugins::repository::Sources;
 use padnorm_i18n::message;
 
 use super::super::Message;
-use super::setting_row;
+use super::super::Page;
+use super::layout::matches;
+use super::layout::remove_button;
+use super::layout::rows;
 use crate::assets::action;
 use crate::assets::status;
-use crate::ui::display::elapsed_since;
-use crate::ui::theme::Palette;
+use crate::ui::app::elapsed_since;
+use crate::ui::app::theme::Palette;
+use crate::ui::workspace::header_action;
+use crate::ui::workspace::setting_row;
 
 pub(super) fn view<'a>(
     palette: Palette,
-    catalog: &'a Catalog,
+    page: &'a Page,
+    catalog: &Catalog,
     refreshing: bool,
-    saved: &Sources,
-    draft: &Sources,
-    address: &str,
-) -> Element<'a, Message> {
-    let mut list = column![].width(Fill).push(
-        container(control_text::caption(
-            palette,
-            message::settings_online_repositories(),
-        ))
-        .padding(Padding {
-            bottom: 10.0,
-            ..Padding::ZERO
-        }),
-    );
-    for source in draft.list() {
-        list = list
-            .push(source_row(palette, catalog, refreshing, saved, source))
-            .push(control_layout::divider(palette));
+    query: &str,
+) -> Option<Element<'a, Message>> {
+    let saved = page.sources().list();
+    let mut items = Vec::new();
+    for source in page.draft.sources.list() {
+        let name = if source.is_official() {
+            message::plugin_official_repository().to_owned()
+        } else {
+            source
+                .host()
+                .unwrap_or_else(|| message::plugin_third_party_repository().into())
+        };
+        if matches(query, &[&name, &source.url]) {
+            let applied = saved.contains(&source);
+            items.push(source_row(
+                palette, catalog, refreshing, applied, source, name,
+            ));
+        }
     }
-    let input = input::view(palette, "https://example.com/online_repo.yaml", address)
-        .width(340)
+    let title = message::settings_add_repository();
+    let hint = message::settings_repository_address_hint();
+    if matches(query, &[title, hint]) {
+        let input = input::view(
+            palette,
+            "https://example.com/online_repo.yaml",
+            &page.address,
+        )
+        .width(300)
         .on_input(Message::Address)
         .on_submit(Message::Add);
-    let add = setting_row(
-        palette,
-        message::settings_add_repository(),
-        message::settings_repository_address_hint(),
-        row![
-            input,
-            button::view(
-                palette,
-                column![
-                    container(
-                        row![
-                            operation_icon(action::PLUS, 14, palette.success_foreground),
-                            control_text::label(palette, message::ui_add())
-                                .color_maybe(None::<Color>)
-                        ]
-                        .spacing(6)
-                        .align_y(iced_controls::layout::Center)
-                    )
-                    .padding([0, 14]),
-                    // 零高占位保留100px最小宽度，文字行仍可按内容撑宽。
-                    space().width(100),
-                ]
-                .align_x(iced_controls::layout::Center),
-                button::Tone::Success,
-            )
-            .height(32)
-            .padding([9, 0])
-            .on_press(Message::Add),
-        ]
-        .spacing(8)
-        .align_y(iced_controls::layout::Center),
-    );
-    list = list.push(add).push(control_layout::divider(palette)).push(
-        container(
-            row![
-                operation_icon(status::SHIELD_ALERT, 13, palette.warning),
-                control_text::caption(palette, message::settings_repository_warning()).width(Fill),
-            ]
-            .spacing(8)
-            .align_y(iced_controls::layout::Center),
-        )
-        .padding(Padding {
-            top: 10.0,
-            right: 12.0,
-            bottom: 4.0,
-            left: 12.0,
-        }),
-    );
-    list.into()
+        let add = header_action(
+            palette,
+            action::PLUS,
+            palette.success_foreground,
+            message::ui_add(),
+            button::Tone::Success,
+            Some(Message::Add),
+        );
+        items.push(setting_row(
+            palette,
+            title,
+            hint,
+            row![input, add].spacing(12).align_y(Center),
+        ));
+    }
+    let list = rows(items)?;
+    let warning = caption(palette, message::settings_repository_warning())
+        .width(Fill)
+        .color(palette.warning_text);
+    Some(
+        column![container(warning).padding(8), list]
+            .spacing(2)
+            .into(),
+    )
 }
 
 fn source_row(
     palette: Palette,
     catalog: &Catalog,
     refreshing: bool,
-    saved: &Sources,
+    applied: bool,
     source: Source,
+    name: String,
 ) -> Element<'static, Message> {
     let official = source.is_official();
     let index = catalog.indexes.iter().find(|index| index.source == source);
-    let applied = saved.list().contains(&source);
     let detail = if !applied {
         message::settings_pending_apply().to_owned()
     } else if !source.enabled {
@@ -137,33 +122,19 @@ fn source_row(
     } else {
         message::ui_unread().to_owned()
     };
-    let name = if official {
-        message::plugin_official_repository().to_owned()
-    } else {
-        source
-            .host()
-            .unwrap_or_else(|| message::plugin_third_party_repository().into())
-    };
     let actions: Element<'_, Message> = if official {
         container(
             row![
-                operation_icon(status::SHIELD_CHECK, 12, palette.blue_text),
-                control_text::caption(palette, message::ui_official()).color(palette.blue_text),
+                operation_icon(status::SHIELD_CHECK, 14, palette.text_bright),
+                label(palette, message::ui_official()).color(palette.text_bright),
             ]
-            .spacing(6)
-            .align_y(iced_controls::layout::Center),
+            .spacing(9)
+            .align_y(Center),
         )
-        .width(100)
-        .height(30)
-        .padding([5, 9])
-        .align_x(iced_controls::layout::Center)
-        .align_y(iced_controls::layout::Center)
+        .padding(9)
         .style(move |_| container::Style {
-            background: Some(palette.accent_background.into()),
-            border: Border {
-                radius: palette.radii.control.into(),
-                ..Border::default()
-            },
+            background: Some(palette.control_hover.into()),
+            border: Border::default().rounded(palette.radii.control),
             ..container::Style::default()
         })
         .into()
@@ -174,17 +145,10 @@ fn source_row(
                 source.enabled,
                 Some(Message::Toggle(source.url.clone(), !source.enabled))
             ),
-            space().width(Fill),
-            button::view(
-                palette,
-                container(operation_icon(action::TRASH, 18, palette.text)).center(34),
-                button::Tone::Outline
-            )
-            .padding(0)
-            .on_press(Message::Remove(source.url.clone())),
+            remove_button(palette, Message::Remove(source.url.clone())),
         ]
-        .width(100)
-        .align_y(iced_controls::layout::Center)
+        .spacing(12)
+        .align_y(Center)
         .into()
     };
     setting_row(

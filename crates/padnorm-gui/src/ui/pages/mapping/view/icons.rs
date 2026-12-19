@@ -7,10 +7,6 @@ use padnorm_core::mapping::KeyboardKey;
 use padnorm_core::mapping::MouseAction;
 use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
-use padnorm_core::mapping::TouchpadAction;
-use padnorm_core::mapping::TouchpadId;
-use padnorm_core::mapping::TouchpadRegion;
-use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -22,42 +18,13 @@ use crate::assets::keys::button_label;
 use crate::assets::keys::keyboard_mouse;
 use crate::assets::keys::recolor_icon;
 use crate::assets::keys::system;
+use crate::assets::keys::touchpad_label;
 use crate::assets::keys::visuals;
 use crate::assets::navigation;
-use crate::ui::theme::Palette;
-
-pub(super) fn touchpad_label(
-    region: TouchpadRegion,
-    capabilities: InputCapabilities,
-) -> &'static str {
-    use TouchpadId::First;
-    use TouchpadId::Second;
-    use TouchpadSide::Left;
-    use TouchpadSide::Right;
-    use TouchpadSide::Whole;
-    let dual = capabilities.touchpads().count() > 1;
-    match (dual, region.pad, region.side) {
-        (false, _, Whole) => message::gamepad_touchpad(),
-        (false, _, Left) => message::gamepad_touchpad_left(),
-        (false, _, Right) => message::gamepad_touchpad_right(),
-        (true, First, Whole) => message::gamepad_left_touchpad(),
-        (true, First, Left) => message::gamepad_left_touchpad_left(),
-        (true, First, Right) => message::gamepad_left_touchpad_right(),
-        (true, Second, Whole) => message::gamepad_right_touchpad(),
-        (true, Second, Left) => message::gamepad_right_touchpad_left(),
-        (true, Second, Right) => message::gamepad_right_touchpad_right(),
-    }
-}
-
-pub(in crate::ui::pages) fn touchpad_action_label(action: TouchpadAction) -> &'static str {
-    match action {
-        TouchpadAction::Touch => message::mapping_touch(),
-        TouchpadAction::Press => message::mapping_press(),
-    }
-}
+use crate::ui::app::theme::Palette;
 
 impl Selection {
-    pub(in crate::ui::pages) fn label(
+    pub(super) fn label(
         self,
         device: &DeviceDefinition,
         capabilities: InputCapabilities,
@@ -70,11 +37,7 @@ impl Selection {
         }
     }
 
-    pub(in crate::ui::pages) fn icon(
-        self,
-        palette: Palette,
-        device: &DeviceDefinition,
-    ) -> svg::Handle {
+    pub(super) fn icon(self, palette: Palette, device: &DeviceDefinition) -> svg::Handle {
         let icons = visuals(device);
         let source = match self {
             Self::Button(button) => icons.button(button),
@@ -104,7 +67,7 @@ pub(super) fn target_icon(
     target: &Target,
     output: OutputKind,
     device: &DeviceDefinition,
-    icons: &crate::ui::pages::plugin::ButtonIcons,
+    icons: &crate::ui::workspace::plugin_form::ButtonIcons,
 ) -> Icon {
     let mapping_svg = |source| recolor_icon(source, palette.mapping_icon_foreground);
     let icon = match target {

@@ -36,11 +36,8 @@ macro_rules! message {
     (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
     (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
+    (settings_search) => { "搜尋設定名稱" };
     (settings_title) => { "設定" };
-    (mapping_breadcrumb) => { "工作空間   /   {}   /   {}   /   按鈕映射" };
-    (plugin_breadcrumb) => { "工作空間   /   外掛" };
-    (settings_breadcrumb) => { "工作空間   /   設定" };
-    (settings_global_configuration) => { "全域設定" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "裝置執行緒已結束，無法切換接管狀態" };
@@ -81,26 +78,19 @@ macro_rules! message {
     (mapping_loading) => { "正在載入映射設定檔…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "層" };
     (mapping_no_plugin) => { "不使用外掛" };
+    (ui_undo) => { "復原" };
+    (ui_redo) => { "重做" };
+    (ui_no_results) => { "找不到符合的項目" };
     (ui_stick) => { "搖桿" };
     (mapping_reset_stick) => { "重設搖桿設定" };
     (ui_trigger) => { "扳機" };
     (mapping_reset_trigger) => { "重設扳機設定" };
-    (ui_button) => { "按鈕" };
     (mapping_reset_button) => { "重設此按鍵" };
     (mapping_reset_region) => { "重設此分區" };
-    (ui_keyboard) => { "鍵盤" };
     (ui_mouse) => { "滑鼠" };
     (ui_system) => { "系統" };
-    (ui_plugin) => { "外掛" };
-    (mapping_properties) => { "映射屬性" };
     (mapping_press_mapping) => { "按下映射" };
-    (mapping_region_dirty) => { "此分區的映射待套用" };
-    (mapping_property_dirty) => { "此項設定有修改待套用" };
-    (mapping_apply_hint) => { "尚未生效，請在頂部儲存並套用" };
-    (mapping_settings_saved) => { "目前設定已儲存" };
-    (mapping_edit_apply_hint) => { "更改後，請在頂部儲存並套用" };
     (mapping_touch) => { "輕觸" };
     (mapping_press) => { "按壓" };
     (mapping_unmapped) => { "不映射" };
@@ -222,28 +212,24 @@ macro_rules! message {
     (gamepad_right_fn) => { "右 Fn 鍵" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "全部" };
+    (ui_all) => { "全部" };
     (plugin_filter_enabled) => { "已啟用" };
-    (plugin_filter_disabled) => { "未啟用" };
-    (plugin_filter_updates) => { "可更新" };
+    (plugin_filter_disabled) => { "已停用" };
+    (plugin_filter_downloadable) => { "可下載" };
+    (plugin_downloadable_count) => { "共 {count} 個外掛可下載" };
+    (plugin_sort_label) => { "依{label}排序" };
     (plugin_sort_name) => { "名稱" };
     (plugin_sort_time) => { "時間" };
     (plugin_sort_recent) => { "最近" };
-    (plugin_search) => { "搜尋外掛id或名稱" };
-    (plugin_no_matches) => { "沒有符合條件的外掛" };
-    (plugin_install_file) => { "從檔案安裝" };
-    (plugin_local_library) => { "本機外掛庫" };
-    (plugin_enabled_count) => { "•  {count} 個已啟用" };
-    (plugin_local_empty) => { "暫無本機外掛，點選「從檔案安裝」選擇外掛的 manifest.yaml" };
-    (plugin_enabled_empty) => { "暫無已啟用的外掛" };
-    (plugin_disabled_empty) => { "暫無未啟用的外掛" };
+    (plugin_search) => { "搜尋外掛 ID 或名稱" };
+    (plugin_local_library) => { "本機外掛" };
+    (plugin_local_empty) => { "暫無本機外掛" };
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
     (plugin_config_connect_hint) => { "選擇控制器後可設定按鈕" };
     (plugin_config_no_button) => { "未選擇" };
     (plugin_config_unsupported_button) => { "目前控制器不支援已設定的按鈕" };
-    (plugin_details) => { "外掛詳情" };
     (plugin_select_hint) => { "選擇一個外掛查看詳情" };
     (plugin_integration) => { "整合方式" };
     (plugin_license) => { "授權條款" };
@@ -260,19 +246,14 @@ macro_rules! message {
     (plugin_running) => { "執行中" };
     (plugin_starting) => { "正在啟動…" };
     (plugin_waiting_gamepad) => { "已啟用，等待控制器接管" };
-    (plugin_config_save) => { "儲存設定" };
     (plugin_uninstall) => { "解除安裝外掛" };
-    (plugin_uninstall_hint) => { "解除安裝後，引用該外掛的按鈕映射需要重新指定目標" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "檢查更新" };
-    (plugin_online_library) => { "線上外掛庫" };
+    (plugin_online_library) => { "線上外掛" };
     (plugin_checking) => { "正在檢查…" };
     (plugin_unchecked) => { "尚未檢查" };
-    (plugin_last_check) => { "上次檢查 · {age}" };
-    (plugin_online_counts) => { "•  {enabled_count} 個已啟用 · {updates} 個待更新" };
-    (plugin_online_empty) => { "暫無線上外掛，可點選「檢查更新」重試" };
+    (plugin_online_empty) => { "暫無線上外掛" };
     (plugin_install) => { "安裝外掛" };
     (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
     (plugin_fetch_failed) => { "取得失敗" };
@@ -297,9 +278,7 @@ macro_rules! message {
     (settings_follow_theme) => { "跟隨主題" };
     (settings_interface_font_hint) => { "選擇系統字型可覆寫主題字型" };
     (settings_status_reloading) => { "正在重新載入…" };
-    (settings_status_dirty) => { "有待套用更改" };
     (settings_status_loading_sources) => { "正在讀取儲存庫…" };
-    (settings_status_synced) => { "已同步 · 無待套用更改" };
     (settings_online_repositories) => { "線上儲存庫" };
     (settings_add_repository) => { "新增第三方儲存庫" };
     (settings_repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
@@ -425,13 +404,9 @@ macro_rules! message {
     (err_plugin_no_config) => { "外掛未宣告設定檔" };
     (err_plugin_config_changed) => { "外掛設定已被外部修改，請重啟程式重新讀取後編輯" };
     (err_plugin_save_usage) => { "儲存外掛使用時間失敗：{error}" };
-    (err_plugin_manifest_filter) => { "外掛能力聲明 (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "選擇外掛的 manifest.yaml" };
-    (err_plugin_open_file) => { "開啟外掛檔案失敗：{error}" };
     (err_plugin_source_conflict) => { "本機與線上外掛使用了相同 GUID，無法跨來源覆寫" };
     (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };
     (err_plugin_stop_interrupted) => { "停止外掛時通訊中斷" };
-    (err_plugin_select_manifest) => { "請選擇外掛目錄中的 manifest.yaml" };
     (err_plugin_file_directory) => { "外掛檔案缺少所屬目錄" };
     (err_plugin_missing_main) => { "外掛必須在 files 中聲明 main.lua" };
     (err_plugin_id_conflict) => { "已安裝的外掛與新外掛有相同 GUID，但外掛 ID 不同，無法覆寫" };

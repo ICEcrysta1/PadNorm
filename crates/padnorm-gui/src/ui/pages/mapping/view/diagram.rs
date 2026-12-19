@@ -72,10 +72,10 @@ use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
 use crate::assets::gamepad;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
-use crate::ui::theme;
-use crate::ui::theme::Palette;
+use crate::ui::app::task::Operation;
+use crate::ui::app::task::background_task;
+use crate::ui::app::theme;
+use crate::ui::app::theme::Palette;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -713,7 +713,7 @@ impl Diagram {
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
         output: OutputKind,
-        icons: &'a crate::ui::pages::plugin::ButtonIcons,
+        icons: &'a crate::ui::workspace::plugin_form::ButtonIcons,
     ) -> Element<'a, Message> {
         responsive(move |size| {
             // 新布局准备好前继续显示上一帧，保持底图和流光连续。
@@ -740,10 +740,9 @@ impl Diagram {
                 .into()
             };
             let content = vec![
-                pin(frame.controller.view_with_animation(
-                    image.size(),
-                    Some(crate::ui::window::svg_animation_status),
-                ))
+                pin(frame
+                    .controller
+                    .view_with_animation(image.size(), Some(crate::ui::app::svg_animation_status)))
                 .position(image_position - Vector::new(padding, padding))
                 .into(),
                 draw_links(links.overlay),

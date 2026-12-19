@@ -24,13 +24,15 @@ use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
 
 use super::Message;
+use super::Section;
 use super::message::Appearance;
 use super::message::AppliedPreferences;
-use crate::ui::configuration::GuiSettings;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
-use crate::ui::task::next_retry_delay;
-use crate::ui::theme;
+use crate::ui::app::configuration::GuiSettings;
+use crate::ui::app::task::Operation;
+use crate::ui::app::task::background_task;
+use crate::ui::app::task::next_retry_delay;
+use crate::ui::app::theme;
+use crate::ui::workspace::History;
 
 #[derive(Clone, Copy)]
 pub(in crate::ui::pages::setting) enum Work {
@@ -43,6 +45,16 @@ enum ThemeLoad {
     Idle,
     Settings,
     Refresh,
+}
+
+#[derive(Clone, PartialEq)]
+pub(in crate::ui::pages::setting) struct Preferences {
+    pub(in crate::ui::pages::setting) sources: Sources,
+    pub(in crate::ui::pages::setting) language: Language,
+    pub(in crate::ui::pages::setting) theme: Option<PluginItemRef>,
+    pub(in crate::ui::pages::setting) font: Option<String>,
+    pub(in crate::ui::pages::setting) restore_mapping: bool,
+    pub(in crate::ui::pages::setting) mappings: BTreeMap<String, String>,
 }
 
 struct DraftPreferences {
@@ -60,23 +72,16 @@ pub(in crate::ui) struct Page {
     output: Output,
     path: PathBuf,
     gui_path: PathBuf,
-    saved: Sources,
-    pub(in crate::ui::pages::setting) draft: Sources,
-    saved_language: Language,
-    pub(in crate::ui::pages::setting) draft_language: Language,
-    saved_theme: Option<PluginItemRef>,
-    pub(in crate::ui::pages::setting) draft_theme: Option<PluginItemRef>,
-    saved_font: Option<String>,
-    pub(in crate::ui::pages::setting) draft_font: Option<String>,
+    saved: Preferences,
+    pub(in crate::ui::pages::setting) draft: Preferences,
+    pub(in crate::ui::pages::setting) history: History<Preferences>,
+    pub(in crate::ui::pages::setting) search: String,
+    pub(in crate::ui::pages::setting) collapsed: BTreeSet<Section>,
     registry: Option<Arc<Registry>>,
     theme_request: u64,
     theme_load: ThemeLoad,
     pending_refresh: Option<u64>,
     pub(in crate::ui) theme: theme::Runtime,
-    saved_restore_mapping: bool,
-    pub(in crate::ui::pages::setting) draft_restore_mapping: bool,
-    saved_mappings: BTreeMap<String, String>,
-    pub(in crate::ui::pages::setting) draft_mappings: BTreeMap<String, String>,
     pub(in crate::ui::pages::setting) address: String,
     preferences: Operation<Work>,
     external_sync: Operation,
@@ -86,7 +91,7 @@ pub(in crate::ui) struct Page {
 
 impl Page {
     pub(in crate::ui) fn sources(&self) -> &Sources {
-        &self.saved
+        &self.saved.sources
     }
 
     pub(in crate::ui::pages::setting) fn preference_work(&self) -> Option<&Work> {
@@ -95,11 +100,20 @@ impl Page {
 
     pub(in crate::ui::pages::setting) fn draft_changed(&self) -> bool {
         self.draft != self.saved
-            || self.draft_language != self.saved_language
-            || self.draft_theme != self.saved_theme
-            || self.draft_font != self.saved_font
-            || self.draft_restore_mapping != self.saved_restore_mapping
-            || self.draft_mappings != self.saved_mappings
+    }
+
+    fn edit(&mut self, change: impl FnOnce(&mut Self)) {
+        let before = self.draft.clone();
+        change(self);
+        self.history.record(before, &self.draft, None);
+    }
+
+    // 外部基线变化后，旧快照会覆盖新数据。保留下来的本地改动可以一起撤销。
+    fn reset_history(&mut self) {
+        self.history.clear();
+        if self.draft_changed() {
+            self.history.record(self.saved.clone(), &self.draft, None);
+        }
     }
 
     pub(in crate::ui) fn new(
@@ -112,27 +126,28 @@ impl Page {
     ) -> Self {
         let mut theme = theme::Runtime::default();
         theme.set_font(gui.font.as_deref());
+        let saved = Preferences {
+            sources,
+            language,
+            theme: gui.theme.clone(),
+            font: gui.font.clone(),
+            restore_mapping,
+            mappings: BTreeMap::new(),
+        };
         Self {
             output,
             path: directory.join("settings.yaml"),
             gui_path: GuiSettings::path_in(&directory),
-            saved: sources.clone(),
-            draft: sources,
-            saved_language: language,
-            draft_language: language,
-            saved_theme: gui.theme.clone(),
-            draft_theme: gui.theme.clone(),
-            saved_font: gui.font.clone(),
-            draft_font: gui.font.clone(),
+            draft: saved.clone(),
+            saved,
+            history: History::default(),
+            search: String::new(),
+            collapsed: BTreeSet::new(),
             registry: None,
             theme_request: 0,
             theme_load: ThemeLoad::Idle,
             pending_refresh: None,
             theme,
-            saved_restore_mapping: restore_mapping,
-            draft_restore_mapping: restore_mapping,
-            saved_mappings: BTreeMap::new(),
-            draft_mappings: BTreeMap::new(),
             address: String::new(),
             preferences: Operation::default(),
             external_sync: Operation::default(),
@@ -143,8 +158,8 @@ impl Page {
 
     pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) -> bool {
         self.registry = Some(registry);
-        !self.theme_available(self.saved_theme.as_ref())
-            || !self.theme_available(self.draft_theme.as_ref())
+        !self.theme_available(self.saved.theme.as_ref())
+            || !self.theme_available(self.draft.theme.as_ref())
     }
 
     fn theme_available(&self, selection: Option<&PluginItemRef>) -> bool {
@@ -161,7 +176,7 @@ impl Page {
             return Task::none();
         }
         self.apply_saved_font(settings.font.clone());
-        if settings.theme == self.saved_theme && !self.theme_loading() {
+        if settings.theme == self.saved.theme && !self.theme_loading() {
             return Task::none();
         }
         let settings = settings.clone();
@@ -189,7 +204,7 @@ impl Page {
             return Task::none();
         }
         let session = self.theme.session.clone();
-        let language = self.saved_language;
+        let language = self.saved.language;
         self.theme_request += 1;
         self.theme_load = ThemeLoad::Refresh;
         let request = self.theme_request;
@@ -201,11 +216,14 @@ impl Page {
     }
 
     fn apply_saved_font(&mut self, font: Option<String>) {
-        if self.draft_font == self.saved_font {
-            self.draft_font.clone_from(&font);
-        }
         self.theme.set_font(font.as_deref());
-        self.saved_font = font;
+        if self.saved.font != font {
+            if self.draft.font == self.saved.font {
+                self.draft.font.clone_from(&font);
+            }
+            self.saved.font = font;
+            self.reset_history();
+        }
     }
 
     fn load_theme_from(
@@ -218,16 +236,21 @@ impl Page {
         // 启动扫描完成前保留设置里的主题，由后台求值在已发布的快照上校验。
         if let Some(registry) = &self.registry {
             let missing = |selection: &PluginItemRef| !registry.has_theme(selection);
-            if self.saved_theme.as_ref().is_some_and(missing) {
-                self.saved_theme = None;
+            let saved_missing = self.saved.theme.as_ref().is_some_and(missing);
+            let draft_missing = self.draft.theme.as_ref().is_some_and(missing);
+            if saved_missing {
+                self.saved.theme = None;
                 self.theme.select(None, theme::Loaded::default());
             }
-            if self.draft_theme.as_ref().is_some_and(missing) {
-                self.draft_theme = None;
+            if draft_missing {
+                self.draft.theme = None;
+            }
+            if saved_missing || draft_missing {
+                self.reset_history();
             }
         }
         let gui_path = self.gui_path.clone();
-        let language = self.saved_language;
+        let language = self.saved.language;
         let session = self.theme.session.clone();
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
@@ -243,7 +266,7 @@ impl Page {
         &self,
         remembered_devices: &BTreeMap<String, String>,
     ) -> Task<Message> {
-        if !self.preferences.running() && &self.saved_mappings != remembered_devices {
+        if !self.preferences.running() && &self.saved.mappings != remembered_devices {
             self.load_mappings()
         } else {
             Task::none()
@@ -252,7 +275,7 @@ impl Page {
 
     pub(in crate::ui) fn load_mappings(&self) -> Task<Message> {
         let path = self.path.clone();
-        let baseline = self.saved_mappings.clone();
+        let baseline = self.saved.mappings.clone();
         background_task(
             Background::Refresh(Duration::ZERO),
             move |_| Settings::current_at(&path).map(|settings| settings.remembered_devices()),
@@ -293,23 +316,24 @@ impl Page {
 
     fn draft_preferences(&self) -> DraftPreferences {
         DraftPreferences {
-            base: self.saved.clone(),
-            sources: self.draft.clone(),
+            base: self.saved.sources.clone(),
+            sources: self.draft.sources.clone(),
             changes: PreferenceChanges {
-                language: (self.draft_language != self.saved_language)
-                    .then_some(self.draft_language),
-                restore_mapping: (self.draft_restore_mapping != self.saved_restore_mapping)
-                    .then_some(self.draft_restore_mapping),
+                language: (self.draft.language != self.saved.language)
+                    .then_some(self.draft.language),
+                restore_mapping: (self.draft.restore_mapping != self.saved.restore_mapping)
+                    .then_some(self.draft.restore_mapping),
             },
             removed_mappings: self
-                .saved_mappings
+                .saved
+                .mappings
                 .keys()
-                .filter(|id| !self.draft_mappings.contains_key(*id))
+                .filter(|id| !self.draft.mappings.contains_key(*id))
                 .cloned()
                 .collect(),
-            theme: (self.draft_theme != self.saved_theme).then(|| self.draft_theme.clone()),
+            theme: (self.draft.theme != self.saved.theme).then(|| self.draft.theme.clone()),
             session: self.theme.session.clone(),
-            font: (self.draft_font != self.saved_font).then(|| self.draft_font.clone()),
+            font: (self.draft.font != self.saved.font).then(|| self.draft.font.clone()),
         }
     }
 
@@ -347,11 +371,14 @@ impl Page {
                         if self.registry.is_some() && !self.theme_available(selection.as_ref()) {
                             return self.load_theme();
                         }
-                        if self.draft_theme == self.saved_theme {
-                            self.draft_theme = selection.clone();
-                        }
                         self.theme.select(selection.as_ref(), *theme);
-                        self.saved_theme = selection;
+                        if self.saved.theme != selection {
+                            if self.draft.theme == self.saved.theme {
+                                self.draft.theme = selection.clone();
+                            }
+                            self.saved.theme = selection;
+                            self.reset_history();
+                        }
                     } else if self.theme.selection() != selection.as_ref() {
                         // 目标改变才回退。当前主题求值失败时保留外观和会话，等待下次通知。
                         self.theme.select(None, theme::Loaded::default());
@@ -361,19 +388,21 @@ impl Page {
                 }
             }
             Message::MappingsLoaded(baseline, result) => {
-                if self.preferences.running() || baseline != self.saved_mappings {
+                if self.preferences.running() || baseline != self.saved.mappings {
                     return Task::none();
                 }
                 match result {
-                    Ok(mappings) => {
+                    Ok(mappings) if mappings != self.saved.mappings => {
                         let mut draft = mappings.clone();
                         draft.retain(|id, _| {
-                            find_by_path(&self.saved_mappings, id)
-                                .is_none_or(|(saved, _)| self.draft_mappings.contains_key(saved))
+                            find_by_path(&self.saved.mappings, id)
+                                .is_none_or(|(saved, _)| self.draft.mappings.contains_key(saved))
                         });
-                        self.saved_mappings = mappings;
-                        self.draft_mappings = draft;
+                        self.saved.mappings = mappings;
+                        self.draft.mappings = draft;
+                        self.reset_history();
                     }
+                    Ok(_) => {}
                     Err(error) => {
                         self.output.error(Category::Settings, error);
                     }
@@ -386,29 +415,30 @@ impl Page {
                     return self.sync_after_preferences();
                 };
                 let AppliedPreferences { core, appearance } = *saved;
+                let applied = core.is_some() || appearance.is_ok();
                 if let Some(settings) = core {
-                    self.saved_mappings = settings.remembered_devices();
-                    self.saved = settings.repositories.clone();
-                    self.draft = settings.repositories;
-                    self.saved_language = settings.language;
-                    self.draft_language = settings.language;
-                    self.saved_restore_mapping = settings.restore_mapping;
-                    self.draft_restore_mapping = settings.restore_mapping;
-                    self.draft_mappings = self.saved_mappings.clone();
+                    self.saved.mappings = settings.remembered_devices();
+                    self.saved.sources = settings.repositories.clone();
+                    self.draft.sources = settings.repositories;
+                    self.saved.language = settings.language;
+                    self.draft.language = settings.language;
+                    self.saved.restore_mapping = settings.restore_mapping;
+                    self.draft.restore_mapping = settings.restore_mapping;
+                    self.draft.mappings = self.saved.mappings.clone();
                     padnorm_i18n::set_language(settings.language);
                 }
                 let theme = appearance.and_then(|appearance| {
                     self.apply_saved_font(appearance.font);
-                    self.draft_font.clone_from(&self.saved_font);
+                    self.draft.font.clone_from(&self.saved.font);
                     appearance.theme.map(|theme| (appearance.selection, theme))
                 });
                 match theme {
                     Ok((selection, theme)) => {
-                        self.saved_theme = selection.clone();
-                        self.draft_theme = selection;
+                        self.saved.theme = selection.clone();
+                        self.draft.theme = selection;
                         self.address.clear();
-                        if self.theme_available(self.saved_theme.as_ref()) {
-                            self.theme.select(self.saved_theme.as_ref(), *theme);
+                        if self.theme_available(self.saved.theme.as_ref()) {
+                            self.theme.select(self.saved.theme.as_ref(), *theme);
                         } else {
                             self.pending_appearance = true;
                         }
@@ -417,6 +447,9 @@ impl Page {
                         // 已保存的核心和字体改动继续生效，保留未应用的主题草稿。
                         self.output.error(Category::Settings, error);
                     }
+                }
+                if applied {
+                    self.reset_history();
                 }
                 return self.sync_after_preferences();
             }
@@ -439,24 +472,33 @@ impl Page {
                     }
                 };
                 let settings = *settings;
-                let language_changed = settings.language != self.saved_language;
+                let language_changed = settings.language != self.saved.language;
+                let changed = language_changed
+                    || settings.restore_mapping != self.saved.restore_mapping
+                    || settings.repositories != self.saved.sources;
                 // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
-                if self.draft_language == self.saved_language {
-                    self.draft_language = settings.language;
+                if self.draft.language == self.saved.language {
+                    self.draft.language = settings.language;
                 }
-                self.saved_language = settings.language;
-                if self.draft_restore_mapping == self.saved_restore_mapping {
-                    self.draft_restore_mapping = settings.restore_mapping;
+                self.saved.language = settings.language;
+                if self.draft.restore_mapping == self.saved.restore_mapping {
+                    self.draft.restore_mapping = settings.restore_mapping;
                 }
-                self.saved_restore_mapping = settings.restore_mapping;
+                self.saved.restore_mapping = settings.restore_mapping;
                 // 仓库按 url 三方合并：草稿改过的仓库优先，外部其它仓库改动保留，
                 // 避免整份保留脏草稿导致保存时撤销外部对其它仓库的修改。
-                self.draft =
-                    Sources::merge_three_way(&self.saved, &self.draft, &settings.repositories);
-                self.saved = settings.repositories;
-                padnorm_i18n::set_language(self.saved_language);
+                self.draft.sources = Sources::merge_three_way(
+                    &self.saved.sources,
+                    &self.draft.sources,
+                    &settings.repositories,
+                );
+                self.saved.sources = settings.repositories;
+                if changed {
+                    self.reset_history();
+                }
+                padnorm_i18n::set_language(self.saved.language);
                 if language_changed {
-                    if self.theme_loading() || self.theme.selection() != self.saved_theme.as_ref() {
+                    if self.theme_loading() || self.theme.selection() != self.saved.theme.as_ref() {
                         return self.load_theme();
                     }
                     if self.theme.session.is_some() {
@@ -466,65 +508,63 @@ impl Page {
                 }
             }
             _ if self.preferences.running() => return Task::none(),
-            Message::Address(value) => {
-                self.address = value;
-            }
-            Message::Add => match self.draft.add(&self.address) {
-                Ok(()) => {
-                    self.address.clear();
-                }
-                Err(error) => {
-                    self.output.error(
-                        Category::Settings,
-                        padnorm_core::integrations::errors::to_text(&error),
-                    );
-                }
-            },
-            Message::Remove(url) => {
-                if let Err(error) = self.draft.remove(&url) {
-                    self.output.error(
-                        Category::Settings,
-                        padnorm_core::integrations::errors::to_text(&error),
-                    );
+            Message::Search(query) => self.search = query,
+            Message::ToggleSection(section) => {
+                if !self.collapsed.remove(&section) {
+                    self.collapsed.insert(section);
                 }
             }
-            Message::Toggle(url, enabled) => {
-                if let Err(error) = self.draft.set_enabled(&url, enabled) {
-                    self.output.error(
-                        Category::Settings,
-                        padnorm_core::integrations::errors::to_text(&error),
-                    );
+            Message::Undo | Message::Redo => {
+                let restored = match message {
+                    Message::Undo => self.history.undo(self.draft.clone()),
+                    _ => self.history.redo(self.draft.clone()),
+                };
+                if let Some(draft) = restored {
+                    self.draft = draft;
                 }
             }
-            Message::Defaults => {
-                self.draft = Sources::default();
-                self.draft_language = padnorm_core::settings::system_language();
-                self.draft_theme = None;
-                self.draft_font = None;
-                self.draft_restore_mapping = true;
-                self.draft_mappings = self.saved_mappings.clone();
-                self.address.clear();
-            }
-            Message::Language(language) => {
-                self.draft_language = language;
-            }
-            Message::Theme(selection) => {
-                self.draft_theme =
-                    selection.filter(|selection| self.theme_available(Some(selection)));
-            }
-            Message::Font(font) => {
-                self.draft_font = font;
-            }
+            Message::Address(value) => self.address = value,
+            Message::Add => self.edit(|page| match page.draft.sources.add(&page.address) {
+                Ok(()) => page.address.clear(),
+                Err(error) => page.output.error(Category::Settings, to_text(&error)),
+            }),
+            Message::Remove(url) => self.edit(|page| {
+                if let Err(error) = page.draft.sources.remove(&url) {
+                    page.output.error(Category::Settings, to_text(&error));
+                }
+            }),
+            Message::Toggle(url, enabled) => self.edit(|page| {
+                if let Err(error) = page.draft.sources.set_enabled(&url, enabled) {
+                    page.output.error(Category::Settings, to_text(&error));
+                }
+            }),
+            Message::Defaults => self.edit(|page| {
+                page.draft = Preferences {
+                    sources: Sources::default(),
+                    language: padnorm_core::settings::system_language(),
+                    theme: None,
+                    font: None,
+                    restore_mapping: true,
+                    mappings: page.saved.mappings.clone(),
+                };
+                page.address.clear();
+            }),
+            Message::Language(language) => self.edit(|page| page.draft.language = language),
+            Message::Theme(selection) => self.edit(|page| {
+                page.draft.theme =
+                    selection.filter(|selection| page.theme_available(Some(selection)));
+            }),
+            Message::Font(font) => self.edit(|page| page.draft.font = font),
             Message::RestoreMapping(enabled) => {
-                self.draft_restore_mapping = enabled;
+                self.edit(|page| page.draft.restore_mapping = enabled)
             }
-            Message::RemoveMapping(id) => {
-                self.draft_mappings.retain(|key, _| !same_path(key, &id));
-            }
+            Message::RemoveMapping(id) => self.edit(|page| {
+                page.draft.mappings.retain(|key, _| !same_path(key, &id));
+            }),
             Message::Save => {
                 let path = self.prepare_preferences();
                 let gui_path = self.gui_path.clone();
-                let language = self.saved_language;
+                let language = self.saved.language;
                 let draft = self.draft_preferences();
                 return self.preferences.run(Work::Save, || {
                     background_task(

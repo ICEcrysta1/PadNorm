@@ -19,7 +19,7 @@ use iced::advanced::widget::Tree;
 use iced::advanced::widget::tree;
 pub use iced::keyboard;
 pub use iced::mouse;
-use iced::touch;
+pub use iced::touch;
 pub use iced::widget::mouse_area;
 pub use iced::widget::operation;
 pub use iced::widget::sensor;

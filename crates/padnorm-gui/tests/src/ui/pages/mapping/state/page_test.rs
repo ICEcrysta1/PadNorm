@@ -9,6 +9,55 @@ use super::*;
 use crate::ui::test_helpers::capture_output;
 use crate::ui::test_helpers::default_snapshot;
 
+#[test]
+fn undo_groups_drags_and_tracks_changes_across_layers_and_output() {
+    use padnorm_core::mapping::StickConfig;
+    use padnorm_core::mapping::gamepad::models;
+    use padnorm_core::mapping::gamepad::models::OutputKind;
+
+    let directory = std::env::temp_dir().join(format!("padnorm-history-{}", std::process::id()));
+    let snapshot = default_snapshot(&directory, &models::DUALSENSE);
+    let registry = Registry::default();
+    let mut page = Page::new(&snapshot, Output::new(|_| {}));
+    let send = |page: &mut Page, message| drop(page.update(message, &snapshot, &registry));
+    send(&mut page, Message::Select(Selection::LeftStick));
+    for value in [12.0, 14.0, 17.0] {
+        send(
+            &mut page,
+            Message::StickNumber(StickConfig::INNER_DEADZONE, value),
+        );
+    }
+    let first = page.draft.clone();
+    assert_ne!(first, snapshot.profile);
+    page.history.end_edit();
+    send(
+        &mut page,
+        Message::StickNumber(StickConfig::INNER_DEADZONE, 22.0),
+    );
+    send(&mut page, Message::Undo);
+    assert_eq!(page.draft, first);
+    send(&mut page, Message::Layer(1));
+    send(&mut page, Message::Undo);
+    assert_eq!(page.layer, 1);
+    assert_eq!(page.draft, snapshot.profile);
+    assert!(!page.dirty());
+    assert!(!page.history.can_undo());
+    send(&mut page, Message::Redo);
+    assert_eq!(page.draft, first);
+    assert!(page.dirty());
+    assert!(page.layer_changes().is_empty());
+    send(&mut page, Message::OutputModel(Some(OutputKind::Xbox360)));
+    assert!(!page.history.can_redo());
+    send(&mut page, Message::Undo);
+    assert_eq!(page.draft, first);
+    send(&mut page, Message::Layer(0));
+    assert!(page.layer_changes().contains(&Selection::LeftStick));
+    send(&mut page, Message::Discard);
+    assert!(!page.history.can_redo() && !page.history.can_undo());
+    assert!(!page.dirty());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
@@ -265,6 +314,10 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         &registry,
     ));
     let left = TouchpadId::First.region(TouchpadSide::Left);
+    assert_eq!(live.selected, Selection::Touchpad(left));
+    drop(live.update(Message::Undo, &saved, &registry));
+    assert_eq!(live.selected, whole);
+    drop(live.update(Message::Redo, &saved, &registry));
     assert_eq!(live.selected, Selection::Touchpad(left));
     for action in TouchpadAction::ALL {
         drop(live.update(

@@ -1,6 +1,4 @@
-//! 契约C适配：Workspace 只持 per-device 草稿页，基线一律来自共享 Catalog；
-//! 刷新归 Catalog 订阅，本模块不再有 Loaded/RetryLoad 与周期订阅。
-//! 配置操作（新建/导入等）语义由 tests/src/ui/pages/catalog/state_test.rs 覆盖。
+//! 检查不同型号的草稿隔离、外部同步与保存回执。
 
 #![expect(
     clippy::disallowed_methods,
@@ -112,6 +110,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     assert_eq!(workspace.pages[first.id].draft, draft);
     assert!(workspace.dirty(first.id));
     assert!(workspace.pages[first.id].conflict);
+    assert!(!workspace.pages[first.id].history.can_undo());
     std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
@@ -145,18 +144,33 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         catalog::Message::Written(Ok(Box::new(copied))),
     ));
 
-    let mut edited = original.profile;
-    edited.layers[0]
-        .binding_mut(padnorm_core::mapping::GamepadButton::South)
-        .unwrap()
-        .turbo = true;
-    assert_eq!(
-        workspace.pages[device.id]
-            .saved
-            .save(&directory, &edited)
-            .unwrap()
-            .profile,
-        edited
-    );
+    let registry = Registry::default();
+    drop(workspace.update(
+        Message::ButtonMapping(
+            device.id,
+            mapping::Message::Binding(
+                padnorm_core::mapping::GamepadButton::South.into(),
+                mapping::BindingEdit::Turbo(true),
+            ),
+        ),
+        &mut catalog,
+        &registry,
+    ));
+    let edited = workspace.pages[device.id].draft.clone();
+    assert!(workspace.dirty(device.id));
+    drop(workspace.update(Message::Save(device.id), &mut catalog, &registry));
+    assert!(catalog.mapping_busy());
+    let saved = workspace.pages[device.id]
+        .saved
+        .save(&directory, &edited)
+        .unwrap();
+    // 回执到达时，目录基线和草稿应在同一次更新内同步。
+    drop(workspace.update(Message::Saved(Ok(Box::new(saved))), &mut catalog, &registry));
+    assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
+    assert_eq!(workspace.pages[device.id].draft, edited);
+    assert!(!workspace.dirty(device.id));
+    assert!(!workspace.pages[device.id].history.can_undo());
+    assert!(!workspace.pages[device.id].conflict);
+    assert!(!catalog.mapping_busy());
     std::fs::remove_dir_all(directory).unwrap();
 }

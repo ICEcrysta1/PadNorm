@@ -1,4 +1,4 @@
-//! 布局组件、面板、滚动区、字段与提示行。
+//! 布局组件、面板、滚动区、字段。
 
 use std::borrow::Cow;
 
@@ -8,7 +8,6 @@ use iced::Color;
 pub use iced::ContentFit;
 use iced::Element;
 pub use iced::Fill;
-use iced::Font;
 pub use iced::Length;
 pub use iced::Padding;
 pub use iced::Pixels;
@@ -29,7 +28,6 @@ use iced::advanced::layout;
 use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 pub use iced::alignment;
-use iced::font;
 use iced::gradient;
 use iced::mouse;
 pub use iced::widget::Column;
@@ -41,13 +39,12 @@ pub use iced::widget::pane_grid;
 pub use iced::widget::pin;
 pub use iced::widget::responsive;
 pub use iced::widget::row;
-use iced::widget::rule;
+pub use iced::widget::rule;
 pub use iced::widget::scrollable;
 pub use iced::widget::space;
 pub use iced::widget::stack;
 
 use crate::style::Style;
-use crate::text::caption;
 use crate::text::label;
 
 /// 面板的背景和内边距由调用方指定。
@@ -138,45 +135,6 @@ pub fn list_entry<'a, Message: 'a>(
     .into()
 }
 
-/// 映射与插件属性共用选中项摘要。
-pub fn selection_summary<'a, Message: 'a>(
-    palette: impl Into<Style>,
-    icon: Element<'a, Message>,
-    title: impl Into<Cow<'a, str>>,
-    detail: Option<impl Into<Cow<'a, str>>>,
-) -> Element<'a, Message> {
-    let palette = palette.into();
-    let mut text = column![
-        label(palette, title)
-            .font(Font {
-                weight: font::Weight::Medium,
-                ..palette.font
-            })
-            .color(palette.blue_text),
-    ]
-    .spacing(palette.dimensions.summary_text_spacing)
-    .width(Fill);
-    if let Some(detail) = detail {
-        text = text.push(caption(palette, detail));
-    }
-    container(
-        row![icon, text]
-            .spacing(palette.dimensions.summary_spacing)
-            .align_y(alignment::Vertical::Center),
-    )
-    .width(Fill)
-    .padding(palette.dimensions.summary_padding)
-    .style(move |_| container::Style {
-        background: Some(palette.accent_background.into()),
-        border: Border {
-            radius: palette.radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .into()
-}
-
 /// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
 pub(super) fn scrollable_style(
     palette: impl Into<Style>,
@@ -195,8 +153,8 @@ pub(super) fn scrollable_style(
 }
 
 /// 返回面板外层给滚动区的留白，以及扣除该留白后的内容间距。
-pub fn panel_scroll_insets(palette: impl Into<Style>, padding: f32) -> (f32, f32) {
-    let inset = palette.into().dimensions.panel_scroll_inset;
+fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
+    let inset = palette.dimensions.panel_scroll_inset;
     (inset, (padding - inset).max(0.0))
 }
 
@@ -295,51 +253,61 @@ pub(super) fn scroll_column<'a, Message: 'a>(
         ))
 }
 
+/// 带可选固定工具条的滚动列表。外框由列表所属工作区绘制。
 pub fn list_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
-    header: impl Into<Element<'a, Message>>,
+    header: Option<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.list_padding;
     let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
-    panel(
-        palette,
-        column![
-            container(header).padding([0.0, padding]),
-            panel_scroll(
-                palette,
-                content,
-                Padding::ZERO.bottom(content_inset).left(padding),
-                palette.panel,
-            ),
-        ]
-        .spacing(palette.dimensions.list_spacing)
-        .padding(Padding::ZERO.top(padding).bottom(scroll_inset)),
-        palette.panel,
-    )
+    // 有固定工具条时由工具条提供自身留白，列表紧接它的下沿。
+    let top = if header.is_some() { 0.0 } else { padding };
+    column![
+        header,
+        panel_scroll(
+            palette,
+            content,
+            Padding::ZERO.bottom(content_inset).left(padding),
+            palette.panel,
+        ),
+    ]
+    .padding(Padding::ZERO.top(top).bottom(scroll_inset))
     .into()
 }
 
-/// 右栏固定标题、选中项和页脚，仅中间的详情滚动并显示渐变。
+/// 可选的固定选区、可滚动的属性和固定底部操作。
 pub fn property_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
-    header: impl Into<Element<'a, Message>>,
+    header: Option<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
     let insets = Padding::new(padding).right(panel_scroll_gutter(palette));
+    // 固定选区已留出下边距。没有选区时，把滚动条上沿的留白从内容内距中扣除。
+    let (scroll_inset, content_inset) = if header.is_some() {
+        (0.0, 0.0)
+    } else {
+        panel_scroll_insets(palette, padding)
+    };
     column![
-        container(header).padding(insets).width(Fill),
-        panel_scroll(palette, content, Padding::ZERO.left(padding), palette.panel),
+        header.map(|item| container(item).padding(insets).width(Fill)),
+        panel_scroll(
+            palette,
+            content,
+            Padding::ZERO.left(padding).top(content_inset),
+            palette.panel
+        ),
         container(footer)
             .padding(insets.top(palette.dimensions.property_spacing))
             .width(Fill)
     ]
     .width(Fill)
     .height(Fill)
+    .padding(Padding::ZERO.top(scroll_inset))
     .into()
 }
 
@@ -363,29 +331,4 @@ pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
         fill_mode: rule::FillMode::Full,
         snap: true,
     })
-}
-
-/// 属性面板反复出现的未保存提示，不自行推断页面是否已修改。
-pub fn notice<'a, Message: 'a>(
-    palette: impl Into<Style>,
-    message: &'a str,
-    detail: &'a str,
-) -> Column<'a, Message> {
-    let palette = palette.into();
-    let size = palette.dimensions.notice_dot_size;
-    let dot = container(space().width(size).height(size)).style(move |_| container::Style {
-        background: Some(palette.warning.into()),
-        border: Border {
-            radius: palette.radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    column![
-        row![dot, caption(palette, message).color(palette.warning_text),]
-            .spacing(palette.dimensions.notice_title_spacing)
-            .align_y(alignment::Vertical::Center),
-        caption(palette, detail),
-    ]
-    .spacing(palette.dimensions.notice_detail_spacing)
 }

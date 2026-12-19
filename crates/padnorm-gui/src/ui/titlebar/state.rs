@@ -12,8 +12,8 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::window as native;
 
-use crate::ui::theme::Palette;
-use crate::ui::theme::installed_font_family;
+use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::installed_font_family;
 
 pub(in crate::ui) struct Titlebar {
     pub(super) maximized: bool,

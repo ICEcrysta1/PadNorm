@@ -19,10 +19,10 @@ use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 use padnorm_message::Text;
 
-use crate::ui::dialog;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
-use crate::ui::task::next_retry_delay;
+use crate::ui::app::dialog;
+use crate::ui::app::task::Operation;
+use crate::ui::app::task::background_task;
+use crate::ui::app::task::next_retry_delay;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {

@@ -6,7 +6,7 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::notification;
 
-use crate::ui::display::notice_line;
+use crate::ui::app::notice_line;
 
 pub(super) fn show_batch(batch: &[Notification]) {
     let language = padnorm_i18n::language();

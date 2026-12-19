@@ -9,7 +9,7 @@ use padnorm_core::settings::Settings;
 use padnorm_message::Text;
 use padnorm_theme::Theme;
 
-use crate::ui::theme;
+use crate::ui::app::theme;
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Appearance {
@@ -24,8 +24,19 @@ pub(in crate::ui) struct AppliedPreferences {
     pub(super) appearance: Result<Appearance, Text>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::ui) enum Section {
+    Repositories,
+    Mappings,
+    Other,
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::ui) enum Message {
+    Search(String),
+    ToggleSection(Section),
+    Undo,
+    Redo,
     Address(String),
     Add,
     Remove(String),

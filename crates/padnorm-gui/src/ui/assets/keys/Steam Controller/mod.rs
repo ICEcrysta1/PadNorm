@@ -3,7 +3,7 @@
     reason = "在素材目录内按抽象控件声明图标"
 )]
 
-use super::icons::GamepadVisuals;
+use super::GamepadVisuals;
 use crate::assets::navigation;
 
 pub(super) const STEAM_CONTROLLER: GamepadVisuals = GamepadVisuals {

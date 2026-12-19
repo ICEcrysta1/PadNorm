@@ -42,6 +42,14 @@ fn edited_and_read_only_sliders_honor_the_instance_dimensions() {
         let header = &column.children()[0];
         let track = column.children()[1].bounds();
         assert_eq!(track.height, 26.0);
+        let track_node = &column.children()[1];
+        let rail = if editable {
+            &track_node.children()[0]
+        } else {
+            track_node
+        };
+        let bar = rail.children()[0].bounds();
+        assert_eq!(bar.y + bar.height, track.height);
         assert_eq!(track.y - header.bounds().height, 9.0);
         let value_width = view.node.children()[1].bounds().width;
         let editor_width = 9.0 * style.text_size + 12.0;

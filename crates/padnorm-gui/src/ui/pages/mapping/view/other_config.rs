@@ -1,6 +1,7 @@
 //! 映射工作区内其他配置页的标题与分类。
 
 use iced_controls::Element;
+use iced_controls::interaction::lock_input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Padding;
 use iced_controls::layout::column;
@@ -13,56 +14,41 @@ use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::super::Message;
+use super::super::Page;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use super::layout;
+use crate::assets::keys::touchpad_label;
+use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog::Catalog;
-use crate::ui::pages::catalog::profile_name;
-use crate::ui::pages::setting::setting_row;
-use crate::ui::theme::Palette;
+use crate::ui::workspace::View;
+use crate::ui::workspace::setting_row;
 
 pub(in crate::ui::pages) fn view<'a>(
     palette: Palette,
-    mapping: &Workspace,
+    mapping: &'a Workspace,
     catalog: &'a Catalog,
-) -> Element<'a, WorkspaceMessage> {
-    let workspace = message::ui_workspace();
-    let title = message::other_configuration_title();
-    let selected = mapping
-        .selected
-        .and_then(|id| mapping.pages.get(id).zip(catalog.snapshot(id)));
-    let (breadcrumb, profile) = match selected {
-        Some((page, baseline)) => {
-            let device = crate::ui::pages::input_name(page.device);
-            let profile = profile_name(&baseline.settings.devices[page.device.id].active);
-            (
-                padnorm_i18n::display::breadcrumb(&[workspace, device, profile, title]),
-                Some(profile),
-            )
-        }
-        None => (padnorm_i18n::display::breadcrumb(&[workspace, title]), None),
-    };
-    let header = layout::header(
-        palette,
-        breadcrumb,
-        title,
-        selected.map(|(page, _)| page),
-        catalog,
-    );
-    let mut header = column![header].spacing(20);
-    if let Some(profile) = profile {
-        header = header.push(layout::profile_bar(palette, profile, None));
-    }
+) -> View<'a, WorkspaceMessage> {
+    let selected = mapping.current(catalog);
+    let locked = catalog.mapping_busy();
+    let page = selected.map(|(page, _)| page);
+    View::new(move |palette| lock_input(locked, categories(palette, page))).header(lock_input(
+        locked,
+        layout::header(palette, selected, catalog),
+    ))
+}
+
+fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, WorkspaceMessage> {
     let output_models: Vec<_> = std::iter::once(None)
         .chain(OutputKind::ALL.into_iter().map(Some))
         .collect();
-    let output_model = selected.map(|(page, _)| page.draft.output);
-    let set_output = selected.map(|(page, _)| {
+    let output_model = selected.map(|page| page.draft.output);
+    let set_output = selected.map(|page| {
         let id = page.device.id;
         move |model| WorkspaceMessage::ButtonMapping(id, Message::OutputModel(model))
     });
     let default_label = message::other_configuration_default_output();
-    let default_output = selected.map(|(page, _)| page.device.default_output.name());
+    let default_output = selected.map(|page| page.device.default_output.name());
     let mut categories = column![category(
         palette,
         message::other_configuration_output_model(),
@@ -81,12 +67,12 @@ pub(in crate::ui::pages) fn view<'a>(
         ))
         .width(200),
     )];
-    if let Some((page, _)) = selected {
+    if let Some(page) = selected {
         for id in page.capabilities.touchpads() {
             let split = page.draft.touchpad_split[id];
             categories = categories.push(category(
                 palette,
-                super::icons::touchpad_label(id.region(TouchpadSide::Whole), page.capabilities),
+                touchpad_label(id.region(TouchpadSide::Whole), page.capabilities),
                 message::other_configuration_touchpad_split(),
                 message::other_configuration_touchpad_split_hint(),
                 toggle::view(
@@ -106,10 +92,7 @@ pub(in crate::ui::pages) fn view<'a>(
             message::other_configuration_adaptive_triggers(),
         ))
         .spacing(20);
-    iced_controls::interaction::lock_input(
-        catalog.mapping_busy(),
-        control_layout::list_panel(palette, header, categories),
-    )
+    control_layout::list_panel(palette, None, categories)
 }
 
 fn category<'a>(

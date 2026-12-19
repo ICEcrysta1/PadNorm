@@ -2,21 +2,18 @@
 
 padnorm_platform::desktop! {
     {
-        mod configuration;
-        mod dialog;
-        mod display;
+        mod app;
         mod messages;
         mod pages;
-        mod task;
-        mod theme;
         mod titlebar;
         mod window;
+        mod workspace;
 
         #[cfg(test)]
         #[path = "../../tests/src/ui/mod_test.rs"]
         mod test_helpers;
 
-        pub use display::launch;
+        pub use app::launch;
     } else {
         pub fn launch() -> std::process::ExitCode {
             let language = padnorm_core::settings::system_language();

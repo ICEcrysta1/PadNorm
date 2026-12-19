@@ -36,11 +36,8 @@ macro_rules! message {
     (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
     (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
+    (settings_search) => { "設定名を検索" };
     (settings_title) => { "設定" };
-    (mapping_breadcrumb) => { "ワークスペース   /   {}   /   {}   /   ボタンマッピング" };
-    (plugin_breadcrumb) => { "ワークスペース   /   プラグイン" };
-    (settings_breadcrumb) => { "ワークスペース   /   設定" };
-    (settings_global_configuration) => { "全体設定" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
@@ -81,26 +78,19 @@ macro_rules! message {
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "レイヤー" };
     (mapping_no_plugin) => { "プラグインなし" };
+    (ui_undo) => { "元に戻す" };
+    (ui_redo) => { "やり直す" };
+    (ui_no_results) => { "該当する項目がありません" };
     (ui_stick) => { "スティック" };
     (mapping_reset_stick) => { "スティック設定をリセット" };
     (ui_trigger) => { "トリガー" };
     (mapping_reset_trigger) => { "トリガー設定をリセット" };
-    (ui_button) => { "ボタン" };
     (mapping_reset_button) => { "このボタンをリセット" };
     (mapping_reset_region) => { "この領域をリセット" };
-    (ui_keyboard) => { "キーボード" };
     (ui_mouse) => { "マウス" };
     (ui_system) => { "システム" };
-    (ui_plugin) => { "プラグイン" };
-    (mapping_properties) => { "マッピング" };
     (mapping_press_mapping) => { "押下時のマッピング" };
-    (mapping_region_dirty) => { "この領域に未適用の変更があります" };
-    (mapping_property_dirty) => { "設定に未適用の変更があります" };
-    (mapping_apply_hint) => { "未適用。上部の「保存して適用」で有効化" };
-    (mapping_settings_saved) => { "現在の設定は保存済みです" };
-    (mapping_edit_apply_hint) => { "変更後は上部の「保存して適用」を押してください" };
     (mapping_touch) => { "タッチ" };
     (mapping_press) => { "押し込み" };
     (mapping_unmapped) => { "割り当てなし" };
@@ -222,28 +212,24 @@ macro_rules! message {
     (gamepad_right_fn) => { "右Fnボタン" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "すべて" };
+    (ui_all) => { "すべて" };
     (plugin_filter_enabled) => { "有効" };
     (plugin_filter_disabled) => { "無効" };
-    (plugin_filter_updates) => { "更新あり" };
+    (plugin_filter_downloadable) => { "入手可能" };
+    (plugin_downloadable_count) => { "ダウンロード可能なプラグイン {count} 件" };
+    (plugin_sort_label) => { "{label}順" };
     (plugin_sort_name) => { "名前" };
     (plugin_sort_time) => { "日時" };
     (plugin_sort_recent) => { "最近" };
-    (plugin_search) => { "IDまたは名前で検索" };
-    (plugin_no_matches) => { "条件に合うプラグインはありません" };
-    (plugin_install_file) => { "ファイルから追加" };
+    (plugin_search) => { "プラグインの ID または名前で検索" };
     (plugin_local_library) => { "ローカルプラグイン" };
-    (plugin_enabled_count) => { "•  有効：{count}件" };
-    (plugin_local_empty) => { "ローカルプラグインはありません。「ファイルから追加」で manifest.yaml を選択してください" };
-    (plugin_enabled_empty) => { "有効なプラグインはありません" };
-    (plugin_disabled_empty) => { "無効なプラグインはありません" };
+    (plugin_local_empty) => { "ローカルプラグインはありません" };
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
     (plugin_configuration) => { "プラグイン設定" };
     (plugin_config_connect_hint) => { "ボタンを設定するにはコントローラーを選択してください" };
     (plugin_config_no_button) => { "未選択" };
     (plugin_config_unsupported_button) => { "このコントローラーは設定済みのボタンに対応していません" };
-    (plugin_details) => { "プラグインの詳細" };
     (plugin_select_hint) => { "プラグインを選択すると詳細を表示します" };
     (plugin_integration) => { "連携情報" };
     (plugin_license) => { "ライセンス" };
@@ -260,19 +246,14 @@ macro_rules! message {
     (plugin_running) => { "実行中" };
     (plugin_starting) => { "起動しています…" };
     (plugin_waiting_gamepad) => { "有効 · コントローラーの制御取得待ち" };
-    (plugin_config_save) => { "設定を保存" };
     (plugin_uninstall) => { "アンインストール" };
-    (plugin_uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングの割り当て先を再設定" };
     (plugin_update_version) => { "v{} に更新" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "更新を確認" };
     (plugin_online_library) => { "オンラインプラグイン" };
     (plugin_checking) => { "確認しています…" };
     (plugin_unchecked) => { "未確認" };
-    (plugin_last_check) => { "前回の確認 · {age}" };
-    (plugin_online_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
-    (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます" };
+    (plugin_online_empty) => { "オンラインプラグインはありません" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
     (plugin_fetch_failed) => { "取得に失敗しました" };
@@ -297,9 +278,7 @@ macro_rules! message {
     (settings_follow_theme) => { "テーマに従う" };
     (settings_interface_font_hint) => { "システムフォントを選ぶとテーマのフォントより優先されます" };
     (settings_status_reloading) => { "再読み込み中…" };
-    (settings_status_dirty) => { "未適用の変更あり" };
     (settings_status_loading_sources) => { "リポジトリを読み込み中…" };
-    (settings_status_synced) => { "同期済み · 未適用の変更なし" };
     (settings_online_repositories) => { "オンラインリポジトリ" };
     (settings_add_repository) => { "外部リポジトリを追加" };
     (settings_repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };
@@ -425,13 +404,9 @@ macro_rules! message {
     (err_plugin_no_config) => { "プラグインに設定ファイルの宣言がありません" };
     (err_plugin_config_changed) => { "プラグイン設定が外部で変更されました。アプリを再起動してから編集してください" };
     (err_plugin_save_usage) => { "プラグインの使用日時を保存できません：{error}" };
-    (err_plugin_manifest_filter) => { "プラグイン宣言 (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "プラグインの manifest.yaml を選択" };
-    (err_plugin_open_file) => { "プラグインファイルを開けません：{error}" };
     (err_plugin_source_conflict) => { "同じ GUID のローカルプラグインとオンラインプラグインは相互に上書きできません" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };
     (err_plugin_stop_interrupted) => { "プラグインの停止中に通信が切断されました" };
-    (err_plugin_select_manifest) => { "プラグインディレクトリ内の manifest.yaml を選択してください" };
     (err_plugin_file_directory) => { "プラグインファイルに親ディレクトリがありません" };
     (err_plugin_missing_main) => { "プラグインは files に main.lua を宣言してください" };
     (err_plugin_id_conflict) => { "GUID は同じですが、プラグイン ID が異なるため上書きできません" };

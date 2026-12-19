@@ -36,11 +36,8 @@ macro_rules! message {
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
     (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
+    (settings_search) => { "Search settings" };
     (settings_title) => { "Settings" };
-    (mapping_breadcrumb) => { "Workspace   /   {}   /   {}   /   Button Mapping" };
-    (plugin_breadcrumb) => { "Workspace   /   Plugins" };
-    (settings_breadcrumb) => { "Workspace   /   Settings" };
-    (settings_global_configuration) => { "Global Settings" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
@@ -81,26 +78,19 @@ macro_rules! message {
     (mapping_loading) => { "Loading mapping profile…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "Layer" };
     (mapping_no_plugin) => { "No plugin" };
+    (ui_undo) => { "Undo" };
+    (ui_redo) => { "Redo" };
+    (ui_no_results) => { "No matches" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Reset Stick" };
     (ui_trigger) => { "Trigger" };
     (mapping_reset_trigger) => { "Reset Trigger" };
-    (ui_button) => { "Button" };
     (mapping_reset_button) => { "Reset This Button" };
     (mapping_reset_region) => { "Reset This Region" };
-    (ui_keyboard) => { "Keyboard" };
     (ui_mouse) => { "Mouse" };
     (ui_system) => { "System" };
-    (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Mapping" };
     (mapping_press_mapping) => { "Press Mapping" };
-    (mapping_region_dirty) => { "Region mapping has pending changes" };
-    (mapping_property_dirty) => { "Settings have pending changes" };
-    (mapping_apply_hint) => { "Not yet active. Use Save & Apply above" };
-    (mapping_settings_saved) => { "Current settings saved" };
-    (mapping_edit_apply_hint) => { "After editing, use Save & Apply above" };
     (mapping_touch) => { "Touch" };
     (mapping_press) => { "Press" };
     (mapping_unmapped) => { "Unmapped" };
@@ -222,28 +212,24 @@ macro_rules! message {
     (gamepad_right_fn) => { "Right Fn Button" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "All" };
+    (ui_all) => { "All" };
     (plugin_filter_enabled) => { "Enabled" };
     (plugin_filter_disabled) => { "Disabled" };
-    (plugin_filter_updates) => { "Updates" };
+    (plugin_filter_downloadable) => { "Available" };
+    (plugin_downloadable_count) => { "Available to download ({count})" };
+    (plugin_sort_label) => { "Sort by {label}" };
     (plugin_sort_name) => { "Name" };
     (plugin_sort_time) => { "Time" };
     (plugin_sort_recent) => { "Recent" };
-    (plugin_search) => { "Search plugins by ID or name" };
-    (plugin_no_matches) => { "No matching plugins" };
-    (plugin_install_file) => { "Install from File" };
-    (plugin_local_library) => { "Local Plugins" };
-    (plugin_enabled_count) => { "•  Enabled: {count}" };
-    (plugin_local_empty) => { "No local plugins. Use Install from File to select a plugin's manifest.yaml" };
-    (plugin_enabled_empty) => { "No enabled plugins" };
-    (plugin_disabled_empty) => { "No disabled plugins" };
+    (plugin_search) => { "Search by plugin ID or name" };
+    (plugin_local_library) => { "Local plugins" };
+    (plugin_local_empty) => { "No local plugins" };
     (plugin_load_failed) => { "Load failed. See details" };
     (plugin_runtime_failed) => { "Runtime error. See details" };
     (plugin_configuration) => { "Plugin Settings" };
     (plugin_config_connect_hint) => { "Select a controller to configure buttons" };
     (plugin_config_no_button) => { "None" };
     (plugin_config_unsupported_button) => { "This controller does not support the configured button" };
-    (plugin_details) => { "Plugin Details" };
     (plugin_select_hint) => { "Select a plugin for details" };
     (plugin_integration) => { "Integration" };
     (plugin_license) => { "License" };
@@ -260,19 +246,14 @@ macro_rules! message {
     (plugin_running) => { "Running" };
     (plugin_starting) => { "Starting…" };
     (plugin_waiting_gamepad) => { "Enabled · Waiting for controller activation" };
-    (plugin_config_save) => { "Save Settings" };
     (plugin_uninstall) => { "Uninstall Plugin" };
-    (plugin_uninstall_hint) => { "After uninstalling, button mappings using this plugin will need a new target" };
     (plugin_update_version) => { "Update to v{}" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "Check for Updates" };
-    (plugin_online_library) => { "Online Plugins" };
+    (plugin_online_library) => { "Online plugins" };
     (plugin_checking) => { "Checking…" };
     (plugin_unchecked) => { "Not checked yet" };
-    (plugin_last_check) => { "Last checked · {age}" };
-    (plugin_online_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
-    (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again" };
+    (plugin_online_empty) => { "No online plugins" };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
     (plugin_fetch_failed) => { "Fetch failed" };
@@ -297,9 +278,7 @@ macro_rules! message {
     (settings_follow_theme) => { "Use theme font" };
     (settings_interface_font_hint) => { "Select a system font to override the theme font" };
     (settings_status_reloading) => { "Reloading…" };
-    (settings_status_dirty) => { "Changes pending" };
     (settings_status_loading_sources) => { "Loading repositories…" };
-    (settings_status_synced) => { "Synced · No pending changes" };
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
@@ -425,13 +404,9 @@ macro_rules! message {
     (err_plugin_no_config) => { "Plugin does not declare a configuration file" };
     (err_plugin_config_changed) => { "Plugin configuration changed externally. Restart the app before editing" };
     (err_plugin_save_usage) => { "Failed to save plugin usage time: {error}" };
-    (err_plugin_manifest_filter) => { "Plugin manifest (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "Select the plugin's manifest.yaml" };
-    (err_plugin_open_file) => { "Failed to open plugin file: {error}" };
     (err_plugin_source_conflict) => { "Local and online plugins with the same GUID cannot replace each other" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };
     (err_plugin_stop_interrupted) => { "Communication interrupted while stopping the plugin" };
-    (err_plugin_select_manifest) => { "Select manifest.yaml inside the plugin directory" };
     (err_plugin_file_directory) => { "Plugin file has no parent directory" };
     (err_plugin_missing_main) => { "Plugin must declare main.lua in files" };
     (err_plugin_id_conflict) => { "Cannot replace the installed plugin. The GUID matches but the plugin IDs differ" };

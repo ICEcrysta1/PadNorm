@@ -13,8 +13,6 @@ pub const CAPTION_SIZE: f32 = 12.0;
 pub const CAPTION_LINE_HEIGHT: f32 = 12.0;
 pub const TEXT_SIZE: f32 = 14.0;
 pub const TEXT_LINE_HEIGHT: f32 = 14.0;
-pub const TITLE_SIZE: f32 = 24.0;
-pub const TITLE_LINE_HEIGHT: f32 = 35.0;
 
 macro_rules! motion {
     ($($(#[$doc:meta])* $name:ident: $ty:ty = $value:expr;)*) => {

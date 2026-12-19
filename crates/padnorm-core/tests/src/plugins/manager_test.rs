@@ -162,7 +162,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             stops
         });
         let local_install =
-            |path: &Path| install(&path.join("manifest.yaml"), &commands, &wake, &output);
+            |path: &Path| install_directory(path, PluginSource::Offline, &commands, &wake, &output);
         let online_install =
             |path: &Path| install_directory(path, PluginSource::Online, &commands, &wake, &output);
         // 已提交的目录清理不完时，启动应报告警告并继续发布注册表。
@@ -181,6 +181,49 @@ fn local_install_preferences_refresh_and_uninstall() {
             panic!("启动时应发布插件注册表");
         };
         assert!(snapshot.entries().is_empty());
+        // 从已有空注册表开始，实际放入和移出目录，验证自动发现不会执行新插件。
+        let library = directory().unwrap();
+        let offline = library.join("offline");
+        fs::create_dir_all(&offline).unwrap();
+        let (watch_output, changes) = Output::capture();
+        std::thread::scope(|scope| {
+            let (stop, stopped_watch) = mpsc::channel::<()>();
+            let watch_output = &watch_output;
+            let watch_wake = wake.clone();
+            let watch = scope.spawn(move || {
+                watch_offline(&library, &watch_wake, watch_output, || {
+                    matches!(
+                        stopped_watch.try_recv(),
+                        Err(mpsc::TryRecvError::Disconnected)
+                    )
+                })
+            });
+            let target = offline.join("manual");
+            let next = || {
+                let Event::PluginRegistry(snapshot) = changes
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap()
+                else {
+                    panic!("目录发生变化后应发布插件快照");
+                };
+                snapshot
+            };
+            fs::rename(&source, &target).unwrap();
+            let discovered = next();
+            let entry = discovered.installed(PluginSource::Offline, GUID).unwrap();
+            assert!(entry.is_registered());
+            assert!(!discovered.entry_enabled(entry));
+            assert_eq!(discovered.themes().count(), 0);
+            set_enabled(GUID, true, &commands, &wake, watch_output).unwrap();
+            assert!(next().enabled(GUID));
+            set_enabled(GUID, false, &commands, &wake, watch_output).unwrap();
+            assert!(!next().enabled(GUID));
+            fs::rename(target, &source).unwrap();
+            let removed = next();
+            drop(stop);
+            watch.join().unwrap();
+            assert!(removed.entries().is_empty());
+        });
         let declared = fs::read_to_string(source.join("manifest.yaml")).unwrap();
         for files in [
             "[]",
@@ -257,13 +300,15 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed_directory.join("settings/options.yaml")).unwrap(),
             declaration
         );
-        let preferences =
-            read_preferences(&preferences_path().unwrap(), &registry().unwrap()).unwrap();
+        let preferences = read_preferences(&preferences_path().unwrap()).unwrap();
         let corrupt = root.join("corrupt-preferences.yaml");
         fs::write(&corrupt, "enabled: [").unwrap();
-        let recovered = read_preferences(&corrupt, &registry().unwrap()).unwrap();
-        assert!(!recovered[GUID].enabled);
-        assert!(!read_preferences(&corrupt, &registry().unwrap()).unwrap()[GUID].enabled);
+        assert!(read_preferences(&corrupt).unwrap().is_empty());
+        assert!(
+            parse_preferences(&fs::read_to_string(&corrupt).unwrap())
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             preferences[GUID]
                 .config

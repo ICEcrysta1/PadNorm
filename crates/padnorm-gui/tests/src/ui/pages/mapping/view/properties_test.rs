@@ -16,7 +16,7 @@ use iced_controls::render::widget;
 use iced_controls::style::Theme;
 
 use super::*;
-use crate::ui::theme;
+use crate::ui::app::theme;
 
 #[test]
 fn custom_curve_preview_keeps_markers_on_curve_and_samples_short_segments() {
@@ -145,7 +145,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
     config.curve = Curve::Custom;
     config.curve_parameters.set_point_count(3);
     let registry = Registry::default();
-    let icons = crate::ui::pages::plugin::ButtonIcons::default();
+    let icons = ButtonIcons::default();
     let physical = Size::new(420_u32, 720_u32);
     let size = Size::new(physical.width as f32, physical.height as f32);
     let viewport = Rectangle::with_size(size);
@@ -162,7 +162,6 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
                 selection: Selection::LeftStick,
                 profile: &layer,
                 layer: 0,
-                dirty: true,
             },
             palette,
             locked,
@@ -575,7 +574,6 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
                 selection,
                 profile: &profile,
                 layer: 0,
-                dirty: true,
             },
             palette,
             false,

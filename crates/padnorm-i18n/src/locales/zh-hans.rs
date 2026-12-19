@@ -2,7 +2,7 @@
 
 macro_rules! message {
     // 界面通用操作与状态。
-    (ui_reload) => { "撤销并重新加载" };
+    (ui_reload) => { "恢复并重载" };
     (ui_save_apply) => { "保存并应用" };
     (ui_defaults) => { "恢复默认" };
     (ui_working) => { "正在处理…" };
@@ -36,11 +36,8 @@ macro_rules! message {
     (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边" };
     (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
+    (settings_search) => { "搜索设置名称" };
     (settings_title) => { "设置" };
-    (mapping_breadcrumb) => { "工作空间   /   {}   /   {}   /   按钮映射" };
-    (plugin_breadcrumb) => { "工作空间   /   插件" };
-    (settings_breadcrumb) => { "工作空间   /   设置" };
-    (settings_global_configuration) => { "全局配置" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "设备线程已退出，无法切换接管状态" };
@@ -81,26 +78,19 @@ macro_rules! message {
     (mapping_loading) => { "正在加载映射配置…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "层" };
     (mapping_no_plugin) => { "不使用插件" };
+    (ui_undo) => { "撤销" };
+    (ui_redo) => { "重做" };
+    (ui_no_results) => { "没有匹配结果" };
     (ui_stick) => { "摇杆" };
     (mapping_reset_stick) => { "重置摇杆设置" };
     (ui_trigger) => { "扳机" };
     (mapping_reset_trigger) => { "重置扳机设置" };
-    (ui_button) => { "按钮" };
     (mapping_reset_button) => { "重置此按键" };
     (mapping_reset_region) => { "重置此分区" };
-    (ui_keyboard) => { "键盘" };
     (ui_mouse) => { "鼠标" };
     (ui_system) => { "系统" };
-    (ui_plugin) => { "插件" };
-    (mapping_properties) => { "映射属性" };
     (mapping_press_mapping) => { "按下映射" };
-    (mapping_region_dirty) => { "此分区的映射待应用" };
-    (mapping_property_dirty) => { "此项设置有修改待应用" };
-    (mapping_apply_hint) => { "尚未生效，请在顶部保存并应用" };
-    (mapping_settings_saved) => { "当前设置已保存" };
-    (mapping_edit_apply_hint) => { "更改后，请在顶部保存并应用" };
     (mapping_touch) => { "轻触" };
     (mapping_press) => { "按压" };
     (mapping_unmapped) => { "不映射" };
@@ -222,28 +212,24 @@ macro_rules! message {
     (gamepad_right_fn) => { "右 Fn 键" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "全部" };
+    (ui_all) => { "全部" };
     (plugin_filter_enabled) => { "已启用" };
-    (plugin_filter_disabled) => { "未启用" };
-    (plugin_filter_updates) => { "可更新" };
+    (plugin_filter_disabled) => { "已禁用" };
+    (plugin_filter_downloadable) => { "可下载" };
+    (plugin_downloadable_count) => { "共 {count} 个插件可下载" };
+    (plugin_sort_label) => { "按{label}排序" };
     (plugin_sort_name) => { "名称" };
     (plugin_sort_time) => { "时间" };
     (plugin_sort_recent) => { "最近" };
-    (plugin_search) => { "搜索插件id或名称" };
-    (plugin_no_matches) => { "没有符合条件的插件" };
-    (plugin_install_file) => { "从文件安装" };
-    (plugin_local_library) => { "本地插件库" };
-    (plugin_enabled_count) => { "•  {count} 个已启用" };
-    (plugin_local_empty) => { "暂无本地插件，点击“从文件安装”选择插件的 manifest.yaml" };
-    (plugin_enabled_empty) => { "暂无已启用的插件" };
-    (plugin_disabled_empty) => { "暂无未启用的插件" };
+    (plugin_search) => { "搜索插件 id 或 名称" };
+    (plugin_local_library) => { "本地插件" };
+    (plugin_local_empty) => { "暂无本地插件" };
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };
     (plugin_configuration) => { "插件配置" };
     (plugin_config_connect_hint) => { "选择手柄后可设置按钮" };
     (plugin_config_no_button) => { "未选择" };
     (plugin_config_unsupported_button) => { "当前手柄不支持已配置按钮" };
-    (plugin_details) => { "插件详情" };
     (plugin_select_hint) => { "选择一个插件查看详情" };
     (plugin_integration) => { "集成方式" };
     (plugin_license) => { "许可证" };
@@ -260,19 +246,14 @@ macro_rules! message {
     (plugin_running) => { "正在运行" };
     (plugin_starting) => { "正在启动…" };
     (plugin_waiting_gamepad) => { "已启用，等待手柄接管" };
-    (plugin_config_save) => { "保存配置" };
     (plugin_uninstall) => { "卸载插件" };
-    (plugin_uninstall_hint) => { "卸载后，引用该插件的按钮映射需要重新指定目标" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "检查更新" };
-    (plugin_online_library) => { "在线插件库" };
+    (plugin_online_library) => { "在线插件" };
     (plugin_checking) => { "正在检查…" };
     (plugin_unchecked) => { "尚未检查" };
-    (plugin_last_check) => { "上次检查 · {age}" };
-    (plugin_online_counts) => { "•  {enabled_count} 个已启用 · {updates} 个待更新" };
-    (plugin_online_empty) => { "暂无在线插件，可点击“检查更新”重试" };
+    (plugin_online_empty) => { "暂无在线插件" };
     (plugin_install) => { "安装插件" };
     (plugin_previous_count) => { "{} 个插件 · 上次结果" };
     (plugin_fetch_failed) => { "获取失败" };
@@ -297,9 +278,7 @@ macro_rules! message {
     (settings_follow_theme) => { "跟随主题" };
     (settings_interface_font_hint) => { "选择系统字体可覆盖主题字体" };
     (settings_status_reloading) => { "正在重新加载…" };
-    (settings_status_dirty) => { "有待应用更改" };
     (settings_status_loading_sources) => { "正在读取仓库…" };
-    (settings_status_synced) => { "已同步 · 无待应用更改" };
     (settings_online_repositories) => { "在线仓库" };
     (settings_add_repository) => { "添加第三方仓库" };
     (settings_repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };
@@ -425,13 +404,9 @@ macro_rules! message {
     (err_plugin_no_config) => { "插件未声明配置文件" };
     (err_plugin_config_changed) => { "插件配置已被外部修改，请重启程序重新读取后编辑" };
     (err_plugin_save_usage) => { "保存插件使用时间失败：{error}" };
-    (err_plugin_manifest_filter) => { "插件能力声明 (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "选择插件的 manifest.yaml" };
-    (err_plugin_open_file) => { "打开插件文件失败：{error}" };
     (err_plugin_source_conflict) => { "本地和在线插件使用了相同 GUID，不能跨来源覆盖" };
     (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };
     (err_plugin_stop_interrupted) => { "停止插件时通信中断" };
-    (err_plugin_select_manifest) => { "请选择插件目录中的 manifest.yaml" };
     (err_plugin_file_directory) => { "插件文件缺少所属目录" };
     (err_plugin_missing_main) => { "插件必须在 files 中声明 main.lua" };
     (err_plugin_id_conflict) => { "已安装的插件与新插件有相同 GUID，但插件 ID 不同，无法覆盖" };

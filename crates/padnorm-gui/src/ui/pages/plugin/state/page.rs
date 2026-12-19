@@ -21,19 +21,22 @@ use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository;
 use padnorm_platform::wait::Wake;
+use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigForm;
 
-use super::super::images::ButtonIcons;
-use super::super::images::IconCache;
-use super::super::images::LocalIcons;
 use super::Filter;
 use super::Message;
 use super::SortOrder;
-use crate::ui::dialog;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
+use super::images::IconCache;
+use super::images::LocalIcons;
+use crate::ui::app::task::Operation;
+use crate::ui::app::task::background_task;
+use crate::ui::workspace::History;
+use crate::ui::workspace::plugin_form::ButtonIcons;
 
 pub(in crate::ui) type OnlineLogos = BTreeMap<repository::Release, image::Handle>;
+
+type Configurations = BTreeMap<PathBuf, ConfigForm>;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -45,7 +48,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) selected: Option<PathBuf>,
     pub(in crate::ui::pages::plugin) filter: Filter,
     pub(in crate::ui::pages::plugin) sort: SortOrder,
-    pub(in crate::ui::pages::plugin) local_search: String,
+    pub(in crate::ui::pages::plugin) collapsed: BTreeSet<PluginSource>,
     pub(in crate::ui::pages::plugin) phases: BTreeMap<String, PluginPhase>,
     pub(in crate::ui::pages::plugin) diagnostics: Vec<Diagnostic>,
     pub(in crate::ui::pages::plugin) operation: Operation,
@@ -54,15 +57,14 @@ pub(in crate::ui) struct Page {
     icon_cache: Arc<IconCache>,
     icon_diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
     pub(in crate::ui::pages::plugin) online_logos: OnlineLogos,
-    pub(in crate::ui::pages::plugin) online_filter: Filter,
-    pub(in crate::ui::pages::plugin) online_sort: SortOrder,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages::plugin) online_selected: Option<(String, String)>,
     pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
         padnorm_core::mapping::gamepad::models::InputCapabilities,
     )>,
-    pub(in crate::ui::pages::plugin) configurations: BTreeMap<PathBuf, ConfigForm>,
+    pub(in crate::ui::pages::plugin) configurations: Configurations,
+    pub(in crate::ui::pages::plugin) history: History<Configurations, (PathBuf, usize)>,
 }
 
 impl Page {
@@ -76,7 +78,7 @@ impl Page {
             selected: None,
             filter: Filter::All,
             sort: SortOrder::default(),
-            local_search: String::new(),
+            collapsed: BTreeSet::new(),
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
             operation: Operation::default(),
@@ -85,12 +87,11 @@ impl Page {
             icon_cache: Arc::default(),
             icon_diagnostics: BTreeMap::new(),
             online_logos: BTreeMap::new(),
-            online_filter: Filter::All,
-            online_sort: SortOrder::default(),
             search: String::new(),
             online_selected: None,
             device: None,
             configurations: BTreeMap::new(),
+            history: History::default(),
         }
     }
 
@@ -121,31 +122,36 @@ impl Page {
         if Arc::ptr_eq(&self.registry, &registry) {
             return Task::none();
         }
-        // 在替换快照前核对配置基线，防止旧草稿覆盖更新后的插件声明。
-        self.configurations.retain(|directory, draft| {
-            let Some(manifest) = registry
-                .entries()
-                .iter()
-                .find(|entry| &entry.directory == directory && entry.is_registered())
-                .and_then(|entry| entry.manifest.as_ref())
-            else {
-                return false;
-            };
-            let Some(previous) = self
+        // 即使草稿已撤销为空，重做记录仍可能引用旧的配置声明。
+        if self.history.can_undo() || self.history.can_redo() || !self.configurations.is_empty() {
+            for entry in self
                 .registry
                 .entries()
                 .iter()
-                .find(|entry| &entry.directory == directory && entry.is_registered())
-                .and_then(|entry| entry.manifest.as_ref())
-            else {
-                return false;
-            };
-            let baseline = self.registry.global_config(&previous.guid);
-            previous.guid == manifest.guid
-                && previous.config_file == manifest.config_file
-                && baseline == registry.global_config(&manifest.guid)
-                && baseline != *draft
-        });
+                .filter(|entry| entry.is_registered())
+            {
+                let Some(previous) = entry
+                    .manifest
+                    .as_ref()
+                    .filter(|item| item.config_file.is_some())
+                else {
+                    continue;
+                };
+                let unchanged = registry
+                    .installed(entry.source, &previous.guid)
+                    .filter(|new| new.is_registered() && new.directory == entry.directory)
+                    .and_then(|new| new.manifest.as_ref())
+                    .is_some_and(|new| {
+                        previous.config_file == new.config_file
+                            && self.registry.global_config(&previous.guid)
+                                == registry.global_config(&new.guid)
+                    });
+                if !unchanged {
+                    self.configurations.remove(&entry.directory);
+                    self.history.clear();
+                }
+            }
+        }
         self.registry = registry.clone();
         let selected = if let Some((_, guid)) = &self.online_selected {
             self.installed(guid)
@@ -214,11 +220,12 @@ impl Page {
         self.online_logos.insert(release, logo);
     }
 
-    pub(in crate::ui) fn update(
-        &mut self,
-        message: Message,
-        registry_operation_finished: &mut bool,
-    ) -> Task<Message> {
+    pub(in crate::ui) fn end_edit(&mut self) {
+        self.history.end_edit();
+    }
+
+    pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
+        let mut changes = Vec::new();
         match message {
             Message::Select(path) => {
                 self.selected = Some(path);
@@ -234,12 +241,10 @@ impl Page {
                 self.search = value;
                 return Task::none();
             }
-            Message::LocalSearch(value) => {
-                self.local_search = value;
-                return Task::none();
-            }
-            Message::OnlineFilter(filter) => {
-                self.online_filter = filter;
+            Message::ToggleGroup(source) => {
+                if !self.collapsed.remove(&source) {
+                    self.collapsed.insert(source);
+                }
                 return Task::none();
             }
             Message::Filter(filter) => {
@@ -250,12 +255,7 @@ impl Page {
                 self.sort = order;
                 return Task::none();
             }
-            Message::OnlineSort(order) => {
-                self.online_sort = order;
-                return Task::none();
-            }
             Message::Finished => {
-                *registry_operation_finished = true;
                 self.operation.finish();
                 if let Some(registry) = self.pending_registry.take() {
                     return self.set_registry(registry);
@@ -279,22 +279,64 @@ impl Page {
             }
             _ if self.operation.running() => return Task::none(),
             Message::Configure(path, index, control) => {
-                if let Some(manifest) = self
+                let Some(manifest) = self
                     .registry
                     .entries()
                     .iter()
-                    .find(|entry| entry.directory == path)
+                    .find(|entry| entry.directory == path && entry.is_registered())
                     .and_then(|entry| entry.manifest.as_ref())
-                {
-                    let draft = self
-                        .configurations
-                        .entry(path)
-                        .or_insert_with(|| self.registry.global_config(&manifest.guid));
-                    if let Some(field) = draft.fields.get_mut(index) {
-                        field.control = control;
-                    }
+                else {
+                    return Task::none();
+                };
+                let saved = self.registry.global_config(&manifest.guid);
+                let mut draft = self.configurations.get(&path).unwrap_or(&saved).clone();
+                let Some(field) = draft.fields.get_mut(index) else {
+                    return Task::none();
+                };
+                let merge =
+                    matches!(control, ConfigControl::Slider { .. }).then(|| (path.clone(), index));
+                field.control = control;
+                let before = self.configurations.clone();
+                if draft == saved {
+                    self.configurations.remove(&path);
+                } else {
+                    self.configurations.insert(path, draft);
+                }
+                self.history.record(before, &self.configurations, merge);
+                return Task::none();
+            }
+            Message::Undo | Message::Redo => {
+                let current = self.configurations.clone();
+                let restored = if matches!(message, Message::Undo) {
+                    self.history.undo(current)
+                } else {
+                    self.history.redo(current)
+                };
+                if let Some(drafts) = restored {
+                    self.configurations = drafts;
                 }
                 return Task::none();
+            }
+            Message::Reload => {
+                self.configurations.clear();
+                self.history.clear();
+                return Task::none();
+            }
+            Message::Save => {
+                for entry in self.registry.entries() {
+                    if let Some(draft) = self.configurations.get(&entry.directory)
+                        && let Some(manifest) = &entry.manifest
+                    {
+                        changes.push((
+                            entry.directory.clone(),
+                            self.registry.global_config(&manifest.guid),
+                            draft.clone(),
+                        ));
+                    }
+                }
+                if changes.is_empty() {
+                    return Task::none();
+                }
             }
             _ => {}
         }
@@ -308,18 +350,23 @@ impl Page {
                     Message::Toggle(id, enabled) => {
                         plugins::set_enabled(&id, enabled, &commands, &wake, &output)
                     }
-                    Message::Install => match dialog::choose_manifest()? {
-                        Some(path) => plugins::install(&path, &commands, &wake, &output),
-                        None => Ok(()),
-                    },
                     Message::Uninstall(path) => {
                         plugins::uninstall(&path, &commands, &wake, &output)
                     }
                     Message::Download(plugin) => {
                         plugins::install_online(&plugin, &commands, &wake, &output)
                     }
-                    Message::SaveConfiguration(path, expected, configuration) => {
-                        plugins::save_configuration(&path, &expected, configuration, &wake, &output)
+                    Message::Save => {
+                        for (path, expected, configuration) in changes {
+                            plugins::save_configuration(
+                                &path,
+                                &expected,
+                                configuration,
+                                &wake,
+                                &output,
+                            )?;
+                        }
+                        Ok(())
                     }
                     _ => unreachable!("仅文件和启停操作进入后台"),
                 },

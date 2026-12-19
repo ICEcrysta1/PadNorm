@@ -18,12 +18,14 @@ use padnorm_core::settings::profile::Layer;
 use padnorm_core::settings::profile::PluginSlot;
 use padnorm_core::settings::profile::Profile;
 use padnorm_message::message;
+use padnorm_plugin_api::ConfigValue;
 
 use super::super::view::diagram;
 use super::BindingEdit;
+use super::CurveEdit;
 use super::Message;
 use super::Selection;
-use crate::ui::pages::catalog::Catalog;
+use crate::ui::workspace::History;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Page {
@@ -34,13 +36,13 @@ pub(in crate::ui) struct Page {
     /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
     pub(super) saved: Snapshot,
     pub(in crate::ui::pages::mapping) draft: Profile,
+    pub(in crate::ui::pages::mapping) history: History<Profile>,
     differences: [LayerDiff; SystemButton::ALL.len()],
     profile_fields_changed: bool,
     pub(in crate::ui::pages::mapping) layer: usize,
     pub(in crate::ui::pages::mapping) selected: Selection,
     pub(in crate::ui::pages::mapping) diagram: diagram::Diagram,
-    /// 外部修改与脏草稿冲突的工作流标志：驱动"撤销并重新加载"可用；冲突本身经
-    /// messages 原生弹窗通知，不再内联报错。
+    /// 外部修改与草稿冲突时允许恢复到当前基线，冲突由原生弹窗通知。
     pub(in crate::ui::pages::mapping) conflict: bool,
 }
 
@@ -73,6 +75,7 @@ impl Page {
             capabilities: device.input_capabilities(),
             saved: baseline.clone(),
             draft: baseline.profile.clone(),
+            history: History::default(),
             differences: Default::default(),
             profile_fields_changed: false,
             layer: 0,
@@ -97,7 +100,8 @@ impl Page {
         self.profile_fields_changed || self.differences.iter().any(|layer| layer.dirty)
     }
 
-    fn replace_draft(&mut self, baseline: Snapshot) {
+    pub(super) fn replace_draft(&mut self, baseline: Snapshot) {
+        self.history.clear();
         self.draft = baseline.profile.clone();
         self.refresh_touchpad_selection();
         self.saved = baseline;
@@ -155,6 +159,7 @@ impl Page {
             }
         }
         if new.path != old.path || profile_changed {
+            self.history.clear();
             // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
             // 冲突只通知一次，避免每次基线刷新重复弹窗。
             if !self.conflict {
@@ -163,20 +168,6 @@ impl Page {
             }
             self.conflict = true;
         }
-    }
-
-    pub(super) fn save(&self, catalog: &mut Catalog) -> Task<Message> {
-        if !self.dirty() {
-            return Task::none();
-        }
-        let saved = self.saved.clone();
-        let draft = self.draft.clone();
-        catalog.operation(
-            crate::ui::pages::catalog::OperationKind::Edit,
-            Some(self.device.id),
-            move |directory| saved.save(&directory, &draft).map(Box::new),
-            Message::Saved,
-        )
     }
 
     pub(in crate::ui) fn update(
@@ -188,35 +179,83 @@ impl Page {
         match message {
             Message::DiagramRequested(request) => return self.diagram.request(*request),
             Message::DiagramReady(result) => return self.diagram.ready(result, &self.output),
-            Message::Saved(result) => {
-                if let Ok(saved) = result {
-                    self.replace_draft(*saved);
-                }
-            }
             Message::Select(selected) => {
                 if selected.is_supported(self.capabilities)
                     && selected.is_active(self.draft.touchpad_split)
                 {
+                    self.history.end_edit();
                     self.selected = selected;
                 }
             }
-            Message::Layer(layer) if layer < self.draft.layers.len() => self.layer = layer,
-            Message::Layer(_) => {}
+            Message::Layer(layer) => {
+                if layer < self.draft.layers.len() {
+                    self.history.end_edit();
+                    self.layer = layer;
+                }
+            }
+            Message::Discard => self.replace_draft(baseline.clone()),
+            Message::Undo | Message::Redo => {
+                let restored = if matches!(message, Message::Undo) {
+                    self.history.undo(self.draft.clone())
+                } else {
+                    self.history.redo(self.draft.clone())
+                };
+                if let Some(draft) = restored {
+                    self.draft = draft;
+                    self.refresh_touchpad_selection();
+                    self.refresh_profile_diff(baseline);
+                    // 历史由所有层共用，撤销的编辑可能来自当前层以外。
+                    self.differences = std::array::from_fn(|index| {
+                        LayerDiff::between(
+                            &self.draft.layers[index],
+                            &baseline.profile.layers[index],
+                        )
+                    });
+                }
+            }
+            edit => {
+                let continuous = matches!(
+                    edit,
+                    Message::StickNumber(..)
+                        | Message::TriggerNumber(..)
+                        | Message::Binding(_, BindingEdit::Number(..))
+                        | Message::Curve(
+                            CurveEdit::Strength(_)
+                                | CurveEdit::PointCount(_)
+                                | CurveEdit::Point { .. }
+                        )
+                        | Message::PluginConfig(_, _, _, _, ConfigValue::Slider(_))
+                );
+                let before = self.draft.clone();
+                self.edit(edit, registry);
+                self.history
+                    .record(before, &self.draft, continuous.then_some(()));
+                self.refresh_layer_diff(baseline);
+                self.refresh_profile_diff(baseline);
+            }
+        }
+        Task::none()
+    }
+
+    fn edit(&mut self, message: Message, registry: &Registry) {
+        let target_changed = matches!(
+            &message,
+            Message::Binding(_, BindingEdit::Target(_))
+                | Message::TouchpadEnabled(..)
+                | Message::StickPlugin(_)
+                | Message::TriggerPlugin(_)
+        );
+        match message {
             Message::OutputModel(output) => {
                 self.draft.output = output;
-                self.refresh_profile_diff(baseline);
+                return;
             }
             Message::TouchpadSplit(id, split) => {
                 if self.capabilities.touchpad(id).fingers > 0 {
                     self.draft.touchpad_split[id] = split;
                     self.refresh_touchpad_selection();
-                    self.refresh_profile_diff(baseline);
                 }
-            }
-            Message::Save => {}
-            // 放弃草稿直接回到内存基线，零读盘；基线由 Catalog 监视保持新鲜。
-            Message::Discard => {
-                self.replace_draft(baseline.clone());
+                return;
             }
             Message::ResetSelected => {
                 let layer = &mut self.draft.layers[self.layer];
@@ -236,25 +275,8 @@ impl Page {
                         }
                     }
                 }
-                self.refresh_layer_diff(baseline);
+                return;
             }
-            edit => {
-                self.edit(edit, registry);
-                self.refresh_layer_diff(baseline);
-            }
-        }
-        Task::none()
-    }
-
-    fn edit(&mut self, message: Message, registry: &Registry) {
-        let target_changed = matches!(
-            &message,
-            Message::Binding(_, BindingEdit::Target(_))
-                | Message::TouchpadEnabled(..)
-                | Message::StickPlugin(_)
-                | Message::TriggerPlugin(_)
-        );
-        match message {
             Message::PluginConfig(layer, slot, target, id, value) => {
                 if layer == self.layer
                     && self

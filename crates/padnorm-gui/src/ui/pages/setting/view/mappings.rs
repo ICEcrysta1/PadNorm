@@ -1,88 +1,67 @@
-//! 持久映射开关与设备列表。
-
-use std::collections::BTreeMap;
+//! 持久映射选项与已记忆的设备。
 
 use iced_controls::Element;
-use iced_controls::button;
-use iced_controls::graphics::operation_icon;
-use iced_controls::layout as control_layout;
+use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
-use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
-use iced_controls::text as control_text;
+use iced_controls::text::caption;
+use iced_controls::text::label;
 use iced_controls::toggle;
 use padnorm_i18n::message;
 
 use super::super::Message;
-use super::setting_row;
-use crate::assets::action;
-use crate::ui::theme::Palette;
+use super::super::Page;
+use super::layout::matches;
+use super::layout::remove_button;
+use super::layout::rows;
+use crate::ui::app::theme::Palette;
+use crate::ui::workspace::setting_row;
 
-pub(super) fn view(
+pub(super) fn view<'a>(
     palette: Palette,
-    restore_mapping: bool,
-    mappings: &BTreeMap<String, String>,
-) -> Element<'_, Message> {
-    let mut mapping = column![
-        container(control_text::caption(
+    page: &'a Page,
+    query: &str,
+) -> Option<Element<'a, Message>> {
+    let mut items = Vec::new();
+    let title = message::settings_restore_mapping();
+    let hint = message::settings_restore_mapping_hint();
+    if matches(query, &[title, hint]) {
+        let enabled = page.draft.restore_mapping;
+        items.push(setting_row(
             palette,
-            message::settings_persistent_mapping()
-        ))
-        .padding(Padding {
-            bottom: 10.0,
-            ..Padding::ZERO
-        }),
-        setting_row(
-            palette,
-            message::settings_restore_mapping(),
-            message::settings_restore_mapping_hint(),
-            toggle::view(
-                palette,
-                restore_mapping,
-                Some(Message::RestoreMapping(!restore_mapping)),
-            ),
-        ),
-        control_layout::divider(palette),
-    ];
-    for (id, name) in mappings {
-        mapping = mapping
-            .push(
+            title,
+            hint,
+            toggle::view(palette, enabled, Some(Message::RestoreMapping(!enabled))),
+        ));
+    }
+    for (id, name) in &page.draft.mappings {
+        let name = if name.is_empty() {
+            message::settings_remembered_controller()
+        } else {
+            name.as_str()
+        };
+        if matches(query, &[name]) {
+            items.push(
                 container(
                     row![
-                        control_text::label(
-                            palette,
-                            if name.is_empty() {
-                                message::settings_remembered_controller()
-                            } else {
-                                name.as_str()
-                            }
-                        )
-                        .width(Fill),
-                        button::view(
-                            palette,
-                            container(operation_icon(action::TRASH, 18, palette.text)).center(34),
-                            button::Tone::Outline,
-                        )
-                        .padding(0)
-                        .on_press(Message::RemoveMapping(id.clone())),
+                        label(palette, name).color(palette.text_bright).width(Fill),
+                        remove_button(palette, Message::RemoveMapping(id.clone())),
                     ]
                     .spacing(12)
-                    .align_y(iced_controls::layout::Center),
+                    .align_y(Center),
                 )
-                .padding([5, 8]),
-            )
-            .push(control_layout::divider(palette));
+                .padding([5, 8])
+                .into(),
+            );
+        }
     }
-    if mappings.is_empty() {
-        mapping = mapping.push(
-            container(control_text::caption(
-                palette,
-                message::settings_no_remembered_devices(),
-            ))
-            .padding(12),
+    if page.draft.mappings.is_empty() && query.is_empty() {
+        items.push(
+            container(caption(palette, message::settings_no_remembered_devices()))
+                .padding(8)
+                .into(),
         );
     }
-    mapping.into()
+    rows(items)
 }

@@ -17,16 +17,8 @@ pub fn version(value: &str) -> String {
     format!("v{value}")
 }
 
-pub fn plugin_id(id: &str) -> String {
-    format!("ID · {id}")
-}
-
 pub fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
     format!("{label} · {value}")
-}
-
-pub fn status_with_bullet(status: &str) -> String {
-    format!("•  {status}")
 }
 
 pub fn mapping_time(duration: std::time::Duration) -> String {
@@ -69,12 +61,8 @@ pub fn notification_line(category: &str, message: &str) -> String {
     format!("[{category}] {message}\n")
 }
 
-pub fn breadcrumb(parts: &[&str]) -> String {
-    parts.join("   /   ")
-}
-
 pub fn sort_label(label: &str) -> String {
-    format!("· {label}")
+    message::plugin_sort_label(&label)
 }
 
 struct Shift(usize);

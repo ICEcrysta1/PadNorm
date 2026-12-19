@@ -78,7 +78,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     } else {
         padnorm_core::settings::Language::De
     };
-    let display = crate::ui::display::Display::new();
+    let display = crate::ui::app::Display::new();
     display
         .output
         .emit(Event::Settings(Arc::new(external.clone())));
@@ -100,7 +100,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
 
 #[test]
 fn selection_uses_baselines_published_per_device() {
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense").unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
@@ -132,7 +132,7 @@ fn selection_uses_baselines_published_per_device() {
 /// 左侧配置列表直接由 Catalog 渲染。
 #[test]
 fn synced_refreshes_baseline_without_mapping_page() {
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -261,12 +261,12 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
         .unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            crate::ui::theme::Palette::default().font(),
-            crate::ui::theme::TEXT_SIZE.into(),
+            crate::ui::app::theme::Palette::default().font(),
+            crate::ui::app::theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -484,20 +484,22 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = padnorm_core::plugins::Registry::default();
-    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Edit);
+    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Edit);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
-    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Reorder);
+    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Reorder);
     assert!(!catalog.mapping_busy());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
-    assert_eq!(workspace.save(device.id, &mut catalog).units(), 0);
+    let save = workspace::Message::Save(device.id);
+    let blocked = workspace.update(save.clone(), &mut catalog, &registry);
+    assert_eq!(blocked.units(), 0);
     catalog.operation.finish();
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
     let initial_revision = catalog.revision();
-    assert!(workspace.save(device.id, &mut catalog).units() > 0);
+    assert!(workspace.update(save, &mut catalog, &registry).units() > 0);
     assert!(catalog.busy());
     assert!(catalog.revision() > initial_revision);
     drop(catalog.select(models::find("dualsense")));
@@ -509,10 +511,7 @@ fn mapping_edits_blocked_while_catalog_busy() {
     )));
     assert!(catalog.pending.contains(device.id));
     let completion = workspace.update(
-        workspace::Message::ButtonMapping(
-            device.id,
-            mapping::Message::Saved(Err("模拟保存失败".into())),
-        ),
+        workspace::Message::Saved(Err("模拟保存失败".into())),
         &mut catalog,
         &registry,
     );
