@@ -39,20 +39,27 @@ pub fn view<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let dimensions = palette.dimensions;
+    let padding = dimensions.toggle_padding;
     // 原生按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
     let progress = Rc::new(Cell::new(f32::from(value)));
     let thumb = Thumb {
         value,
         transition: palette.toggle_transition,
         size: dimensions.toggle_thumb_size,
-        radius: palette.radius,
+        // 滑块内缩后，圆角也要扣除轨道内距，保持内外圆弧同心。
+        radius: Radius {
+            top_left: (palette.radius.top_left - padding.top).max(0.0),
+            top_right: (palette.radius.top_right - padding.top).max(0.0),
+            bottom_left: (palette.radius.bottom_left - padding.bottom).max(0.0),
+            bottom_right: (palette.radius.bottom_right - padding.bottom).max(0.0),
+        },
         progress: Rc::clone(&progress),
     };
 
     button::raw(Element::new(thumb))
         .width(dimensions.toggle_track_size.width)
         .height(dimensions.toggle_track_size.height)
-        .padding(dimensions.toggle_padding)
+        .padding(padding)
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let t = progress.get();

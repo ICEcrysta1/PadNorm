@@ -29,7 +29,11 @@ fn filtered_svg_reuses_pixels_across_widgets_until_color_or_size_changes() {
     </svg>"##;
     let raster = |color, size| {
         let graphic = Graphic::square(recolored_svg(source, &["#FFFFFF"], color), size);
-        graphic.rasterize(graphic.size).unwrap().0.id()
+        graphic
+            .rasterize(&RasterCache::default(), graphic.size, Color::BLACK)
+            .unwrap()
+            .0
+            .id()
     };
     let original = raster(Color::BLACK, 8);
     assert_eq!(original, raster(Color::BLACK, 8));
@@ -47,7 +51,9 @@ fn png_reduction_preserves_thin_pixels_and_ignores_transparent_rgb() {
     source[12] = red;
     let icon = Icon::Png(image::Handle::from_rgba(5, 5, source.concat()));
     let graphic = Graphic::square(icon, 1);
-    let (image::Handle::Rgba { pixels, .. }, size) = graphic.rasterize(graphic.size).unwrap()
+    let (image::Handle::Rgba { pixels, .. }, size) = graphic
+        .rasterize(&RasterCache::default(), graphic.size, Color::BLACK)
+        .unwrap()
     else {
         panic!("图像控件必须输出 RGBA 纹理");
     };
@@ -62,7 +68,10 @@ fn png_reduction_preserves_thin_pixels_and_ignores_transparent_rgb() {
 fn svg_uses_the_same_fitted_raster_path_with_antialiased_edges() {
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><path d="M0 0h20v10z"/></svg>"#;
     let graphic = operation_icon(svg, 10, Color::WHITE);
-    let (image::Handle::Rgba { pixels, .. }, size) = graphic.rasterize(graphic.size).unwrap()
+    let cache = RasterCache::default();
+    let (image::Handle::Rgba { pixels, .. }, size) = graphic
+        .rasterize(&cache, graphic.size, Color::BLACK)
+        .unwrap()
     else {
         panic!("图像控件必须输出 RGBA 纹理");
     };
@@ -75,4 +84,14 @@ fn svg_uses_the_same_fitted_raster_path_with_antialiased_edges() {
             .iter()
             .any(|pixel| pixel[..3] == [255; 3] && (1..255).contains(&pixel[3]))
     );
+    // 同一按钮切换状态时，缓存必须跟随实际前景色刷新。
+    let inherited = operation_icon(svg, 10, None);
+    for color in [Color::BLACK, Color::WHITE] {
+        let (image::Handle::Rgba { pixels, .. }, _) =
+            inherited.rasterize(&cache, inherited.size, color).unwrap()
+        else {
+            panic!("图像控件必须输出 RGBA 纹理");
+        };
+        assert!(pixels.as_chunks::<4>().0.contains(&color.into_rgba8()));
+    }
 }

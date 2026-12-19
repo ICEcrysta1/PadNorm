@@ -31,11 +31,15 @@ use crate::style::Theme;
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
 pub(super) const TEXTURE_SCALE: f32 = 2.0;
 
-/// 以单色显示内嵌 SVG，保留其透明度和抗锯齿边缘。
-pub fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
-    Graphic::square(embedded_svg(data), size)
-        .color(color)
-        .opacity(color.a)
+/// 以单色显示内嵌 SVG。传入 None 时跟随父控件当前的文字颜色与透明度。
+pub fn operation_icon(data: &'static [u8], size: u32, color: impl Into<Option<Color>>) -> Graphic {
+    let mut graphic = Graphic::square(embedded_svg(data), size);
+    if let Some(color) = color.into() {
+        graphic.color(color).opacity(color.a)
+    } else {
+        graphic.tint = Tint::Text;
+        graphic.inherit_opacity()
+    }
 }
 
 pub fn embedded_svg(data: &'static [u8]) -> svg::Handle {
@@ -138,10 +142,16 @@ impl Icon {
     }
 }
 
+enum Tint {
+    Original,
+    Fixed(Color),
+    Text,
+}
+
 pub struct Graphic {
     source: Icon,
     size: Size,
-    color: Option<[u8; 3]>,
+    tint: Tint,
     fit_svg_content: bool,
     aligned_rotation: Option<Radians>,
     opacity: Option<f32>,
@@ -152,7 +162,7 @@ impl Graphic {
         Self {
             source: source.into(),
             size,
-            color: None,
+            tint: Tint::Original,
             fit_svg_content: false,
             aligned_rotation: None,
             opacity: Some(1.0),
@@ -164,8 +174,7 @@ impl Graphic {
     }
 
     pub fn color(mut self, color: Color) -> Self {
-        let [r, g, b, _] = color.into_rgba8();
-        self.color = Some([r, g, b]);
+        self.tint = Tint::Fixed(color);
         self
     }
 
@@ -192,7 +201,25 @@ impl Graphic {
         self
     }
 
-    fn rasterize(&self, size: Size) -> Option<(image::Handle, Size)> {
+    fn rasterize(
+        &self,
+        cache: &RasterCache,
+        size: Size,
+        text: Color,
+    ) -> Option<(image::Handle, Size)> {
+        let tint = match self.tint {
+            Tint::Original => None,
+            Tint::Fixed(color) => Some(color),
+            Tint::Text => Some(text),
+        };
+        let color = tint.map(|color| {
+            let [r, g, b, _] = color.into_rgba8();
+            [r, g, b]
+        });
+        self.cached_raster(cache, size, color, || self.render(size, color))
+    }
+
+    fn render(&self, size: Size, color: Option<[u8; 3]>) -> Option<(image::Handle, Size)> {
         if size.width <= 0.0 || size.height <= 0.0 {
             return None;
         }
@@ -230,7 +257,7 @@ impl Graphic {
                         .pre_translate(-bounds.x(), -bounds.y()),
                         &mut pixmap.as_mut(),
                     );
-                    Some((raster_handle(pixmap, self.color), fitted))
+                    Some((raster_handle(pixmap, color), fitted))
                 };
                 if tree.filters().is_empty() || matches!(handle.data(), svg::Data::Path(_)) {
                     return render();
@@ -239,7 +266,7 @@ impl Graphic {
                 thread_local! {
                     static FILTERED: RasterCache = const { RefCell::new(None) };
                 }
-                FILTERED.with(|cache| self.cached_raster(cache, size, render))
+                FILTERED.with(|cache| self.cached_raster(cache, size, color, render))
             }
             Icon::Png(handle) => {
                 let image::Handle::Rgba {
@@ -270,19 +297,20 @@ impl Graphic {
         &self,
         cache: &RasterCache,
         size: Size,
+        color: Option<[u8; 3]>,
         render: impl FnOnce() -> Option<(image::Handle, Size)>,
     ) -> Option<(image::Handle, Size)> {
         let mut cache = cache.borrow_mut();
         if cache.as_ref().is_none_or(|raster| {
             raster.size != size
-                || raster.color != self.color
+                || raster.color != color
                 || raster.fit_svg_content != self.fit_svg_content
                 || !raster.source.matches(&self.source)
         }) {
             *cache = Some(Raster {
                 source: self.source.clone(),
                 size,
-                color: self.color,
+                color,
                 fit_svg_content: self.fit_svg_content,
                 image: render(),
             });
@@ -347,7 +375,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
         }
         let size = bounds.size();
         let cache = tree.state.downcast_ref::<RasterCache>();
-        if let Some((handle, size)) = self.cached_raster(cache, size, || self.rasterize(size)) {
+        if let Some((handle, size)) = self.rasterize(cache, size, style.text_color) {
             let position = Point::new(
                 bounds.center_x() - size.width / 2.0,
                 bounds.center_y() - size.height / 2.0,

@@ -244,22 +244,24 @@ pub(in crate::ui) fn icon_action<'a, M: 'a>(
     icon: &'static [u8],
     hover: Color,
 ) -> button::Button<'a, M> {
-    button::view(
-        palette,
-        operation_icon(icon, 18, palette.active_thumb),
-        button::Tone::Text,
-    )
-    .padding(8)
-    .style(move |_, status| button::Style {
-        background: Some(
-            if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                hover
+    button::view(palette, operation_icon(icon, 18, None), button::Tone::Text)
+        .padding(8)
+        .style(move |_, status| {
+            let active = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let background = if active { hover } else { palette.control_hover };
+            let text_color = if active
+                && background.relative_contrast(palette.panel)
+                    > background.relative_contrast(palette.text_primary)
+            {
+                palette.panel
             } else {
-                palette.control_hover
+                palette.text_primary
+            };
+            button::Style {
+                background: Some(background.into()),
+                text_color,
+                border: iced_controls::style::Border::default().rounded(8),
+                ..button::Style::default()
             }
-            .into(),
-        ),
-        border: iced_controls::style::Border::default().rounded(8),
-        ..button::Style::default()
-    })
+        })
 }
