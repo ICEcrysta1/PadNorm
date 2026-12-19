@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "破棄して再読み込み" };
     (ui_save_apply) => { "保存して適用" };
-    (ui_defaults) => { "既定値に戻す" };
     (ui_working) => { "処理しています…" };
     (ui_saving) => { "保存しています…" };
     (ui_unreadable) => { "読み取れません" };

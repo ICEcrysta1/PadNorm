@@ -538,17 +538,6 @@ impl Page {
                     page.output.error(Category::Settings, to_text(&error));
                 }
             }),
-            Message::Defaults => self.edit(|page| {
-                page.draft = Preferences {
-                    sources: Sources::default(),
-                    language: padnorm_core::settings::system_language(),
-                    theme: None,
-                    font: None,
-                    restore_mapping: true,
-                    mappings: page.saved.mappings.clone(),
-                };
-                page.address.clear();
-            }),
             Message::Language(language) => self.edit(|page| page.draft.language = language),
             Message::Theme(selection) => self.edit(|page| {
                 page.draft.theme =

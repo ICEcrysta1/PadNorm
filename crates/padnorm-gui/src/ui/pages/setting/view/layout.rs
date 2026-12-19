@@ -1,7 +1,6 @@
 //! 设置页的搜索、分组折叠和操作区。
 
 use iced_controls::Element;
-use iced_controls::button;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
 use iced_controls::layout::collapsible;
@@ -44,12 +43,13 @@ impl Page {
             None if refreshing => Some(message::settings_status_loading_sources()),
             None => None,
         };
+        let dirty = self.draft_changed();
         let actions = save_actions(
             palette,
             self.history.can_undo().then_some(Message::Undo),
             self.history.can_redo().then_some(Message::Redo),
-            Some(Message::Reload),
-            self.draft_changed().then_some(Message::Save),
+            dirty.then_some(Message::Reload),
+            dirty.then_some(Message::Save),
         );
         let header = search_header(
             palette,
@@ -92,23 +92,13 @@ impl Page {
                 } else {
                     continue;
                 };
-                let defaults = (group == Section::Other).then(|| {
-                    button::view(
-                        palette,
-                        caption(palette, message::ui_defaults()),
-                        button::Tone::Text,
-                    )
-                    .padding(8)
-                    .on_press(Message::Defaults)
-                    .into()
-                });
                 sections.push(
                     collapsible(
                         style,
                         title,
                         !self.collapsed.contains(&group),
                         Message::ToggleSection(group),
-                        defaults,
+                        None,
                         || {
                             content
                                 .or_else(build)

@@ -212,7 +212,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         let labels = [
             message::ui_reload(),
             message::ui_save_apply(),
-            message::ui_defaults(),
             message::ui_add(),
             message::mapping_reset_button(),
             message::mapping_reset_stick(),

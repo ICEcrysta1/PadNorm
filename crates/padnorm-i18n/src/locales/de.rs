@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Verwerfen & neu laden" };
     (ui_save_apply) => { "Speichern & anwenden" };
-    (ui_defaults) => { "Standard wiederherstellen" };
     (ui_working) => { "Wird verarbeitet…" };
     (ui_saving) => { "Wird gespeichert…" };
     (ui_unreadable) => { "Nicht lesbar" };

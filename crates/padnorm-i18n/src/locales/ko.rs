@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "취소 후 다시 불러오기" };
     (ui_save_apply) => { "저장 후 적용" };
-    (ui_defaults) => { "기본값 복원" };
     (ui_working) => { "처리하는 중…" };
     (ui_saving) => { "저장 중…" };
     (ui_unreadable) => { "읽을 수 없음" };

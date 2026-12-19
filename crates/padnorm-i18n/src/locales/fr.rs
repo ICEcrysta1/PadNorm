@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Annuler et recharger" };
     (ui_save_apply) => { "Enregistrer et appliquer" };
-    (ui_defaults) => { "Rétablir les valeurs par défaut" };
     (ui_working) => { "Traitement en cours…" };
     (ui_saving) => { "Enregistrement…" };
     (ui_unreadable) => { "Illisible" };

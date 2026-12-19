@@ -8,7 +8,6 @@ macro_rules! catalog {
           {
                 ui_reload,
                 ui_save_apply,
-                ui_defaults,
                 ui_working,
                 ui_saving,
                 ui_unreadable,

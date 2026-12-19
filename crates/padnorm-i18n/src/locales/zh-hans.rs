@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "恢复并重载" };
     (ui_save_apply) => { "保存并应用" };
-    (ui_defaults) => { "恢复默认" };
     (ui_working) => { "正在处理…" };
     (ui_saving) => { "正在保存…" };
     (ui_unreadable) => { "无法读取" };
