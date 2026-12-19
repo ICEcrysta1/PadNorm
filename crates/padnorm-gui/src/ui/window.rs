@@ -32,7 +32,6 @@ use iced_controls::runtime::futures::Stream;
 use iced_controls::runtime::futures::StreamExt;
 use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
-use iced_controls::style::Color;
 use iced_controls::style::Style;
 use iced_controls::style::Theme;
 use padnorm_core::app::Session;
@@ -388,8 +387,6 @@ pub(super) fn run(
         min_size: Some(MIN_WINDOW_SIZE),
         position: window::Position::Centered,
         decorations: padnorm_platform::window::DECORATIONS,
-        // Windows 原生标题栏由 DWM 扩展，客户区沿用窗口库的不透明设置。
-        transparent: false,
         visible: false,
         exit_on_close_request: false,
         ..window::Settings::default()
@@ -398,11 +395,7 @@ pub(super) fn run(
     .style(|window, _| {
         let palette = window.visible_palette();
         iced_controls::style::theme::Style {
-            background_color: if padnorm_platform::window::CLIENT_TITLEBAR {
-                Color::TRANSPARENT
-            } else {
-                palette.background
-            },
+            background_color: palette.background,
             text_color: palette.text,
         }
     })
@@ -759,9 +752,10 @@ impl Window {
 
     fn view(&self) -> Element<'_, Message> {
         let palette = self.visible_palette();
-        let origin = Vector::new(0.0, self.titlebar.height);
         let body_padding = Padding::ZERO.right(BODY_PADDING).bottom(BODY_PADDING);
         let panels = responsive(move |mut size| {
+            // 标题栏按内容布局，下拉菜单沿用分栏实际起点。
+            let origin = Vector::new(0.0, self.height - size.height - body_padding.bottom);
             // 平铺器可能忽略窗口下限。此时保持原字号和分栏宽度，允许横向滚动。
             let overflow = size.width < MIN_PANELS_WIDTH;
             size.width = size.width.max(MIN_PANELS_WIDTH);
@@ -840,6 +834,7 @@ impl Window {
             self.main_page
                 .history()
                 .map(|action| action.map(Message::MainPage)),
+            Message::Exit,
             Message::Titlebar,
         );
         let mut layers = stack![column![titlebar, body]];

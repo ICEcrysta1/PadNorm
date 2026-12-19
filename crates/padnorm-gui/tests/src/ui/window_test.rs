@@ -17,7 +17,11 @@ use crate::ui::theme;
 #[ignore = "需要GPU的多语言页面布局回归"]
 fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let palette = crate::ui::theme::Palette::default();
+    use iced_controls::interaction::Event;
+    use iced_controls::interaction::Shell;
+    use iced_controls::interaction::clipboard;
     use iced_controls::interaction::mouse;
+    use iced_controls::layout::Point;
     use iced_controls::layout::Rectangle;
     use iced_controls::render::CoreRenderer as _;
     use iced_controls::render::Layout;
@@ -403,6 +407,71 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Some("wgpu"),
         ))
         .expect("多语言页面回归需要可用的GPU");
+    // 窗口按钮使用整行高度，正文紧接在导航图标与内外留白之后。
+    let bar = titlebar::Titlebar::new(false);
+    let view = bar.view(
+        palette,
+        true,
+        Message::ToggleSidebar,
+        [None, None],
+        Message::Exit,
+        Message::Titlebar,
+    );
+    let mut header: Element<'_, Message> =
+        iced_controls::layout::column![view, iced_controls::layout::space().height(Fill)].into();
+    let mut tree = widget::Tree::new(&header);
+    let size = Size::new(1200.0, 720.0);
+    let node =
+        header
+            .as_widget_mut()
+            .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
+    assert_eq!(node.children()[0].size().height, 40.0);
+    assert_eq!(node.children()[1].bounds().y, 40.0);
+    let row = &node.children()[0].children()[0];
+    if let Some(buttons) = padnorm_platform::window::caption_buttons(theme::installed_font_family) {
+        assert_eq!(row.children().len(), 5);
+        let mut actions = Vec::new();
+        for (index, button) in row.children()[2..].iter().enumerate() {
+            assert_eq!(button.size(), Size::new(buttons.width, 40.0));
+            assert_eq!(
+                button.bounds().x,
+                size.width - (3 - index) as f32 * buttons.width
+            );
+            // 正文上方的最后一个像素也必须可点击，且不能触发拖窗。
+            let cursor = Point::new(
+                button.bounds().center_x(),
+                node.children()[1].bounds().y - 1.0,
+            );
+            for event in [
+                mouse::Event::ButtonPressed(mouse::Button::Left),
+                mouse::Event::ButtonReleased(mouse::Button::Left),
+            ] {
+                header.as_widget_mut().update(
+                    &mut tree,
+                    &Event::Mouse(event),
+                    Layout::new(&node),
+                    mouse::Cursor::Available(cursor),
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut Shell::new(&mut actions),
+                    &Rectangle::with_size(size),
+                );
+            }
+        }
+        assert!(
+            matches!(
+                actions.as_slice(),
+                [
+                    Message::Titlebar(titlebar::Message::Minimize),
+                    Message::Titlebar(titlebar::Message::Maximize),
+                    Message::Exit
+                ]
+            ),
+            "{actions:?}"
+        );
+    } else {
+        assert_eq!(row.children().len(), 2);
+    }
     let directory =
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
     let settings =
@@ -928,10 +997,7 @@ fn startup_reveals_only_after_the_prepared_layout_is_redrawn() {
     );
     assert_eq!(
         titlebar
-            .update(
-                palette,
-                titlebar::Message::Prepared(id, Some((32.0, 145.0)))
-            )
+            .update(palette, titlebar::Message::Prepared(id, false))
             .unwrap()
             .units(),
         0,

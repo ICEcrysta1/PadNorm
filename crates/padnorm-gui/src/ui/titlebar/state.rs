@@ -1,18 +1,30 @@
-//! 标题栏的窗口事件、主题就绪状态及原生按钮测量。
+//! 标题栏的窗口事件、主题就绪状态与最大化状态。
 
+use std::time::Instant;
+
+use iced_controls::layout::Size;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::window;
+use iced_controls::style::Animation;
+use iced_controls::style::Easing;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::window as native;
 
 use crate::ui::theme::Palette;
+use crate::ui::theme::installed_font_family;
 
 pub(in crate::ui) struct Titlebar {
-    pub(in crate::ui) height: f32,
-    pub(super) buttons_width: f32,
+    pub(super) maximized: bool,
+    pub(super) focused: bool,
+    pub(super) caption: Option<Caption>,
     opening: Opening,
+}
+
+pub(super) struct Caption {
+    pub(super) buttons: native::CaptionButtons,
+    pub(super) hover: [Animation<bool>; 3],
 }
 
 enum Opening {
@@ -25,11 +37,16 @@ enum Opening {
 pub(in crate::ui) enum Message {
     Opened(window::Id),
     Installed(window::Id, Result<bool, Text>),
-    Prepared(window::Id, Option<(f32, f32)>),
+    Prepared(window::Id, bool),
     Redrawn,
     Revealed(window::Id, Result<(), Text>),
     Refresh(window::Id),
-    Measured(Result<Option<(f32, f32)>, Text>),
+    ThemeUpdated(Result<(), Text>),
+    Maximized(bool),
+    ButtonSize(Size),
+    Minimize,
+    Focused(bool),
+    Hover(usize, bool),
     Drag,
     Maximize,
 }
@@ -37,8 +54,16 @@ pub(in crate::ui) enum Message {
 impl Titlebar {
     pub(in crate::ui) fn new(wait_for_theme: bool) -> Self {
         Self {
-            height: native::TITLEBAR_HEIGHT,
-            buttons_width: 0.0,
+            maximized: false,
+            focused: true,
+            caption: native::caption_buttons(installed_font_family).map(|buttons| Caption {
+                hover: std::array::from_fn(|_| {
+                    Animation::new(false)
+                        .duration(buttons.fade)
+                        .easing(Easing::EaseOutCubic)
+                }),
+                buttons,
+            }),
             opening: if wait_for_theme {
                 Opening::WaitingForTheme(None)
             } else {
@@ -65,7 +90,13 @@ impl Titlebar {
             return id.map_or_else(Task::none, |id| Self::install(palette, id));
         }
         if changed {
-            window::latest().and_then(move |id| Self::measure(palette, id).map(Message::Measured))
+            let iced_controls::style::Color { r, g, b, .. } = palette.background;
+            window::latest().and_then(move |id| {
+                window::run(id, move |window| {
+                    native::update_theme(window, [r, g, b]).map_err(native_error)
+                })
+                .map(Message::ThemeUpdated)
+            })
         } else {
             Task::none()
         }
@@ -88,16 +119,16 @@ impl Titlebar {
             Message::Installed(id, result) => {
                 let show = window::set_mode(id, window::Mode::Windowed);
                 if result? {
-                    show.chain(Self::measure(palette, id).map(move |result| {
-                        // 遮蔽期间按钮范围可能还不可用，显示后会重新测量。
-                        Message::Prepared(id, result.unwrap_or(None))
-                    }))
+                    show.chain(
+                        window::is_maximized(id)
+                            .map(move |maximized| Message::Prepared(id, maximized)),
+                    )
                 } else {
-                    show.chain(Self::focus(palette, id))
+                    show.chain(window::gain_focus(id))
                 }
             }
-            Message::Prepared(id, bounds) => {
-                self.set_bounds(bounds);
+            Message::Prepared(id, maximized) => {
+                self.maximized = maximized;
                 // 从这次更新开始订阅重绘，已在绘制中的窗口会用新布局画完当前帧。
                 self.opening = Opening::WaitingForFrame(id);
                 Task::none()
@@ -113,23 +144,35 @@ impl Titlebar {
             }
             Message::Revealed(id, result) => {
                 result?;
-                Self::focus(palette, id)
+                window::gain_focus(id)
             }
-            Message::Refresh(id) => Self::measure(palette, id).map(Message::Measured),
-            Message::Measured(result) => {
-                self.set_bounds(result?);
+            Message::ThemeUpdated(result) => {
+                result?;
                 Task::none()
             }
+            Message::Refresh(id) => window::is_maximized(id).map(Message::Maximized),
+            Message::Maximized(maximized) => {
+                self.maximized = maximized;
+                Task::none()
+            }
+            Message::ButtonSize(size) => {
+                native::set_caption_button_size(size.width, size.height);
+                Task::none()
+            }
+            Message::Focused(focused) => {
+                self.focused = focused;
+                Task::none()
+            }
+            Message::Hover(index, entered) => {
+                if let Some(caption) = &mut self.caption {
+                    caption.hover[index].go_mut(entered, Instant::now());
+                }
+                Task::none()
+            }
+            Message::Minimize => window::latest().and_then(|id| window::minimize(id, true)),
             Message::Drag => window::latest().and_then(window::drag),
             Message::Maximize => window::latest().and_then(window::toggle_maximize),
         })
-    }
-
-    fn set_bounds(&mut self, bounds: Option<(f32, f32)>) {
-        if let Some((height, buttons_width)) = bounds {
-            self.height = height;
-            self.buttons_width = buttons_width;
-        }
     }
 
     fn install(palette: Palette, id: window::Id) -> Task<Message> {
@@ -141,27 +184,30 @@ impl Titlebar {
     }
 
     pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
-        let events = window::events().filter_map(|(id, event)| match event {
-            window::Event::Opened { .. } => Some(Message::Opened(id)),
-            window::Event::Resized(_) | window::Event::Rescaled(_) => Some(Message::Refresh(id)),
-            _ => None,
-        });
-        if matches!(self.opening, Opening::WaitingForFrame(_)) {
+        let events = window::events().with(self.caption.is_some()).filter_map(
+            |(has_buttons, (id, event))| match event {
+                window::Event::Opened { .. } => Some(Message::Opened(id)),
+                window::Event::Resized(_) | window::Event::Rescaled(_) if has_buttons => {
+                    Some(Message::Refresh(id))
+                }
+                window::Event::Focused if has_buttons => Some(Message::Focused(true)),
+                window::Event::Unfocused if has_buttons => Some(Message::Focused(false)),
+                _ => None,
+            },
+        );
+        let now = Instant::now();
+        if matches!(self.opening, Opening::WaitingForFrame(_))
+            || self.caption.as_ref().is_some_and(|caption| {
+                caption
+                    .hover
+                    .iter()
+                    .any(|animation| animation.is_animating(now))
+            })
+        {
             Subscription::batch([events, window::frames().map(|_| Message::Redrawn)])
         } else {
             events
         }
-    }
-
-    fn focus(palette: Palette, id: window::Id) -> Task<Message> {
-        window::gain_focus(id).chain(Self::measure(palette, id).map(Message::Measured))
-    }
-
-    fn measure(palette: Palette, id: window::Id) -> Task<Result<Option<(f32, f32)>, Text>> {
-        let iced_controls::style::Color { r, g, b, .. } = palette.background;
-        window::run(id, move |window| {
-            native::measure(window, [r, g, b]).map_err(native_error)
-        })
     }
 }
 

@@ -5,8 +5,6 @@ use std::io;
 use raw_window_handle::HasWindowHandle;
 use raw_window_handle::RawWindowHandle;
 
-pub const TITLEBAR_HEIGHT: f32 = 40.0;
-pub const CLIENT_TITLEBAR: bool = false;
 pub const DECORATIONS: bool = true;
 
 #[derive(Debug)]
@@ -60,8 +58,10 @@ pub fn reveal(_: &dyn HasWindowHandle) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(f32, f32)>, Error> {
-    install(window, color)?;
-    // 原生按钮都在客户区外，无需为它们保留客户区空间。
-    Ok(None)
+pub fn update_theme(_: &dyn HasWindowHandle, _: [f32; 3]) -> Result<(), Error> {
+    Ok(())
+}
+
+pub fn set_caption_button_size(_: f32, _: f32) {
+    // 桌面环境负责原生标题栏的命中。
 }

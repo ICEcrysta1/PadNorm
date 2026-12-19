@@ -137,15 +137,21 @@ impl Deref for Palette {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "将 RGB 转换为 Iced 颜色")]
+pub(super) fn color([r, g, b]: [u8; 3]) -> Color {
+    Color::from_rgb8(r, g, b)
+}
+
+#[expect(clippy::disallowed_methods, reason = "将字体族转换为 Iced 字体")]
+pub(super) fn font(family: &'static str) -> Font {
+    Font::with_name(family)
+}
+
 impl Palette {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "将共享主题的 RGB 转换为 Iced 颜色"
-    )]
     fn from_theme(theme: Theme<'static>) -> Self {
         Self {
             revision: 0,
-            theme: theme.map_colors(|[r, g, b]| Color::from_rgb8(r, g, b)),
+            theme: theme.map_colors(color),
             select_menu_bounds: None,
         }
     }
@@ -165,12 +171,8 @@ impl Palette {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "将共享主题的字体族转换为 Iced 字体"
-    )]
     pub(in crate::ui) fn font(&self) -> Font {
-        Font::with_name(self.theme.font_family)
+        font(self.theme.font_family)
     }
 
     fn apply(&mut self, palette: Self) {

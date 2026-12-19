@@ -14,6 +14,23 @@ use super::*;
 
 #[test]
 fn native_window_paints_before_the_first_gpu_frame_and_tracks_dragging() {
+    // 拦下测试窗口的系统命令，核对点击结果且不实际显示窗口。
+    static COMMAND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    unsafe extern "system" fn record_command(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        if message == WM_SYSCOMMAND {
+            COMMAND.store(wparam, Ordering::Relaxed);
+            return 0;
+        }
+        unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+    }
+
     // 隐藏窗口使用真实窗口过程，擦除直接进入内存位图，测试不依赖桌面内容。
     unsafe {
         let hwnd = CreateWindowExW(
@@ -53,8 +70,38 @@ fn native_window_paints_before_the_first_gpu_frame_and_tracks_dragging() {
         DeleteDC(dc);
         ReleaseDC(hwnd, screen);
         assert_eq!(body, expected);
-        assert_eq!(title, 0);
+        assert_eq!(title, expected);
         assert_eq!(black, 0);
+
+        // 在真实窗口过程中验证整条按钮区域，最大化和还原共用系统贴靠命中。
+        let scale = dpi as f32 / 96.0;
+        set_caption_button_size(24.0 / scale, 36.0 / scale);
+        let hit = |x: isize, y: isize| SendMessageW(hwnd, WM_NCHITTEST, 0, (y << 16) | x);
+        for y in [0, 1, 20, 35] {
+            assert_eq!(hit(72, y), HTCLIENT as LRESULT);
+            assert_eq!(hit(92, y), HTMAXBUTTON as LRESULT);
+            for x in [104, 112, 127] {
+                assert_eq!(hit(x, y), HTCLIENT as LRESULT);
+            }
+        }
+        assert_ne!(hit(92, 36), HTMAXBUTTON as LRESULT);
+        assert_ne!(SetWindowSubclass(hwnd, Some(record_command), 1, 0), 0);
+        // 非客户区移出消息可能紧跟按下。仅在同一按钮内松手时才最大化。
+        for (y, command) in [(36, 0), (35, SC_MAXIMIZE as usize)] {
+            SendMessageW(
+                hwnd,
+                WM_NCLBUTTONDOWN,
+                HTMAXBUTTON as WPARAM,
+                (20 << 16) | 92,
+            );
+            assert!(maximize_pressed());
+            SendMessageW(hwnd, WM_NCMOUSELEAVE, 0, 0);
+            SendMessageW(hwnd, WM_LBUTTONUP, 0, (y << 16) | 92);
+            assert!(!maximize_pressed());
+            assert_eq!(COMMAND.swap(0, Ordering::Relaxed), command);
+        }
+        RemoveWindowSubclass(hwnd, Some(record_command), 1);
+        set_caption_button_size(0.0, 0.0);
 
         // 同一窗口完整移动一次，中间不重绘，松手后仍能识别这次暂停。
         let (movement, _) = move_state();

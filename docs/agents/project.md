@@ -98,7 +98,7 @@ PadNorm/
 │   │   └── tests/src/devices_test.rs  虚拟手柄事件和采样验证
 │   ├── padnorm-platform/               按 Cargo 编译目标选择设备、窗口、目录通知、输入及子进程操作
 │   │   ├── build.rs                   按目标系统将桌面和 uinput 能力传递给核心构建入口
-│   │   ├── src/                       统一手柄接管、采样分派、系统服务、目录通知和平台回退
+│   │   ├── src/                       统一手柄接管、采样分派、系统服务、目录通知和平台回退，window.rs 导出窗口操作并提供各平台的标题栏按钮样式
 │   │   └── tests/src/gamepad_test.rs  设备清单变更和连接身份校验
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
 │   │   ├── build.rs                   检查 Linux 后端支持的架构
@@ -107,7 +107,7 @@ PadNorm/
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
-│   │   ├── src/                        桌面进程重启、渲染适配器兼容性判断、原生窗口图标、边框、移动与缩放状态、最小化及系统前台状态查询、弹窗、默认浏览器跳转、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
+│   │   ├── src/                        桌面进程重启、渲染适配器兼容性判断、原生窗口图标、边框、贴靠布局命中与最大化按钮的鼠标捕获、移动与缩放状态、最小化及系统前台状态查询、弹窗、默认浏览器跳转、文件选择及监视、文件系统与 LuaJIT UTF-8 路径、系统语言、子进程与设备平台实现
 │   │   └── tests/src/                  对应原生模块的单元测试，test-support 提供主包测试所需的文件共享保护、目录链接和进程退出探测
 │   ├── padnorm-viiper/                 VIIPER C ABI、USB/IP 服务、虚拟端点与反馈
 │   │   ├── build.rs                   通过 padnorm-build 启动构建脚本并部署 Windows/Linux VIIPER 原生运行库
@@ -409,10 +409,10 @@ crates/padnorm-gui/
 │   │   │           ├── info.svg             从Pen导出的详情提示图标
 │   │   │           ├── shield-alert.svg     从Pen导出的第三方仓库提示图标
 │   │   │           └── shield-check.svg     从Pen导出的官方来源标记图标
-│   │   ├── titlebar/                   自定义顶栏与Windows原生标题按钮
+│   │   ├── titlebar/                   应用导航与平台提供的窗口按钮
 │   │   │   ├── mod.rs                  标题栏模块声明与导出
-│   │   │   ├── state.rs               窗口事件、等待主题与 Windows 首轮重绘后显示并激活、原生按钮测量
-│   │   │   └── view.rs                左栏显隐、后退与前进按钮、拖动与双击入口、系统按钮占位
+│   │   │   ├── state.rs               窗口事件、等待主题与 Windows 首轮重绘后显示并激活、最大化状态、按钮悬停动画和贴靠区域同步
+│   │   │   └── view.rs                左栏显隐、后退与前进按钮、拖动与双击入口、随行高伸展的窗口按钮
 │   │   └── theme.rs                    维护当前主题会话、订阅、身份和内容版本，提供界面控件尺寸和间距，统一应用配色、圆角、动效和字体，优先使用用户选择的已安装字体，转换为 Iced 控件及 SVG 样式
 │   └── lib.rs                         声明素材与界面模块，导出由平台选择的启动入口
 └── tests/src/                          镜像前端源码目录，单元测试经 #[path] 挂载
@@ -420,7 +420,7 @@ crates/padnorm-gui/
         ├── mod_test.rs                        通过公开配置和快照入口准备默认映射，收集测试事件
         ├── assets/logo/recessed_test.rs       浅色凹印标志的缩放暗边与对比度
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
-        ├── window_test.rs                     最小宽度单行控件、侧栏显隐、页面前进后退与窗口尺寸恢复、主题就绪和窗口打开顺序、区分主题切换与连续刷新、配置热加载与布局写回
+        ├── window_test.rs                     最小宽度单行控件、标题栏布局、侧栏显隐、页面前进后退与窗口尺寸恢复、主题就绪和窗口打开顺序、区分主题切换与连续刷新、配置热加载与布局写回
         ├── task_test.rs                       有界队列背压下的后台进度与完成消息顺序
         ├── pages/
         │   ├── left_test.rs                   设备选择、调试预览与电量渲染

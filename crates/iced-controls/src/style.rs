@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use std::sync::PoisonError;
 use std::time::Duration;
 
+pub use iced::Animation;
 pub use iced::Border;
 pub use iced::Color;
 pub use iced::Font;
