@@ -67,6 +67,7 @@ use serde::Deserialize;
 use super::super::Message;
 use super::super::Selection;
 use super::icons::target_icon;
+use super::positions::BUTTON_INSET;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
@@ -468,40 +469,39 @@ impl Layout {
         }
         let offset = Point::new((size.width - self.size.width * scale) / 2.0, offset_y);
         let center = offset + (self.image.center() - Point::ORIGIN) * scale;
-        let min_room = self.image.size() * (min_scale * 0.5);
-        let extra = scale - 1.0;
         let mut image_scale = scale;
         let mut targets = self.targets.clone();
-        // 先使用外围留白，保证可见轮廓与各组按钮内沿的间距，外发光不计入。
+        // 四边共用显示内距。紧凑画布先收缩外围留白，再缩小手柄，给引线保留空间。
+        let canvas = self.size * scale;
         for target in &mut targets {
             let bounds = &mut target.button;
-            let (room, extent) = match target.side {
-                Side::Left => {
-                    bounds.x = (offset.x + bounds.x)
-                        .min(center.x - min_room.width - GAP - bounds.width)
-                        .max(0.0);
-                    (center.x - bounds.x - bounds.width, self.image.width)
-                }
-                Side::Right => {
-                    bounds.x = (offset.x + bounds.x + self.size.width * extra)
-                        .max(center.x + min_room.width + GAP)
-                        .min((size.width - bounds.width).max(0.0));
-                    (bounds.x - center.x, self.image.width)
-                }
-                Side::Top => {
-                    bounds.y = (offset.y + bounds.y)
-                        .min(center.y - min_room.height - GAP - bounds.height)
-                        .max(0.0);
-                    (center.y - bounds.y - bounds.height, self.image.height)
-                }
-                Side::Bottom => {
-                    bounds.y = (offset.y + bounds.y + self.size.height * extra)
-                        .max(center.y + min_room.height + GAP)
-                        .min((size.height - bounds.height).max(0.0));
-                    (bounds.y - center.y, self.image.height)
-                }
+            let (available, span, image, thickness) = match target.side {
+                Side::Left => (center.x, canvas.width, self.image.width, bounds.width),
+                Side::Right => (
+                    size.width - center.x,
+                    canvas.width,
+                    self.image.width,
+                    bounds.width,
+                ),
+                Side::Top => (center.y, canvas.height, self.image.height, bounds.height),
+                Side::Bottom => (
+                    size.height - center.y,
+                    canvas.height,
+                    self.image.height,
+                    bounds.height,
+                ),
             };
-            image_scale = image_scale.min(2.0 * (room - GAP).max(0.0) / extent);
+            let room = (available - thickness - GAP).max(0.0);
+            let desired = (span - 2.0 * (BUTTON_INSET + thickness + GAP)) / image;
+            let projected = desired.max(min_scale).min(2.0 * room / image);
+            image_scale = image_scale.min(projected);
+            let inset = (room - image * projected * 0.5).max(0.0);
+            match target.side {
+                Side::Left => bounds.x = inset,
+                Side::Right => bounds.x = (size.width - bounds.width - inset).max(0.0),
+                Side::Top => bounds.y = inset,
+                Side::Bottom => bounds.y = (size.height - bounds.height - inset).max(0.0),
+            }
         }
 
         // 组内中心距与手柄共用缩放比例，紧凑布局下保留按钮防重叠下限。

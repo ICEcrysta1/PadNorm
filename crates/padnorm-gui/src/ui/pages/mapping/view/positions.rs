@@ -15,6 +15,7 @@ use crate::ui::app::theme::MAPPING_BUTTON_SIZE;
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const BUTTON_PITCH: f32 = 50.0;
 const BUTTON: Size = Size::new(MAPPING_BUTTON_SIZE, MAPPING_BUTTON_SIZE);
+pub(super) const BUTTON_INSET: f32 = 12.0;
 pub(super) const BUTTON_ROW_HEIGHT: f32 = BUTTON.height + 2.0;
 
 #[derive(Deserialize)]
@@ -57,8 +58,8 @@ impl Groups {
                 let y = 10.0 + offset;
                 let position = match side {
                     Side::Top => Point::new(x, 0.0),
-                    Side::Left => Point::new(16.0, y),
-                    Side::Right => Point::new(CANVAS.width - BUTTON.width - 16.0, y),
+                    Side::Left => Point::new(BUTTON_INSET, y),
+                    Side::Right => Point::new(CANVAS.width - BUTTON.width - BUTTON_INSET, y),
                     Side::Bottom => Point::new(x, CANVAS.height - BUTTON_ROW_HEIGHT),
                 };
                 if positions[control]

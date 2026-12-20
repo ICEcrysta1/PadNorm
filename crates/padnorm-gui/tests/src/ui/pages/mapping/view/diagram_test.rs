@@ -884,7 +884,10 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                     .any(|(other, shape)| other != region && shape.contains(center))
             );
         }
-        for size in SIZES {
+        for size in SIZES
+            .into_iter()
+            .chain([Size::new(468.0, 576.0), Size::new(1058.0, 651.0)])
+        {
             let layout = builtin.routed_layout(size);
             let Layout { image, targets, .. } = layout.as_ref();
             assert!(image.y > 0.0 && (image.center_y() - size.height / 2.0).abs() < 0.001);
@@ -893,12 +896,29 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                 Selection::available(device.input_capabilities(), split).count()
             );
             for (index, target) in targets.iter().enumerate() {
-                assert!(
-                    target.button.x >= 0.0 && target.button.x + target.button.width <= size.width
-                );
-                assert!(
-                    target.button.y >= 0.0 && target.button.y + target.button.height <= size.height
-                );
+                let button = target.button;
+                assert!(button.x >= 0.0 && button.x + button.width <= size.width);
+                assert!(button.y >= 0.0 && button.y + button.height <= size.height);
+                if size.width >= CANVAS.width && size.height >= CANVAS.height {
+                    let fit = (size.width / CANVAS.width).min(size.height / CANVAS.height);
+                    let (inset, extra) = match target.side {
+                        Side::Top => (button.y, size.height - CANVAS.height * fit),
+                        Side::Bottom => (
+                            size.height - button.y - button.height,
+                            size.height - CANVAS.height * fit,
+                        ),
+                        Side::Left => (button.x, size.width - CANVAS.width * fit),
+                        Side::Right => (
+                            size.width - button.x - button.width,
+                            size.width - CANVAS.width * fit,
+                        ),
+                    };
+                    assert!(
+                        (inset - extra / 2.0 - 12.0).abs() < 0.001,
+                        "{} {size:?}: {button:?}",
+                        device.id
+                    );
+                }
                 for other in &targets[index + 1..] {
                     assert!(
                         target
@@ -1694,12 +1714,20 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             {
                 // 这里位于选中外圈描边的内半部，旧顺序会被绿色的普通轴引线覆盖。
                 let (seam, _) = along(-0.4);
-                let x = (seam.x * dpi).floor() as usize;
-                let y = (seam.y * dpi).floor() as usize;
-                let pixel = &pixels[(y * physical.width as usize + x) * 4..][..4];
+                // 缩放后接缝通常落在像素之间，按相邻像素中心插值，避免取到描边内沿。
+                let x = seam.x * dpi - 0.5;
+                let y = seam.y * dpi - 0.5;
+                let [top, bottom] = [y as usize, y as usize + 1].map(|row| {
+                    let [left, right] = [x as usize, x as usize + 1].map(|col| {
+                        let i = (row * physical.width as usize + col) * 4;
+                        f32::from(pixels[i]) - f32::from(pixels[i + 1])
+                    });
+                    left + (right - left) * x.fract()
+                });
+                let contrast = top + (bottom - top) * y.fract();
                 assert!(
-                    pixel[0] > pixel[1].saturating_add(40),
-                    "R3 接缝处被普通轴引线覆盖：{pixel:?}"
+                    contrast > 40.0,
+                    "R3 接缝处被普通轴引线覆盖，红绿差值 {contrast}"
                 );
             }
             let samples: Vec<_> = (-5..=8)
