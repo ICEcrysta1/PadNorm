@@ -471,7 +471,7 @@ impl Layout {
         let center = offset + (self.image.center() - Point::ORIGIN) * scale;
         let mut image_scale = scale;
         let mut targets = self.targets.clone();
-        // 四边共用显示内距。紧凑画布先收缩外围留白，再缩小手柄，给引线保留空间。
+        // 顶部间距由图层栏提供，画布只在左右和底部留白。
         let canvas = self.size * scale;
         for target in &mut targets {
             let bounds = &mut target.button;
@@ -492,7 +492,11 @@ impl Layout {
                 ),
             };
             let room = (available - thickness - GAP).max(0.0);
-            let desired = (span - 2.0 * (theme::PANEL_PADDING + thickness + GAP)) / image;
+            let padding = match target.side {
+                Side::Top => 0.0,
+                Side::Left | Side::Right | Side::Bottom => theme::PANEL_PADDING,
+            };
+            let desired = (span - 2.0 * (padding + thickness + GAP)) / image;
             let projected = desired.max(min_scale).min(2.0 * room / image);
             image_scale = image_scale.min(projected);
             let inset = (room - image * projected * 0.5).max(0.0);

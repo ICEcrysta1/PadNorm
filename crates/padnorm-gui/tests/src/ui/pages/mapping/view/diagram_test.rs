@@ -606,20 +606,22 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                 assert!(button.y >= 0.0 && button.y + button.height <= size.height);
                 if size.width >= CANVAS.width && size.height >= CANVAS.height {
                     let fit = (size.width / CANVAS.width).min(size.height / CANVAS.height);
-                    let (inset, extra) = match target.side {
-                        Side::Top => (button.y, size.height - CANVAS.height * fit),
+                    let (inset, extra, padding) = match target.side {
+                        Side::Top => (button.y, size.height - CANVAS.height * fit, 0.0),
                         Side::Bottom => (
                             size.height - button.y - button.height,
                             size.height - CANVAS.height * fit,
+                            16.0,
                         ),
-                        Side::Left => (button.x, size.width - CANVAS.width * fit),
+                        Side::Left => (button.x, size.width - CANVAS.width * fit, 16.0),
                         Side::Right => (
                             size.width - button.x - button.width,
                             size.width - CANVAS.width * fit,
+                            16.0,
                         ),
                     };
                     assert!(
-                        (inset - extra / 2.0 - 16.0).abs() < 0.001,
+                        (inset - extra / 2.0 - padding).abs() < 0.001,
                         "{} {size:?}: {button:?}",
                         device.id
                     );
