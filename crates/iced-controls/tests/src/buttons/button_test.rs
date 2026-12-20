@@ -45,26 +45,28 @@ fn icon_buttons_use_their_own_border_and_hover_colors() {
         text_primary: Color::WHITE,
         ..ControlStyle::default()
     };
-    for status in [Status::Active, Status::Pressed, Status::Disabled] {
+    for status in [Status::Active, Status::Disabled] {
         let style = compact_style(palette, 24.0, status);
         assert_eq!(style.background, None);
         assert_eq!(style.border.width, 0.0);
         assert_eq!(style.text_color, palette.secondary);
     }
-    let hover = compact_style(palette, 24.0, Status::Hovered);
-    assert_eq!(hover.background, Some(palette.control.into()));
-    assert_eq!(hover.border.width, 0.0);
-    assert_eq!(hover.border.radius, Radius::new(12.0));
-    assert_eq!(hover.text_color, palette.text_primary);
-
     let active = style(palette, Tone::Icon, Status::Active);
     assert_eq!(active.background, None);
     assert_eq!(active.border.width, palette.dimensions.outline_width);
     assert_eq!(active.text_color, palette.secondary);
-    let hovered = style(palette, Tone::Icon, Status::Hovered);
-    assert_eq!(hovered.background, Some(palette.control.into()));
-    assert_eq!(hovered.border.width, 0.0);
-    assert_eq!(hovered.text_color, palette.text_bright);
+    for status in [Status::Hovered, Status::Pressed] {
+        let compact = compact_style(palette, 24.0, status);
+        assert_eq!(compact.background, Some(palette.control.into()));
+        assert_eq!(compact.border.width, 0.0);
+        assert_eq!(compact.border.radius, Radius::new(12.0));
+        assert_eq!(compact.text_color, palette.text_primary);
+
+        let icon = style(palette, Tone::Icon, status);
+        assert_eq!(icon.background, Some(palette.control.into()));
+        assert_eq!(icon.border.width, 0.0);
+        assert_eq!(icon.text_color, palette.text_bright);
+    }
 }
 
 #[test]

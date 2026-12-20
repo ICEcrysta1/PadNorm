@@ -137,7 +137,7 @@ where
                     palette.text_bright
                 },
                 border: Border {
-                    color: if status == button::Status::Hovered {
+                    color: if button::highlighted(status) {
                         palette.outline
                     } else {
                         palette.control_outline
@@ -177,7 +177,7 @@ fn option_style(
 ) -> button::Style {
     button::Style {
         background: Some(
-            if is_selected || matches!(status, button::Status::Hovered | button::Status::Pressed) {
+            if is_selected || button::highlighted(status) {
                 palette.control
             } else {
                 Color::TRANSPARENT

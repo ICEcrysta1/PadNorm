@@ -51,6 +51,7 @@ impl Catalog {
             .control_height;
         let reordering = self.operation.active() == Some(&OperationKind::Reorder);
         let enabled = !dirty && self.profile_edit.is_none();
+        let sortable = enabled && !self.busy() && catalog.profiles.len() > pinned + 1;
         let content = collapsible(
             palette,
             message::profile_list_title(),
@@ -85,8 +86,13 @@ impl Catalog {
                     )
                     .width(Fill)
                     .height(row_height)
-                    .padding(Padding::new(SIDEBAR_NAV_PADDING).right(0))
-                    .on_press_maybe((enabled && !active).then(|| Message::Activate(name.clone())));
+                    .padding(Padding::new(SIDEBAR_NAV_PADDING).right(0));
+                    // 可排序的名称区域需要等松手才能区分单击与拖动。
+                    let entry: Element<'_, Message> = match (enabled && !active, sortable) {
+                        (false, _) => entry.into(),
+                        (true, true) => entry.on_release(Message::Activate(name.clone())).into(),
+                        (true, false) => entry.on_press(Message::Activate(name.clone())).into(),
+                    };
                     let item = row![
                         entry,
                         menu::view(palette, name, enabled, catalog.profiles.len() > 1)
@@ -103,7 +109,7 @@ impl Catalog {
                 });
                 let drag = if reordering {
                     iced_controls::reorder::ReorderDrag::Saving
-                } else if enabled && !self.busy() && catalog.profiles.len() > pinned + 1 {
+                } else if sortable {
                     iced_controls::reorder::ReorderDrag::Enabled {
                         pinned,
                         on_drop: |(device, source): &(&'static str, String), (_, target)| {

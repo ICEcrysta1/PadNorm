@@ -99,7 +99,7 @@ fn item_style(
     border: Border,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
-        let highlighted = selected || status == button::Status::Hovered;
+        let highlighted = selected || button::highlighted(status);
         button::Style {
             background: highlighted.then_some(palette.control.into()),
             text_color: if highlighted {

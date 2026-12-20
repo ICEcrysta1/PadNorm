@@ -40,7 +40,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let palette = palette.into();
     let dimensions = palette.dimensions;
     let padding = dimensions.toggle_padding;
-    // 原生按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
+    // 按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
     let progress = Rc::new(Cell::new(f32::from(value)));
     let thumb = Thumb {
         value,
@@ -63,12 +63,12 @@ pub fn view<'a, Message: Clone + 'a>(
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let t = progress.get();
-            let background = match status {
-                button::Status::Disabled => palette.control.scale_alpha(0.45),
-                button::Status::Hovered => mix(palette.outline, palette.blue, t),
-                button::Status::Active | button::Status::Pressed => {
-                    mix(palette.control, palette.accent_emphasis, t)
-                }
+            let background = if status == button::Status::Disabled {
+                palette.control.scale_alpha(0.45)
+            } else if button::highlighted(status) {
+                mix(palette.outline, palette.blue, t)
+            } else {
+                mix(palette.control, palette.accent_emphasis, t)
             };
             button::Style {
                 background: Some(background.into()),

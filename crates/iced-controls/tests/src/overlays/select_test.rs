@@ -281,11 +281,20 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
         Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
     ];
-    for event in &click {
-        assert!(view.update(&renderer, event.clone(), trigger).0.is_empty());
-    }
+    assert_eq!(
+        view.update(&renderer, click[0].clone(), trigger),
+        (vec![], true)
+    );
+    assert!(
+        view.overlay(&renderer).is_some(),
+        "按下触发器应立即打开下拉"
+    );
+    assert_eq!(
+        view.update(&renderer, click[1].clone(), trigger),
+        (vec![], false)
+    );
     {
-        let mut overlay = view.overlay(&renderer).expect("点击触发器应打开下拉");
+        let mut overlay = view.overlay(&renderer).expect("松开触发器应保持下拉展开");
         let menu = overlay.as_overlay_mut();
         // 给菜单留 55px，三条 20px 的选项会触发滚动条。
         let node = menu.layout(&renderer, Size::new(size.width, 105.0));
@@ -413,17 +422,22 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         assert_eq!(pixel(&pixels, thumb_start + 2, bottom), 255);
 
         let last_option = Point::new(row.center().x, viewport.y + viewport.height - 8.0);
+        assert!(messages.is_empty(), "拖动滚动条不应选中菜单项");
         for event in &click {
+            let mut shell = Shell::new(&mut messages);
             menu.update(
                 event,
                 Layout::new(&node),
                 mouse::Cursor::Available(last_option),
                 &renderer,
                 &mut clipboard::Null,
-                &mut Shell::new(&mut messages),
+                &mut shell,
             );
+            if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))) {
+                assert!(shell.is_event_captured());
+            }
+            assert_eq!(messages, [30], "按下选项即提交一次，松开不重复提交");
         }
-        assert_eq!(messages, [30]);
         frame(menu, &renderer, opened + duration);
         frame(menu, &renderer, opened + duration * 2);
     }

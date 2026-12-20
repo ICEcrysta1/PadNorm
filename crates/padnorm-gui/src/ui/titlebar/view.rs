@@ -118,7 +118,7 @@ impl Titlebar {
                         ..button::Style::default()
                     }
                 })
-                .on_press(action);
+                .on_release(action);
                 let area = mouse_area(button)
                     .on_enter(on_window(Message::Hover(index, true)))
                     .on_exit(on_window(Message::Hover(index, false)));

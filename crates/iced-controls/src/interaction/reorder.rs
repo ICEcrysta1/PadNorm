@@ -31,7 +31,7 @@ const LEFT_RELEASED: Event = Event::Mouse(mouse::Event::ButtonReleased(mouse::Bu
 
 pub enum ReorderDrag<Key, Message> {
     Disabled,
-    /// 固定前 `pinned` 行，其余行可从第一个子控件开始拖动，松手时提交。
+    /// 固定前 `pinned` 行，其余行从行容器内的首个控件开始拖动，松手时提交。
     Enabled {
         pinned: usize,
         on_drop: fn(&Key, &Key) -> Message,
@@ -90,6 +90,8 @@ impl<Key: Eq, Message> ReorderColumn<'_, Key, Message> {
             .skip(pinned)
             .find_map(|(key, row)| {
                 row.children()
+                    .next()?
+                    .children()
                     .next()
                     .filter(|entry| cursor.is_over(entry.bounds()))?;
                 Some(key)
