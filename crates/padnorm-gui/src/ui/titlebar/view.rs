@@ -12,7 +12,6 @@ use iced_controls::layout::Padding;
 use iced_controls::layout::Pixels;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::container;
-use iced_controls::layout::pin;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::layout::stack;
@@ -39,10 +38,13 @@ impl Titlebar {
         let control = |icon: Element<'a, M>, action| {
             button::compact(palette, icon, 24.0).on_press_maybe(action)
         };
-        let icon = |data| operation_icon(data, 14, None);
+        let icon = |data| operation_icon(data, theme::ICON_SIZE, None);
         let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, None)
             .horizontal_arrow(sidebar_progress);
-        let sidebar = stack![icon(navigation::PANEL_LEFT), pin(arrow).x(6).y(4)];
+        let sidebar = stack![
+            icon(navigation::PANEL_LEFT),
+            container(arrow).center(Fill).padding(Padding::ZERO.left(4)),
+        ];
         let drag = mouse_area(space().width(Fill).height(Fill))
             .on_press(on_window(Message::Drag))
             .on_double_click(on_window(Message::Maximize));

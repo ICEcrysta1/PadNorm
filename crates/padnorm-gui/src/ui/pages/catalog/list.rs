@@ -23,6 +23,7 @@ use super::menu;
 use super::profile_name;
 use crate::assets::navigation;
 use crate::assets::status;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 
@@ -146,5 +147,5 @@ fn profile_icon(palette: Palette, active: bool) -> graphics::Graphic {
     } else {
         (navigation::FILE, palette.secondary)
     };
-    graphics::operation_icon(icon, 16, color)
+    graphics::operation_icon(icon, ICON_SIZE, color)
 }

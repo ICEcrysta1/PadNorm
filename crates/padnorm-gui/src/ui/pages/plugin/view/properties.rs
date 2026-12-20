@@ -24,11 +24,12 @@ use super::super::Page;
 use crate::assets::action;
 use crate::assets::status;
 use crate::ui::app::localized_text;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
+use crate::ui::workspace::action_button;
 use crate::ui::workspace::plugin_form;
-use crate::ui::workspace::property_action;
 
 impl Page {
     fn configuration_view<'a>(
@@ -140,7 +141,7 @@ impl Page {
             for text in hints {
                 state = state.push(
                     row![
-                        operation_icon(status::CIRCLE_CHECK, 14, palette.success_outline),
+                        operation_icon(status::CIRCLE_CHECK, ICON_SIZE, palette.success_outline),
                         control_text::label(palette, text).color(palette.success_text)
                     ]
                     .spacing(8)
@@ -190,7 +191,7 @@ impl Page {
                     .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(status::CIRCLE_X, 14, palette.danger),
+                    operation_icon(status::CIRCLE_X, ICON_SIZE, palette.danger),
                     control_text::caption(palette, text)
                         .color(palette.danger_text)
                         .width(Fill),
@@ -217,11 +218,12 @@ impl Page {
                 configuration,
             ));
         }
-        let uninstall = property_action(
+        let uninstall = action_button(
             palette,
             action::TRASH,
             message::plugin_uninstall(),
             button::Tone::WarningOutline,
+            Fill,
         )
         .on_press(Message::Uninstall(entry.directory.clone()));
         let mut footer = column![uninstall].spacing(8).width(Fill);
@@ -285,11 +287,12 @@ impl Page {
         .spacing(SECTION_SPACING)
         .width(Fill);
         // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
-        let footer = property_action(
+        let footer = action_button(
             palette,
             action::DOWNLOAD,
             message::plugin_install(),
             button::Tone::Success,
+            Fill,
         )
         .on_press_with(move || Message::Download(Box::new(plugin.clone())));
         control_layout::property_panel(

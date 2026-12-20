@@ -178,7 +178,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert!(
                 text.1
                     .iter()
-                    .any(|area| area.width == 384.0 && area.height == 30.0 && area.y == 9.0)
+                    .any(|area| area.width == 384.0 && area.height == 32.0 && area.y == 8.0)
             );
         }
         if page == Some(pages::Page::Plugin) {
@@ -272,6 +272,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .unwrap()
                 .1;
             assert!(repositories.y < mapping.y && mapping.y < other.y);
+            // 官方徽标和添加按钮按译文取宽，共用 16px 图标、8px 图文间距和内距。
+            for name in [message::ui_official(), message::ui_add()] {
+                let (_, label) = text.0.iter().find(|(value, _)| value == name).unwrap();
+                assert!(
+                    text.1.iter().any(|area| {
+                        area.height == 32.0
+                            && area.center_y() == label.center_y()
+                            && area.x + 8.0 + 16.0 + 8.0 == label.x
+                            && area.x + area.width == size.width - 16.0
+                    }),
+                    "{name}: {label:?}"
+                );
+            }
             let language_label = text
                 .0
                 .iter()
@@ -480,6 +493,17 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     assert_eq!(node.children()[0].size().height, 40.0);
     assert_eq!(node.children()[1].bounds().y, 40.0);
     let row = &node.children()[0].children()[0];
+    let navigation = Layout::new(row).child(0);
+    for button in navigation.children() {
+        let icon = button.child(0).child(0).bounds();
+        assert_eq!(button.bounds().size(), Size::new(24.0, 24.0));
+        assert_eq!(icon.size(), Size::new(16.0, 16.0));
+        assert_eq!(icon.center(), button.bounds().center());
+    }
+    let sidebar = navigation.child(0).child(0).child(0);
+    let arrow = sidebar.child(1).child(0).bounds();
+    assert_eq!(arrow.center_y(), sidebar.bounds().center_y());
+    assert_eq!(arrow.center_x(), sidebar.bounds().center_x() + 2.0);
     if let Some(buttons) = padnorm_platform::window::caption_buttons(theme::installed_font_family) {
         assert_eq!(row.children().len(), 5);
         let mut actions = Vec::new();

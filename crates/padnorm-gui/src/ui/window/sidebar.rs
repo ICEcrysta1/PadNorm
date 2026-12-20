@@ -50,7 +50,6 @@ use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 use crate::ui::pages::Page;
 
-const SIDEBAR_ICON_SIZE: u32 = 16;
 const BATTERY_ICON_SIZE: u32 = 17;
 static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
@@ -708,7 +707,7 @@ fn navigation_icon(page: Page) -> graphics::Graphic {
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
-    graphics::operation_icon(data, SIDEBAR_ICON_SIZE, None)
+    graphics::operation_icon(data, theme::ICON_SIZE, None)
 }
 
 #[cfg(test)]

@@ -69,9 +69,9 @@ use crate::ui::app::localized_text;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
+use crate::ui::workspace::action_button;
 use crate::ui::workspace::plugin_form;
 use crate::ui::workspace::plugin_form::ButtonIcons;
-use crate::ui::workspace::property_action;
 use crate::ui::workspace::property_row;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
@@ -296,8 +296,14 @@ pub(super) fn view<'a>(
         }
     }
 
-    let footer = property_action(palette, action::ROTATE_CCW, reset, button::Tone::Outline)
-        .on_press(Message::ResetSelected);
+    let footer = action_button(
+        palette,
+        action::ROTATE_CCW,
+        reset,
+        button::Tone::Outline,
+        Fill,
+    )
+    .on_press(Message::ResetSelected);
 
     control_layout::property_panel(
         palette,

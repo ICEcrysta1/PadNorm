@@ -8,7 +8,9 @@ use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Length;
 use iced_controls::layout::Padding;
+use iced_controls::layout::Shrink;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::divider;
@@ -20,6 +22,7 @@ use iced_controls::text as control_text;
 use padnorm_i18n::message;
 
 use crate::assets::action;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 
@@ -52,10 +55,12 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     detail: Option<String>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
+    let padding = Style::from(palette).dimensions.input_padding;
     let input = input::view(palette, placeholder, value)
         .on_input(on_input)
-        .padding(Padding::new(8.0).left(30.0));
-    let icon = container(operation_icon(action::SEARCH, 14, palette.secondary)).padding(8);
+        .padding(padding.left(padding.left * 2.0 + ICON_SIZE as f32));
+    let icon = container(operation_icon(action::SEARCH, ICON_SIZE, palette.secondary))
+        .padding(padding.left);
     let field = container(stack![input, icon]).width(384);
     let status = detail.map(|text| {
         container(
@@ -104,7 +109,7 @@ pub(in crate::ui) fn compact_action<'a, M: Clone + 'a>(
     icon: &'static [u8],
     message: Option<M>,
 ) -> Element<'a, M> {
-    button::compact(palette, operation_icon(icon, 14, None), 24.0)
+    button::compact(palette, operation_icon(icon, ICON_SIZE, None), 24.0)
         .on_press_maybe(message)
         .into()
 }
@@ -119,20 +124,22 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     row![
         compact_action(palette, action::UNDO, undo),
         compact_action(palette, action::REDO, redo),
-        header_action(
+        action_button(
             palette,
             action::ROTATE_CCW,
             message::ui_reload(),
             button::Tone::Standard,
-            reload
-        ),
-        header_action(
+            Shrink
+        )
+        .on_press_maybe(reload),
+        action_button(
             palette,
             action::CHECK,
             message::ui_save_apply(),
             button::Tone::Success,
-            save
-        ),
+            Shrink
+        )
+        .on_press_maybe(save),
     ]
     .spacing(8)
     .align_y(Center)
@@ -164,46 +171,27 @@ pub(in crate::ui) fn property_row<'a, M: 'a>(
         .into()
 }
 
-pub(in crate::ui) fn header_action<'a, M: Clone + 'a>(
+pub(in crate::ui) fn action_button<'a, M: 'a>(
     palette: Palette,
     icon: &'static [u8],
     title: &'a str,
     tone: button::Tone,
-    message: Option<M>,
-) -> button::Button<'a, M> {
-    button::view(
-        palette,
-        row![
-            operation_icon(icon, 14, None),
-            control_text::label(palette, title).color_maybe(None::<Color>),
-        ]
-        .spacing(9)
-        .align_y(Center),
-        tone,
-    )
-    .on_press_maybe(message)
-}
-
-pub(in crate::ui) fn property_action<'a, M: 'a>(
-    palette: Palette,
-    icon: &'static [u8],
-    title: &'a str,
-    tone: button::Tone,
+    width: Length,
 ) -> button::Button<'a, M> {
     button::view(
         palette,
         container(
             row![
-                operation_icon(icon, 16, None),
+                operation_icon(icon, ICON_SIZE, None),
                 control_text::label(palette, title).color_maybe(None::<Color>),
             ]
             .spacing(8)
             .align_y(Center),
         )
-        .center_x(Fill),
+        .center_x(width),
         tone,
     )
-    .width(Fill)
+    .width(width)
     .padding(8)
 }
 
@@ -215,5 +203,9 @@ pub(in crate::ui) fn icon_action<'a, M: 'a>(
         radius: 8.into(),
         ..palette.into()
     };
-    button::view(style, operation_icon(icon, 18, None), button::Tone::Icon).padding(8)
+    button::view(
+        style,
+        operation_icon(icon, ICON_SIZE, None),
+        button::Tone::Icon,
+    )
 }

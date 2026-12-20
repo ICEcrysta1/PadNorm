@@ -29,6 +29,7 @@ use super::list::Entry;
 use super::list::Origin;
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::icon_action;
@@ -202,7 +203,11 @@ fn sort_menu(palette: Palette, current: SortOrder) -> Element<'static, Message> 
     popup::panel(
         palette,
         row![
-            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.secondary),
+            operation_icon(
+                navigation::ARROW_DOWN_WIDE_NARROW,
+                ICON_SIZE,
+                palette.secondary
+            ),
             label(palette, padnorm_i18n::display::sort_label(current.label()))
                 .color(palette.secondary),
         ]

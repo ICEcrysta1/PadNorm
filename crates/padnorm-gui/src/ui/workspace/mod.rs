@@ -6,11 +6,10 @@ pub(super) mod plugin_form;
 mod view;
 
 pub(super) use controls::PROPERTY_INDENT;
+pub(super) use controls::action_button;
 pub(super) use controls::compact_action;
 pub(super) use controls::header;
-pub(super) use controls::header_action;
 pub(super) use controls::icon_action;
-pub(super) use controls::property_action;
 pub(super) use controls::property_row;
 pub(super) use controls::save_actions;
 pub(super) use controls::search_header;

@@ -20,6 +20,7 @@ use super::Message;
 use super::state::Action;
 use crate::assets::action;
 use crate::assets::navigation;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::app::theme::Palette;
 
@@ -31,7 +32,7 @@ fn item(
     danger: bool,
 ) -> Button<'static, Message> {
     let mut style = Style::from(palette);
-    let mut icon = graphics::operation_icon(data, 16, None);
+    let mut icon = graphics::operation_icon(data, ICON_SIZE, None);
     if danger && message.is_some() {
         style.text_primary = palette.danger_text;
         icon = icon.color(palette.danger);
@@ -75,7 +76,7 @@ pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> 
     };
     popup::panel(
         palette,
-        graphics::operation_icon(action::PLUS, 16, None),
+        graphics::operation_icon(action::PLUS, ICON_SIZE, None),
         8,
         enabled,
         items,
@@ -143,7 +144,7 @@ pub(super) fn view(
     };
     popup::panel(
         palette,
-        graphics::operation_icon(navigation::ELLIPSIS, 16, None),
+        graphics::operation_icon(navigation::ELLIPSIS, ICON_SIZE, None),
         8,
         enabled,
         items,
@@ -158,7 +159,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
     let check = graphics::operation_icon(
         action::CHECK,
-        16,
+        ICON_SIZE,
         can_submit.then_some(palette.success_text),
     );
     let confirm = button::view(palette, check, button::Tone::Text)
@@ -166,7 +167,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
         .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
     let cancel = button::view(
         palette,
-        graphics::operation_icon(action::X, 16, palette.danger),
+        graphics::operation_icon(action::X, ICON_SIZE, palette.danger),
         button::Tone::Text,
     )
     .padding(6)

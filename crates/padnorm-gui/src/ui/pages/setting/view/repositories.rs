@@ -6,6 +6,7 @@ use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Shrink;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::style::Border;
@@ -24,10 +25,11 @@ use super::layout::rows;
 use crate::assets::action;
 use crate::assets::status;
 use crate::ui::app::elapsed_since;
+use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::header_action;
+use crate::ui::workspace::action_button;
 use crate::ui::workspace::setting_row;
 
 pub(super) fn view<'a>(
@@ -65,13 +67,14 @@ pub(super) fn view<'a>(
         .width(300)
         .on_input(Message::Address)
         .on_submit(Message::Add);
-        let add = header_action(
+        let add = action_button(
             palette,
             action::PLUS,
             message::ui_add(),
             button::Tone::Success,
-            Some(Message::Add),
-        );
+            Shrink,
+        )
+        .on_press(Message::Add);
         items.push(setting_row(
             palette,
             title,
@@ -124,13 +127,13 @@ fn source_row(
     let actions: Element<'_, Message> = if official {
         container(
             row![
-                operation_icon(status::SHIELD_CHECK, 14, palette.text_bright),
+                operation_icon(status::SHIELD_CHECK, ICON_SIZE, palette.text_bright),
                 label(palette, message::ui_official()).color(palette.text_bright),
             ]
-            .spacing(9)
+            .spacing(8)
             .align_y(Center),
         )
-        .padding(9)
+        .padding(8)
         .style(move |_| container::Style {
             background: Some(palette.control.into()),
             border: Border::default().rounded(palette.radii.control),
