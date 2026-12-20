@@ -67,7 +67,6 @@ pub(super) fn view<'a>(
         let add = header_action(
             palette,
             action::PLUS,
-            palette.success_foreground,
             message::ui_add(),
             button::Tone::Success,
             Some(Message::Add),

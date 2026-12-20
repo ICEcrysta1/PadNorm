@@ -13,7 +13,6 @@ use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::divider;
-use iced_controls::layout::responsive;
 use iced_controls::layout::row;
 use iced_controls::layout::stack;
 use iced_controls::style::Border;
@@ -46,35 +45,27 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     title: &'a str,
     placeholder: &'a str,
     value: &'a str,
-    on_input: impl Fn(String) -> M + Copy + 'a,
+    on_input: impl Fn(String) -> M + 'a,
     detail: Option<String>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
-    let search = responsive(move |size| {
-        let input = input::view(palette, placeholder, value)
-            .on_input(on_input)
-            .padding(Padding::new(8.0).left(30.0));
-        let icon = container(operation_icon(action::SEARCH, 14, palette.text_tertiary)).padding(8);
-        let field = container(stack![input, icon]).width(size.width.min(384.0));
-        // 窄窗口优先保留搜索输入和操作按钮。
-        let status = detail.as_ref().filter(|_| size.width > 392.0).map(|text| {
-            container(
-                control_text::label(palette, text.clone())
-                    .color(palette.text)
-                    .wrapping(control_text::text::Wrapping::None),
-            )
-            .max_width(size.width - 392.0)
-            .clip(true)
-        });
-        row![field, status].align_y(Center).spacing(8).into()
+    let input = input::view(palette, placeholder, value)
+        .on_input(on_input)
+        .padding(Padding::new(8.0).left(30.0));
+    let icon = container(operation_icon(action::SEARCH, 14, palette.text_tertiary)).padding(8);
+    let field = container(stack![input, icon]).width(384);
+    let status = detail.map(|text| {
+        container(
+            control_text::label(palette, text)
+                .color(palette.text)
+                .wrapping(control_text::text::Wrapping::None),
+        )
+        .width(Fill)
+        .padding(Padding::ZERO.left(8))
+        .clip(true)
     });
-    let height = Style::from(palette).text_line_height + 16.0;
-    toolbar(
-        palette,
-        title,
-        Some(container(search).width(Fill).height(height).into()),
-        actions,
-    )
+    let search = row![field, status].width(Fill).align_y(Center);
+    toolbar(palette, title, Some(search.into()), actions)
 }
 
 fn toolbar<'a, M: 'a>(
@@ -145,7 +136,6 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
         header_action(
             palette,
             action::ROTATE_CCW,
-            palette.text_primary,
             message::ui_reload(),
             button::Tone::Standard,
             reload
@@ -153,7 +143,6 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
         header_action(
             palette,
             action::CHECK,
-            palette.success_foreground,
             message::ui_save_apply(),
             button::Tone::Success,
             save
@@ -201,7 +190,6 @@ pub(in crate::ui) fn setting_row<'a, M: 'a>(
 pub(in crate::ui) fn header_action<'a, M: Clone + 'a>(
     palette: Palette,
     icon: &'static [u8],
-    color: Color,
     title: &'a str,
     tone: button::Tone,
     message: Option<M>,
@@ -209,11 +197,7 @@ pub(in crate::ui) fn header_action<'a, M: Clone + 'a>(
     button::view(
         palette,
         row![
-            operation_icon(icon, 14, color).opacity(if message.is_some() {
-                1.0_f32
-            } else {
-                0.5_f32
-            }),
+            operation_icon(icon, 14, None),
             control_text::label(palette, title).color_maybe(None::<Color>),
         ]
         .spacing(9)
@@ -226,7 +210,6 @@ pub(in crate::ui) fn header_action<'a, M: Clone + 'a>(
 pub(in crate::ui) fn property_action<'a, M: 'a>(
     palette: Palette,
     icon: &'static [u8],
-    color: Color,
     title: &'a str,
     tone: button::Tone,
 ) -> button::Button<'a, M> {
@@ -234,7 +217,7 @@ pub(in crate::ui) fn property_action<'a, M: 'a>(
         palette,
         container(
             row![
-                operation_icon(icon, 16, color),
+                operation_icon(icon, 16, None),
                 control_text::label(palette, title).color_maybe(None::<Color>),
             ]
             .spacing(8)

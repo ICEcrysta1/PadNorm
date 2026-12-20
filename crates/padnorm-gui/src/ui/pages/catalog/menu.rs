@@ -1,4 +1,4 @@
-//! 左侧配置菜单；面板四周与按钮左右共用10px内边距。
+//! 左侧配置菜单。
 
 use iced_controls::Element;
 use iced_controls::button;
@@ -10,6 +10,8 @@ use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
+use iced_controls::style::Color;
+use iced_controls::style::Style;
 use iced_controls::text as control_text;
 use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
@@ -28,17 +30,17 @@ fn item(
     message: Option<Message>,
     danger: bool,
 ) -> Button<'static, Message> {
-    let (icon, text) = if danger {
-        (palette.danger, palette.danger_text)
-    } else {
-        (palette.text_primary, palette.text_primary)
-    };
-    let opacity = if message.is_some() { 1.0 } else { 0.5 };
+    let mut style = Style::from(palette);
+    let mut icon = graphics::operation_icon(data, 16, None);
+    if danger {
+        style.text_primary = palette.danger_text;
+        icon = icon.color(palette.danger);
+    }
     button::view(
-        palette,
+        style,
         row![
-            graphics::operation_icon(data, 16, icon.scale_alpha(opacity)),
-            control_text::label(palette, title).color(text.scale_alpha(opacity)),
+            icon,
+            control_text::label(palette, title).color_maybe(None::<Color>),
         ]
         .spacing(10)
         .align_y(iced_controls::layout::Center),
@@ -73,7 +75,7 @@ pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> 
     };
     popup::panel(
         palette,
-        graphics::operation_icon(action::PLUS, 16, palette.text),
+        graphics::operation_icon(action::PLUS, 16, None),
         8,
         enabled,
         items,
@@ -141,11 +143,7 @@ pub(super) fn view(
     };
     popup::panel(
         palette,
-        graphics::operation_icon(navigation::ELLIPSIS, 16, palette.text).opacity(if enabled {
-            1.0_f32
-        } else {
-            0.4_f32
-        }),
+        graphics::operation_icon(navigation::ELLIPSIS, 16, None),
         8,
         enabled,
         items,
@@ -158,8 +156,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
         .id("profile-name-editor")
         .on_input(Message::ProfileName)
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
-    let check = graphics::operation_icon(action::CHECK, 16, palette.success_text)
-        .opacity(if can_submit { 1.0_f32 } else { 0.4_f32 });
+    let check = graphics::operation_icon(action::CHECK, 16, None).color(palette.success_text);
     let confirm = button::view(palette, check, button::Tone::Text)
         .padding(6)
         .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));

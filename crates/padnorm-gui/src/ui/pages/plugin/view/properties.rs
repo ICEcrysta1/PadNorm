@@ -214,7 +214,6 @@ impl Page {
         let uninstall = property_action(
             palette,
             action::TRASH,
-            palette.warning_text,
             message::plugin_uninstall(),
             button::Tone::WarningOutline,
         )
@@ -283,7 +282,6 @@ impl Page {
         let footer = property_action(
             palette,
             action::DOWNLOAD,
-            palette.success_foreground,
             message::plugin_install(),
             button::Tone::Success,
         )

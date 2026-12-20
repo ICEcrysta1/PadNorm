@@ -78,6 +78,8 @@ use crate::ui::workspace::plugin_form::ButtonIcons;
 use crate::ui::workspace::property_action;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
+const TURBO_SLIDER_MAX: f64 = 1000.0;
+const SENSITIVITY_SLIDER_MAX: f64 = 2.0;
 const PARAMETER_PADDING: Padding = Padding {
     left: 8.0,
     ..Padding::ZERO
@@ -301,14 +303,8 @@ pub(super) fn view<'a>(
         }
     }
 
-    let footer = property_action(
-        palette,
-        action::ROTATE_CCW,
-        palette.text_primary,
-        reset,
-        button::Tone::Outline,
-    )
-    .on_press(Message::ResetSelected);
+    let footer = property_action(palette, action::ROTATE_CCW, reset, button::Tone::Outline)
+        .on_press(Message::ResetSelected);
 
     control_layout::property_panel(
         palette,
@@ -455,14 +451,14 @@ fn binding_fields<'a>(
                     ButtonBinding::TURBO_INTERVAL,
                     message::mapping_turbo_period(),
                     1.0,
-                    milliseconds,
+                    time_display,
                 )
-                .with_slider_max(1000.0),
+                .with_slider_max(TURBO_SLIDER_MAX),
                 NumberField::new(
                     ButtonBinding::TURBO_JITTER,
                     message::mapping_turbo_jitter(),
                     1.0,
-                    milliseconds,
+                    time_display,
                 ),
             ],
             BindingEdit::Number,
@@ -629,21 +625,21 @@ fn stick_fields<'a>(
                     StickConfig::INNER_DEADZONE,
                     message::mapping_inner_deadzone(),
                     1.0,
-                    percent
+                    percent_display
                 ),
                 NumberField::new(
                     StickConfig::OUTER_DEADZONE,
                     message::mapping_outer_deadzone(),
                     1.0,
-                    percent
+                    percent_display
                 ),
                 NumberField::new(
                     StickConfig::SENSITIVITY,
                     message::mapping_sensitivity(),
                     0.01,
-                    sensitivity
+                    |value| sensitivity_display(value, SENSITIVITY_SLIDER_MAX)
                 )
-                .with_slider_max(2.0),
+                .with_slider_max(SENSITIVITY_SLIDER_MAX),
             ],
             Message::StickNumber,
         ),
@@ -758,19 +754,19 @@ fn trigger_fields<'a>(
                     TriggerConfig::INNER_DEADZONE,
                     message::mapping_start_deadzone(),
                     1.0,
-                    percent,
+                    percent_display,
                 ),
                 NumberField::new(
                     TriggerConfig::OUTER_DEADZONE,
                     message::mapping_end_range(),
                     1.0,
-                    percent,
+                    percent_display,
                 ),
                 NumberField::new(
                     TriggerConfig::ACTUATION,
                     message::mapping_actuation(),
                     1.0,
-                    percent,
+                    percent_display,
                 ),
             ],
             Message::TriggerNumber,
@@ -882,7 +878,7 @@ fn curve_fields(
             *CURVE_STRENGTH.start() as f32..=*CURVE_STRENGTH.end() as f32,
             parameters.strength as f32,
             0.01,
-            sensitivity(parameters.strength),
+            sensitivity_display(parameters.strength, *CURVE_STRENGTH.end()),
             Some(|value| Message::Curve(CurveEdit::Strength(value))),
         );
     }
@@ -894,7 +890,10 @@ fn curve_fields(
         *CURVE_POINT_COUNT.start() as f32..=*CURVE_POINT_COUNT.end() as f32,
         points.len() as f32,
         1.0,
-        points.len().to_string(),
+        slider::Display {
+            text: points.len().to_string(),
+            width_sample: CURVE_POINT_COUNT.end().to_string(),
+        },
         Some(|value| Message::Curve(CurveEdit::PointCount(value))),
     );
     let rows = parameters
@@ -912,7 +911,7 @@ fn curve_fields(
                     0.0..=100.0,
                     value as f32,
                     0.01,
-                    percent(value),
+                    percent_display(value),
                     Some(move |value| {
                         let mut coordinates = [None; 2];
                         coordinates[axis] = Some(f64::from(value));
@@ -966,11 +965,33 @@ fn toggle_row<Message: Clone + 'static>(
     .into()
 }
 
+fn time_display(value: f64) -> slider::Display {
+    slider::Display {
+        text: milliseconds(value),
+        width_sample: milliseconds(TURBO_SLIDER_MAX),
+    }
+}
+
+fn percent_display(value: f64) -> slider::Display {
+    slider::Display {
+        text: percent(value),
+        // 百分比会去掉末尾的零，100% 比保留两位小数的值短。
+        width_sample: percent(99.99),
+    }
+}
+
+fn sensitivity_display(value: f64, maximum: f64) -> slider::Display {
+    slider::Display {
+        text: sensitivity(value),
+        width_sample: sensitivity(maximum),
+    }
+}
+
 struct NumberField<Config> {
     parameter: NumberParameter<Config>,
     label: &'static str,
     step: f32,
-    display: fn(f64) -> String,
+    display: fn(f64) -> slider::Display,
     slider_max: f64,
 }
 
@@ -979,7 +1000,7 @@ impl<Config> NumberField<Config> {
         parameter: NumberParameter<Config>,
         label: &'static str,
         step: f32,
-        display: fn(f64) -> String,
+        display: fn(f64) -> slider::Display,
     ) -> Self {
         Self {
             parameter,

@@ -109,20 +109,19 @@ struct Drag {
     outside: bool,
 }
 
-fn plot_area(bounds: Rectangle, marker_size: f32) -> Rectangle {
-    let side = (bounds.width - marker_size).max(0.0);
-    let inset = marker_size / 2.0;
-    Rectangle::new(
-        bounds.position() + Vector::new(inset, inset),
-        Size::new(side, side),
-    )
-}
-
 fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
     area.position() + Vector::new(x as f32 * area.width, (1.0 - y as f32) * area.height)
 }
 
 impl<F> Plot<F> {
+    fn plot_area(&self, bounds: Rectangle) -> Rectangle {
+        let dim = &self.palette.dimensions;
+        // 边缘控制点共用预览内距与标尺间距，绘图区不随控制点的增删变化。
+        let padding = dim.curve_padding;
+        let space = padding.left.min(padding.right).min(dim.curve_spacing);
+        bounds.shrink((dim.curve_marker_size / 2.0 - space).max(0.0))
+    }
+
     fn marker_at(&self, area: Rectangle, point: Point) -> Option<(usize, Point)> {
         let hit_radius = MARKER_HIT_RADIUS.max(self.palette.dimensions.curve_marker_size / 2.0);
         self.markers
@@ -179,11 +178,11 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         };
         let drag = tree.state.downcast_mut::<Option<Drag>>();
         let bounds = layout.bounds();
-        let area = plot_area(bounds, self.palette.dimensions.curve_marker_size);
+        let area = self.plot_area(bounds);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 *drag = cursor
-                    .position_over(bounds)
+                    .position_over(area.expand(self.palette.dimensions.curve_marker_size / 2.0))
                     .filter(|point| viewport.contains(*point))
                     .and_then(|point| {
                         let (id, center) = self.marker_at(area, point)?;
@@ -269,15 +268,10 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
     ) {
         let palette = self.palette;
         let bounds = layout.bounds();
-        let marker_size = if self.markers.is_empty() {
-            0.0
-        } else {
-            palette.dimensions.curve_marker_size
-        };
-        if bounds.width <= marker_size || !bounds.intersects(viewport) {
+        let area = self.plot_area(bounds);
+        if area.width <= 0.0 || !bounds.intersects(viewport) {
             return;
         }
-        let area = plot_area(bounds, marker_size);
         let side = area.width;
         let origin = area.position();
         let position = |point| project(area, point);
@@ -355,6 +349,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             .as_ref()
             .filter(|drag| drag.outside)
             .map(|drag| drag.id);
+        let marker_size = palette.dimensions.curve_marker_size;
         let marker_radius = marker_size / 2.0;
         for &(id, marker) in &self.markers {
             let center = position(marker);

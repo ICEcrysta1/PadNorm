@@ -77,9 +77,7 @@ pub struct Dimensions {
     pub slider_value_spacing: f32,
     pub slider_spacing: f32,
     pub number_input_padding: Padding,
-    pub number_input_min_chars: usize,
-    /// 字符宽度相对于正文字号的估算比例。
-    pub number_input_glyph_width_ratio: f32,
+    pub number_input_min_width: f32,
 
     // 面板、字段与图表。
     pub popup_padding: f32,
@@ -136,8 +134,7 @@ impl Default for Dimensions {
             slider_value_spacing: 0.0,
             slider_spacing: 0.0,
             number_input_padding: Padding::ZERO,
-            number_input_min_chars: 4,
-            number_input_glyph_width_ratio: 0.65,
+            number_input_min_width: 0.0,
             popup_padding: 0.0,
             popup_gap: 0.0,
             scrollbar_width: 4.0,

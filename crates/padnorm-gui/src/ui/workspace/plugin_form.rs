@@ -81,13 +81,27 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 let (min, max, step, value, pair_with_next) =
                     (*min, *max, *step, *value, *pair_with_next);
                 let unit = unit.clone();
+                let precision = [min, max, step]
+                    .into_iter()
+                    .map(|n| {
+                        n.to_string()
+                            .split_once('.')
+                            .map_or(0, |(_, digits)| digits.len())
+                    })
+                    .max()
+                    .unwrap_or_default();
+                let sign = if min < 0.0 { "-" } else { "" };
+                let magnitude = min.abs().max(max.abs());
                 slider::view(
                     palette,
                     heading,
                     min..=max,
                     value,
                     step,
-                    padnorm_i18n::display::with_unit(value, &unit),
+                    slider::Display {
+                        text: padnorm_i18n::display::with_unit(value, &unit),
+                        width_sample: format!("{sign}{magnitude:.precision$}{unit}"),
+                    },
                     Some(move |value| {
                         on_change(
                             index,

@@ -262,7 +262,7 @@ impl From<Palette> for Style {
                 slider_value_spacing: 12.0,
                 slider_spacing: 2.0,
                 number_input_padding: 8.into(),
-                number_input_glyph_width_ratio: 0.5,
+                number_input_min_width: 44.0,
                 indicator_inset: 3.0,
                 popup_padding: POPUP_PADDING,
                 popup_gap: 6.0,

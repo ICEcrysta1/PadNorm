@@ -474,7 +474,10 @@ mod selection {
                 0.0..=100.0,
                 50.0,
                 1.0,
-                "50".into(),
+                slider::Display {
+                    text: "50".into(),
+                    width_sample: "100".into()
+                },
                 None::<fn(f32) -> usize>,
             ),
         ]

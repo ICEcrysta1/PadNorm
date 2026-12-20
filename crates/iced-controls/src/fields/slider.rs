@@ -15,7 +15,6 @@ use iced::widget::stack;
 
 use super::number_input::number_input;
 use crate::style::Style;
-use crate::text::label;
 
 pub fn parallel<'a, Message: 'a>(
     left: Element<'a, Message>,
@@ -29,6 +28,12 @@ pub fn parallel<'a, Message: 'a>(
         .into()
 }
 
+pub struct Display {
+    pub text: String,
+    /// 包含精度及单位的排版样本，独立于当前值。
+    pub width_sample: String,
+}
+
 /// 拖动或提交数值时通知调用方。未提供消息或范围长度为零时显示只读轨道。
 pub fn view<'a, Message: Clone + 'a>(
     palette: impl Into<Style>,
@@ -36,7 +41,7 @@ pub fn view<'a, Message: Clone + 'a>(
     range: RangeInclusive<f32>,
     value: f32,
     step: f32,
-    display: String,
+    display: Display,
     on_change: Option<impl Fn(f32) -> Message + Clone + 'a>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
@@ -47,6 +52,7 @@ pub fn view<'a, Message: Clone + 'a>(
     } else {
         (range, value, on_change)
     };
+    let number = number_input(palette, value, display, range.clone(), on_change.clone());
 
     // 轨道贴齐字段底边。编辑和只读使用同一条轨道，拖动仍覆盖完整命中区。
     let opacity = if on_change.is_some() { 1.0 } else { 0.5 };
@@ -64,8 +70,8 @@ pub fn view<'a, Message: Clone + 'a>(
     )
     .width(Fill)
     .align_bottom(dimensions.slider_height);
-    let (number, track): (_, Element<'a, Message>) = if let Some(change) = on_change {
-        let slider = Slider::new(range.clone(), value, change.clone())
+    let track: Element<'a, Message> = if let Some(change) = on_change {
+        let slider = Slider::new(range, value, change)
             .step(step)
             .width(Fill)
             .height(dimensions.slider_height)
@@ -74,15 +80,9 @@ pub fn view<'a, Message: Clone + 'a>(
                 style.rail.width = 0.0;
                 style
             });
-        (
-            number_input(palette, value, display, range, change),
-            stack![rail, slider].into(),
-        )
+        stack![rail, slider].into()
     } else {
-        (
-            label(palette, display).color(palette.text_tertiary).into(),
-            rail.into(),
-        )
+        rail.into()
     };
 
     row![

@@ -18,7 +18,7 @@ fn larger_markers_stay_inside_the_curve_and_remain_clickable() {
         on_drag: None::<fn(usize, MarkerEdit)>,
     };
     let bounds = Rectangle::new(Point::new(30.0, 40.0), Size::new(100.0, 100.0));
-    let area = plot_area(bounds, plot.palette.dimensions.curve_marker_size);
+    let area = plot.plot_area(bounds);
     assert_eq!(
         area,
         Rectangle::new(Point::new(40.0, 50.0), Size::new(80.0, 80.0))

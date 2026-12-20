@@ -290,23 +290,29 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             &bounds,
         );
         let frame = Headless::screenshot(&mut renderer, pixels, 1.0, palette.background);
-        let x = plot.center_x() as usize;
-        let marker = if has_marker {
-            iced_controls::style::Style::from(palette)
-                .dimensions
-                .curve_marker_size
-        } else {
-            0.0
-        };
-        let y = plot.y + marker / 2.0 + (1.0 - y as f32) * (plot.height - marker);
-        let tint = palette.curve.into_rgba8();
-        let is_curve_color = |row: f32| {
-            let offset = (row as usize * pixels.width as usize + x) * 4;
+        let matches_pixel = |x: f32, y: f32, color: iced_controls::style::Color| {
+            let offset = (y as usize * pixels.width as usize + x as usize) * 4;
             frame[offset..offset + 3]
                 .iter()
-                .zip(tint)
+                .zip(color.into_rgba8())
                 .all(|(channel, expected)| channel.abs_diff(expected) <= 3)
         };
+        // 控制点出现和消失时，四条网格边都应保持在同一组像素上。
+        let x = plot.x + plot.width / 8.0;
+        let row = plot.y + plot.height / 8.0;
+        for (x, y) in [
+            (plot.x, row),
+            (plot.x + plot.width - 1.0, row),
+            (x, plot.y),
+            (x, plot.y + plot.height - 1.0),
+        ] {
+            assert!(
+                matches_pixel(x, y, palette.control_outline),
+                "第 {i} 帧网格边界偏移"
+            );
+        }
+        let y = plot.y + (1.0 - y as f32) * plot.height;
+        let is_curve_color = |row| matches_pixel(plot.center_x(), row, palette.curve);
         assert!(is_curve_color(y), "第 {i} 帧曲线未立即绘制");
         assert_eq!(
             is_curve_color(y + 1.75),
@@ -378,10 +384,8 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         .unwrap()
         .bounds();
     let position = |x, y: f32| {
-        Point::new(
-            plot.x + 2.5 + x * (plot.width - 5.0),
-            plot.y + 2.5 + (1.0 - y) * (plot.height - 5.0),
-        ) + Vector::new(2.0, -2.0)
+        Point::new(plot.x + x * plot.width, plot.y + (1.0 - y) * plot.height)
+            + Vector::new(2.0, -2.0)
     };
     let event = |kind: mouse::Event,
                  cursor,
