@@ -153,10 +153,12 @@ pub(super) fn view(
 
 pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Element<'a, Message> {
     let can_submit = enabled && !name.trim().is_empty();
-    let input = input::view(palette, message::profile_name(), name)
-        .id("profile-name-editor")
-        .on_input(Message::ProfileName)
-        .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
+    let input = input::view(palette, message::profile_name(), name, |input| {
+        input
+            .id("profile-name-editor")
+            .on_input(Message::ProfileName)
+            .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName))
+    });
     let check = graphics::operation_icon(
         action::CHECK,
         ICON_SIZE,

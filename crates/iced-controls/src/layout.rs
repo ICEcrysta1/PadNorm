@@ -337,9 +337,15 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
         viewport: &Rectangle,
     ) {
         let Some(content) = &self.content else { return };
-        let Some(clip) = layout.bounds().intersection(viewport) else {
+        let Some(mut clip) = layout.bounds().intersection(viewport) else {
             return;
         };
+        let interactive = self.interactive();
+        if interactive {
+            // 完全展开后允许末行笔画越过行框，仍遵守分组宽度与父滚动区边界。
+            clip.y = viewport.y;
+            clip.height = viewport.height;
+        }
         let draw = |renderer: &mut Renderer, cursor| {
             content.as_widget().draw(
                 &tree.children[0],
@@ -351,7 +357,7 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
                 &clip,
             );
         };
-        if self.interactive() {
+        if interactive {
             draw(renderer, cursor);
         } else {
             renderer.with_layer(clip, |renderer| draw(renderer, mouse::Cursor::Unavailable));

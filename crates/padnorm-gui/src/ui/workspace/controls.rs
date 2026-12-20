@@ -55,10 +55,13 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     detail: Option<String>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
-    let padding = Style::from(palette).dimensions.input_padding;
-    let input = input::view(palette, placeholder, value)
-        .on_input(on_input)
-        .padding(padding.left(padding.left * 2.0 + ICON_SIZE as f32));
+    let dimensions = Style::from(palette).dimensions;
+    let padding = dimensions.input_padding;
+    let input = input::view(palette, placeholder, value, |input| {
+        input
+            .on_input(on_input)
+            .padding(padding.left(padding.left * 2.0 + ICON_SIZE as f32))
+    });
     let icon = container(operation_icon(action::SEARCH, ICON_SIZE, palette.secondary))
         .padding(padding.left);
     let field = container(stack![input, icon]).width(384);
@@ -69,6 +72,7 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
                 .wrapping(control_text::text::Wrapping::None),
         )
         .width(Fill)
+        .center_y(dimensions.control_height)
         .padding(Padding::ZERO.left(8))
         .clip(true)
     });

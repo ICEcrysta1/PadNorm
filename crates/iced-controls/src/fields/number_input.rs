@@ -62,19 +62,20 @@ enum NumberEdit {
 }
 
 fn number_editor(palette: Style, value: &str) -> Element<'static, NumberEdit> {
-    input::view(palette, "", value)
-        .padding(palette.dimensions.number_input_padding)
-        .align_x(iced::alignment::Horizontal::Center)
-        .on_input(NumberEdit::Input)
-        .on_submit(NumberEdit::Submit)
-        .style(move |theme, status| {
-            let mut style = input::style(palette, theme, status);
-            if !matches!(status, text_input::Status::Focused { .. }) {
-                style.value = palette.secondary;
-            }
-            style
-        })
-        .into()
+    input::view(palette, "", value, |input| {
+        input
+            .padding(palette.dimensions.number_input_padding)
+            .align_x(iced::alignment::Horizontal::Center)
+            .on_input(NumberEdit::Input)
+            .on_submit(NumberEdit::Submit)
+            .style(move |theme, status| {
+                let mut style = input::style(palette, theme, status);
+                if !matches!(status, text_input::Status::Focused { .. }) {
+                    style.value = palette.secondary;
+                }
+                style
+            })
+    })
 }
 
 struct NumberInput<F> {

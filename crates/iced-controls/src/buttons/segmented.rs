@@ -5,7 +5,6 @@ use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Padding;
-use iced::Pixels;
 use iced::Rectangle;
 use iced::Size;
 use iced::Theme;
@@ -40,16 +39,12 @@ pub fn view<'a, Message: Clone + 'a>(
     let padding = dimensions.tab_padding;
     let buttons = items.into_iter().map(|(selected, label, message)| {
         button::raw(
-            container(
-                text(label)
-                    .font(palette.font)
-                    .size(palette.text_size)
-                    .wrapping(text::Wrapping::None)
-                    .line_height(Pixels(palette.text_line_height)),
-            )
-            .clip(true),
+            crate::text::label(palette, label)
+                .wrapping(text::Wrapping::None)
+                .color_maybe(None::<iced::Color>),
         )
         .padding(Padding::ZERO.top(padding.top).bottom(padding.bottom))
+        .clip(true)
         .on_press(message)
         .style(item_style(
             palette,

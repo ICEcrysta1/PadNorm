@@ -270,7 +270,7 @@ impl From<Palette> for Style {
                 panel_scroll_inset: 4.0,
                 section_padding: 8.into(),
                 section_arrow_size: 5,
-                section_arrow_spacing: 6.0,
+                section_arrow_spacing: 8.0,
                 section_spacing: 2.0,
                 entry_marker_width: 1.25,
                 entry_padding: 8.into(),

@@ -8,7 +8,9 @@ fn changing_the_input_lock_keeps_the_existing_text_input_focus() {
     let view = |locked| {
         lock_input(
             locked,
-            input::view(Style::default(), "名称", "").on_input(|_| ()),
+            input::view(Style::default(), "名称", "", |input| {
+                input.on_input(|_| ())
+            }),
         )
     };
     let mut tree = Tree::new(view(false));

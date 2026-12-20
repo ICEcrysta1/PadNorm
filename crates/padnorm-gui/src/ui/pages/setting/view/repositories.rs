@@ -63,10 +63,13 @@ pub(super) fn view<'a>(
             palette,
             "https://example.com/online_repo.yaml",
             &page.address,
-        )
-        .width(300)
-        .on_input(Message::Address)
-        .on_submit(Message::Add);
+            |input| {
+                input
+                    .width(300)
+                    .on_input(Message::Address)
+                    .on_submit(Message::Add)
+            },
+        );
         let add = action_button(
             palette,
             action::PLUS,

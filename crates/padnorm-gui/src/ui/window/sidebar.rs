@@ -444,6 +444,7 @@ impl Sidebar {
             info = info.push(
                 container(control_text::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
+                    .center_y(Fill)
                     .clip(true),
             );
         } else if let Some(metrics) = metrics {
@@ -521,6 +522,7 @@ impl Sidebar {
                     .width(Fill),
             )
             .width(Fill)
+            .center_y(Fill)
             .clip(true),
             switch,
         ]

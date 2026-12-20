@@ -9,9 +9,9 @@ fn list(keys: [u32; 3]) -> Element<'static, ()> {
         keys.map(|key| {
             (
                 key,
-                input::view(Style::default(), "名称", "")
-                    .on_input(|_| ())
-                    .into(),
+                input::view(Style::default(), "名称", "", |input| {
+                    input.on_input(|_| ())
+                }),
             )
         }),
         0.0,

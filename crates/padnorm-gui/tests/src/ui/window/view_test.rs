@@ -209,9 +209,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .unwrap();
             assert_eq!(viewport.y, 48.0 + 56.0);
             assert_eq!(local.center_y(), viewport.y + 20.0);
-            // 两组的操作按钮均紧跟折叠箭头，间隔 6px，外侧保留 8px 内距。
+            // 文字、折叠箭头和操作按钮之间各留 8px，外侧保留 8px 内距。
             for title in [local, online] {
-                let action_x = title.x + title.width + 6.0 + 5.0 + 6.0;
+                let action_x = title.x + title.width + 8.0 + 5.0 + 8.0;
                 assert!(text.1.iter().any(|area| {
                     (area.x - action_x).abs() < 0.1
                         && area.center_y() == title.center_y()
