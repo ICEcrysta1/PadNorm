@@ -61,10 +61,8 @@ fn collapse_reverses_without_jumping_or_leaving_a_gap() {
                         body.bounds().y + body.bounds().height
                     );
                 }
-                return (
-                    node.size().height - style.dimensions.control_height,
-                    shell.redraw_request(),
-                );
+                assert_eq!(node.children()[0].size().height, style.text_line_height);
+                return (body.bounds().height, shell.redraw_request());
             }
         }
         panic!("同一帧重复触发折叠重排");

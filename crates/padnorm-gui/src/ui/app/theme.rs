@@ -31,7 +31,8 @@ use padnorm_theme::Theme;
 pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
 pub(in crate::ui) const SIDEBAR_NAV_PADDING: f32 = 8.0;
 pub(in crate::ui) const POPUP_PADDING: f32 = 8.0;
-pub(in crate::ui) const PROPERTY_PADDING: f32 = 12.0;
+pub(in crate::ui) const PANEL_PADDING: f32 = 16.0;
+pub(in crate::ui) const SECTION_SPACING: f32 = 16.0;
 
 pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
     let families = system_font_families();
@@ -258,7 +259,7 @@ impl From<Palette> for Style {
                 select_padding: 8.into(),
                 select_scrollbar_spacing: 4.0,
                 select_menu_bounds: palette.select_menu_bounds,
-                slider_value_spacing: 12.0,
+                slider_value_spacing: SECTION_SPACING,
                 slider_spacing: 2.0,
                 number_input_padding: 8.into(),
                 number_input_min_width: 44.0,
@@ -272,11 +273,11 @@ impl From<Palette> for Style {
                 section_spacing: 2.0,
                 entry_marker_width: 1.25,
                 entry_padding: 8.into(),
-                list_padding: 12.0,
+                list_padding: PANEL_PADDING,
                 list_spacing: 12.0,
-                property_padding: PROPERTY_PADDING,
-                property_spacing: 12.0,
-                field_spacing: 12.0,
+                property_padding: PANEL_PADDING,
+                property_spacing: SECTION_SPACING,
+                field_spacing: SECTION_SPACING,
                 curve_padding: 8.into(),
                 mapping_button_size: MAPPING_BUTTON_SIZE,
                 ..Dimensions::default()

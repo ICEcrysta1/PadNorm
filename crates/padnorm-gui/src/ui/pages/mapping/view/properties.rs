@@ -10,12 +10,8 @@ use iced_controls::interaction::lock_input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
-use iced_controls::layout::Shrink;
-use iced_controls::layout::alignment;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
-use iced_controls::layout::row;
 use iced_controls::select;
 use iced_controls::slider;
 use iced_controls::style::Style;
@@ -70,19 +66,17 @@ use crate::assets::action;
 use crate::assets::keys::button_label;
 use crate::assets::keys::touchpad_action_label;
 use crate::ui::app::localized_text;
-use crate::ui::app::theme::PROPERTY_PADDING;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
+use crate::ui::workspace::PROPERTY_INDENT;
 use crate::ui::workspace::plugin_form;
 use crate::ui::workspace::plugin_form::ButtonIcons;
 use crate::ui::workspace::property_action;
+use crate::ui::workspace::property_row;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 const TURBO_SLIDER_MAX: f64 = 1000.0;
 const SENSITIVITY_SLIDER_MAX: f64 = 2.0;
-const PARAMETER_PADDING: Padding = Padding {
-    left: 8.0,
-    ..Padding::ZERO
-};
 type CurveMarkers = Vec<(usize, [f64; 2])>;
 
 fn localized_label(value: &impl ToText) -> String {
@@ -207,7 +201,7 @@ pub(super) fn view<'a>(
         )
     });
 
-    let mut content = Column::new().spacing(12).width(Fill);
+    let mut content = Column::new().spacing(SECTION_SPACING).width(Fill);
     if let Some(axis) = selection.axis() {
         let others = profile.axes().filter(|(other, _)| *other != axis);
         content = match profile.axis(axis) {
@@ -298,7 +292,7 @@ pub(super) fn view<'a>(
                     )
                 },
             );
-            content = content.push(container(form).padding(PARAMETER_PADDING));
+            content = content.push(container(form).padding(PROPERTY_INDENT));
         }
     }
 
@@ -320,7 +314,7 @@ fn touchpad_fields<'a>(
     registry: &'a Registry,
     icons: &'a ButtonIcons,
 ) -> Column<'a, Message> {
-    let mut content = Column::new().spacing(12).width(Fill);
+    let mut content = Column::new().spacing(SECTION_SPACING).width(Fill);
     for action in TouchpadAction::ALL {
         let source = PressSource::Touchpad(region, action);
         if !editor.capabilities.supports(source) {
@@ -411,8 +405,8 @@ fn binding_fields<'a>(
     let output_buttons = output.output_buttons();
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior =
-        column![body(palette, message::mapping_behavior()).color(palette.secondary)].spacing(12);
+    let mut behavior = column![body(palette, message::mapping_behavior()).color(palette.secondary)]
+        .spacing(SECTION_SPACING);
     if !system_target {
         behavior = behavior.push(toggle_row(
             palette,
@@ -523,7 +517,7 @@ fn binding_fields<'a>(
         (output_type, target)
     };
     column![output_type, target, behavior]
-        .spacing(12)
+        .spacing(SECTION_SPACING)
         .width(Fill)
         .into()
 }
@@ -595,7 +589,7 @@ fn stick_fields<'a>(
             config.curve,
             &config.curve_parameters
         ))
-        .padding(PARAMETER_PADDING),
+        .padding(PROPERTY_INDENT),
         number_fields(
             palette,
             config,
@@ -635,9 +629,9 @@ fn stick_fields<'a>(
                 Message::Circular(!config.circular),
             ),
         ]
-        .spacing(12),
+        .spacing(SECTION_SPACING),
     ]
-    .spacing(12)
+    .spacing(SECTION_SPACING)
     .width(Fill)
 }
 
@@ -705,7 +699,7 @@ fn trigger_fields<'a>(
             curve_drag(config.curve, boundaries, 1.0),
         ),
     ]
-    .spacing(12)
+    .spacing(SECTION_SPACING)
     .width(Fill);
     if config.curve == Curve::Custom && config.output_mode == TriggerOutput::Digital {
         content = content.push(caption(palette, message::mapping_custom_digital_preview()));
@@ -718,7 +712,7 @@ fn trigger_fields<'a>(
             config.curve,
             &config.curve_parameters,
         ))
-        .padding(PARAMETER_PADDING)
+        .padding(PROPERTY_INDENT)
         .into(),
         number_fields(
             palette,
@@ -744,7 +738,7 @@ fn trigger_fields<'a>(
                 Message::QuickTrigger(!config.quick_trigger),
             ),
         ]
-        .spacing(12)
+        .spacing(SECTION_SPACING)
         .into(),
     ])
 }
@@ -884,7 +878,7 @@ fn curve_fields(
                 slider::parallel(
                     coordinate(0, "X", x),
                     coordinate(1, "Y", y),
-                    PROPERTY_PADDING,
+                    SECTION_SPACING,
                 ),
             )
         });
@@ -893,11 +887,11 @@ fn curve_fields(
         iced_controls::reorder::reorder_column(
             palette,
             rows,
-            12.0,
+            SECTION_SPACING,
             iced_controls::reorder::ReorderDrag::Disabled
         )
     ]
-    .spacing(12)
+    .spacing(SECTION_SPACING)
     .width(Fill)
     .into()
 }
@@ -910,24 +904,18 @@ fn toggle_row<Message: Clone + 'static>(
     message: Message,
 ) -> Element<'static, Message> {
     let description = description.into();
-    row![
-        column![
-            body(palette, label),
-            description.map(|hint| caption(palette, hint))
-        ]
-        .spacing(4)
-        .width(Fill),
+    let row = property_row(
+        body(palette, label),
+        description.map(|hint| caption(palette, hint)),
         toggle::view(palette, value, Some(message)),
-    ]
-    .height(if description.is_some() {
-        Shrink
+    );
+    if description.is_some() {
+        row
     } else {
-        Style::from(palette).dimensions.control_height.into()
-    })
-    .spacing(10)
-    .padding(PARAMETER_PADDING)
-    .align_y(alignment::Vertical::Center)
-    .into()
+        container(row)
+            .center_y(Style::from(palette).dimensions.control_height)
+            .into()
+    }
 }
 
 fn time_display(value: f64) -> slider::Display {
@@ -1004,7 +992,10 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
     parameters: &[NumberField<Config>],
     on_change: impl Fn(NumberParameter<Config>, f32) -> Message + Copy + 'static,
 ) -> Column<'static, Message> {
-    let mut fields = column![].spacing(12).padding(PARAMETER_PADDING).width(Fill);
+    let mut fields = column![]
+        .spacing(SECTION_SPACING)
+        .padding(PROPERTY_INDENT)
+        .width(Fill);
     for field in parameters {
         let parameter = field.parameter;
         let Some(value) = (parameter.value)(config) else {

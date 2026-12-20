@@ -96,7 +96,7 @@ fn resizing_preserves_other_sidebar_and_minimum_widths() {
 
 #[test]
 fn shrinking_window_preserves_minimum_content_width() {
-    for left in [220.0, 520.0, 1400.0] {
+    for left in [MIN_LEFT_WIDTH, 520.0, 1400.0] {
         let mut layout = Layout::new(WindowLayout {
             left_width: left,
             main_width: MIN_MAIN_WIDTH,
@@ -198,5 +198,6 @@ fn window_resizing_changes_main_before_shrinking_sidebars() {
         size.width + BODY_PADDING,
         size.height,
     )));
-    assert_eq!(widths(&layout), [MIN_LEFT_WIDTH, 1092.0, MIN_RIGHT_WIDTH]);
+    let main = size.width - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH;
+    assert_eq!(widths(&layout), [MIN_LEFT_WIDTH, main, MIN_RIGHT_WIDTH]);
 }

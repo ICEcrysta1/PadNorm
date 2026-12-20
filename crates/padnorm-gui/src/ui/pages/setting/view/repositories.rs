@@ -6,7 +6,6 @@ use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
-use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::style::Border;
@@ -26,6 +25,8 @@ use crate::assets::action;
 use crate::assets::status;
 use crate::ui::app::elapsed_since;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
+use crate::ui::workspace::PROPERTY_INDENT;
 use crate::ui::workspace::header_action;
 use crate::ui::workspace::setting_row;
 
@@ -75,18 +76,16 @@ pub(super) fn view<'a>(
             palette,
             title,
             hint,
-            row![input, add].spacing(12).align_y(Center),
+            row![input, add].spacing(SECTION_SPACING).align_y(Center),
         ));
     }
-    let list = rows(items)?;
-    let warning = caption(palette, message::settings_repository_warning())
-        .width(Fill)
-        .color(palette.warning_text);
-    Some(
-        column![container(warning).padding(8), list]
-            .spacing(2)
-            .into(),
-    )
+    if !items.is_empty() {
+        let warning = caption(palette, message::settings_repository_warning())
+            .width(Fill)
+            .color(palette.warning_text);
+        items.insert(0, container(warning).padding(PROPERTY_INDENT).into());
+    }
+    rows(items)
 }
 
 fn source_row(
@@ -147,7 +146,7 @@ fn source_row(
             ),
             remove_button(palette, page, Message::Remove(source.url.clone())),
         ]
-        .spacing(12)
+        .spacing(SECTION_SPACING)
         .align_y(Center)
         .into()
     };

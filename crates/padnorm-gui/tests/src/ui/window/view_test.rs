@@ -107,7 +107,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "导航文字换行：{name}");
             }
             assert_eq!(viewport.y, 48.0);
-            assert_eq!(viewport.height, size.height - 96.0);
+            assert_eq!(viewport.height, size.height - 48.0 - 56.0);
         } else {
             let action = message::ui_reload();
             let (_, action) = text.0.iter().find(|(label, _)| label == action).unwrap();
@@ -151,12 +151,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .unwrap();
             assert_eq!(properties.width, MIN_RIGHT_WIDTH);
             assert_eq!(properties.y, 48.0 + 4.0);
+            assert!(text.1.iter().any(|area| {
+                area.x == properties.x + 16.0
+                    && area.width == properties.width - 32.0
+                    && area.height == 32.0
+                    && area.contains(reset.center())
+            }));
             // 重置图标和文字整组居中，图标宽 16，间距 8。
             assert_eq!(reset.center_x() - (16.0 + 8.0) / 2.0, properties.center_x());
-            assert_eq!(reset.center_y(), size.height - 12.0 - 16.0);
+            assert_eq!(reset.center_y(), size.height - 16.0 - 16.0);
             assert_eq!(
                 properties.y + properties.height,
-                size.height - 12.0 - 32.0 - 12.0
+                size.height - 16.0 - 32.0 - 16.0
             );
             let mut label_x = 12.0 + 8.0;
             for layer in 0..padnorm_core::mapping::SystemButton::ALL.len() {
@@ -191,7 +197,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let sort = find(&padnorm_i18n::display::sort_label(
                 message::plugin_sort_time(),
             ));
-            assert_eq!(local.x, 20.0);
+            assert_eq!(local.x, 16.0 + 8.0);
             assert_eq!(local.x, online.x);
             assert_eq!(all.center_y(), 48.0 + 12.0 + 16.0);
             assert_eq!(all.center_y(), sort.center_y());
@@ -290,7 +296,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
+            assert_eq!(other.x, 16.0);
+            assert_eq!(other.height, theme::TEXT_LINE_HEIGHT);
             assert_eq!(language_label.x, other.x + 8.0);
+            assert_eq!(theme_label.y - language_label.y, 32.0 + 16.0);
             assert_eq!(language_label.x, theme_label.x);
             assert_eq!(language_value.x, theme_value.x);
             assert_eq!(language_value.width, theme_value.width);
@@ -299,6 +308,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert!(text.1.iter().any(|bounds| {
                     bounds.width == 200.0
                         && bounds.height == 32.0
+                        && bounds.x + bounds.width == size.width - 16.0
                         && bounds.contains(value.center())
                 }));
             }
@@ -354,28 +364,17 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                         && bounds.contains(value.center())
                 })
                 .expect("输出下拉框应与设置页的 200×32 控件同尺寸");
-            let row = text
-                .1
-                .iter()
-                .find(|bounds| {
-                    bounds.height == 52.0
-                        && bounds.contains(label.center())
-                        && bounds.contains(hint.center())
-                        && bounds.contains(select.center())
-                })
-                .expect("输出选项行应与设置页的 52px 行等高");
             assert_eq!(label.height, theme::TEXT_LINE_HEIGHT);
             assert_eq!(hint.height, theme::CAPTION_LINE_HEIGHT);
             assert_eq!(hint.x, label.x);
             assert_eq!(hint.y - label.y - label.height, 4.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
-            let dimensions =
-                iced_controls::style::Style::from(theme::Palette::default()).dimensions;
-            assert_eq!(
-                row.x + row.width,
-                size.width - 2.0 * dimensions.panel_scroll_inset - dimensions.scrollbar_width
-            );
-            assert_eq!(row.x + row.width - select.x - select.width, 8.0);
+            assert_eq!(select.x + select.width, size.width - 16.0);
+            assert!(text.1.iter().any(|area| {
+                area.contains(label.center())
+                    && area.contains(hint.center())
+                    && area.x + area.width + 16.0 == select.x
+            }));
 
             let find = |name| {
                 text.0
@@ -384,6 +383,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .map(|(_, bounds)| bounds)
             };
             let output = find(message::other_configuration_output_model()).unwrap();
+            assert_eq!(output.x, 16.0);
+            assert_eq!(select.y, output.y + output.height + 16.0);
             assert_eq!(label.x, output.x + 8.0);
             let toggles: Vec<_> = text
                 .0
@@ -394,7 +395,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(toggles.len(), device.touchpads.len());
             let trigger = find(message::other_configuration_adaptive_triggers())
                 .expect("其他配置应显示自适应扳机分类");
-            let mut bottom = row.y + row.height;
+            let mut bottom = select.y + select.height;
             for (index, toggle) in toggles.iter().enumerate() {
                 let name = match (toggles.len(), index) {
                     (1, _) => message::gamepad_touchpad(),

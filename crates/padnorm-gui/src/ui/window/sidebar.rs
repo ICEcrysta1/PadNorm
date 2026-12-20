@@ -327,7 +327,10 @@ impl Sidebar {
             None,
             navigation,
         );
-        let groups: Element<'_, Message> = column![devices, workspace].spacing(12).into();
+        let dimensions = iced_controls::style::Style::from(palette).dimensions;
+        let groups: Element<'_, Message> = column![devices, workspace]
+            .spacing(dimensions.list_spacing)
+            .into();
 
         let brand_color = palette.text_bright;
         let source = tooltip(
@@ -361,7 +364,7 @@ impl Sidebar {
             source,
         ]
         .height(48)
-        .padding([8, 22])
+        .padding([8.0, dimensions.list_padding + SIDEBAR_NAV_PADDING])
         .spacing(12)
         .align_y(alignment::Vertical::Center);
         let settings = button::view(
@@ -379,20 +382,18 @@ impl Sidebar {
             button::Tone::Text,
         )
         .width(Fill)
-        .height(
-            iced_controls::style::Style::from(palette)
-                .dimensions
-                .control_height,
-        )
+        .height(dimensions.control_height)
         .padding(SIDEBAR_NAV_PADDING)
         .on_press(on_message(Message::Navigate(Page::Setting)));
         let content = control_layout::panel_scroll(
             palette,
-            column![groups.map(on_message), profiles].spacing(12),
-            Padding::ZERO.left(12).bottom(12),
+            column![groups.map(on_message), profiles].spacing(dimensions.list_spacing),
+            Padding::ZERO
+                .horizontal(dimensions.list_padding)
+                .bottom(dimensions.list_spacing),
             palette.background,
         );
-        let footer = container(settings).padding(Padding::new(12.0).bottom(4));
+        let footer = container(settings).padding(Padding::new(dimensions.list_padding).bottom(8));
         column![brand, content, footer]
             .width(Fill)
             .height(Fill)

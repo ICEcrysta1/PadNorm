@@ -167,12 +167,10 @@ pub fn collapsible<'a, Message: Clone + 'a>(
             label(palette, title.clone()).color_maybe(None::<Color>),
             Arrow::Section.view(palette, &arrow_progress)
         ]
-        .height(Fill)
         .spacing(dim.section_arrow_spacing)
         .align_y(Center),
         crate::button::Tone::Text,
     )
-    .height(dim.control_height)
     .padding(dim.section_padding)
     .on_press(on_toggle);
     let header = match action {
@@ -491,8 +489,9 @@ fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
     (inset, (padding - inset).max(0.0))
 }
 
-fn panel_scroll_gutter(palette: Style) -> f32 {
-    palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
+fn panel_scroll_padding(palette: Style, padding: Padding) -> Padding {
+    let gutter = palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset;
+    padding.right(padding.right.max(gutter))
 }
 
 /// 渐变层与内容共用布局，只在视口外还有内容的方向绘制，不占用面板留白。
@@ -556,7 +555,7 @@ pub fn panel_scroll<'a, Message: 'a>(
     background: Color,
 ) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     let palette = palette.into();
-    let padding = padding.right(padding.right.max(panel_scroll_gutter(palette)));
+    let padding = panel_scroll_padding(palette, padding);
     let fade = Element::new(ScrollFade {
         background,
         height: palette.dimensions.panel_scroll_fade,
@@ -602,7 +601,7 @@ pub fn list_panel<'a, Message: 'a>(
         panel_scroll(
             palette,
             content,
-            Padding::ZERO.bottom(content_inset).left(padding),
+            Padding::ZERO.horizontal(padding).bottom(content_inset),
             palette.panel,
         ),
     ]
@@ -619,7 +618,7 @@ pub fn property_panel<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
-    let insets = Padding::new(padding).right(panel_scroll_gutter(palette));
+    let insets = panel_scroll_padding(palette, Padding::new(padding));
     // 固定选区已留出下边距。没有选区时，把滚动条上沿的留白从内容内距中扣除。
     let (scroll_inset, content_inset) = if header.is_some() {
         (0.0, 0.0)
@@ -631,7 +630,7 @@ pub fn property_panel<'a, Message: 'a>(
         panel_scroll(
             palette,
             content,
-            Padding::ZERO.left(padding).top(content_inset),
+            Padding::ZERO.horizontal(padding).top(content_inset),
             palette.panel
         ),
         container(footer)

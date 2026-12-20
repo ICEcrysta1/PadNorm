@@ -1,10 +1,7 @@
 //! 持久映射选项与已记忆的设备。
 
 use iced_controls::Element;
-use iced_controls::layout::Center;
-use iced_controls::layout::Fill;
 use iced_controls::layout::container;
-use iced_controls::layout::row;
 use iced_controls::text::caption;
 use iced_controls::text::label;
 use iced_controls::toggle;
@@ -16,6 +13,8 @@ use super::layout::matches;
 use super::layout::remove_button;
 use super::layout::rows;
 use crate::ui::app::theme::Palette;
+use crate::ui::workspace::PROPERTY_INDENT;
+use crate::ui::workspace::property_row;
 use crate::ui::workspace::setting_row;
 
 pub(super) fn view<'a>(
@@ -42,24 +41,17 @@ pub(super) fn view<'a>(
             name.as_str()
         };
         if matches(query, &[name]) {
-            items.push(
-                container(
-                    row![
-                        label(palette, name).color(palette.text_bright).width(Fill),
-                        remove_button(palette, page, Message::RemoveMapping(id.clone())),
-                    ]
-                    .spacing(12)
-                    .align_y(Center),
-                )
-                .padding([5, 8])
-                .into(),
-            );
+            items.push(property_row(
+                label(palette, name).color(palette.text_bright),
+                None,
+                remove_button(palette, page, Message::RemoveMapping(id.clone())),
+            ));
         }
     }
     if page.draft.mappings.is_empty() && query.is_empty() {
         items.push(
             container(caption(palette, message::settings_no_remembered_devices()))
-                .padding(8)
+                .padding(PROPERTY_INDENT)
                 .into(),
         );
     }

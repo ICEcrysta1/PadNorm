@@ -32,14 +32,14 @@ fn group_order_sets_positions_in_selection_order() {
         panic!("组内顺序决定排位，返回值应与输入的控件顺序对应：{positions:?}");
     };
     for (bounds, x, y) in [
-        (left_shoulder, 12.0, 60.0),
+        (left_shoulder, 16.0, 60.0),
         (start, 365.0, 0.0),
-        (right_trigger, 668.0, 10.0),
+        (right_trigger, 664.0, 10.0),
         (back, 315.0, 0.0),
         (guide, 315.0, 404.0),
-        (left_trigger, 12.0, 10.0),
+        (left_trigger, 16.0, 10.0),
         (south, 365.0, 404.0),
-        (right_shoulder, 668.0, 60.0),
+        (right_shoulder, 664.0, 60.0),
     ] {
         assert_eq!(
             *bounds,

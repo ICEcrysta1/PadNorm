@@ -3,6 +3,7 @@
 use iced_controls::Element;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::list_panel;
@@ -20,12 +21,12 @@ use super::mappings;
 use super::repositories;
 use crate::assets::action;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::View;
 use crate::ui::workspace::icon_action;
 use crate::ui::workspace::save_actions;
 use crate::ui::workspace::search_header;
 use crate::ui::workspace::section_style;
-use crate::ui::workspace::setting_rows;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -62,7 +63,9 @@ impl Page {
         );
         let search = self.search.trim().to_lowercase();
         View::new(move |palette| {
-            let style = section_style(palette);
+            let mut style = section_style(palette);
+            style.dimensions.section_padding = Padding::ZERO;
+            style.dimensions.section_spacing = SECTION_SPACING;
             let mut sections = Vec::new();
             for (group, title) in [
                 (
@@ -111,9 +114,7 @@ impl Page {
             if sections.is_empty() {
                 sections.push(caption(palette, message::ui_no_results()).into());
             }
-            let list = column(sections)
-                .spacing(style.dimensions.list_spacing)
-                .width(Fill);
+            let list = column(sections).spacing(SECTION_SPACING).width(Fill);
             list_panel(palette, None, lock_input(locked, list))
         })
         .header(lock_input(locked, header))
@@ -128,7 +129,7 @@ pub(super) fn matches(query: &str, values: &[&str]) -> bool {
 }
 
 pub(super) fn rows(items: Vec<Element<'_, Message>>) -> Option<Element<'_, Message>> {
-    (!items.is_empty()).then(|| setting_rows(items))
+    (!items.is_empty()).then(|| column(items).spacing(SECTION_SPACING).width(Fill).into())
 }
 
 pub(super) fn remove_button(

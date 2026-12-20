@@ -24,11 +24,13 @@ use iced_controls::style::Style;
 use iced_controls::style::Transition;
 
 use crate::ui::app::configuration::WindowLayout;
+use crate::ui::app::theme::PANEL_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::View;
 
 const BODY_PADDING: f32 = 8.0;
-pub(super) const MIN_LEFT_WIDTH: f32 = 220.0;
+// 保留最长的本地化导航项所需的内容宽度。
+pub(super) const MIN_LEFT_WIDTH: f32 = 196.0 + 2.0 * PANEL_PADDING;
 pub(super) const MIN_MAIN_WIDTH: f32 = 468.0;
 pub(super) const MIN_RIGHT_WIDTH: f32 = 316.0;
 const MIN_BODY_WIDTH: f32 = MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH;

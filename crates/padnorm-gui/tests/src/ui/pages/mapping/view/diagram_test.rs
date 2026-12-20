@@ -914,7 +914,7 @@ fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
                         ),
                     };
                     assert!(
-                        (inset - extra / 2.0 - 12.0).abs() < 0.001,
+                        (inset - extra / 2.0 - 16.0).abs() < 0.001,
                         "{} {size:?}: {button:?}",
                         device.id
                     );

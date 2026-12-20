@@ -4,6 +4,7 @@ use iced_controls::Element;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::field;
 use iced_controls::layout::list_panel;
 use iced_controls::select;
 use iced_controls::text::label;
@@ -19,11 +20,10 @@ use super::super::workspace::Workspace;
 use super::layout;
 use crate::assets::keys::touchpad_label;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::workspace::View;
-use crate::ui::workspace::section_style;
 use crate::ui::workspace::setting_row;
-use crate::ui::workspace::setting_rows;
 
 pub(in crate::ui::pages) fn view<'a>(
     palette: Palette,
@@ -40,15 +40,6 @@ pub(in crate::ui::pages) fn view<'a>(
 }
 
 fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, WorkspaceMessage> {
-    let dimensions = section_style(palette).dimensions;
-    let category = |title: &'static str, item: Option<_>| {
-        column![
-            container(label(palette, title).color(palette.secondary))
-                .padding(dimensions.section_padding),
-            item.map(|item| setting_rows([item])),
-        ]
-        .spacing(dimensions.section_spacing)
-    };
     let output_models: Vec<_> = std::iter::once(None)
         .chain(OutputKind::ALL.into_iter().map(Some))
         .collect();
@@ -76,11 +67,12 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
         ))
         .width(200),
     );
-    let mut categories = column![category(
+    let mut categories = column![field(
+        palette,
         message::other_configuration_output_model(),
-        Some(output)
+        output
     )]
-    .spacing(dimensions.list_spacing);
+    .spacing(SECTION_SPACING);
     if let Some(page) = selected {
         for id in page.capabilities.touchpads() {
             let split = page.draft.touchpad_split[id];
@@ -98,12 +90,11 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
                     )),
                 ),
             );
-            categories = categories.push(category(title, Some(row)));
+            categories = categories.push(field(palette, title, row));
         }
     }
-    categories = categories.push(category(
-        message::other_configuration_adaptive_triggers(),
-        None,
-    ));
+    categories = categories.push(
+        label(palette, message::other_configuration_adaptive_triggers()).color(palette.secondary),
+    );
     list_panel(palette, None, categories)
 }

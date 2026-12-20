@@ -1,4 +1,4 @@
-//! 共用的页头、保存操作与设置行。
+//! 共用的页头、保存操作与属性行。
 
 use std::borrow::Cow;
 
@@ -21,13 +21,18 @@ use padnorm_i18n::message;
 
 use crate::assets::action;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
+
+pub(in crate::ui) const PROPERTY_INDENT: Padding = Padding {
+    left: 8.0,
+    ..Padding::ZERO
+};
 
 pub(in crate::ui) fn section_style(palette: Palette) -> Style {
-    let mut style = Style::from(palette);
-    style.background = palette.panel;
-    let padding = style.dimensions.section_padding;
-    style.dimensions.control_height = style.text_line_height + padding.top + padding.bottom;
-    style
+    Style {
+        background: palette.panel,
+        ..palette.into()
+    }
 }
 
 pub(in crate::ui) fn header<'a, M: 'a>(
@@ -134,38 +139,29 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     .into()
 }
 
-pub(in crate::ui) fn setting_rows<'a, M: 'a>(
-    items: impl IntoIterator<Item = Element<'a, M>>,
-) -> Element<'a, M> {
-    column(items)
-        .width(Fill)
-        .spacing(2)
-        .padding(Padding::ZERO.left(8))
-        .into()
-}
-
 pub(in crate::ui) fn setting_row<'a, M: 'a>(
     palette: Palette,
     title: impl Into<Cow<'a, str>>,
     hint: impl Into<Cow<'a, str>>,
     control: impl Into<Element<'a, M>>,
 ) -> Element<'a, M> {
-    container(
-        row![
-            column![
-                control_text::label(palette, title).color(palette.text_bright),
-                control_text::caption(palette, hint),
-            ]
-            .spacing(4)
-            .padding([11, 0])
-            .width(Fill),
-            control.into(),
-        ]
-        .spacing(12)
-        .align_y(Center),
+    property_row(
+        control_text::label(palette, title).color(palette.text_bright),
+        Some(control_text::caption(palette, hint)),
+        control,
     )
-    .padding([0, 8])
-    .into()
+}
+
+pub(in crate::ui) fn property_row<'a, M: 'a>(
+    title: control_text::Text<'a>,
+    hint: Option<control_text::Text<'a>>,
+    control: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    row![column![title, hint].spacing(4).width(Fill), control.into()]
+        .spacing(SECTION_SPACING)
+        .padding(PROPERTY_INDENT)
+        .align_y(Center)
+        .into()
 }
 
 pub(in crate::ui) fn header_action<'a, M: Clone + 'a>(

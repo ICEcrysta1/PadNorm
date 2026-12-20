@@ -25,6 +25,8 @@ use crate::assets::action;
 use crate::assets::status;
 use crate::ui::app::localized_text;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
+use crate::ui::workspace::PROPERTY_INDENT;
 use crate::ui::workspace::plugin_form;
 use crate::ui::workspace::property_action;
 
@@ -124,7 +126,7 @@ impl Page {
             ],
         );
         let capabilities = capabilities(palette, manifest);
-        let mut state = column![].spacing(12).width(Fill);
+        let mut state = column![].spacing(SECTION_SPACING).width(Fill);
         if let Some(manifest) = registered {
             let available = PluginCapabilities::of(manifest);
             let mut hints = Vec::new();
@@ -204,7 +206,7 @@ impl Page {
             capabilities,
             section(palette, message::plugin_integration_status(), state)
         ]
-        .spacing(12)
+        .spacing(SECTION_SPACING)
         .width(Fill);
         if registered.is_some()
             && let Some(configuration) = self.configuration_view(palette, entry)
@@ -280,7 +282,7 @@ impl Page {
                 capabilities(palette, plugin.manifest())
             },
         ]
-        .spacing(12)
+        .spacing(SECTION_SPACING)
         .width(Fill);
         // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
         let footer = property_action(
@@ -306,12 +308,10 @@ fn section<'a>(
 ) -> Element<'a, Message> {
     column![
         control_text::label(palette, title),
-        container(content)
-            .padding(control_layout::Padding::ZERO.left(8))
-            .width(Fill)
+        container(content).padding(PROPERTY_INDENT).width(Fill)
     ]
     .width(Fill)
-    .spacing(12)
+    .spacing(SECTION_SPACING)
     .into()
 }
 

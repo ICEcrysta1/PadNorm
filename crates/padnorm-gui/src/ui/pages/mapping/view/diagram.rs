@@ -67,7 +67,6 @@ use serde::Deserialize;
 use super::super::Message;
 use super::super::Selection;
 use super::icons::target_icon;
-use super::positions::BUTTON_INSET;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
@@ -492,7 +491,7 @@ impl Layout {
                 ),
             };
             let room = (available - thickness - GAP).max(0.0);
-            let desired = (span - 2.0 * (BUTTON_INSET + thickness + GAP)) / image;
+            let desired = (span - 2.0 * (theme::PANEL_PADDING + thickness + GAP)) / image;
             let projected = desired.max(min_scale).min(2.0 * room / image);
             image_scale = image_scale.min(projected);
             let inset = (room - image * projected * 0.5).max(0.0);

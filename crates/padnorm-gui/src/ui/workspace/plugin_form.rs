@@ -26,8 +26,8 @@ use crate::assets::keys::touchpad_action_label;
 use crate::assets::keys::touchpad_label;
 use crate::assets::keys::visuals;
 use crate::ui::app::localized_text;
-use crate::ui::app::theme::PROPERTY_PADDING;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
 
 pub(in crate::ui) type ButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
 
@@ -39,7 +39,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
     device: Option<(&'a DeviceDefinition, InputCapabilities)>,
     on_change: impl Fn(usize, ConfigControl) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let mut content = iced_controls::layout::column![].spacing(12).width(Fill);
+    let mut content = column![].spacing(SECTION_SPACING).width(Fill);
     if let Some(title) = title {
         content =
             content.push(control_text::label(palette, title.to_owned()).color(palette.secondary));
@@ -68,7 +68,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                     Some(on_change(index, ConfigControl::Toggle { value: !value }))
                 )
             ]
-            .spacing(8)
+            .spacing(SECTION_SPACING)
             .align_y(iced_controls::layout::Center)
             .into(),
             ConfigControl::Slider {
@@ -119,7 +119,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
                 )
             }
             ConfigControl::Button { value } => {
-                let mut editor = column![heading].spacing(10);
+                let mut editor = column![heading].spacing(SECTION_SPACING);
                 if let Some((device, capabilities)) = device {
                     let buttons = buttons.get_or_init(|| {
                         std::iter::once(None)
@@ -199,7 +199,7 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
             None
         };
         content = content.push(if let Some((index, next)) = pair {
-            slider::parallel(first, editor(index, next), PROPERTY_PADDING)
+            slider::parallel(first, editor(index, next), SECTION_SPACING)
         } else {
             first
         });
