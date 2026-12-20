@@ -1,12 +1,17 @@
 //! 布局组件、面板、滚动区、字段。
 
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::rc::Rc;
 
+use iced::Animation;
 use iced::Border;
 pub use iced::Center;
 use iced::Color;
 pub use iced::ContentFit;
 use iced::Element;
+use iced::Event;
 pub use iced::Fill;
 pub use iced::Length;
 pub use iced::Padding;
@@ -21,12 +26,17 @@ pub use iced::Size;
 use iced::Theme;
 pub use iced::Transformation;
 pub use iced::Vector;
+use iced::advanced::Clipboard;
 use iced::advanced::Layout;
 use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
+use iced::advanced::overlay;
 use iced::advanced::renderer;
+use iced::advanced::widget;
 use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
 pub use iced::alignment;
 use iced::gradient;
 use iced::mouse;
@@ -43,8 +53,10 @@ pub use iced::widget::rule;
 pub use iced::widget::scrollable;
 pub use iced::widget::space;
 pub use iced::widget::stack;
+use iced::window;
 
 use crate::style::Style;
+use crate::style::Transition;
 use crate::text::label;
 
 /// 面板的背景和内边距由调用方指定。
@@ -74,32 +86,72 @@ pub enum SectionAction<'a, Message> {
     End(Element<'a, Message>),
 }
 
-/// 展开状态由调用方持有。标题与操作分别接收点击，折叠时不构建内容。
+/// 动画跟随分组本身，切换窗格或搜索重建控件树时仍保持当前进度。
+#[derive(Clone)]
+pub struct Expansion {
+    expanded: bool,
+    animation: RefCell<Animation<bool>>,
+    progress: Cell<f32>,
+}
+
+impl Default for Expansion {
+    fn default() -> Self {
+        Self {
+            expanded: true,
+            animation: RefCell::new(Animation::new(true)),
+            progress: Cell::new(1.0),
+        }
+    }
+}
+
+impl Expansion {
+    pub fn is_expanded(&self) -> bool {
+        self.expanded
+    }
+
+    pub fn toggle(&mut self) {
+        self.expanded = !self.expanded;
+    }
+
+    pub fn expand(&mut self) {
+        self.expanded = true;
+    }
+}
+
+/// 未操作的分组默认展开。标题与操作分别接收点击，收起结束后释放子项。
 pub fn collapsible<'a, Message: Clone + 'a>(
     palette: impl Into<Style>,
     title: impl Into<Cow<'a, str>>,
-    expanded: bool,
+    expansion: impl Into<Option<&'a Expansion>>,
     on_toggle: Message,
     action: Option<SectionAction<'a, Message>>,
     content: impl FnOnce() -> Element<'a, Message>,
 ) -> Column<'a, Message> {
     let palette = palette.into();
     let dim = palette.dimensions;
+    let expansion = expansion.into();
+    let title = title.into();
+    let expanded = expansion.is_none_or(Expansion::is_expanded);
+    if let Some(state) = expansion
+        && palette.collapse_transition.duration.is_zero()
+    {
+        state.progress.set(f32::from(expanded));
+        state.animation.replace(Animation::new(expanded));
+    }
+    let angle = Rc::new(Cell::new(Radians(0.0)));
     let arrow = palette.section_arrow.map(|svg| {
-        let angle = if expanded {
-            0.0
-        } else {
-            -std::f32::consts::FRAC_PI_2
-        };
         crate::graphics::operation_icon(svg, dim.section_arrow_size, palette.text)
-            .aligned_rotation(Radians(angle))
+            .aligned_rotation(Rc::clone(&angle))
     });
     let heading = crate::button::view(
         palette,
-        row![label(palette, title).color_maybe(None::<Color>), arrow]
-            .height(Fill)
-            .spacing(dim.section_arrow_spacing)
-            .align_y(Center),
+        row![
+            label(palette, title.clone()).color_maybe(None::<Color>),
+            arrow
+        ]
+        .height(Fill)
+        .spacing(dim.section_arrow_spacing)
+        .align_y(Center),
         crate::button::Tone::Text,
     )
     .height(dim.control_height)
@@ -113,13 +165,272 @@ pub fn collapsible<'a, Message: Clone + 'a>(
         Some(SectionAction::End(action)) => row![heading.width(Fill), action],
         None => row![heading.width(Fill)],
     };
-    let section = column![header.align_y(Center)]
-        .spacing(dim.section_spacing)
-        .width(Fill);
-    if expanded {
-        section.push(content())
-    } else {
-        section
+    let body = Element::new(SectionBody {
+        title,
+        expansion,
+        angle,
+        spacing: dim.section_spacing,
+        fade: ScrollFade {
+            background: palette.background,
+            height: dim.panel_scroll_fade,
+        },
+        transition: palette.collapse_transition,
+        content: (expanded || expansion.is_some_and(|s| s.progress.get() > 0.0)).then(content),
+    });
+    column![header.align_y(Center), body].width(Fill)
+}
+
+struct SectionBody<'a, Message> {
+    title: Cow<'a, str>,
+    expansion: Option<&'a Expansion>,
+    angle: Rc<Cell<Radians>>,
+    spacing: f32,
+    fade: ScrollFade,
+    transition: Transition,
+    content: Option<Element<'a, Message>>,
+}
+
+struct SectionTitle(String);
+
+impl<Message> SectionBody<'_, Message> {
+    fn expanded(&self) -> bool {
+        self.expansion.is_none_or(Expansion::is_expanded)
+    }
+
+    fn progress(&self) -> f32 {
+        self.expansion.map_or(1.0, |s| s.progress.get())
+    }
+
+    fn interactive(&self) -> bool {
+        self.expanded() && self.progress() == 1.0
+    }
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<SectionTitle>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(SectionTitle(self.title.to_string()))
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.content.iter().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        // 搜索过滤后，同一位置可能是另一个分组，不能继承原分组的动画或输入状态。
+        if tree.state.downcast_ref::<SectionTitle>().0 != self.title {
+            tree.children.clear();
+            tree.state = self.state();
+        }
+        tree.diff_children(self.content.as_slice());
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let progress = self.progress();
+        self.angle
+            .set(Radians((progress - 1.0) * std::f32::consts::FRAC_PI_2));
+        // 展开首帧便挂载内容，允许同一操作为新增配置的名称输入框设置焦点。
+        if !self.expanded() && progress == 0.0 {
+            self.content = None;
+            tree.children.clear();
+        }
+        let Some(content) = &mut self.content else {
+            return layout::Node::new(limits.resolve(Fill, Shrink, Size::ZERO));
+        };
+        // 子项保持原尺寸，下沿跟随下一组移动，整组从标题下方滑入、滑出。
+        let child = content.as_widget_mut().layout(
+            &mut tree.children[0],
+            renderer,
+            &limits.shrink(Padding::ZERO.top(self.spacing)),
+        );
+        let mut size = child.size();
+        size.height = (size.height + self.spacing) * progress;
+        let offset = size.height - child.size().height;
+        layout::Node::with_children(
+            limits.resolve(Fill, Shrink, size),
+            vec![child.move_to((0.0, offset))],
+        )
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let Some(state) = self.expansion
+        {
+            let mut animation = state.animation.borrow_mut();
+            if animation.value() != state.expanded {
+                *animation = animation
+                    .clone()
+                    .go(state.expanded, *now)
+                    .duration(self.transition.duration)
+                    .easing(self.transition.easing);
+            }
+            let progress = animation.interpolate(0.0, 1.0, *now);
+            // 重排后 Iced 会在同一帧再次派发重绘事件。
+            if state.progress.replace(progress) != progress {
+                shell.invalidate_layout();
+            }
+            if animation.is_animating(*now) {
+                shell.request_redraw();
+            }
+        }
+        let interactive = self.interactive();
+        let forward = match event {
+            Event::Mouse(_) | Event::Touch(_) => interactive,
+            Event::Keyboard(_) | Event::InputMethod(_) => self.expanded(),
+            Event::Window(_) => true,
+        };
+        if forward && let Some(content) = &mut self.content {
+            content.as_widget_mut().update(
+                &mut tree.children[0],
+                event,
+                layout.child(0),
+                if interactive {
+                    cursor
+                } else {
+                    mouse::Cursor::Unavailable
+                },
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+            );
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(content) = &self.content else { return };
+        let Some(clip) = layout.bounds().intersection(viewport) else {
+            return;
+        };
+        let draw = |renderer: &mut Renderer, cursor| {
+            content.as_widget().draw(
+                &tree.children[0],
+                renderer,
+                theme,
+                style,
+                layout.child(0),
+                cursor,
+                &clip,
+            );
+        };
+        if self.interactive() {
+            draw(renderer, cursor);
+        } else {
+            renderer.with_layer(clip, |renderer| draw(renderer, mouse::Cursor::Unavailable));
+            // Iced 会将同层的文字和图标绘制在色块上方，渐隐必须单独合成。
+            renderer.with_layer(clip, |renderer| {
+                let progress = self.progress();
+                let bounds = layout.bounds();
+                let travel = layout.child(0).bounds().height + self.spacing - bounds.height;
+                // 整组淡出，标题下沿的渐隐带随收起距离增长，避免文字被硬切。
+                let edge = travel.min(self.fade.height).min(bounds.height);
+                let background = self.fade.background;
+                let tint = background.scale_alpha(1.0 - progress);
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        ..renderer::Quad::default()
+                    },
+                    gradient::Linear::new(Radians::PI)
+                        .add_stop(0.0, background)
+                        .add_stop(edge / bounds.height, tint)
+                        .add_stop(1.0, tint),
+                );
+            });
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if self.interactive()
+            && let Some(content) = &self.content
+        {
+            content.as_widget().mouse_interaction(
+                &tree.children[0],
+                layout.child(0),
+                cursor,
+                viewport,
+                renderer,
+            )
+        } else {
+            mouse::Interaction::None
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        if self.expanded()
+            && let Some(content) = &mut self.content
+        {
+            content.as_widget_mut().operate(
+                &mut tree.children[0],
+                layout.child(0),
+                renderer,
+                operation,
+            );
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        if !self.interactive() {
+            return None;
+        }
+        self.content.as_mut()?.as_widget_mut().overlay(
+            &mut tree.children[0],
+            layout.child(0),
+            renderer,
+            viewport,
+            translation,
+        )
     }
 }
 
@@ -345,3 +656,7 @@ pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
         snap: true,
     })
 }
+
+#[cfg(test)]
+#[path = "../tests/src/layout_test.rs"]
+mod tests;

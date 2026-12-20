@@ -173,6 +173,7 @@ pub struct Transition {
 #[derive(Clone, Copy)]
 pub struct Style {
     pub dimensions: Dimensions,
+    pub collapse_transition: Transition,
     pub toggle_transition: Transition,
     pub popup_transition: Transition,
     pub reorder_transition: Transition,
@@ -216,6 +217,10 @@ impl Default for Style {
         let palette = Theme::Dark.extended_palette();
         Self {
             dimensions: Dimensions::default(),
+            collapse_transition: Transition {
+                duration: Duration::from_millis(180),
+                easing: Easing::EaseInOut,
+            },
             toggle_transition: Transition {
                 duration: Duration::from_millis(150),
                 easing: Easing::EaseOutCubic,

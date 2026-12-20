@@ -54,7 +54,7 @@ impl Catalog {
         let content = collapsible(
             palette,
             message::profile_list_title(),
-            !self.profiles_collapsed,
+            &self.profile_section,
             Message::ToggleProfiles,
             Some(SectionAction::End(menu::add(palette, enabled))),
             || {

@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use iced_controls::layout::Expansion;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::files::catalog::Snapshot;
@@ -34,7 +35,7 @@ pub(in crate::ui) struct Catalog {
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
     synced_at: BTreeMap<&'static str, Instant>,
-    pub(super) profiles_collapsed: bool,
+    pub(super) profile_section: Expansion,
     pub(super) profile_edit: Option<ProfileNameEdit>,
     pub(super) operation: Operation<OperationKind>,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
@@ -93,7 +94,7 @@ impl Catalog {
             snapshots: BTreeMap::new(),
             pending: BTreeSet::new(),
             synced_at: BTreeMap::new(),
-            profiles_collapsed: false,
+            profile_section: Expansion::default(),
             profile_edit: None,
             operation: Operation::default(),
             revision,
@@ -164,7 +165,7 @@ impl Catalog {
                 self.operation.finish();
                 return self.flush_pending();
             }
-            Message::ToggleProfiles => self.profiles_collapsed = !self.profiles_collapsed,
+            Message::ToggleProfiles => self.profile_section.toggle(),
             _ if self.busy() => {}
             Message::Activate(name) if !draft_dirty => {
                 let Some((_, saved)) = self.selected_snapshot() else {
@@ -257,7 +258,7 @@ impl Catalog {
                 );
             }
             Message::NewProfile if !draft_dirty && self.profile_edit.is_none() => {
-                self.profiles_collapsed = false;
+                self.profile_section.expand();
                 self.profile_edit = Some(ProfileNameEdit {
                     original: None,
                     name: String::new(),

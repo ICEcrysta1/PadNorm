@@ -143,6 +143,9 @@ motion! {
     /// 新配色从鼠标位置扩散到窗口最远角的时长。
     theme_duration_ms: u32 = 460;
     theme_easing: Easing = Easing::EaseInOut;
+    /// 分组箭头旋转与内容展开、收起共用同一进度，时长为 0 时立即切换。
+    collapse_duration_ms: u32 = 180;
+    collapse_easing: Easing = Easing::EaseInOut;
     /// 开关滑块移动与轨道、滑块变色的时长。
     toggle_duration_ms: u32 = 150;
     toggle_easing: Easing = Easing::EaseOutCubic;

@@ -1,9 +1,11 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
+use std::rc::Rc;
 
 use iced::Radians;
 use resvg::tiny_skia;
@@ -153,7 +155,7 @@ pub struct Graphic {
     size: Size,
     tint: Tint,
     fit_svg_content: bool,
-    aligned_rotation: Option<Radians>,
+    aligned_rotation: Option<Rc<Cell<Radians>>>,
     opacity: Option<f32>,
 }
 
@@ -179,7 +181,7 @@ impl Graphic {
     }
 
     /// 只对齐旋转框的起点，保持图标尺寸，避免奇数宽高在半像素处丢掉一行。
-    pub(crate) fn aligned_rotation(mut self, rotation: Radians) -> Self {
+    pub(crate) fn aligned_rotation(mut self, rotation: Rc<Cell<Radians>>) -> Self {
         self.aligned_rotation = Some(rotation);
         self
     }
@@ -380,13 +382,21 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
                 bounds.center_x() - size.width / 2.0,
                 bounds.center_y() - size.height / 2.0,
             );
+            let rotation = self
+                .aligned_rotation
+                .as_ref()
+                .map_or(Radians(0.0), |angle| angle.get());
             renderer.draw_image(
                 image::Image::new(handle)
-                    .rotation(self.aligned_rotation.unwrap_or(Radians(0.0)))
+                    .rotation(rotation)
                     .filter_method(image::FilterMethod::Linear)
                     .opacity(self.opacity.unwrap_or(style.text_color.a)),
                 Rectangle::new(position, size),
-                bounds,
+                if rotation.0 == 0.0 {
+                    bounds
+                } else {
+                    bounds.rotate(rotation)
+                },
             );
         }
     }

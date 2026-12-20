@@ -417,7 +417,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     drop(page.update(Message::Undo));
     assert_eq!(page.draft.mappings, latest);
     assert_eq!(page.search, "DualSense");
-    assert!(page.collapsed.contains(&Section::Repositories));
+    assert!(!page.sections[&Section::Repositories].is_expanded());
     drop(page.update(Message::Redo));
     assert!(!page.draft.mappings.contains_key(offline));
     assert!(page.draft.mappings.contains_key("new"));

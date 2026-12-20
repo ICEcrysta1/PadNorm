@@ -207,7 +207,7 @@ impl Page {
             collapsible(
                 section_style(palette),
                 title,
-                !self.collapsed.contains(&source),
+                self.sections.get(&source),
                 Message::ToggleGroup(source),
                 install,
                 || {

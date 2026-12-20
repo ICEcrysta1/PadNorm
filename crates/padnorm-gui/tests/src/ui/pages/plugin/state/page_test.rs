@@ -89,7 +89,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     assert!(!page.history.can_undo());
     assert_eq!(page.search, "example");
     assert_eq!(page.filter, Filter::Disabled);
-    assert!(page.collapsed.contains(&PluginSource::Online));
+    assert!(!page.sections[&PluginSource::Online].is_expanded());
     drop(page.update(Message::Redo));
     assert_eq!(page.configurations, edited);
     drop(page.update(edit(5.0)));

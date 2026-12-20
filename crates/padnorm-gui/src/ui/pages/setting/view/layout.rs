@@ -96,7 +96,7 @@ impl Page {
                     collapsible(
                         style,
                         title,
-                        !self.collapsed.contains(&group),
+                        self.sections.get(&group),
                         Message::ToggleSection(group),
                         None,
                         || {

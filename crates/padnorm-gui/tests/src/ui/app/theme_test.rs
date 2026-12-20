@@ -86,6 +86,8 @@ fn motion_reaches_controls_reordering_and_controller_effects() {
         motion: padnorm_plugin_api::ThemeMotion {
             theme_duration_ms: Some(400),
             theme_easing: Some(padnorm_theme::Easing::Linear),
+            collapse_duration_ms: Some(0),
+            collapse_easing: Some(padnorm_theme::Easing::EaseOutCubic),
             toggle_duration_ms: Some(210),
             toggle_easing: Some(padnorm_theme::Easing::Linear),
             popup_duration_ms: Some(120),
@@ -104,6 +106,8 @@ fn motion_reaches_controls_reordering_and_controller_effects() {
     assert_eq!(palette.theme_transition().duration.as_millis(), 400);
     assert_eq!(palette.theme_transition().easing, Easing::Linear);
     let style = Style::from(palette);
+    assert!(style.collapse_transition.duration.is_zero());
+    assert_eq!(style.collapse_transition.easing, Easing::EaseOutCubic);
     assert_eq!(style.toggle_transition.duration.as_millis(), 210);
     assert_eq!(style.toggle_transition.easing, Easing::Linear);
     assert_eq!(style.popup_transition.duration.as_millis(), 120);

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use iced_controls::layout::Expansion;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::errors::to_text;
@@ -76,7 +77,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) draft: Preferences,
     pub(in crate::ui::pages::setting) history: History<Preferences>,
     pub(in crate::ui::pages::setting) search: String,
-    pub(in crate::ui::pages::setting) collapsed: BTreeSet<Section>,
+    pub(in crate::ui::pages::setting) sections: BTreeMap<Section, Expansion>,
     registry: Option<Arc<Registry>>,
     theme_request: u64,
     theme_load: ThemeLoad,
@@ -142,7 +143,7 @@ impl Page {
             saved,
             history: History::default(),
             search: String::new(),
-            collapsed: BTreeSet::new(),
+            sections: BTreeMap::new(),
             registry: None,
             theme_request: 0,
             theme_load: ThemeLoad::Idle,
@@ -510,9 +511,7 @@ impl Page {
             _ if self.preferences.running() => return Task::none(),
             Message::Search(query) => self.search = query,
             Message::ToggleSection(section) => {
-                if !self.collapsed.remove(&section) {
-                    self.collapsed.insert(section);
-                }
+                self.sections.entry(section).or_default().toggle();
             }
             Message::Undo | Message::Redo => {
                 let restored = match message {

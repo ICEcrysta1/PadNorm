@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use iced_controls::layout::Expansion;
 use iced_controls::render::image;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
@@ -49,7 +50,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) selected: Option<PathBuf>,
     pub(in crate::ui::pages::plugin) filter: Filter,
     pub(in crate::ui::pages::plugin) sort: SortOrder,
-    pub(in crate::ui::pages::plugin) collapsed: BTreeSet<PluginSource>,
+    pub(in crate::ui::pages::plugin) sections: BTreeMap<PluginSource, Expansion>,
     pub(in crate::ui::pages::plugin) phases: BTreeMap<String, PluginPhase>,
     pub(in crate::ui::pages::plugin) diagnostics: Vec<Diagnostic>,
     pub(in crate::ui::pages::plugin) operation: Operation,
@@ -79,7 +80,7 @@ impl Page {
             selected: None,
             filter: Filter::All,
             sort: SortOrder::default(),
-            collapsed: BTreeSet::new(),
+            sections: BTreeMap::new(),
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
             operation: Operation::default(),
@@ -243,9 +244,7 @@ impl Page {
                 return Task::none();
             }
             Message::ToggleGroup(source) => {
-                if !self.collapsed.remove(&source) {
-                    self.collapsed.insert(source);
-                }
+                self.sections.entry(source).or_default().toggle();
                 return Task::none();
             }
             Message::Filter(filter) => {

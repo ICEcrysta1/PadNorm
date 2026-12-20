@@ -27,6 +27,7 @@ use crate::ui::app::theme::Palette;
 
 pub(in crate::ui) fn section_style(palette: Palette) -> Style {
     let mut style = Style::from(palette);
+    style.background = palette.panel;
     let padding = style.dimensions.section_padding;
     style.dimensions.control_height = style.text_line_height + padding.top + padding.bottom;
     style

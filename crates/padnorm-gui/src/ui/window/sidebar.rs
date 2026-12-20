@@ -11,6 +11,7 @@ use iced_controls::graphics;
 use iced_controls::interaction::mouse_area;
 use iced_controls::interaction::tooltip;
 use iced_controls::layout as control_layout;
+use iced_controls::layout::Expansion;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Pixels;
@@ -62,8 +63,8 @@ pub(in crate::ui) struct Sidebar {
     remembered_devices: BTreeMap<String, String>,
     selected: Option<Selection>,
     debug: bool,
-    devices_collapsed: bool,
-    workspace_collapsed: bool,
+    device_section: Expansion,
+    workspace_section: Expansion,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,8 +105,8 @@ impl Sidebar {
                 .filter(|_| debug)
                 .map(|model| Selection::Preview(model.id)),
             debug,
-            devices_collapsed: false,
-            workspace_collapsed: false,
+            device_section: Expansion::default(),
+            workspace_section: Expansion::default(),
         }
     }
 
@@ -153,8 +154,8 @@ impl Sidebar {
                     self.selected = Some(Selection::Preview(id));
                 }
             }
-            Message::ToggleDevices => self.devices_collapsed = !self.devices_collapsed,
-            Message::ToggleWorkspace => self.workspace_collapsed = !self.workspace_collapsed,
+            Message::ToggleDevices => self.device_section.toggle(),
+            Message::ToggleWorkspace => self.workspace_section.toggle(),
             Message::Navigate(_) | Message::OpenRepository => {}
         }
     }
@@ -295,7 +296,7 @@ impl Sidebar {
         let devices = control_layout::collapsible(
             palette,
             message::message_device(),
-            !self.devices_collapsed,
+            &self.device_section,
             Message::ToggleDevices,
             None,
             || {
@@ -325,7 +326,7 @@ impl Sidebar {
         let workspace = control_layout::collapsible(
             palette,
             message::ui_workspace(),
-            !self.workspace_collapsed,
+            &self.workspace_section,
             Message::ToggleWorkspace,
             None,
             navigation,

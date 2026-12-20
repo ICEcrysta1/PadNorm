@@ -67,6 +67,9 @@ pub enum Easing {
 pub struct ThemeMotion {
     pub theme_duration_ms: Option<u32>,
     pub theme_easing: Option<Easing>,
+    /// 分组箭头旋转与内容展开、收起共用同一进度，时长为 0 时立即切换。
+    pub collapse_duration_ms: Option<u32>,
+    pub collapse_easing: Option<Easing>,
     pub toggle_duration_ms: Option<u32>,
     pub toggle_easing: Option<Easing>,
     pub popup_duration_ms: Option<u32>,

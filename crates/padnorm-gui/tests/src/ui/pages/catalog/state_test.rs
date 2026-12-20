@@ -166,9 +166,9 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
 
     // 折叠时也能通过加号新建，自动展开名称编辑器。
     drop(catalog.update(Message::ToggleProfiles));
-    assert!(catalog.profiles_collapsed);
+    assert!(!catalog.profile_section.is_expanded());
     drop(catalog.update(Message::NewProfile));
-    assert!(!catalog.profiles_collapsed);
+    assert!(catalog.profile_section.is_expanded());
     assert!(catalog.profile_edit_active());
     drop(catalog.update(Message::ProfileName("   ".into())));
     drop(catalog.update(Message::SubmitProfileName));
@@ -277,20 +277,8 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let mut tree = Tree::new(&view);
     let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let entry = |node: &layout::Node, index| {
-        let row = layout::Layout::new(node)
-            .children()
-            .nth(1)
-            .unwrap()
-            .children()
-            .next()
-            .unwrap()
-            .children()
-            .nth(index)
-            .unwrap()
-            .children()
-            .next()
-            .unwrap()
-            .bounds();
+        let body = layout::Layout::new(node).child(1).child(0);
+        let row = body.child(0).child(index).child(0).bounds();
         assert_eq!(row.height, 32.0);
         row.center()
     };
