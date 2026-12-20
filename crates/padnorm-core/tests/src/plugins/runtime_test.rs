@@ -41,6 +41,24 @@ impl Runtime {
     fn input(&mut self, frames: Vec<InputFrame>) -> bool {
         self.submit_input(frames.into_iter().map(PluginInput::from).collect(), true)
     }
+
+    // 禁用心跳重放，等所有插件处理完同一帧。回调计数随输出返回，避免依赖异步告警的到达顺序。
+    fn process_once(&mut self, frames: Vec<PluginInput>) {
+        wait_with_repeats(self, None, |runtime| {
+            runtime
+                .workers
+                .iter()
+                .all(|worker| worker.as_ref().is_some_and(Worker::ready))
+        });
+        self.submit_input(frames, true);
+        wait_with_repeats(self, None, |runtime| {
+            runtime.workers.iter().all(|worker| {
+                worker
+                    .as_ref()
+                    .is_some_and(|worker| worker.pending.is_empty())
+            })
+        });
+    }
 }
 
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
@@ -640,11 +658,16 @@ fn continuous_input_accepts_slow_plugin_results() {
 #[test]
 fn reinit_one_plugin_does_not_reset_another() {
     let script = r#"
-        local init, reset = 0, 0
+        local init, reset, baseline = 0, 0, nil
         return {
-            init = function(_, host) init = init + 1; host.warn('init-call') end,
-            reset = function(_, host) reset = reset + 1; host.warn('reset-call') end,
-            process = function() return { sticks = { aim = { position = { init * 10 + reset, 0 } } } } end,
+            init = function() init = init + 1 end,
+            reset = function(input)
+                reset = reset + 1
+                baseline = input.controls.sticks.aim.position[1]
+            end,
+            process = function()
+                return { sticks = { aim = { position = { init * 10 + reset, baseline } } } }
+            end,
             shutdown = function() end,
         }
     "#;
@@ -655,33 +678,24 @@ fn reinit_one_plugin_does_not_reset_another() {
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
     registry.register_at(manifest, &second).unwrap();
     registry.enable_registered();
-    let frames = |first: &str, second: &str| {
+    let frames = |first: &str, value| {
         let mut frames = vec![PluginInput::default(); 2];
-        for (frame, source) in frames.iter_mut().zip([first, second]) {
-            frame.sources.insert("aim".into(), source.into());
+        for (input, source) in frames.iter_mut().zip([first, "left_stick"]) {
+            input.sources.insert("aim".into(), source.into());
+            input.frame.controls.sticks.insert(
+                "aim".into(),
+                StickInput {
+                    position: [value, 0.0],
+                },
+            );
         }
         frames
     };
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    runtime.submit_input(frames("left_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs().iter().all(|output| {
-            output
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-        })
-    });
-    let inits = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-        .count();
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
+    runtime.process_once(frames("left_stick", 0.25));
+    for output in runtime.outputs() {
+        assert_eq!(output.sticks["aim"].position, [11.0, 0.25]);
+    }
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
         ConfigForm {
@@ -695,67 +709,14 @@ fn reinit_one_plugin_does_not_reset_another() {
         },
     );
     runtime.configure(&registry);
-    wait(&mut runtime, |runtime| {
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-            .count()
-            > inits
-    });
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets,
-        "重新 Init 本身不得触发 Reset"
-    );
-    wait(&mut runtime, |runtime| {
-        runtime.workers[0].as_ref().is_some_and(Worker::ready)
-    });
-    runtime.submit_input(frames("left_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 22.0)
-            && runtime.outputs()[1]
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-    });
-    assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 11.0);
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets + 1,
-        "首次实际输入只应建立一次会话基线"
-    );
-    runtime.submit_input(frames("right_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 23.0)
-            && runtime.outputs()[1]
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-    });
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets + 2,
-        "仅来源变化的插件应被 Reset"
-    );
+    // 重新初始化不能用旧帧提前建立基线，第一次实际输入只应触发一次重置。
+    runtime.process_once(frames("left_stick", 0.5));
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [22.0, 0.5]);
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position, [11.0, 0.25]);
+
+    runtime.process_once(frames("right_stick", 0.75));
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [23.0, 0.75]);
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position, [11.0, 0.25]);
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
@@ -764,16 +725,19 @@ fn reinit_one_plugin_does_not_reset_another() {
 #[test]
 fn curve_changes_update_without_reinit_or_reset() {
     let script = r#"
-        local curve
+        local curve, resets = nil, 0
         return {
-            init = function(_, host) curve = host.curves.aim; host.warn('init-call') end,
-            reset = function(input, host)
+            init = function(_, host)
+                assert(curve == nil)
+                curve = host.curves.aim
+            end,
+            reset = function(input)
                 assert(next(input.bindings) == nil)
-                host.warn('reset-call')
+                resets = resets + 1
             end,
             process = function(input)
                 assert(next(input.bindings) == nil)
-                return { sticks = { aim = { position = { curve(0.25), 0 } } } }
+                return { sticks = { aim = { position = { curve(0.25), resets } } } }
             end,
             shutdown = function() end,
         }
@@ -794,49 +758,18 @@ fn curve_changes_update_without_reinit_or_reset() {
         "aim".into(),
         crate::mapping::gamepad::AxisConfig::Stick(deadzone).into(),
     );
-    runtime.submit_input(vec![input.clone()], true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.0)
-    });
-    let inits = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-        .count();
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
+    runtime.process_once(vec![input.clone()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.0, 1.0]);
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     input.curves.insert(
         "aim".into(),
         crate::mapping::gamepad::AxisConfig::Stick(Default::default()).into(),
     );
-    runtime.submit_input(vec![input], true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.25)
-    });
+    runtime.process_once(vec![input]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 1.0]);
     assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-            .count(),
-        inits
-    );
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
     );
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
@@ -845,59 +778,32 @@ fn curve_changes_update_without_reinit_or_reset() {
 #[test]
 fn invalidating_axes_clears_cached_contributions_without_reset() {
     let script = r#"
+        local resets = 0
         return {
             init = function() end,
-            reset = function(_, host) host.warn('reset-call') end,
-            process = function() return { sticks = { aim = { position = { 0.5, 0 } } } } end,
+            reset = function() resets = resets + 1 end,
+            process = function() return { sticks = { aim = { position = { 0.5, resets } } } } end,
             shutdown = function() end,
         }
     "#;
     let (registry, directory) = fixture("invalidate-axes", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    runtime.input(vec![InputFrame::default()]);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.5)
-    });
+    runtime.process_once(vec![PluginInput::default()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.5, 1.0]);
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     let last_sent = runtime.workers[0].as_ref().unwrap().last_sent;
     let context = runtime.workers[0].as_ref().unwrap().context;
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
     runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
     assert_eq!(runtime.workers[0].as_ref().unwrap().last_sent, last_sent);
     assert_ne!(runtime.workers[0].as_ref().unwrap().context, context);
     assert!(runtime.outputs()[0].sticks.is_empty());
-    runtime.input(vec![InputFrame::default()]);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.5)
-    });
+    runtime.process_once(vec![PluginInput::default()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.5, 1.0]);
     assert_eq!(
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
         thread
     );
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets
-    );
-    assert!(
-        runtime
-            .diagnostics
-            .iter()
-            .all(|item| diagnostic_text(&item.message).contains("reset-call"))
-    );
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }
