@@ -203,12 +203,8 @@ pub(in crate::ui) fn icon_action<'a, M: 'a>(
     palette: Palette,
     icon: &'static [u8],
 ) -> button::Button<'a, M> {
-    let style = Style {
-        radius: 8.into(),
-        ..palette.into()
-    };
     button::view(
-        style,
+        palette,
         operation_icon(icon, ICON_SIZE, None),
         button::Tone::Icon,
     )
