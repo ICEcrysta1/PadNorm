@@ -143,9 +143,6 @@ motion! {
     /// 新配色从鼠标位置扩散到窗口最远角的时长。
     theme_duration_ms: u32 = 460;
     theme_easing: Easing = Easing::EaseInOut;
-    /// 分段按钮和纵向导航的选中底色滑动时长。
-    selection_duration_ms: u32 = 180;
-    selection_easing: Easing = Easing::EaseOutCubic;
     /// 开关滑块移动与轨道、滑块变色的时长。
     toggle_duration_ms: u32 = 150;
     toggle_easing: Easing = Easing::EaseOutCubic;

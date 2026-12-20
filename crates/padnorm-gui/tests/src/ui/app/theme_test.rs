@@ -81,13 +81,11 @@ fn plugin_font_refresh_respects_user_override_and_missing_fonts() {
 }
 
 #[test]
-fn motion_reaches_buttons_reordering_and_controller_effects() {
+fn motion_reaches_controls_reordering_and_controller_effects() {
     let theme = from_plugin(ThemeAppearance {
         motion: padnorm_plugin_api::ThemeMotion {
             theme_duration_ms: Some(400),
             theme_easing: Some(padnorm_theme::Easing::Linear),
-            selection_duration_ms: Some(250),
-            selection_easing: Some(padnorm_theme::Easing::Linear),
             toggle_duration_ms: Some(210),
             toggle_easing: Some(padnorm_theme::Easing::Linear),
             popup_duration_ms: Some(120),
@@ -106,8 +104,6 @@ fn motion_reaches_buttons_reordering_and_controller_effects() {
     assert_eq!(palette.theme_transition().duration.as_millis(), 400);
     assert_eq!(palette.theme_transition().easing, Easing::Linear);
     let style = Style::from(palette);
-    assert_eq!(style.selection_transition.duration.as_millis(), 250);
-    assert_eq!(style.selection_transition.easing, Easing::Linear);
     assert_eq!(style.toggle_transition.duration.as_millis(), 210);
     assert_eq!(style.toggle_transition.easing, Easing::Linear);
     assert_eq!(style.popup_transition.duration.as_millis(), 120);

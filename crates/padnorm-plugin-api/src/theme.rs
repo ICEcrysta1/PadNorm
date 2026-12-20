@@ -67,8 +67,6 @@ pub enum Easing {
 pub struct ThemeMotion {
     pub theme_duration_ms: Option<u32>,
     pub theme_easing: Option<Easing>,
-    pub selection_duration_ms: Option<u32>,
-    pub selection_easing: Option<Easing>,
     pub toggle_duration_ms: Option<u32>,
     pub toggle_easing: Option<Easing>,
     pub popup_duration_ms: Option<u32>,

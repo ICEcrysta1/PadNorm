@@ -191,7 +191,6 @@ return {
 | 动效 | 时长或周期字段 | 默认毫秒 | 缓动字段 | 默认缓动 |
 | --- | --- | ---: | --- | --- |
 | 切换主题时的全窗扩散 | `theme_duration_ms` | 460 | `theme_easing` | `ease_in_out` |
-| 分段按钮与导航选中项滑动 | `selection_duration_ms` | 180 | `selection_easing` | `ease_out_cubic` |
 | 开关滑块移动与变色 | `toggle_duration_ms` | 150 | `toggle_easing` | `ease_out_cubic` |
 | 操作菜单和下拉列表展开与收起 | `popup_duration_ms` | 150 | `popup_easing` | `ease_out_cubic` |
 | 配置列表和曲线控制点换位 | `reorder_duration_ms` | 160 | `reorder_easing` | `linear` |

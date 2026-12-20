@@ -167,8 +167,6 @@
 ---@class PadNorm.ThemeMotion
 ---@field theme_duration_ms? integer 切换主题时的全窗扩散。
 ---@field theme_easing? PadNorm.Easing
----@field selection_duration_ms? integer 分段按钮和导航选中项滑动。
----@field selection_easing? PadNorm.Easing
 ---@field toggle_duration_ms? integer 开关切换。
 ---@field toggle_easing? PadNorm.Easing
 ---@field popup_duration_ms? integer 操作菜单和下拉列表展开与收起。

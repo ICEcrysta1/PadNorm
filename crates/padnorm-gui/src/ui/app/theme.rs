@@ -283,7 +283,6 @@ impl From<Palette> for Style {
                 mapping_button_size: MAPPING_BUTTON_SIZE,
                 ..Dimensions::default()
             },
-            selection_transition: transition(motion.selection_duration_ms, motion.selection_easing),
             toggle_transition: transition(motion.toggle_duration_ms, motion.toggle_easing),
             popup_transition: transition(motion.popup_duration_ms, motion.popup_easing),
             reorder_transition: transition(motion.reorder_duration_ms, motion.reorder_easing),
