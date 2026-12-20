@@ -33,6 +33,7 @@ pub(in crate::ui) enum Message {
     Filter(Filter),
     Sort(SortOrder),
     Toggle(String, bool),
+    Install,
     Uninstall(PathBuf),
     Search(String),
     ToggleGroup(PluginSource),

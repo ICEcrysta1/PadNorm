@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "新增" };
     (profile_import) => { "导入" };
     (profile_import_title) => { "导入映射配置" };
-    (profile_import_dialog_error) => { "打开导入对话框失败：{error}" };
+    (import_dialog_error) => { "打开导入对话框失败：{error}" };
     (profile_export) => { "导出" };
     (profile_export_title) => { "导出映射配置" };
     (profile_yaml_filter) => { "YAML 文件 (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜索插件 id 或 名称" };
     (plugin_local_library) => { "本地插件" };
+    (plugin_local_install) => { "从本地安装插件" };
     (plugin_local_empty) => { "暂无本地插件" };
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "本地和在线插件使用了相同 GUID，不能跨来源覆盖" };
     (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };
     (err_plugin_stop_interrupted) => { "停止插件时通信中断" };
+    (err_plugin_select_manifest) => { "选择插件的 manifest.yaml" };
     (err_plugin_file_directory) => { "插件文件缺少所属目录" };
     (err_plugin_missing_main) => { "插件必须在 files 中声明 main.lua" };
     (err_plugin_id_conflict) => { "已安装的插件与新插件有相同 GUID，但插件 ID 不同，无法覆盖" };

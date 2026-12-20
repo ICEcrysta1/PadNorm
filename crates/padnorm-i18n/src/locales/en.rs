@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "Add" };
     (profile_import) => { "Import" };
     (profile_import_title) => { "Import Mapping Profile" };
-    (profile_import_dialog_error) => { "Failed to open the import dialog: {error}" };
+    (import_dialog_error) => { "Failed to open the import dialog: {error}" };
     (profile_export) => { "Export" };
     (profile_export_title) => { "Export Mapping Profile" };
     (profile_yaml_filter) => { "YAML files (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "Recent" };
     (plugin_search) => { "Search by plugin ID or name" };
     (plugin_local_library) => { "Local plugins" };
+    (plugin_local_install) => { "Install plugin from file" };
     (plugin_local_empty) => { "No local plugins" };
     (plugin_load_failed) => { "Load failed. See details" };
     (plugin_runtime_failed) => { "Runtime error. See details" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "Local and online plugins with the same GUID cannot replace each other" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };
     (err_plugin_stop_interrupted) => { "Communication interrupted while stopping the plugin" };
+    (err_plugin_select_manifest) => { "Select manifest.yaml inside the plugin directory" };
     (err_plugin_file_directory) => { "Plugin file has no parent directory" };
     (err_plugin_missing_main) => { "Plugin must declare main.lua in files" };
     (err_plugin_id_conflict) => { "Cannot replace the installed plugin. The GUID matches but the plugin IDs differ" };

@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "新增" };
     (profile_import) => { "匯入" };
     (profile_import_title) => { "匯入映射設定" };
-    (profile_import_dialog_error) => { "開啟匯入對話方塊失敗：{error}" };
+    (import_dialog_error) => { "開啟匯入對話方塊失敗：{error}" };
     (profile_export) => { "匯出" };
     (profile_export_title) => { "匯出映射設定" };
     (profile_yaml_filter) => { "YAML 檔案 (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜尋外掛 ID 或名稱" };
     (plugin_local_library) => { "本機外掛" };
+    (plugin_local_install) => { "從本機安裝外掛" };
     (plugin_local_empty) => { "暫無本機外掛" };
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "本機與線上外掛使用了相同 GUID，無法跨來源覆寫" };
     (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };
     (err_plugin_stop_interrupted) => { "停止外掛時通訊中斷" };
+    (err_plugin_select_manifest) => { "選擇外掛的 manifest.yaml" };
     (err_plugin_file_directory) => { "外掛檔案缺少所屬目錄" };
     (err_plugin_missing_main) => { "外掛必須在 files 中聲明 main.lua" };
     (err_plugin_id_conflict) => { "已安裝的外掛與新外掛有相同 GUID，但外掛 ID 不同，無法覆寫" };

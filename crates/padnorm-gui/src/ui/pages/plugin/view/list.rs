@@ -8,6 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use iced_controls::Element;
 use iced_controls::layout::Fill;
+use iced_controls::layout::SectionAction;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
@@ -25,9 +26,11 @@ use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
+use crate::assets::action;
 use crate::ui::app::localized_text;
 use crate::ui::app::plugin_name;
 use crate::ui::app::theme::Palette;
+use crate::ui::workspace::compact_action;
 use crate::ui::workspace::section_style;
 
 #[derive(Clone, Copy)]
@@ -193,12 +196,20 @@ impl Page {
         refreshing: bool,
     ) -> Element<'a, Message> {
         let section = |source, title, entries: &[Entry<'a>], empty| {
+            let install = (source == PluginSource::Offline).then(|| {
+                SectionAction::Inline(compact_action(
+                    palette,
+                    action::DOWNLOAD,
+                    message::plugin_local_install(),
+                    (!self.operation.running()).then_some(Message::Install),
+                ))
+            });
             collapsible(
                 section_style(palette),
                 title,
                 !self.collapsed.contains(&source),
                 Message::ToggleGroup(source),
-                None,
+                install,
                 || {
                     if entries.is_empty() {
                         let hint = if self.filter == Filter::All && self.search.trim().is_empty() {

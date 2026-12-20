@@ -203,6 +203,15 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|area| area.contains(local.center()))
                 .unwrap();
             assert_eq!(viewport.y, 48.0 + 48.0);
+            assert_eq!(local.center_y(), viewport.y + 20.0);
+            // 文本、折叠箭头、安装按钮间隔均为 6px。按钮外侧保留分组的 8px 内距。
+            let install_x = local.x + local.width + 6.0 + 5.0 + 6.0;
+            assert!(text.1.iter().any(|area| {
+                (area.x - install_x).abs() < 0.1
+                    && area.center_y() == local.center_y()
+                    && area.width == 24.0 + 8.0
+                    && area.height == 24.0 + 16.0
+            }));
             assert!(online.y > local.y && viewport.contains(online.center()));
         }
         let default_output = padnorm_i18n::display::detail(

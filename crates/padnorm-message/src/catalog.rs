@@ -191,6 +191,7 @@ macro_rules! catalog {
                 plugin_sort_recent,
                 plugin_search,
                 plugin_local_library,
+                plugin_local_install,
                 plugin_local_empty,
                 plugin_load_failed,
                 plugin_runtime_failed,
@@ -321,6 +322,7 @@ macro_rules! catalog {
                 err_plugin_source_conflict,
                 err_plugin_update_directory,
                 err_plugin_stop_interrupted,
+                err_plugin_select_manifest,
                 err_plugin_file_directory,
                 err_plugin_missing_main,
                 err_plugin_id_conflict,
@@ -406,7 +408,7 @@ macro_rules! catalog {
                 ui_hours_ago(hours: Display) => (hours);
                 ui_days_ago(days: Display) => (days);
                 err_device_sdl_load(path: Display, error: Display) => (path, error = error);
-                profile_import_dialog_error(error: Display) => (error = error);
+                import_dialog_error(error: Display) => (error = error);
                 profile_export_dialog_error(error: Display) => (error = error);
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);

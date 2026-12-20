@@ -149,7 +149,7 @@ impl Page {
                     .filter(|_| entry.is_registered())
                     .map(|manifest| Message::Toggle(manifest.guid.clone(), !item.enabled)),
             ),
-            Origin::Online(_, plugin, None) => icon_action(palette, action::DOWNLOAD, palette.blue)
+            Origin::Online(_, plugin, None) => icon_action(palette, action::DOWNLOAD)
                 .on_press_with(move || Message::Download(Box::new(plugin.clone())))
                 .into(),
         };

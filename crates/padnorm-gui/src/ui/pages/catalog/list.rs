@@ -5,6 +5,7 @@ use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
+use iced_controls::layout::SectionAction;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
@@ -55,7 +56,7 @@ impl Catalog {
             message::profile_list_title(),
             !self.profiles_collapsed,
             Message::ToggleProfiles,
-            Some(menu::add(palette, enabled)),
+            Some(SectionAction::End(menu::add(palette, enabled))),
             || {
                 let entries = catalog.profiles.iter().map(|name| {
                     let key = (device, name.clone());

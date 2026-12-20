@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "Hinzufügen" };
     (profile_import) => { "Importieren" };
     (profile_import_title) => { "Belegungsprofil importieren" };
-    (profile_import_dialog_error) => { "Importdialog konnte nicht geöffnet werden: {error}" };
+    (import_dialog_error) => { "Importdialog konnte nicht geöffnet werden: {error}" };
     (profile_export) => { "Exportieren" };
     (profile_export_title) => { "Belegungsprofil exportieren" };
     (profile_yaml_filter) => { "YAML-Dateien (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "Zuletzt" };
     (plugin_search) => { "Plugin-ID oder Name suchen" };
     (plugin_local_library) => { "Lokale Plugins" };
+    (plugin_local_install) => { "Lokales Plugin installieren" };
     (plugin_local_empty) => { "Keine lokalen Plugins" };
     (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen" };
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "Lokale und Online-Plugins mit derselben GUID können einander nicht ersetzen" };
     (err_plugin_update_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können aktualisiert werden" };
     (err_plugin_stop_interrupted) => { "Kommunikation beim Stoppen des Plugins unterbrochen" };
+    (err_plugin_select_manifest) => { "manifest.yaml im Plugin-Verzeichnis auswählen" };
     (err_plugin_file_directory) => { "Die Plugin-Datei hat kein übergeordnetes Verzeichnis" };
     (err_plugin_missing_main) => { "Das Plugin muss main.lua unter files deklarieren" };
     (err_plugin_id_conflict) => { "Das installierte Plugin kann nicht ersetzt werden. Die GUID stimmt überein, die Plugin-IDs jedoch nicht" };

@@ -16,6 +16,7 @@ use iced_controls::layout::divider;
 use iced_controls::layout::responsive;
 use iced_controls::layout::row;
 use iced_controls::layout::stack;
+use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::Style;
 use iced_controls::text as control_text;
@@ -103,6 +104,33 @@ fn toolbar<'a, M: 'a>(
     .into()
 }
 
+pub(in crate::ui) fn compact_action<'a, M: Clone + 'a>(
+    palette: Palette,
+    icon: &'static [u8],
+    title: &'a str,
+    message: Option<M>,
+) -> Element<'a, M> {
+    tooltip(
+        button::view(
+            palette,
+            operation_icon(icon, 14, None),
+            button::Tone::Standard,
+        )
+        .padding(5)
+        .on_press_maybe(message),
+        control_text::caption(palette, title),
+        tooltip::Position::Bottom,
+    )
+    .padding(8)
+    .gap(6)
+    .style(move |_| container::Style {
+        background: Some(palette.control.into()),
+        border: Border::default().rounded(palette.radii.control),
+        ..container::Style::default()
+    })
+    .into()
+}
+
 pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     palette: Palette,
     undo: Option<M>,
@@ -110,30 +138,9 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     reload: Option<M>,
     save: Option<M>,
 ) -> Element<'a, M> {
-    let history_button = move |icon, title: &'static str, message: Option<M>| {
-        let opacity = if message.is_some() { 1.0_f32 } else { 0.5_f32 };
-        tooltip(
-            button::view(
-                palette,
-                operation_icon(icon, 14, palette.text_primary).opacity(opacity),
-                button::Tone::Standard,
-            )
-            .padding(5)
-            .on_press_maybe(message),
-            control_text::caption(palette, title),
-            tooltip::Position::Bottom,
-        )
-        .padding(8)
-        .gap(6)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: iced_controls::style::Border::default().rounded(palette.radii.control),
-            ..container::Style::default()
-        })
-    };
     row![
-        history_button(action::UNDO, message::ui_undo(), undo),
-        history_button(action::REDO, message::ui_redo(), redo),
+        compact_action(palette, action::UNDO, message::ui_undo(), undo),
+        compact_action(palette, action::REDO, message::ui_redo(), redo),
         header_action(
             palette,
             action::ROTATE_CCW,
@@ -242,26 +249,10 @@ pub(in crate::ui) fn property_action<'a, M: 'a>(
 pub(in crate::ui) fn icon_action<'a, M: 'a>(
     palette: Palette,
     icon: &'static [u8],
-    hover: Color,
 ) -> button::Button<'a, M> {
-    button::view(palette, operation_icon(icon, 18, None), button::Tone::Text)
-        .padding(8)
-        .style(move |_, status| {
-            let active = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            let background = if active { hover } else { palette.control_hover };
-            let text_color = if active
-                && background.relative_contrast(palette.panel)
-                    > background.relative_contrast(palette.text_primary)
-            {
-                palette.panel
-            } else {
-                palette.text_primary
-            };
-            button::Style {
-                background: Some(background.into()),
-                text_color,
-                border: iced_controls::style::Border::default().rounded(8),
-                ..button::Style::default()
-            }
-        })
+    let style = Style {
+        radius: 8.into(),
+        ..palette.into()
+    };
+    button::view(style, operation_icon(icon, 18, None), button::Tone::Outline).padding(8)
 }

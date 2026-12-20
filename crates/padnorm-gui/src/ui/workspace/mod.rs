@@ -5,6 +5,7 @@ mod history;
 pub(super) mod plugin_form;
 mod view;
 
+pub(super) use controls::compact_action;
 pub(super) use controls::header;
 pub(super) use controls::header_action;
 pub(super) use controls::icon_action;

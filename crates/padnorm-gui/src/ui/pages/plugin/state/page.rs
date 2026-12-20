@@ -29,6 +29,7 @@ use super::Message;
 use super::SortOrder;
 use super::images::IconCache;
 use super::images::LocalIcons;
+use crate::ui::app::dialog;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
 use crate::ui::workspace::History;
@@ -350,6 +351,10 @@ impl Page {
                     Message::Toggle(id, enabled) => {
                         plugins::set_enabled(&id, enabled, &commands, &wake, &output)
                     }
+                    Message::Install => match dialog::choose_manifest()? {
+                        Some(path) => plugins::install(&path, &commands, &wake, &output),
+                        None => Ok(()),
+                    },
                     Message::Uninstall(path) => {
                         plugins::uninstall(&path, &commands, &wake, &output)
                     }

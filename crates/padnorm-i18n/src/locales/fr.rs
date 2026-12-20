@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "Ajouter" };
     (profile_import) => { "Importer" };
     (profile_import_title) => { "Importer un profil de mappage" };
-    (profile_import_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'importation : {error}" };
+    (import_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'importation : {error}" };
     (profile_export) => { "Exporter" };
     (profile_export_title) => { "Exporter le profil de mappage" };
     (profile_yaml_filter) => { "Fichiers YAML (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "Récents" };
     (plugin_search) => { "Rechercher par ID ou nom du plugin" };
     (plugin_local_library) => { "Plugins locaux" };
+    (plugin_local_install) => { "Installer un plugin local" };
     (plugin_local_empty) => { "Aucun plugin local" };
     (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
     (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "Les plugins locaux et en ligne de même GUID ne peuvent pas se remplacer mutuellement" };
     (err_plugin_update_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être mis à jour" };
     (err_plugin_stop_interrupted) => { "Communication interrompue pendant l'arrêt du plugin" };
+    (err_plugin_select_manifest) => { "Sélectionnez manifest.yaml dans le dossier du plugin" };
     (err_plugin_file_directory) => { "Le fichier du plugin n'a pas de dossier parent" };
     (err_plugin_missing_main) => { "Le plugin doit déclarer main.lua dans files" };
     (err_plugin_id_conflict) => { "Remplacement impossible. Le GUID est identique, mais les identifiants des plugins diffèrent" };

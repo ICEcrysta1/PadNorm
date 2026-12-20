@@ -245,6 +245,20 @@ pub(crate) fn watch_offline(
     });
 }
 
+/// 从用户选中的插件清单安装本地插件。
+pub fn install(
+    manifest_path: &Path,
+    commands: &mpsc::Sender<Command>,
+    wake: &Wake,
+    output: &Output,
+) -> io::Result<()> {
+    let source = manifest_path
+        .parent()
+        .filter(|_| manifest_path.ends_with("manifest.yaml"))
+        .ok_or_else(|| io::Error::other(message::err_plugin_select_manifest()))?;
+    install_directory(source, PluginSource::Offline, commands, wake, output)
+}
+
 /// 下载完成后才进入安装锁。
 pub fn install_online(
     plugin: &super::repository::Plugin,

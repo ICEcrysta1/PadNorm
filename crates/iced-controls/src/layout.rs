@@ -68,13 +68,19 @@ pub fn panel<'a, Message: 'a>(
         })
 }
 
-/// 展开状态由调用方持有。标题与尾部操作分别接收点击，折叠时不构建内容。
+/// 分组操作可以紧跟标题，也可以靠行尾对齐。
+pub enum SectionAction<'a, Message> {
+    Inline(Element<'a, Message>),
+    End(Element<'a, Message>),
+}
+
+/// 展开状态由调用方持有。标题与操作分别接收点击，折叠时不构建内容。
 pub fn collapsible<'a, Message: Clone + 'a>(
     palette: impl Into<Style>,
     title: impl Into<Cow<'a, str>>,
     expanded: bool,
     on_toggle: Message,
-    action: Option<Element<'a, Message>>,
+    action: Option<SectionAction<'a, Message>>,
     content: impl FnOnce() -> Element<'a, Message>,
 ) -> Column<'a, Message> {
     let palette = palette.into();
@@ -96,11 +102,18 @@ pub fn collapsible<'a, Message: Clone + 'a>(
             .align_y(Center),
         crate::button::Tone::Text,
     )
-    .width(Fill)
     .height(dim.control_height)
     .padding(dim.section_padding)
     .on_press(on_toggle);
-    let section = column![row![heading, action].align_y(Center)]
+    let header = match action {
+        Some(SectionAction::Inline(action)) => row![
+            heading.padding(dim.section_padding.right(dim.section_arrow_spacing)),
+            container(action).padding(dim.section_padding.left(0)),
+        ],
+        Some(SectionAction::End(action)) => row![heading.width(Fill), action],
+        None => row![heading.width(Fill)],
+    };
+    let section = column![header.align_y(Center)]
         .spacing(dim.section_spacing)
         .width(Fill);
     if expanded {

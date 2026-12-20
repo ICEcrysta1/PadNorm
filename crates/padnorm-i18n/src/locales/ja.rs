@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "追加" };
     (profile_import) => { "インポート" };
     (profile_import_title) => { "マッピング設定をインポート" };
-    (profile_import_dialog_error) => { "インポートダイアログを開けません：{error}" };
+    (import_dialog_error) => { "インポートダイアログを開けません：{error}" };
     (profile_export) => { "エクスポート" };
     (profile_export_title) => { "マッピング設定をエクスポート" };
     (profile_yaml_filter) => { "YAML ファイル (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "プラグインの ID または名前で検索" };
     (plugin_local_library) => { "ローカルプラグイン" };
+    (plugin_local_install) => { "ローカルプラグインをインストール" };
     (plugin_local_empty) => { "ローカルプラグインはありません" };
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "同じ GUID のローカルプラグインとオンラインプラグインは相互に上書きできません" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };
     (err_plugin_stop_interrupted) => { "プラグインの停止中に通信が切断されました" };
+    (err_plugin_select_manifest) => { "プラグインディレクトリ内の manifest.yaml を選択してください" };
     (err_plugin_file_directory) => { "プラグインファイルに親ディレクトリがありません" };
     (err_plugin_missing_main) => { "プラグインは files に main.lua を宣言してください" };
     (err_plugin_id_conflict) => { "GUID は同じですが、プラグイン ID が異なるため上書きできません" };

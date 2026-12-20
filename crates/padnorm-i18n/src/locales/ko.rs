@@ -58,7 +58,7 @@ macro_rules! message {
     (profile_add) => { "추가" };
     (profile_import) => { "가져오기" };
     (profile_import_title) => { "매핑 설정 가져오기" };
-    (profile_import_dialog_error) => { "가져오기 대화 상자를 열 수 없습니다: {error}" };
+    (import_dialog_error) => { "가져오기 대화 상자를 열 수 없습니다: {error}" };
     (profile_export) => { "내보내기" };
     (profile_export_title) => { "매핑 설정 내보내기" };
     (profile_yaml_filter) => { "YAML 파일 (*.yaml;*.yml)" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
     (plugin_local_library) => { "로컬 플러그인" };
+    (plugin_local_install) => { "로컬 플러그인 설치" };
     (plugin_local_empty) => { "로컬 플러그인 없음" };
     (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };
@@ -406,6 +407,7 @@ macro_rules! message {
     (err_plugin_source_conflict) => { "GUID가 같은 로컬 플러그인과 온라인 플러그인은 서로 덮어쓸 수 없습니다" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
     (err_plugin_stop_interrupted) => { "플러그인 중지 중 통신이 끊겼습니다" };
+    (err_plugin_select_manifest) => { "플러그인 디렉터리 내부의 manifest.yaml을 선택하세요" };
     (err_plugin_file_directory) => { "플러그인 파일에 상위 디렉터리가 없습니다" };
     (err_plugin_missing_main) => { "플러그인은 files에 main.lua를 선언해야 합니다" };
     (err_plugin_id_conflict) => { "GUID는 같지만 플러그인 ID가 달라 덮어쓸 수 없습니다" };

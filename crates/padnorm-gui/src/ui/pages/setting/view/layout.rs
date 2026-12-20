@@ -132,7 +132,5 @@ pub(super) fn rows(items: Vec<Element<'_, Message>>) -> Option<Element<'_, Messa
 }
 
 pub(super) fn remove_button(palette: Palette, message: Message) -> Element<'static, Message> {
-    icon_action(palette, action::TRASH, palette.danger)
-        .on_press(message)
-        .into()
+    icon_action(palette, action::TRASH).on_press(message).into()
 }

@@ -72,7 +72,9 @@ HidHide 用于隔离实体手柄输入，USBip 与 VIIPER 后端提供虚拟手�
 
 [LuaJIT 插件 SDK](./docs/plugins/README.md) 提供可安装的[摇杆缩放示例](./docs/plugins/example/manifest.yaml)、编辑器类型提示、接口文档与发布说明。
 
-将可信插件的完整目录放入程序同级的 `plugins/offline/`，例如 `plugins/offline/example/manifest.yaml`。PadNorm 会自动发现并列出本地插件。新插件默认停用，在「插件管理」中手动启用后才会运行。已有插件按 `guid` 沿用启用状态和用户配置。
+在「插件管理」中，点击「本地插件」旁的安装按钮，选择可信插件的 `manifest.yaml`。PadNorm 会将清单和 `files` 声明的文件安装到程序同级的 `plugins/offline/`。也可以直接放入完整的插件目录，例如 `plugins/offline/example/manifest.yaml`，PadNorm 会自动发现并列出它。
+
+新插件默认停用，在「插件管理」中手动启用后才会运行。已有插件按 `guid` 沿用启用状态和用户配置。
 
 ## 自行编译二进制
 

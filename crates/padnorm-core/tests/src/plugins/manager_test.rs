@@ -162,7 +162,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             stops
         });
         let local_install =
-            |path: &Path| install_directory(path, PluginSource::Offline, &commands, &wake, &output);
+            |path: &Path| install(&path.join("manifest.yaml"), &commands, &wake, &output);
         let online_install =
             |path: &Path| install_directory(path, PluginSource::Online, &commands, &wake, &output);
         // 已提交的目录清理不完时，启动应报告警告并继续发布注册表。
@@ -241,6 +241,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             assert!(!directory().unwrap().join("offline/source").exists());
         }
         fs::write(source.join("manifest.yaml"), declared).unwrap();
+        assert!(install(&source.join("main.lua"), &commands, &wake, &output).is_err());
         local_install(&source).unwrap();
         let installed = registry().unwrap();
         let Event::PluginRegistry(snapshot) = events.try_recv().unwrap() else {
