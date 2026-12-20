@@ -284,7 +284,7 @@ impl Sidebar {
                     )
                 }),
                 SIDEBAR_NAV_PADDING,
-                2.0,
+                theme::ITEM_SPACING,
             )
         };
 
@@ -313,7 +313,7 @@ impl Sidebar {
                                     .map(|model| self.preview_card(palette, model)),
                             ),
                     )
-                    .spacing(2)
+                    .spacing(theme::ITEM_SPACING)
                     .into()
                 }
             },

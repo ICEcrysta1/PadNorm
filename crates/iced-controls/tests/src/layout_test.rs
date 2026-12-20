@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use iced::advanced::clipboard;
+use iced::advanced::renderer::Headless;
 use iced::time::Instant;
 use iced::window::RedrawRequest::NextFrame;
 use iced::window::RedrawRequest::Wait;
@@ -8,6 +9,53 @@ use iced::window::RedrawRequest::Wait;
 use super::*;
 use crate::style::Easing;
 use crate::tests::headless_renderer;
+
+#[test]
+#[ignore = "需要 GPU 测量滚动滑块与内容、面板边缘的距离"]
+fn panel_scroll_matches_top_and_side_margins() {
+    let mut renderer = headless_renderer();
+    let viewport = Rectangle::with_size(Size::new(100.0, 100.0));
+    for (padding, width) in [(16, 4), (12, 4), (16, 6)] {
+        let mut style = Style {
+            drag_handle: Color::WHITE,
+            panel: Color::BLACK,
+            ..Style::default()
+        };
+        style.dimensions.scrollbar_width = width as f32;
+        style.dimensions.list_padding = padding as f32;
+        style.dimensions.property_padding = padding as f32;
+        for mut panel in [
+            list_panel::<()>(style, None, space().height(200)),
+            property_panel(style, None, space().height(200), space().height(0)),
+        ] {
+            let mut tree = Tree::new(&panel);
+            let node = panel.as_widget_mut().layout(
+                &mut tree,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, viewport.size()),
+            );
+            renderer.reset(viewport);
+            panel.as_widget().draw(
+                &tree,
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style::default(),
+                Layout::new(&node),
+                mouse::Cursor::Unavailable,
+                &viewport,
+            );
+            let pixels = renderer.screenshot(Size::new(100, 100), 1.0, Color::BLACK);
+            let rows = pixels.as_chunks::<4>().0.as_chunks::<100>().0;
+            let row = &rows[20];
+            let left = row.iter().position(|p| p[0] > 0).unwrap();
+            let end = row.iter().rposition(|p| p[0] > 0).unwrap() + 1;
+            let top = rows.iter().position(|row| row[left][0] > 0).unwrap();
+            assert_eq!(end - left, width);
+            assert_eq!(left - (100 - padding), 100 - end);
+            assert_eq!(top, 100 - end);
+        }
+    }
+}
 
 #[test]
 #[ignore = "需要 GPU 的折叠分组重排回归"]

@@ -619,7 +619,7 @@ mod selection {
             let rows = Layout::new(&node).child(0).child(0);
             let first = rows.child(0).bounds();
             let second = rows.child(1).bounds();
-            assert!((second.y - first.y - first.height - 2.0).abs() < 0.01);
+            assert!((second.y - first.y - first.height - 4.0).abs() < 0.01);
             for event in [
                 mouse::Event::ButtonPressed(mouse::Button::Left),
                 mouse::Event::ButtonReleased(mouse::Button::Left),
@@ -729,7 +729,7 @@ mod selection {
         let editor_bounds = probe.1;
         assert_eq!(editor_bounds.x, 0.0);
         assert_eq!(editor_bounds.width, viewport.width);
-        assert_eq!(editor_bounds.y, 4.0);
+        assert_eq!(editor_bounds.y, 6.0);
         let gutters = [
             Point::new(1.0, editor_bounds.center_y()),
             Point::new(279.0, editor_bounds.center_y()),

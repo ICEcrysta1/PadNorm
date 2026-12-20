@@ -150,7 +150,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|area| area.x <= reset.center_x() && reset.center_x() < area.x + area.width)
                 .unwrap();
             assert_eq!(properties.width, MIN_RIGHT_WIDTH);
-            assert_eq!(properties.y, 48.0 + 4.0);
+            assert_eq!(properties.y, 48.0 + 6.0);
             assert!(text.1.iter().any(|area| {
                 area.x == properties.x + 16.0
                     && area.width == properties.width - 32.0

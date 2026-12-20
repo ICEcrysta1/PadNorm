@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced_controls::graphics::SvgStyle;
+use iced_controls::layout::Padding;
 use iced_controls::layout::Rectangle;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::futures::stream;
@@ -33,6 +34,7 @@ pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
 pub(in crate::ui) const SIDEBAR_NAV_PADDING: f32 = 8.0;
 pub(in crate::ui) const POPUP_PADDING: f32 = 8.0;
 pub(in crate::ui) const PANEL_PADDING: f32 = 16.0;
+pub(in crate::ui) const ITEM_SPACING: f32 = 4.0;
 pub(in crate::ui) const SECTION_SPACING: f32 = 16.0;
 
 pub(in crate::ui) fn installed_font_family(name: &str) -> Option<&'static str> {
@@ -248,6 +250,7 @@ impl From<Palette> for Style {
     fn from(palette: Palette) -> Self {
         let radii = palette.radii;
         let motion = palette.motion;
+        let number_input_padding = Padding::new(8.0);
         Self {
             dimensions: Dimensions {
                 button_padding: 9.into(),
@@ -256,22 +259,23 @@ impl From<Palette> for Style {
                 tab_padding: 8.into(),
                 segmented_spacing: 12.0,
                 select_spacing: 8.0,
-                select_option_spacing: 2.0,
+                select_option_spacing: ITEM_SPACING,
                 select_padding: 8.into(),
                 select_scrollbar_spacing: 4.0,
                 select_menu_bounds: palette.select_menu_bounds,
                 slider_value_spacing: SECTION_SPACING,
-                slider_spacing: 2.0,
-                number_input_padding: 8.into(),
+                // 标题与数值同一行高，轨道命中区占用数值框上下内距扣除间距后的高度。
+                slider_height: number_input_padding.y() - ITEM_SPACING,
+                slider_spacing: ITEM_SPACING,
+                number_input_padding,
                 number_input_min_width: 44.0,
                 indicator_inset: 3.0,
                 popup_padding: POPUP_PADDING,
                 popup_gap: 6.0,
-                panel_scroll_inset: 4.0,
                 section_padding: 8.into(),
                 section_arrow_size: 5,
                 section_arrow_spacing: 8.0,
-                section_spacing: 2.0,
+                section_spacing: ITEM_SPACING,
                 entry_marker_width: 1.25,
                 entry_padding: 8.into(),
                 list_padding: PANEL_PADDING,

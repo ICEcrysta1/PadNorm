@@ -29,6 +29,7 @@ use super::super::state::SortOrder;
 use crate::assets::action;
 use crate::ui::app::localized_text;
 use crate::ui::app::plugin_name;
+use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::compact_action;
 use crate::ui::workspace::section_style;
@@ -224,7 +225,7 @@ impl Page {
                         return container(caption(palette, hint)).padding(8).into();
                     }
                     column(entries.iter().map(|item| self.entry(palette, item)))
-                        .spacing(2)
+                        .spacing(ITEM_SPACING)
                         .into()
                 },
             )

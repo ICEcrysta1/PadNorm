@@ -21,6 +21,7 @@ use super::state::Action;
 use crate::assets::action;
 use crate::assets::navigation;
 use crate::ui::app::theme::ICON_SIZE;
+use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::app::theme::Palette;
 
@@ -71,7 +72,7 @@ pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> 
                 false
             ),
         ]
-        .spacing(4)
+        .spacing(ITEM_SPACING)
         .width(164)
     };
     popup::panel(
@@ -139,7 +140,7 @@ pub(super) fn view(
                 true
             ),
         ]
-        .spacing(4)
+        .spacing(ITEM_SPACING)
         .width(164)
     };
     popup::panel(

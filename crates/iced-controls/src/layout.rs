@@ -489,15 +489,14 @@ pub(super) fn scrollable_style(
     style
 }
 
-/// 返回面板外层给滚动区的留白，以及扣除该留白后的内容间距。
+/// 滑块在右内距中居中。靠面板边缘的轨道端点留出相同距离，其余内距留给内容。
 fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
-    let inset = palette.dimensions.panel_scroll_inset;
-    (inset, (padding - inset).max(0.0))
+    let inset = (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0;
+    (inset, padding - inset)
 }
 
 fn panel_scroll_padding(palette: Style, padding: Padding) -> Padding {
-    let gutter = palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset;
-    padding.right(padding.right.max(gutter))
+    padding.right(padding.right.max(palette.dimensions.scrollbar_width))
 }
 
 /// 渐变层与内容共用布局，只在视口外还有内容的方向绘制，不占用面板留白。
@@ -562,6 +561,8 @@ pub fn panel_scroll<'a, Message: 'a>(
 ) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     let palette = palette.into();
     let padding = panel_scroll_padding(palette, padding);
+    // 原生滚动条在滑块两侧各留一份 margin，整个命中区正好占满右内边距。
+    let (margin, _) = panel_scroll_insets(palette, padding.right);
     let fade = Element::new(ScrollFade {
         background,
         height: palette.dimensions.panel_scroll_fade,
@@ -572,7 +573,7 @@ pub fn panel_scroll<'a, Message: 'a>(
             container(content).width(Fill).padding(padding),
             container(fade).padding(padding.vertical(0.0)),
         ],
-        scrollable::Scrollbar::default().margin(palette.dimensions.panel_scroll_inset),
+        scrollable::Scrollbar::default().margin(margin),
     )
     .height(Fill)
 }
@@ -601,13 +602,20 @@ pub fn list_panel<'a, Message: 'a>(
     let padding = palette.dimensions.list_padding;
     let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
     // 有固定工具条时由工具条提供自身留白，列表紧接它的下沿。
-    let top = if header.is_some() { 0.0 } else { padding };
+    let (top, content_top) = if header.is_some() {
+        (0.0, 0.0)
+    } else {
+        (scroll_inset, content_inset)
+    };
     column![
         header,
         panel_scroll(
             palette,
             content,
-            Padding::ZERO.horizontal(padding).bottom(content_inset),
+            Padding::ZERO
+                .horizontal(padding)
+                .top(content_top)
+                .bottom(content_inset),
             palette.panel,
         ),
     ]
