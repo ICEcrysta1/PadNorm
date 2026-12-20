@@ -29,7 +29,7 @@ impl Window {
         );
         let titlebar = self.titlebar.view(
             palette,
-            self.layout.sidebar_visible(),
+            self.layout.sidebar_progress(),
             Message::ToggleSidebar,
             self.pages
                 .history()

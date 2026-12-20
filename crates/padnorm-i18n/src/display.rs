@@ -7,7 +7,6 @@ use super::message;
 pub const APP_NAME: &str = "PadNorm";
 pub const HERTZ: &str = " Hz";
 pub const MICROSECONDS: &str = " µs";
-pub const PERCENT_SCALE_LABELS: (&str, &str, &str) = ("0", "100", "100%");
 
 pub fn with_unit(value: impl fmt::Display, unit: &str) -> String {
     format!("{value}{unit}")
@@ -41,16 +40,8 @@ pub fn elapsed(age: u64) -> String {
 
 pub const PERCENT_SIGN: &str = "%";
 
-pub fn percent(value: f64) -> String {
-    let number = format!("{value:.2}");
-    format!(
-        "{}{PERCENT_SIGN}",
-        number.trim_end_matches('0').trim_end_matches('.')
-    )
-}
-
-pub fn sensitivity(value: f64) -> String {
-    format!("{value:.2}×")
+pub fn decimal(value: f64) -> String {
+    format!("{value:.2}")
 }
 
 pub fn milliseconds(value: f64) -> String {

@@ -12,8 +12,10 @@ use iced_controls::layout::Padding;
 use iced_controls::layout::Pixels;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::container;
+use iced_controls::layout::pin;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
+use iced_controls::layout::stack;
 use iced_controls::style::Color;
 use iced_controls::text::text;
 use padnorm_platform::window::CaptionAction;
@@ -28,38 +30,38 @@ impl Titlebar {
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
-        sidebar_visible: bool,
+        sidebar_progress: f32,
         toggle: M,
         [back, forward]: [Option<M>; 2],
         close: M,
         on_window: impl Fn(Message) -> M + Copy + 'a,
     ) -> Element<'a, M> {
-        let control = |icon, action: Option<M>| {
+        let control = |icon: Element<'a, M>, action: Option<M>| {
+            button::view(palette, icon, button::Tone::Standard)
+                .padding(5)
+                .on_press_maybe(action)
+        };
+        let history = |icon, action: Option<M>| {
             let color = if action.is_some() {
                 palette.text_bright
             } else {
                 palette.text_tertiary
             };
-            button::view(
-                palette,
-                operation_icon(icon, 14, color),
-                button::Tone::Standard,
-            )
-            .padding(5)
-            .on_press_maybe(action)
+            control(operation_icon(icon, 14, color).into(), action)
         };
-        let sidebar = if sidebar_visible {
-            navigation::PANEL_LEFT_CLOSE
-        } else {
-            navigation::PANEL_LEFT_OPEN
-        };
+        let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, palette.text_bright)
+            .horizontal_arrow(sidebar_progress);
+        let sidebar = stack![
+            operation_icon(navigation::PANEL_LEFT, 14, palette.text_bright),
+            pin(arrow).x(6).y(4),
+        ];
         let drag = mouse_area(space().width(Fill).height(Fill))
             .on_press(on_window(Message::Drag))
             .on_double_click(on_window(Message::Maximize));
         let navigation = row![
-            control(sidebar, Some(toggle)),
-            control(navigation::ARROW_LEFT, back),
-            control(navigation::ARROW_RIGHT, forward),
+            control(sidebar.into(), Some(toggle)),
+            history(navigation::ARROW_LEFT, back),
+            history(navigation::ARROW_RIGHT, forward),
         ]
         .spacing(8)
         .padding(Padding::new(8.0).right(0));

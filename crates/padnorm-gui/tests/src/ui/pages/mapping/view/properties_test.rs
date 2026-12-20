@@ -19,6 +19,17 @@ use super::*;
 use crate::ui::app::theme;
 
 #[test]
+fn ratio_edits_preserve_percent_steps_and_manual_fractions() {
+    let field = NumberField::ratio(TriggerConfig::ACTUATION, message::mapping_actuation());
+    for step in 0..=100 {
+        let ratio = step as f32 * field.step;
+        assert_eq!(config_value(ratio, field.scale as f32), step as f32);
+    }
+    assert_eq!(config_value(0.12625, field.scale as f32), 12.625);
+    assert_eq!((field.display)(12.0 / field.scale).text, "0.12");
+}
+
+#[test]
 fn custom_curve_preview_keeps_markers_on_curve_and_samples_short_segments() {
     let mut config = TriggerConfig {
         curve: Curve::Custom,

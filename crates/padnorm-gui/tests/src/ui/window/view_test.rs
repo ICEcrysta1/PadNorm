@@ -462,7 +462,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let bar = titlebar::Titlebar::new(false);
     let view = bar.view(
         palette,
-        true,
+        1.0,
         Message::ToggleSidebar,
         [None, None],
         Message::Exit,

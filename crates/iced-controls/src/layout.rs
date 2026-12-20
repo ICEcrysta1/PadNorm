@@ -40,6 +40,7 @@ use iced::advanced::widget::tree;
 pub use iced::alignment;
 use iced::gradient;
 use iced::mouse;
+use iced::time::Instant;
 pub use iced::widget::Column;
 pub use iced::widget::Container;
 use iced::widget::Rule;
@@ -87,7 +88,7 @@ pub enum SectionAction<'a, Message> {
     End(Element<'a, Message>),
 }
 
-/// 动画跟随分组本身，切换窗格或搜索重建控件树时仍保持当前进度。
+/// 动画跟随折叠项，切换窗格或搜索重建控件树时仍保持当前进度。
 #[derive(Clone)]
 pub struct Expansion {
     expanded: bool,
@@ -117,6 +118,26 @@ impl Expansion {
     pub fn expand(&mut self) {
         self.expanded = true;
     }
+
+    pub fn progress(&self) -> f32 {
+        self.progress.get()
+    }
+
+    /// 同一帧的箭头和布局共用展开进度，返回是否还需要下一帧。
+    pub fn advance(&self, now: Instant, transition: Transition) -> bool {
+        let mut animation = self.animation.borrow_mut();
+        if transition.duration.is_zero() {
+            *animation = Animation::new(self.expanded);
+        } else if animation.value() != self.expanded {
+            *animation = animation
+                .clone()
+                .go(self.expanded, now)
+                .duration(transition.duration)
+                .easing(transition.easing);
+        }
+        self.progress.set(animation.interpolate(0.0, 1.0, now));
+        animation.is_animating(now)
+    }
 }
 
 /// 未操作的分组默认展开。标题与操作分别接收点击，收起结束后释放子项。
@@ -136,8 +157,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
     if let Some(state) = expansion
         && palette.collapse_transition.duration.is_zero()
     {
-        state.progress.set(f32::from(expanded));
-        state.animation.replace(Animation::new(expanded));
+        state.advance(Instant::now(), palette.collapse_transition);
     }
     let arrow_progress = Rc::new(Cell::new(1.0));
     let heading = crate::button::view(
@@ -172,7 +192,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
             height: dim.panel_scroll_fade,
         },
         transition: palette.collapse_transition,
-        content: (expanded || expansion.is_some_and(|s| s.progress.get() > 0.0)).then(content),
+        content: (expanded || expansion.is_some_and(|s| s.progress() > 0.0)).then(content),
     });
     column![header.align_y(Center), body].width(Fill)
 }
@@ -195,7 +215,7 @@ impl<Message> SectionBody<'_, Message> {
     }
 
     fn progress(&self) -> f32 {
-        self.expansion.map_or(1.0, |s| s.progress.get())
+        self.expansion.map_or(1.0, Expansion::progress)
     }
 
     fn interactive(&self) -> bool {
@@ -274,21 +294,13 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
         if let Event::Window(window::Event::RedrawRequested(now)) = event
             && let Some(state) = self.expansion
         {
-            let mut animation = state.animation.borrow_mut();
-            if animation.value() != state.expanded {
-                *animation = animation
-                    .clone()
-                    .go(state.expanded, *now)
-                    .duration(self.transition.duration)
-                    .easing(self.transition.easing);
-            }
-            let progress = animation.interpolate(0.0, 1.0, *now);
-            // 重排后 Iced 会在同一帧再次派发重绘事件。
-            if state.progress.replace(progress) != progress {
-                shell.invalidate_layout();
-            }
-            if animation.is_animating(*now) {
+            let previous = state.progress();
+            if state.advance(*now, self.transition) {
                 shell.request_redraw();
+            }
+            // 重排后 Iced 会在同一帧再次派发重绘事件。
+            if previous != state.progress() {
+                shell.invalidate_layout();
             }
         }
         let interactive = self.interactive();

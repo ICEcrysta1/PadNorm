@@ -52,9 +52,8 @@ use padnorm_core::plugins::StickTarget;
 use padnorm_core::plugins::TriggerTarget;
 use padnorm_core::settings::profile::Layer;
 use padnorm_core::settings::profile::PluginSlot;
+use padnorm_i18n::display::decimal;
 use padnorm_i18n::display::milliseconds;
-use padnorm_i18n::display::percent;
-use padnorm_i18n::display::sensitivity;
 use padnorm_i18n::message;
 use padnorm_message::ToText;
 use padnorm_plugin_api::ControlDeclaration;
@@ -621,23 +620,19 @@ fn stick_fields<'a>(
             palette,
             config,
             &[
-                NumberField::new(
+                NumberField::ratio(
                     StickConfig::INNER_DEADZONE,
-                    message::mapping_inner_deadzone(),
-                    1.0,
-                    percent_display
+                    message::mapping_inner_deadzone()
                 ),
-                NumberField::new(
+                NumberField::ratio(
                     StickConfig::OUTER_DEADZONE,
-                    message::mapping_outer_deadzone(),
-                    1.0,
-                    percent_display
+                    message::mapping_outer_deadzone()
                 ),
                 NumberField::new(
                     StickConfig::SENSITIVITY,
                     message::mapping_sensitivity(),
                     0.01,
-                    |value| sensitivity_display(value, SENSITIVITY_SLIDER_MAX)
+                    decimal_display
                 )
                 .with_slider_max(SENSITIVITY_SLIDER_MAX),
             ],
@@ -750,24 +745,12 @@ fn trigger_fields<'a>(
             palette,
             config,
             &[
-                NumberField::new(
+                NumberField::ratio(
                     TriggerConfig::INNER_DEADZONE,
                     message::mapping_start_deadzone(),
-                    1.0,
-                    percent_display,
                 ),
-                NumberField::new(
-                    TriggerConfig::OUTER_DEADZONE,
-                    message::mapping_end_range(),
-                    1.0,
-                    percent_display,
-                ),
-                NumberField::new(
-                    TriggerConfig::ACTUATION,
-                    message::mapping_actuation(),
-                    1.0,
-                    percent_display,
-                ),
+                NumberField::ratio(TriggerConfig::OUTER_DEADZONE, message::mapping_end_range()),
+                NumberField::ratio(TriggerConfig::ACTUATION, message::mapping_actuation()),
             ],
             Message::TriggerNumber,
         )
@@ -878,7 +861,7 @@ fn curve_fields(
             *CURVE_STRENGTH.start() as f32..=*CURVE_STRENGTH.end() as f32,
             parameters.strength as f32,
             0.01,
-            sensitivity_display(parameters.strength, *CURVE_STRENGTH.end()),
+            decimal_display(parameters.strength),
             Some(|value| Message::Curve(CurveEdit::Strength(value))),
         );
     }
@@ -904,21 +887,22 @@ fn curve_fields(
         .enumerate()
         .map(|(index, (id, &[x, y]))| {
             let point_number = index + 1;
-            let coordinate = |axis: usize, name, value| {
+            let coordinate = |axis: usize, name, value: f64| {
+                let ratio = value / 100.0;
                 slider::view(
                     palette,
                     body(palette, message::mapping_curve_point(&point_number, &name)),
-                    0.0..=100.0,
-                    value as f32,
+                    0.0..=1.0,
+                    ratio as f32,
                     0.01,
-                    percent_display(value),
+                    decimal_display(ratio),
                     Some(move |value| {
                         let mut coordinates = [None; 2];
-                        coordinates[axis] = Some(f64::from(value));
+                        coordinates[axis] = Some(f64::from(config_value(value, 100.0)));
                         Message::Curve(CurveEdit::Point {
                             id,
                             coordinates,
-                            step: 0.01,
+                            step: 1.0,
                         })
                     }),
                 )
@@ -972,24 +956,31 @@ fn time_display(value: f64) -> slider::Display {
     }
 }
 
-fn percent_display(value: f64) -> slider::Display {
+fn decimal_display(value: f64) -> slider::Display {
     slider::Display {
-        text: percent(value),
-        // 百分比会去掉末尾的零，100% 比保留两位小数的值短。
-        width_sample: percent(99.99),
+        text: decimal(value),
+        width_sample: decimal(1.0),
     }
 }
 
-fn sensitivity_display(value: f64, maximum: f64) -> slider::Display {
-    slider::Display {
-        text: sensitivity(value),
-        width_sample: sensitivity(maximum),
+fn config_value(value: f32, scale: f32) -> f32 {
+    if scale == 1.0 {
+        return value;
+    }
+    // 0.01 的浮点步长换回百分数时可能略低于整数，只消除舍入误差，保留手输的小数。
+    let scaled = value * scale;
+    let nearest = scaled.round();
+    if (scaled - nearest).abs() <= f32::EPSILON * scaled.abs() {
+        nearest
+    } else {
+        scaled
     }
 }
 
 struct NumberField<Config> {
     parameter: NumberParameter<Config>,
     label: &'static str,
+    scale: f64,
     step: f32,
     display: fn(f64) -> slider::Display,
     slider_max: f64,
@@ -1005,9 +996,18 @@ impl<Config> NumberField<Config> {
         Self {
             parameter,
             label,
+            scale: 1.0,
             step,
             display,
             slider_max: f64::from(f32::MAX),
+        }
+    }
+
+    // 配置使用百分数，滑轨与输入框统一使用 0.00 到 1.00 的比例。
+    fn ratio(parameter: NumberParameter<Config>, label: &'static str) -> Self {
+        Self {
+            scale: 100.0,
+            ..Self::new(parameter, label, 0.01, decimal_display)
         }
     }
 
@@ -1030,18 +1030,21 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
             continue;
         };
         let range = (parameter.range)(config);
+        let scale = field.scale;
         let maximum = range
             .end()
             .min(field.slider_max.max(value))
-            .min(f64::from(f32::MAX)) as f32;
+            .min(f64::from(f32::MAX))
+            / scale;
+        let value = value / scale;
         fields = fields.push(slider::view(
             palette,
             body(palette, field.label),
-            *range.start() as f32..=maximum,
-            (value as f32).min(maximum),
+            (*range.start() / scale) as f32..=maximum as f32,
+            value.min(maximum) as f32,
             field.step,
             (field.display)(value),
-            Some(move |value| on_change(parameter, value)),
+            Some(move |value| on_change(parameter, config_value(value, scale as f32))),
         ));
     }
     fields
@@ -1052,11 +1055,10 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 mod tests;
 
 fn curve_labels() -> [Cow<'static, str>; 4] {
-    let (minimum, maximum, output_maximum) = padnorm_i18n::display::PERCENT_SCALE_LABELS;
     [
         message::mapping_curve_output().into(),
-        minimum.into(),
-        maximum.into(),
-        output_maximum.into(),
+        decimal(0.0).into(),
+        decimal(1.0).into(),
+        decimal(1.0).into(),
     ]
 }

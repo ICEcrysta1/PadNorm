@@ -1,6 +1,10 @@
 //! 左栏和工作区共享一处分隔，页面可在工作区标题下再分出属性。
 
+use std::time::Instant;
+
 use iced_controls::Element;
+use iced_controls::interaction::lock_input;
+use iced_controls::layout::Expansion;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Rectangle;
@@ -10,11 +14,14 @@ use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::pane_grid;
 use iced_controls::layout::panel;
+use iced_controls::layout::pin;
 use iced_controls::layout::responsive;
 use iced_controls::layout::rule;
 use iced_controls::layout::scrollable;
+use iced_controls::layout::space;
 use iced_controls::layout::stack;
 use iced_controls::style::Style;
+use iced_controls::style::Transition;
 
 use crate::ui::app::configuration::WindowLayout;
 use crate::ui::app::theme::Palette;
@@ -72,20 +79,17 @@ impl Split {
         &'a self,
         palette: Palette,
         bounds: Rectangle,
-        minimum: f32,
+        resize_minimum: Option<f32>,
         on_resize: impl Fn(f32) -> M + 'a,
         content: impl Fn(bool, Rectangle) -> Element<'a, M>,
     ) -> Element<'a, M> {
+        let minimum = resize_minimum.unwrap_or_default();
         let regions = self
             .state
             .layout()
             .pane_regions(0.0, minimum, bounds.size());
-        pane_grid(&self.state, |pane, _, maximized| {
-            let region = if maximized {
-                bounds
-            } else {
-                regions[&pane] + Vector::new(bounds.x, bounds.y)
-            };
+        let grid = pane_grid(&self.state, |pane, _, _| {
+            let region = regions[&pane] + Vector::new(bounds.x, bounds.y);
             pane_grid::Content::new(content(pane == self.second, region))
         })
         .width(bounds.width)
@@ -95,9 +99,13 @@ impl Split {
             style.hovered_split.color = palette.drag_handle;
             style.picked_split.color = palette.drag_handle;
             style
-        })
-        .on_resize(8, move |event| on_resize(event.ratio))
-        .into()
+        });
+        if resize_minimum.is_some() {
+            grid.on_resize(8, move |event| on_resize(event.ratio))
+                .into()
+        } else {
+            grid.into()
+        }
     }
 }
 
@@ -105,6 +113,7 @@ impl Split {
 pub(super) struct Layout {
     outer: Split,
     inner: Split,
+    sidebar: Expansion,
     window: WindowLayout,
 }
 
@@ -116,6 +125,7 @@ impl Layout {
         let mut layout = Self {
             outer: Split::new(),
             inner: Split::new(),
+            sidebar: Expansion::default(),
             window,
         };
         layout.sync_splits();
@@ -135,33 +145,41 @@ impl Layout {
     }
 
     pub(super) fn sidebar_visible(&self) -> bool {
-        self.outer.state.maximized().is_none()
+        self.sidebar.is_expanded()
     }
 
-    pub(super) fn toggle_sidebar(&mut self) {
-        if self.sidebar_visible() {
-            self.outer.state.maximize(self.outer.second);
-        } else {
-            self.outer.state.restore();
-        }
+    pub(super) fn sidebar_progress(&self) -> f32 {
+        self.sidebar.progress()
+    }
+
+    pub(super) fn sidebar_moving(&self) -> bool {
+        self.sidebar_progress() != f32::from(self.sidebar_visible())
+    }
+
+    pub(super) fn toggle_sidebar(&mut self, now: Instant, transition: Transition) {
+        self.sidebar.toggle();
+        self.advance_sidebar(now, transition);
+    }
+
+    pub(super) fn advance_sidebar(&mut self, now: Instant, transition: Transition) {
+        self.sidebar.advance(now, transition);
         self.sync_splits();
     }
 
+    // 只改变分隔线的显示位置，收起后留下与右侧相同的窗口留白。
+    fn sidebar_width(&self) -> f32 {
+        BODY_PADDING + ((self.window.left_width - BODY_PADDING) * self.sidebar_progress()).round()
+    }
+
     fn workspace_width(&self) -> f32 {
-        // 隐藏只改变可见范围，保存的左栏宽度不随之消失。
-        let inset = if self.sidebar_visible() {
-            self.window.left_width
-        } else {
-            BODY_PADDING
-        };
-        self.size().width - BODY_PADDING - inset
+        self.size().width - BODY_PADDING - self.sidebar_width()
     }
 
     fn sync_splits(&mut self) {
         let width = self.size().width - BODY_PADDING;
         self.outer
             .state
-            .resize(self.outer.split, self.window.left_width / width);
+            .resize(self.outer.split, self.sidebar_width() / width);
         self.inner.state.resize(
             self.inner.split,
             1.0 - self.window.right_width / self.workspace_width(),
@@ -220,28 +238,40 @@ impl Layout {
                 width: size.width.max(MIN_BODY_WIDTH),
                 height: size.height,
             };
+            let progress = self.sidebar_progress();
+            let interactive = self.sidebar_visible() && progress == 1.0;
             let grid = self.outer.view(
                 palette,
                 bounds,
-                MIN_LEFT_WIDTH,
+                interactive.then_some(MIN_LEFT_WIDTH),
                 move |ratio| on_message(Message::Sidebar(ratio)),
                 |workspace, region| {
-                    if !workspace {
-                        return sidebar(bounded(
-                            palette,
-                            region,
-                            Style::from(palette).dimensions.list_padding,
-                        ));
+                    if workspace {
+                        return self.workspace(palette, region, page(palette), on_message);
                     }
-                    let inset = if self.sidebar_visible() {
-                        Padding::ZERO
-                    } else {
-                        Padding::ZERO.left(BODY_PADDING)
+                    if progress == 0.0 {
+                        return space().into();
+                    }
+                    // 内容保持展开宽度，右沿跟随分隔线，避免文字随动画换行。
+                    let bounds = Rectangle {
+                        x: region.width - self.window.left_width,
+                        width: self.window.left_width,
+                        ..region
                     };
-                    let bounds = region.shrink(inset);
-                    container(self.workspace(palette, bounds, page(palette), on_message))
-                        .padding(inset)
-                        .into()
+                    let content = sidebar(bounded(
+                        palette,
+                        bounds,
+                        Style::from(palette).dimensions.list_padding,
+                    ));
+                    let mut layers = stack![pin(content).x(bounds.x)];
+                    if !interactive {
+                        let tint = palette.background.scale_alpha(1.0 - progress);
+                        layers = layers.push(
+                            container(space().width(Fill).height(Fill))
+                                .style(move |_| container::background(tint)),
+                        );
+                    }
+                    lock_input(!interactive, layers)
                 },
             );
             // 平铺器可能忽略窗口下限，窄窗口允许横向滚动。
@@ -283,7 +313,7 @@ impl Layout {
             self.inner.view(
                 palette,
                 area,
-                MIN_RIGHT_WIDTH,
+                Some(MIN_RIGHT_WIDTH),
                 move |ratio| on_message(Message::Properties(ratio)),
                 |property, region| {
                     if !property {

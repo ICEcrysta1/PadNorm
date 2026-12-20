@@ -209,6 +209,12 @@ impl Graphic {
         self
     }
 
+    /// 复用分组箭头的旋转方向，从朝右经过朝下转到朝左。
+    pub fn horizontal_arrow(mut self, progress: f32) -> Self {
+        self.arrow_progress = Some(Rc::new(Cell::new(2.0 * progress)));
+        self
+    }
+
     /// 按键图标按含描边的可见范围等比缩放，忽略 SVG 画布留白。
     pub(crate) fn fit_svg_content(mut self) -> Self {
         self.fit_svg_content = true;

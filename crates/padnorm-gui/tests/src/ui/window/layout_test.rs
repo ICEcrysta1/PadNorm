@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+use iced_controls::style::Easing;
+
 use super::*;
 
 fn widths(layout: &Layout) -> [f32; 3] {
@@ -6,14 +10,48 @@ fn widths(layout: &Layout) -> [f32; 3] {
 }
 
 #[test]
+fn sidebar_reverses_in_place_and_keeps_the_saved_width() {
+    let mut layout = Layout::new(WindowLayout::default());
+    let saved = layout.saved();
+    let start = Instant::now();
+    let transition = Transition {
+        duration: Duration::from_millis(200),
+        easing: Easing::Linear,
+    };
+    let half = start + transition.duration / 2;
+    layout.toggle_sidebar(start, transition);
+    assert!(layout.sidebar_moving());
+    layout.advance_sidebar(half, transition);
+    assert_eq!(layout.sidebar_progress(), 0.5);
+    assert_eq!(layout.workspace_width(), 1140.0);
+    layout.toggle_sidebar(half, transition);
+    assert_eq!(layout.workspace_width(), 1140.0);
+    layout.advance_sidebar(half + transition.duration, transition);
+    assert!(!layout.sidebar_moving());
+    assert_eq!(layout.workspace_width(), 1016.0);
+    let now = half + transition.duration;
+    layout.toggle_sidebar(now, transition);
+    layout.advance_sidebar(now + transition.duration, transition);
+    assert_eq!(layout.workspace_width(), 1264.0);
+    assert!(!layout.sidebar_moving());
+    assert_eq!(layout.saved(), saved);
+    layout.toggle_sidebar(
+        now + transition.duration,
+        Transition {
+            duration: Duration::ZERO,
+            ..transition
+        },
+    );
+    assert_eq!(layout.workspace_width(), 1016.0);
+    assert!(!layout.sidebar_moving());
+}
+
+#[test]
 fn resizing_preserves_other_sidebar_and_minimum_widths() {
     let mut layout = Layout::new(WindowLayout::default());
     assert_eq!(layout.size(), Size::new(1280.0, 720.0));
     assert_eq!(widths(&layout), [256.0, 700.0, 316.0]);
     assert_eq!(layout.workspace_width(), 1016.0);
-    layout.toggle_sidebar();
-    assert_eq!(layout.workspace_width(), 1264.0);
-    layout.toggle_sidebar();
     for width in [
         1272.0,
         MIN_BODY_WIDTH,

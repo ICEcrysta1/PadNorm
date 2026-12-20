@@ -6,6 +6,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
+use std::time::Instant;
 
 use fs_kit::watch;
 use fs_kit::watch::Refresh;
@@ -15,6 +16,7 @@ use iced_controls::runtime::futures::Stream;
 use iced_controls::runtime::futures::StreamExt;
 use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
+use iced_controls::style::Style;
 use iced_controls::style::Theme;
 use padnorm_core::app::Session;
 use padnorm_core::app::Shutdown;
@@ -83,6 +85,7 @@ pub(super) enum Message {
     ThemeFrame(u64, Option<window::Screenshot>),
     Titlebar(titlebar::Message),
     ToggleSidebar,
+    SidebarFrame(Instant),
     Sidebar(sidebar::Message),
     Pages(pages::Message),
     Display(Vec<Event>),
@@ -268,6 +271,7 @@ impl Window {
             | Message::Display(_)
             | Message::GuiConfig(_)
             | Message::ToggleSidebar
+            | Message::SidebarFrame(_)
             | Message::Titlebar(_)
                 if self.closing =>
             {
@@ -293,7 +297,13 @@ impl Window {
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。
             Message::BackgroundChanged => Task::none(),
             Message::ToggleSidebar => {
-                self.layout.toggle_sidebar();
+                self.layout
+                    .toggle_sidebar(Instant::now(), Style::from(previous).collapse_transition);
+                Task::none()
+            }
+            Message::SidebarFrame(now) => {
+                self.layout
+                    .advance_sidebar(now, Style::from(previous).collapse_transition);
                 Task::none()
             }
             Message::Sidebar(sidebar::Message::Navigate(page)) => {
@@ -459,6 +469,11 @@ impl Window {
             window::close_requests().map(|_| Message::Exit),
             crate::ui::workspace::edit_finished().map(|()| Message::Pages(pages::Message::EndEdit)),
             self.titlebar.subscription().map(Message::Titlebar),
+            if self.layout.sidebar_moving() {
+                window::frames().map(Message::SidebarFrame)
+            } else {
+                Subscription::none()
+            },
             iced_controls::runtime::time::every(Duration::from_millis(100))
                 .with((self.screen.clone(), shutdown.clone()))
                 .filter_map(|((screen, shutdown), _)| {
