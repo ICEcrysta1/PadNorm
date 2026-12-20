@@ -3,7 +3,6 @@
 use std::ops::RangeInclusive;
 
 use iced::Border;
-use iced::Element;
 use iced::Fill;
 use iced::widget::Slider;
 use iced::widget::column;
@@ -14,6 +13,7 @@ use iced::widget::slider as native_slider;
 use iced::widget::stack;
 
 use super::number_input::number_input;
+use crate::Element;
 use crate::style::Style;
 
 pub fn parallel<'a, Message: 'a>(

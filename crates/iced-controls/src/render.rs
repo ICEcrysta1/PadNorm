@@ -1,6 +1,11 @@
 //! 自绘控件、图像和着色器使用的渲染器接口。
 
-pub use iced::Renderer;
+mod backend;
+mod corners;
+
+pub use backend::Renderer;
+pub(crate) use corners::corner_inset;
+pub(crate) use corners::fit_radius;
 pub use iced::advanced::Layout;
 pub use iced::advanced::Renderer as CoreRenderer;
 pub use iced::advanced::Widget;

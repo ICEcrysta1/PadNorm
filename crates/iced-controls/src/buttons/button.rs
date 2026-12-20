@@ -2,19 +2,21 @@
 
 use iced::Border;
 use iced::Color;
-use iced::Element;
 use iced::Length;
 use iced::Padding;
 use iced::alignment;
-pub use iced::widget::button::Button;
 pub use iced::widget::button::Status;
 pub use iced::widget::button::Style;
 use iced::widget::container;
 use iced::widget::stack;
 
+use crate::Element;
 use crate::graphics::Icon;
 use crate::layout::space;
+use crate::render::Renderer;
 use crate::style::Style as ControlStyle;
+
+pub type Button<'a, Message> = iced::widget::Button<'a, Message, iced::Theme, Renderer>;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Tone {

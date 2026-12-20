@@ -5,14 +5,12 @@ use std::rc::Rc;
 
 use iced::Border;
 use iced::Color;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Padding;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Vector;
@@ -27,8 +25,6 @@ use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::border::Radius;
 use iced::keyboard;
-use iced::widget::Button;
-use iced::widget::Column;
 use iced::widget::container;
 use iced::widget::row;
 use iced::widget::scrollable;
@@ -38,11 +34,15 @@ use super::anchored::Anchor;
 use super::anchored::Anchored;
 use super::anchored::Content;
 use super::scrollbar::Scrollbar;
+use crate::Element;
 use crate::button;
+use crate::button::Button;
 use crate::graphics::Arrow;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
+use crate::layout::Column;
 use crate::layout::space;
+use crate::render::Renderer;
 use crate::style::Style;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
@@ -262,8 +262,7 @@ fn menu<'a, Message: 'a>(
 ) -> Content<'a, Message> {
     // 选项底色只能矩形裁切，给弧角和描边留出足够的内边距。
     let outline = palette.dimensions.outline_width;
-    let corner = <[f32; 4]>::from(radius).into_iter().fold(0.0, f32::max);
-    let inset = corner - (corner - outline).max(0.0) * std::f32::consts::FRAC_1_SQRT_2;
+    let inset = crate::render::corner_inset(radius, outline);
     let padding = palette.dimensions.select_panel_padding;
     let right = padding.right.max(inset).max(outline);
     let top = padding.top.max(inset);

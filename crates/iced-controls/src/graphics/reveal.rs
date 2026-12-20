@@ -4,13 +4,11 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 use iced::Animation;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::advanced::Clipboard;
@@ -27,6 +25,8 @@ use iced::mouse;
 use iced::window;
 
 use super::graphic::rgba_handle;
+use crate::Element;
+use crate::render::Renderer;
 use crate::render::shader;
 use crate::render::texture_pipeline;
 use crate::render::upload_texture;
@@ -141,7 +141,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Reveal<'_, Message> {
         if state.animation.is_none() {
             return;
         }
-        if matches!(renderer, Renderer::Primary(_)) {
+        if let Some(renderer) = renderer.shader() {
             shader::Shader::<Message, _>::new(self)
                 .draw(tree, renderer, theme, style, layout, cursor, viewport);
         } else {

@@ -1,10 +1,8 @@
 //! 共用的输入锁定与控件事件处理结果转发。
 
-use iced::Element;
 pub use iced::Event;
 use iced::Length;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 pub use iced::advanced::Clipboard;
@@ -24,6 +22,9 @@ pub use iced::widget::mouse_area;
 pub use iced::widget::operation;
 pub use iced::widget::sensor;
 pub use iced::widget::tooltip;
+
+use crate::Element;
+use crate::render::Renderer;
 
 /// 暂停提交输入，继续用原来的控件和状态布局、绘制及处理窗口事件。
 pub fn lock_input<'a, Message: 'a>(

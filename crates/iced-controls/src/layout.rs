@@ -10,7 +10,6 @@ use iced::Border;
 pub use iced::Center;
 use iced::Color;
 pub use iced::ContentFit;
-use iced::Element;
 use iced::Event;
 pub use iced::Fill;
 pub use iced::Length;
@@ -19,7 +18,6 @@ pub use iced::Pixels;
 pub use iced::Point;
 use iced::Radians;
 pub use iced::Rectangle;
-use iced::Renderer;
 pub use iced::Right;
 pub use iced::Shrink;
 pub use iced::Size;
@@ -41,8 +39,6 @@ pub use iced::alignment;
 use iced::gradient;
 use iced::mouse;
 use iced::time::Instant;
-pub use iced::widget::Column;
-pub use iced::widget::Container;
 use iced::widget::Rule;
 pub use iced::widget::column;
 pub use iced::widget::container;
@@ -56,10 +52,15 @@ pub use iced::widget::space;
 pub use iced::widget::stack;
 use iced::window;
 
+use crate::Element;
 use crate::graphics::Arrow;
+use crate::render::Renderer;
 use crate::style::Style;
 use crate::style::Transition;
 use crate::text::label;
+
+pub type Column<'a, Message> = iced::widget::Column<'a, Message, Theme, Renderer>;
+pub type Container<'a, Message> = iced::widget::Container<'a, Message, Theme, Renderer>;
 
 /// 面板的背景和内边距由调用方指定。
 pub fn panel<'a, Message: 'a>(
@@ -553,7 +554,7 @@ pub fn panel_scroll<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     padding: Padding,
     background: Color,
-) -> scrollable::Scrollable<'a, Message> {
+) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     let palette = palette.into();
     let padding = padding.right(padding.right.max(panel_scroll_gutter(palette)));
     let fade = Element::new(ScrollFade {
@@ -575,7 +576,7 @@ pub(super) fn scroll_column<'a, Message: 'a>(
     palette: Style,
     content: impl Into<Element<'a, Message>>,
     scrollbar: scrollable::Scrollbar,
-) -> scrollable::Scrollable<'a, Message> {
+) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     scrollable(content)
         .style(move |theme, status| scrollable_style(palette, theme, status))
         .direction(scrollable::Direction::Vertical(

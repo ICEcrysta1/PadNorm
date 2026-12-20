@@ -59,7 +59,7 @@ fn software_renderer_draws_the_curve_in_its_widget_bounds() {
             Some("tiny-skia"),
         ))
         .unwrap();
-    assert!(matches!(renderer, Renderer::Secondary(_)));
+    assert!(renderer.is_software());
     let node = layout::Node::new(Size::new(80.0, 80.0)).move_to(Point::new(12.0, 16.0));
     let viewport = Rectangle::with_size(Size::new(110.0, 110.0));
     renderer.reset(viewport);

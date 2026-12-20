@@ -2,11 +2,9 @@
 
 use std::ops::RangeInclusive;
 
-use iced::Element;
 use iced::Event;
 use iced::Length;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::advanced::Clipboard;
@@ -26,7 +24,9 @@ use iced::widget::text_input;
 
 use super::input;
 use super::slider::Display;
+use crate::Element;
 use crate::interaction::forward_requests;
+use crate::render::Renderer;
 use crate::style::Style;
 use crate::text::label;
 

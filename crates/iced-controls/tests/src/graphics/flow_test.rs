@@ -92,7 +92,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
     let extent = width as u32;
     let size = Size::new(width as f32, width as f32);
     let bounds = Rectangle::with_size(size);
-    let mut view: Element<'_, ()> = shader::Shader::new(FlowProgram {
+    let mut view: Element<'_, ()> = FlowProgram {
         map: Arc::new(FlowMap {
             width: extent,
             height: extent,
@@ -111,10 +111,8 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
         highlight: None,
         full_width: None,
         animation_status: None,
-    })
-    .width(size.width)
-    .height(size.height)
-    .into();
+    }
+    .view(size);
     let mut tree = Tree::new(&view);
     let node = view
         .as_widget_mut()

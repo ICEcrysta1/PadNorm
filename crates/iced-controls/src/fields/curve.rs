@@ -2,13 +2,11 @@
 
 use iced::Border;
 use iced::Color;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Transformation;
@@ -33,6 +31,8 @@ use iced::widget::container;
 use iced::widget::row;
 use iced::window;
 
+use crate::Element;
+use crate::render::Renderer;
 use crate::render::strip_outline;
 use crate::style::Style;
 use crate::text::caption;
@@ -375,7 +375,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         if buffers.indices.is_empty() {
             return;
         }
-        if matches!(renderer, Renderer::Secondary(_)) {
+        if renderer.is_software() {
             let (digital, curve) = buffers.vertices.split_at(digital_end);
             let mut frame = geometry::Frame::with_bounds(renderer, bounds);
             for (vertices, tint) in [(digital, digital_tint), (curve, palette.curve)] {

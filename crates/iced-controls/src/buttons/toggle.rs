@@ -5,12 +5,10 @@ use std::rc::Rc;
 
 use iced::Animation;
 use iced::Border;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::advanced::Clipboard;
@@ -26,7 +24,9 @@ use iced::mouse;
 use iced::theme::palette::mix;
 use iced::window;
 
+use crate::Element;
 use crate::button;
+use crate::render::Renderer;
 use crate::style::Radius;
 use crate::style::Style;
 use crate::style::Transition;

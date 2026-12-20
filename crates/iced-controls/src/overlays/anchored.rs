@@ -4,11 +4,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use iced::Animation;
-use iced::Element;
 use iced::Event;
 use iced::Length;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Vector;
@@ -25,12 +23,14 @@ use iced::advanced::widget;
 use iced::border::Radius;
 use iced::keyboard;
 use iced::touch;
-use iced::widget::Button;
 use iced::window;
 
 use super::scrollbar::ScrollState;
 use super::select::Dropdown;
+use crate::Element;
+use crate::button::Button;
 use crate::interaction::forward_requests;
+use crate::render::Renderer;
 use crate::style::Transition;
 
 #[derive(Clone, Copy)]
@@ -42,15 +42,9 @@ pub(super) struct Anchor {
 }
 
 impl Anchor {
-    /// 与 Iced 绘制触发器时的半径上限一致。
+    /// 展开的列表更高，仍沿用触发器实际绘制的半径。
     pub(super) fn trigger_radius(self, radius: Radius) -> Radius {
-        let limit = self.bounds.width.min(self.bounds.height) / 2.0;
-        Radius {
-            top_left: radius.top_left.min(limit),
-            top_right: radius.top_right.min(limit),
-            bottom_right: radius.bottom_right.min(limit),
-            bottom_left: radius.bottom_left.min(limit),
-        }
+        crate::render::fit_radius(self.bounds, radius)
     }
 }
 

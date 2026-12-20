@@ -1269,7 +1269,7 @@ impl Widget<Message, Theme, Renderer> for Links {
         _: &Rectangle,
     ) {
         renderer.with_translation(layout.position() - Point::ORIGIN, |renderer| {
-            if matches!(renderer, Renderer::Secondary(_)) {
+            if renderer.is_software() {
                 let [mesh::Mesh::Solid { buffers, .. }] = self.layer.mesh.batch() else {
                     return;
                 };

@@ -159,7 +159,7 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        if matches!(renderer, Renderer::Primary(_)) {
+        if let Some(renderer) = renderer.shader() {
             shader::Shader::<Message, _>::new(&self.program)
                 .draw(tree, renderer, theme, style, layout, cursor, viewport);
             return;

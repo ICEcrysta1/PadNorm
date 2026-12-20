@@ -4,14 +4,12 @@ use std::fmt::Display;
 
 use iced::Border;
 use iced::Color;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Padding;
 use iced::Pixels;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Vector;
@@ -24,13 +22,15 @@ use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::advanced::widget::Tree;
 use iced::mouse;
-use iced::widget::Column;
-use iced::widget::Container;
 use iced::widget::Row;
 use iced::widget::container;
 use iced::widget::text;
 
+use crate::Element;
 use crate::button;
+use crate::layout::Column;
+use crate::layout::Container;
+use crate::render::Renderer;
 use crate::style::Radius;
 use crate::style::Style;
 
@@ -160,7 +160,7 @@ fn item_style(
 
 /// 页签先为文字留足空间，再按可用宽度均分横向内距。
 struct Tabs<'a, Message> {
-    row: Row<'a, Message>,
+    row: Row<'a, Message, Theme, Renderer>,
     padding: Padding,
 }
 

@@ -2,13 +2,11 @@
 
 use std::time::Instant;
 
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Vector;
@@ -21,9 +19,11 @@ use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::mouse;
-use iced::widget::Column;
 use iced::window;
 
+use crate::Element;
+use crate::layout::Column;
+use crate::render::Renderer;
 use crate::style;
 
 const DRAG_DISTANCE: f32 = 4.0;

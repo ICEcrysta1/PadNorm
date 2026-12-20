@@ -2,12 +2,14 @@
 
 use iced::Border;
 use iced::Fill;
-pub use iced::widget::TextInput;
 use iced::widget::text;
 pub use iced::widget::text_input::Status;
 pub use iced::widget::text_input::Style;
 
+use crate::render::Renderer;
 use crate::style::Style as ControlStyle;
+
+pub type TextInput<'a, Message> = iced::widget::TextInput<'a, Message, iced::Theme, Renderer>;
 
 /// 创建使用原生文本编辑交互的单行输入。
 #[expect(clippy::disallowed_methods, reason = "控件包的原生文本框入口")]

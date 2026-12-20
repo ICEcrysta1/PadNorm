@@ -15,8 +15,6 @@ use std::time::Instant;
 
 use super::super::flow::FlowAnimation;
 use super::*;
-#[cfg(test)]
-use crate::render::shader;
 
 impl SvgImage {
     pub fn handle(&self) -> image::Handle {
@@ -85,7 +83,7 @@ fn software_svg_preserves_alpha_and_animates_contour_and_selection() {
             Some("tiny-skia"),
         ))
         .unwrap();
-    assert!(matches!(renderer, Renderer::Secondary(_)));
+    assert!(renderer.is_software());
 
     let size = Size::new(80.0, 80.0);
     let viewport = Rectangle::with_size(Size::new(101.0, 101.0));
@@ -493,10 +491,11 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
             map.height,
             vec![0; (map.width * map.height * 4) as usize],
         );
-        let mut view: Element<'_, ()> = shader(FlowProgram { image: empty, ..program })
-        .width(size.width)
-        .height(size.height)
-        .into();
+        let mut view: Element<'_, ()> = FlowProgram {
+            image: empty,
+            ..program
+        }
+        .view(size);
         let mut tree = Tree::new(&view);
         let node =
             view.as_widget_mut()

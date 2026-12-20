@@ -3,12 +3,14 @@
 use std::borrow::Cow;
 
 use iced::Pixels;
-use iced::widget::Text;
 pub use iced::widget::rich_text;
 pub use iced::widget::span;
 pub use iced::widget::text;
 
+use crate::render::Renderer;
 use crate::style::Style;
+
+type Text<'a> = iced::widget::Text<'a, iced::Theme, Renderer>;
 
 pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     let palette = palette.into();
