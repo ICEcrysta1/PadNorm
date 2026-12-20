@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "按下映射" };
     (mapping_touch) => { "輕觸" };
     (mapping_press) => { "按壓" };
-    (mapping_unmapped) => { "不映射" };
     (mapping_mapped) => { "映射" };
     (mapping_behavior) => { "觸發行為" };
     (mapping_turbo) => { "連發" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "自訂曲線須有 {} 至 {} 個控制點，X 和 Y 的範圍均為 0% 至 100%（含端點），且 X 須嚴格遞增" };
     (mapping_custom_digital_preview) => { "帶圓點的曲線表示校準後的行程，階梯線表示數位輸出" };
     (err_plugin_slider_pair) => { "配對滑桿後必須緊跟同一範圍的普通滑桿：{}" };
-    (mapping_curve_output) => { "輸出" };
     (mapping_output_mode) => { "輸出模式" };
     (mapping_response_curve) => { "反應曲線" };
     (mapping_stick_advanced) => { "搖桿進階" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必須至少為 2ms，保證按下和鬆開各佔一段時間" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必須保證完整週期在 2ms..=u32::MAX ms 內" };
     (err_mapping_shift_turbo) => { "Shift 層切換不支援連發" };
+    (mapping_layer) => { "第{index}層" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}層的左右{axis}不能繫結到同一個外掛控制項" };
     (err_mapping_self_shift) => { "第{index}層不能映射到自身的{system}" };
     (err_mapping_missing_button) => { "缺少按鍵設定：{button:?}" };

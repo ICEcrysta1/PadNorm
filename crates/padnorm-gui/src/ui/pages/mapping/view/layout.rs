@@ -7,7 +7,6 @@ use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::space;
 use iced_controls::segmented;
-use iced_controls::style::Style;
 use iced_controls::text::label;
 use padnorm_core::mapping::SystemButton;
 use padnorm_core::plugins::Registry;
@@ -32,24 +31,14 @@ impl Page {
         icons: &'a ButtonIcons,
         previous: Option<&'a Page>,
     ) -> Element<'a, Message> {
-        let layers: [usize; SystemButton::ALL.len()] = std::array::from_fn(|index| index);
-        let dimensions = Style::from(palette).dimensions;
-        // 每个层按钮为正方形，分段栏随可用层数和控件样式伸缩。
-        let side = dimensions.control_height - 2.0 * dimensions.segmented_padding;
-        let width = side * layers.len() as f32
-            + dimensions.segmented_spacing * (layers.len() - 1) as f32
-            + dimensions.segmented_padding * 2.0;
-        let bar = container(
-            segmented::view(
-                palette,
-                &layers,
-                |layer| layer == self.layer,
-                |layer| Some(Message::Layer(layer)),
-                segmented::Appearance::Inset,
+        let layers = (0..SystemButton::ALL.len()).map(|layer| {
+            (
+                layer == self.layer,
+                message::mapping_layer(&layer),
+                Message::Layer(layer),
             )
-            .width(width),
-        )
-        .padding(8);
+        });
+        let bar = container(segmented::view(palette, layers)).padding(12);
 
         let visible = previous.unwrap_or(self);
         let content = visible.diagram.view(
@@ -156,7 +145,7 @@ impl Workspace {
             message::device_connect_hint()
         };
         View::new(move |palette| {
-            container(label(palette, hint).color(palette.text))
+            container(label(palette, hint).color(palette.secondary))
                 .center(Fill)
                 .into()
         })

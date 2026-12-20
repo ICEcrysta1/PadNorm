@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "Affectation de l'appui" };
     (mapping_touch) => { "Effleurement" };
     (mapping_press) => { "Appui" };
-    (mapping_unmapped) => { "Non affecté" };
     (mapping_mapped) => { "Affecté" };
     (mapping_behavior) => { "Comportement" };
     (mapping_turbo) => { "Turbo" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "Une courbe personnalisée nécessite {} à {} points. X et Y doivent être compris entre 0 % et 100 % inclus, avec X strictement croissant" };
     (mapping_custom_digital_preview) => { "La courbe à points montre la course calibrée. La ligne en escalier montre la sortie numérique" };
     (err_plugin_slider_pair) => { "Un curseur associé doit être suivi d’un curseur ordinaire de même portée : {}" };
-    (mapping_curve_output) => { "Sortie" };
     (mapping_output_mode) => { "Mode de sortie" };
     (mapping_response_curve) => { "Courbe de réponse" };
     (mapping_stick_advanced) => { "Stick · Avancé" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
+    (mapping_layer) => { "Couche {index}" };
     (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
     (err_mapping_missing_button) => { "Configuration de bouton manquante : {button:?}" };

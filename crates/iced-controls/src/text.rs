@@ -10,7 +10,7 @@ pub use iced::widget::text;
 use crate::render::Renderer;
 use crate::style::Style;
 
-type Text<'a> = iced::widget::Text<'a, iced::Theme, Renderer>;
+pub type Text<'a> = iced::widget::Text<'a, iced::Theme, Renderer>;
 
 pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     let palette = palette.into();
@@ -27,5 +27,5 @@ pub fn caption<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) ->
         .font(palette.font)
         .size(palette.caption_size)
         .line_height(Pixels(palette.caption_line_height))
-        .color(palette.text)
+        .color(palette.secondary)
 }

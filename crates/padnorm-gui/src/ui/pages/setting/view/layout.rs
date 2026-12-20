@@ -131,6 +131,12 @@ pub(super) fn rows(items: Vec<Element<'_, Message>>) -> Option<Element<'_, Messa
     (!items.is_empty()).then(|| setting_rows(items))
 }
 
-pub(super) fn remove_button(palette: Palette, message: Message) -> Element<'static, Message> {
-    icon_action(palette, action::TRASH).on_press(message).into()
+pub(super) fn remove_button(
+    palette: Palette,
+    page: &Page,
+    message: Message,
+) -> Element<'static, Message> {
+    icon_action(palette, action::TRASH)
+        .on_press_maybe(page.preference_work().is_none().then_some(message))
+        .into()
 }

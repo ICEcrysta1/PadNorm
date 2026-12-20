@@ -43,7 +43,7 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
     let dimensions = section_style(palette).dimensions;
     let category = |title: &'static str, item: Option<_>| {
         column![
-            container(label(palette, title).color(palette.text))
+            container(label(palette, title).color(palette.secondary))
                 .padding(dimensions.section_padding),
             item.map(|item| setting_rows([item])),
         ]

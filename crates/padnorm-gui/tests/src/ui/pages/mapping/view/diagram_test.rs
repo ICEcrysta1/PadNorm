@@ -461,7 +461,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.text,
+                        text_color: palette.secondary,
                     },
                     WidgetLayout::new(&node),
                     mouse::Cursor::Unavailable,
@@ -786,7 +786,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.text,
+                        text_color: palette.secondary,
                     },
                     WidgetLayout::new(&node),
                     mouse::Cursor::Unavailable,
@@ -1555,7 +1555,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: palette.text,
+                text_color: palette.secondary,
             },
             WidgetLayout::new(&node),
             mouse::Cursor::Unavailable,
@@ -1697,7 +1697,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
                 &mut renderer,
                 &Theme::Dark,
                 &renderer::Style {
-                    text_color: palette.text,
+                    text_color: palette.secondary,
                 },
                 WidgetLayout::new(&node),
                 mouse::Cursor::Unavailable,

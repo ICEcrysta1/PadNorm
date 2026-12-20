@@ -50,12 +50,12 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     let input = input::view(palette, placeholder, value)
         .on_input(on_input)
         .padding(Padding::new(8.0).left(30.0));
-    let icon = container(operation_icon(action::SEARCH, 14, palette.text_tertiary)).padding(8);
+    let icon = container(operation_icon(action::SEARCH, 14, palette.secondary)).padding(8);
     let field = container(stack![input, icon]).width(384);
     let status = detail.map(|text| {
         container(
             control_text::label(palette, text)
-                .color(palette.text)
+                .color(palette.secondary)
                 .wrapping(control_text::text::Wrapping::None),
         )
         .width(Fill)
@@ -99,14 +99,9 @@ pub(in crate::ui) fn compact_action<'a, M: Clone + 'a>(
     icon: &'static [u8],
     message: Option<M>,
 ) -> Element<'a, M> {
-    button::view(
-        palette,
-        operation_icon(icon, 14, None),
-        button::Tone::Standard,
-    )
-    .padding(5)
-    .on_press_maybe(message)
-    .into()
+    button::compact(palette, operation_icon(icon, 14, None), 24.0)
+        .on_press_maybe(message)
+        .into()
 }
 
 pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
@@ -224,5 +219,5 @@ pub(in crate::ui) fn icon_action<'a, M: 'a>(
         radius: 8.into(),
         ..palette.into()
     };
-    button::view(style, operation_icon(icon, 18, None), button::Tone::Outline).padding(8)
+    button::view(style, operation_icon(icon, 18, None), button::Tone::Icon).padding(8)
 }

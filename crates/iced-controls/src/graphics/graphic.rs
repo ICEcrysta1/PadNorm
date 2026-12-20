@@ -167,8 +167,8 @@ impl Arrow {
             Self::Dropdown => (palette.dropdown_arrow?, dim.select_arrow_size),
         };
         let mut icon = Graphic::new(embedded_svg(svg), Size::new(size, size))
-            .color(palette.text)
-            .opacity(palette.text.a);
+            .color(palette.secondary)
+            .opacity(palette.secondary.a);
         icon.arrow_progress = Some(Rc::clone(progress));
         Some(icon)
     }

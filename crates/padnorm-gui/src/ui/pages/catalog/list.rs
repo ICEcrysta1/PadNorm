@@ -74,7 +74,7 @@ impl Catalog {
                                 .color(if active {
                                     palette.text_bright
                                 } else {
-                                    palette.text
+                                    palette.secondary
                                 })
                                 .wrapping(iced_controls::text::text::Wrapping::None)
                                 .width(Fill),
@@ -94,7 +94,7 @@ impl Catalog {
                     .spacing(8)
                     .align_y(iced_controls::layout::Center);
                     let item = container(item).style(move |_| container::Style {
-                        background: active.then(|| palette.control_hover.into()),
+                        background: active.then(|| palette.control.into()),
                         border: iced_controls::style::Border::default()
                             .rounded(palette.radii.control),
                         ..Default::default()
@@ -138,7 +138,7 @@ fn profile_icon(palette: Palette, active: bool) -> graphics::Graphic {
     let (icon, color) = if active {
         (status::CIRCLE_DOT, palette.text_bright)
     } else {
-        (navigation::FILE, palette.text)
+        (navigation::FILE, palette.secondary)
     };
     graphics::operation_icon(icon, 16, color)
 }

@@ -272,11 +272,7 @@ impl Sidebar {
                     (
                         selected,
                         row![
-                            navigation_icon(page).color(if selected {
-                                palette.text_bright
-                            } else {
-                                palette.text
-                            }),
+                            navigation_icon(page),
                             text(title)
                                 .size(theme::TEXT_SIZE)
                                 .font(palette.font())
@@ -371,12 +367,12 @@ impl Sidebar {
         let settings = button::view(
             palette,
             row![
-                navigation_icon(Page::Setting).color(palette.text),
+                navigation_icon(Page::Setting),
                 text(message::settings_title())
                     .size(theme::TEXT_SIZE)
                     .font(palette.font())
                     .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                control_text::caption(palette, APP_VERSION.as_str()).color(palette.text),
+                control_text::caption(palette, APP_VERSION.as_str()),
             ]
             .spacing(8)
             .align_y(alignment::Vertical::Center),
@@ -419,10 +415,7 @@ impl Sidebar {
                 && find_by_path(&self.remembered_devices, &device.info.id).is_some());
         let busy = matches!(device.phase, Phase::Starting | Phase::Stopping);
         let switch = toggle::view(
-            iced_controls::style::Style {
-                text: palette.active_thumb,
-                ..palette.into()
-            },
+            palette,
             enabled,
             (!busy && (device.info.can_takeover || enabled))
                 .then(|| Message::SetEnabled(device.info.id.clone(), !enabled)),
@@ -477,7 +470,7 @@ impl Sidebar {
                     .font(palette.font())
                     .size(theme::CAPTION_SIZE)
                     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                    .color(palette.text),
+                    .color(palette.secondary),
             );
         }
         self.device_card(
@@ -579,7 +572,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
             return graphics::operation_icon(
                 status::BATTERY_UNKNOWN,
                 BATTERY_ICON_SIZE,
-                palette.text,
+                palette.secondary,
             )
             .into();
         }
@@ -604,7 +597,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
     .font(palette.font())
     .size(theme::CAPTION_SIZE)
     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-    .color(palette.text);
+    .color(palette.secondary);
     row![battery_icon(palette, percent, fill), label]
         .spacing(4)
         .align_y(alignment::Vertical::Center)
@@ -672,7 +665,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
         return graphics::operation_icon(
             status::BATTERY.as_bytes(),
             BATTERY_ICON_SIZE,
-            palette.text,
+            palette.secondary,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
@@ -685,7 +678,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
 fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
     let [red, green, blue, _] = color.into_rgba8();
     let color = format!("#{red:02x}{green:02x}{blue:02x}");
-    let [red, green, blue, _] = palette.text.into_rgba8();
+    let [red, green, blue, _] = palette.secondary.into_rgba8();
     let edge = if percent == 100 {
         1.0
     } else {
@@ -714,7 +707,7 @@ fn navigation_icon(page: Page) -> graphics::Graphic {
         Page::Plugin => navigation::PLUGIN.as_bytes(),
         Page::Setting => navigation::SETTINGS,
     };
-    graphics::Graphic::square(graphics::embedded_svg(data), SIDEBAR_ICON_SIZE)
+    graphics::operation_icon(data, SIDEBAR_ICON_SIZE, None)
 }
 
 #[cfg(test)]

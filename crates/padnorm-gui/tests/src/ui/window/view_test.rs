@@ -158,14 +158,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 properties.y + properties.height,
                 size.height - 12.0 - 32.0 - 12.0
             );
+            let mut label_x = 12.0 + 8.0;
             for layer in 0..padnorm_core::mapping::SystemButton::ALL.len() {
-                let label = layer.to_string();
-                let (_, tab) = text
-                    .0
-                    .iter()
-                    .find(|(name, rect)| name == &label && rect.center_y() == 72.0)
-                    .unwrap();
-                assert_eq!(tab.center_x(), 8.0 + 2.0 + 14.0 + 30.0 * layer as f32);
+                let label = message::mapping_layer(&layer);
+                let (_, tab) = text.0.iter().find(|(name, _)| name == &label).unwrap();
+                assert_eq!(tab.center_y(), 48.0 + 12.0 + 16.0);
+                assert!((tab.x - label_x).abs() < 0.1, "{label}: {tab:?}");
+                label_x += tab.width + 8.0 + 12.0 + 8.0;
             }
         }
         if matches!(page, Some(pages::Page::Setting | pages::Page::Plugin)) && size.width == 1016.0
@@ -194,7 +193,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             ));
             assert_eq!(local.x, 20.0);
             assert_eq!(local.x, online.x);
-            assert_eq!(all.center_y(), 48.0 + 24.0);
+            assert_eq!(all.center_y(), 48.0 + 12.0 + 16.0);
             assert_eq!(all.center_y(), sort.center_y());
             assert!(sort.x > all.x);
             let viewport = text
@@ -202,7 +201,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .iter()
                 .find(|area| area.contains(local.center()))
                 .unwrap();
-            assert_eq!(viewport.y, 48.0 + 48.0);
+            assert_eq!(viewport.y, 48.0 + 56.0);
             assert_eq!(local.center_y(), viewport.y + 20.0);
             // 两组的操作按钮均紧跟折叠箭头，间隔 6px，外侧保留 8px 内距。
             for title in [local, online] {
@@ -433,7 +432,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: theme::Palette::default().text,
+                text_color: theme::Palette::default().secondary,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,

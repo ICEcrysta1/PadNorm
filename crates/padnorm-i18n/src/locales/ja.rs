@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "押下時のマッピング" };
     (mapping_touch) => { "タッチ" };
     (mapping_press) => { "押し込み" };
-    (mapping_unmapped) => { "割り当てなし" };
     (mapping_mapped) => { "割り当てあり" };
     (mapping_behavior) => { "動作設定" };
     (mapping_turbo) => { "連射" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "カスタムカーブには {}～{} 個の制御点が必要です。X と Y は 0% 以上 100% 以下とし、X は重複しない昇順にしてください" };
     (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します" };
     (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
-    (mapping_curve_output) => { "出力" };
     (mapping_output_mode) => { "出力モード" };
     (mapping_response_curve) => { "応答曲線" };
     (mapping_stick_advanced) => { "スティックの詳細設定" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
+    (mapping_layer) => { "レイヤー {index}" };
     (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
     (err_mapping_missing_button) => { "ボタンの設定がありません：{button:?}" };

@@ -22,7 +22,7 @@ pub type Button<'a, Message> = iced::widget::Button<'a, Message, iced::Theme, Re
 pub enum Tone {
     Standard,
     Success,
-    SuccessOutline,
+    Icon,
     WarningOutline,
     Outline,
     Accent,
@@ -46,6 +46,32 @@ pub fn view<'a, Message: 'a>(
             palette.dimensions.button_padding
         })
         .style(move |_, status| style(palette, tone, status))
+}
+
+/// 小图标按钮只在悬浮时显示圆形底色，点击范围始终为完整的正方形。
+pub fn compact<'a, Message: 'a>(
+    palette: impl Into<ControlStyle>,
+    icon: impl Into<Element<'a, Message>>,
+    size: f32,
+) -> Button<'a, Message> {
+    let palette = palette.into();
+    raw(container(icon).center(size))
+        .padding(Padding::ZERO)
+        .style(move |_, status| compact_style(palette, size, status))
+}
+
+fn compact_style(palette: ControlStyle, size: f32, status: Status) -> Style {
+    let hovered = status == Status::Hovered;
+    Style {
+        background: hovered.then_some(palette.control.into()),
+        text_color: if hovered {
+            palette.text_primary
+        } else {
+            palette.secondary
+        },
+        border: Border::default().rounded(size / 2.0),
+        ..Style::default()
+    }
 }
 
 /// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
@@ -110,51 +136,27 @@ pub fn mapping<'a, Message: Clone + 'a>(
 }
 
 fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
-    let (background, hover, outline, text) = match tone {
+    let (background, outline, text) = match tone {
         Tone::Standard => (
             Some(palette.control),
-            palette.control_hover,
             palette.control_outline,
             palette.text_primary,
         ),
         Tone::Success => (
             Some(palette.success),
-            palette.success_outline,
-            palette.success_outline,
+            Color::TRANSPARENT,
             palette.success_foreground,
         ),
-        Tone::SuccessOutline => (
-            Some(palette.control),
-            palette.control_hover,
-            palette.success_outline,
-            palette.success_text,
-        ),
-        Tone::WarningOutline => (None, palette.control, palette.warning, palette.warning_text),
-        Tone::Outline => (
-            None,
-            palette.control,
-            palette.control_outline,
-            palette.text_primary,
-        ),
+        Tone::Icon => (None, palette.control_outline, palette.secondary),
+        Tone::WarningOutline => (None, palette.warning, palette.warning_text),
+        Tone::Outline => (None, palette.control_outline, palette.text_primary),
         Tone::Accent => (
             Some(palette.accent_background),
-            palette.accent_background,
             palette.blue,
             palette.blue_text,
         ),
-        Tone::Menu => (
-            None,
-            palette.control_hover,
-            Color::TRANSPARENT,
-            palette.text_primary,
-        ),
-        Tone::Text => (None, Color::TRANSPARENT, Color::TRANSPARENT, palette.text),
-        Tone::ListEntry => {
-            return Style {
-                text_color: palette.text_primary,
-                ..Style::default()
-            };
-        }
+        Tone::Menu | Tone::ListEntry => (None, Color::TRANSPARENT, palette.text_primary),
+        Tone::Text => (None, Color::TRANSPARENT, palette.secondary),
     };
 
     let mut style = Style {
@@ -162,7 +164,7 @@ fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
         text_color: text,
         border: Border {
             color: outline,
-            width: if matches!(tone, Tone::Text | Tone::Menu) {
+            width: if outline == Color::TRANSPARENT {
                 0.0
             } else {
                 palette.dimensions.outline_width
@@ -172,19 +174,28 @@ fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
         ..Style::default()
     };
 
-    match status {
-        Status::Hovered | Status::Pressed if matches!(tone, Tone::Text) => {
+    match (tone, status) {
+        (Tone::Text, Status::Hovered | Status::Pressed) => {
             style.text_color = palette.text_bright;
         }
-        Status::Hovered => style.background = Some(hover.into()),
-        Status::Disabled => {
+        (Tone::Standard, Status::Hovered) => style.border.color = palette.outline,
+        (Tone::Success, Status::Hovered) => style.background = Some(palette.success_outline.into()),
+        (Tone::Icon, Status::Hovered) => {
+            style.background = Some(palette.control.into());
+            style.border.width = 0.0;
+            style.text_color = palette.text_bright;
+        }
+        (Tone::WarningOutline | Tone::Outline | Tone::Menu, Status::Hovered) => {
+            style.background = Some(palette.control.into());
+        }
+        (_, Status::Disabled) => {
             style.background = style
                 .background
                 .map(|background| background.scale_alpha(0.5));
-            style.text_color = style.text_color.scale_alpha(0.5);
+            style.text_color = palette.secondary;
             style.border.color = style.border.color.scale_alpha(0.5);
         }
-        Status::Active | Status::Pressed => {}
+        _ => {}
     }
 
     style

@@ -8,10 +8,10 @@ pub struct ThemeAppearance {
     pub panel: Option<u32>,
     pub outline: Option<u32>,
     pub drag_handle: Option<u32>,
-    pub text: Option<u32>,
-    pub text_tertiary: Option<u32>,
+    /// 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
+    pub secondary: Option<u32>,
+    /// 控件背景、选中项、小按钮悬停背景和关闭的开关轨道。
     pub control: Option<u32>,
-    pub control_hover: Option<u32>,
     pub control_outline: Option<u32>,
     pub text_primary: Option<u32>,
     pub text_bright: Option<u32>,

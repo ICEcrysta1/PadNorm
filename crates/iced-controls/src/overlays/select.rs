@@ -132,7 +132,7 @@ where
                     .into(),
                 ),
                 text_color: if disabled {
-                    palette.text
+                    palette.secondary
                 } else {
                     palette.text_bright
                 },
@@ -178,7 +178,7 @@ fn option_style(
     button::Style {
         background: Some(
             if is_selected || matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                palette.control_hover
+                palette.control
             } else {
                 Color::TRANSPARENT
             }

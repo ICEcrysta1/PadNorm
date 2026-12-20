@@ -21,7 +21,7 @@ fn focus_and_hover_styles_preserve_the_instance_border() {
     assert_eq!(hovered.border.color, palette.outline);
     assert_eq!(focused.border.color, palette.blue);
     assert_eq!(disabled.border.color, palette.control_outline);
-    assert_eq!(disabled.value, palette.text);
+    assert_eq!(disabled.value, palette.secondary);
     for state in [hovered, focused, disabled] {
         assert_eq!(state.border.width, 2.0);
         assert_eq!(state.border.radius, radius);

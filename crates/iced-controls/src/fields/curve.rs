@@ -26,20 +26,16 @@ use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 use iced::advanced::widget::tree;
 use iced::mouse;
-use iced::widget::column;
 use iced::widget::container;
-use iced::widget::row;
 use iced::window;
 
 use crate::Element;
 use crate::render::Renderer;
 use crate::render::strip_outline;
 use crate::style::Style;
-use crate::text::caption;
 
 pub fn preview<Message: 'static>(
     palette: impl Into<Style>,
-    labels: [std::borrow::Cow<'static, str>; 4],
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
@@ -47,30 +43,14 @@ pub fn preview<Message: 'static>(
     on_drag: Option<impl Fn(usize, MarkerEdit) -> Message + 'static>,
 ) -> Element<'static, Message> {
     let palette = palette.into();
-    let [output, minimum, maximum, output_maximum] = labels;
-    let graph = Element::new(Plot {
+    container(Element::new(Plot {
         palette,
         points,
         markers,
         digital,
         boundaries,
         on_drag,
-    });
-    container(
-        column![
-            row![
-                caption(palette, output).width(Fill),
-                caption(palette, output_maximum)
-            ],
-            graph,
-            row![
-                caption(palette, minimum).width(Fill),
-                caption(palette, maximum)
-            ],
-        ]
-        .spacing(palette.dimensions.curve_spacing)
-        .width(Fill),
-    )
+    }))
     .padding(palette.dimensions.curve_padding)
     .width(Fill)
     .style(move |_| container::Style {
@@ -116,9 +96,13 @@ fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
 impl<F> Plot<F> {
     fn plot_area(&self, bounds: Rectangle) -> Rectangle {
         let dim = &self.palette.dimensions;
-        // 边缘控制点共用预览内距与标尺间距，绘图区不随控制点的增删变化。
+        // 四边内距不足以容纳控制点时统一内缩，保持预设与自定义绘图区一致。
         let padding = dim.curve_padding;
-        let space = padding.left.min(padding.right).min(dim.curve_spacing);
+        let space = padding
+            .left
+            .min(padding.right)
+            .min(padding.top)
+            .min(padding.bottom);
         bounds.shrink((dim.curve_marker_size / 2.0 - space).max(0.0))
     }
 

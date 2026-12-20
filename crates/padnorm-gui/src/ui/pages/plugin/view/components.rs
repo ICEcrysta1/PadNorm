@@ -33,17 +33,6 @@ use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::icon_action;
 
-impl std::fmt::Display for Filter {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::All => message::ui_all(),
-            Self::Downloadable => message::plugin_filter_downloadable(),
-            Self::Enabled => message::plugin_filter_enabled(),
-            Self::Disabled => message::plugin_filter_disabled(),
-        })
-    }
-}
-
 impl SortOrder {
     fn label(self) -> &'static str {
         match self {
@@ -56,25 +45,26 @@ impl SortOrder {
 
 impl Page {
     pub(super) fn filters(&self, palette: Palette) -> Element<'_, Message> {
+        let filters = [
+            (Filter::All, message::ui_all()),
+            (Filter::Downloadable, message::plugin_filter_downloadable()),
+            (Filter::Enabled, message::plugin_filter_enabled()),
+            (Filter::Disabled, message::plugin_filter_disabled()),
+        ]
+        .map(|(filter, label)| {
+            (
+                filter == self.filter,
+                label.to_owned(),
+                Message::Filter(filter),
+            )
+        });
         row![
-            container(segmented::view(
-                palette,
-                &[
-                    Filter::All,
-                    Filter::Downloadable,
-                    Filter::Enabled,
-                    Filter::Disabled
-                ],
-                |filter| filter == self.filter,
-                |filter| Some(Message::Filter(filter)),
-                segmented::Appearance::Tabs,
-            ))
-            .width(Fill),
+            container(segmented::view(palette, filters)).width(Fill),
             sort_menu(palette, self.sort)
         ]
         .align_y(Center)
-        .spacing(8)
-        .padding(8)
+        .spacing(12)
+        .padding(12)
         .into()
     }
 
@@ -149,9 +139,16 @@ impl Page {
                     .filter(|_| entry.is_registered())
                     .map(|manifest| Message::Toggle(manifest.guid.clone(), !item.enabled)),
             ),
-            Origin::Online(_, plugin, None) => icon_action(palette, action::DOWNLOAD)
-                .on_press_with(move || Message::Download(Box::new(plugin.clone())))
-                .into(),
+            Origin::Online(_, plugin, None) => {
+                let download = icon_action(palette, action::DOWNLOAD);
+                if self.operation.running() {
+                    download.into()
+                } else {
+                    download
+                        .on_press_with(move || Message::Download(Box::new(plugin.clone())))
+                        .into()
+                }
+            }
         };
         let version = item
             .version
@@ -162,7 +159,7 @@ impl Page {
             caption(palette, version).color(if item.has_update {
                 palette.warning_text
             } else {
-                palette.text
+                palette.secondary
             }),
             lock_input(self.operation.running(), action),
         ]
@@ -205,8 +202,9 @@ fn sort_menu(palette: Palette, current: SortOrder) -> Element<'static, Message> 
     popup::panel(
         palette,
         row![
-            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.text),
-            label(palette, padnorm_i18n::display::sort_label(current.label())).color(palette.text),
+            operation_icon(navigation::ARROW_DOWN_WIDE_NARROW, 16, palette.secondary),
+            label(palette, padnorm_i18n::display::sort_label(current.label()))
+                .color(palette.secondary),
         ]
         .spacing(8)
         .align_y(Center),

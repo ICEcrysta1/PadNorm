@@ -272,7 +272,6 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
         let has_marker = !markers.is_empty();
         let mut view = curve::preview::<()>(
             palette,
-            curve_labels(),
             vec![[0.0, y], [1.0, y]],
             markers,
             vec![],
@@ -286,15 +285,9 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             &layout::Limits::new(Size::ZERO, size),
         );
         let layout = Layout::new(&node);
-        let plot = layout
-            .children()
-            .next()
-            .unwrap()
-            .children()
-            .nth(1)
-            .unwrap()
-            .bounds();
-        assert_eq!(plot.width, plot.height);
+        let plot = layout.child(0).bounds();
+        assert_eq!(layout.bounds().width, layout.bounds().height);
+        assert_eq!(plot, layout.bounds().shrink(8.0));
         renderer.reset(bounds);
         view.as_widget().draw(
             &tree,
@@ -373,7 +366,6 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
         iced_controls::layout::column![
             curve::preview(
                 palette,
-                curve_labels(),
                 points,
                 markers,
                 Vec::new(),
@@ -388,17 +380,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let mut view = preview(&parameters);
     let mut tree = widget::Tree::new(&view);
     let mut node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    let plot = Layout::new(&node)
-        .children()
-        .next()
-        .unwrap()
-        .children()
-        .next()
-        .unwrap()
-        .children()
-        .nth(1)
-        .unwrap()
-        .bounds();
+    let plot = Layout::new(&node).child(0).child(0).bounds();
     let position = |x, y: f32| {
         Point::new(plot.x + x * plot.width, plot.y + (1.0 - y) * plot.height)
             + Vector::new(2.0, -2.0)

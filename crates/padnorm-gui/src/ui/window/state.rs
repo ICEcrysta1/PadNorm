@@ -170,7 +170,7 @@ pub(in crate::ui) fn run(
         let palette = window.visible_palette();
         iced_controls::style::theme::Style {
             background_color: palette.background,
-            text_color: palette.text,
+            text_color: palette.secondary,
         }
     })
     .subscription(move |window| window.subscription(&shutdown))

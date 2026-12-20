@@ -651,9 +651,12 @@ pub fn field<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Column<'a, Message> {
     let palette = palette.into();
-    column![label(palette, title).color(palette.text), content.into(),]
-        .spacing(palette.dimensions.field_spacing)
-        .width(Fill)
+    column![
+        label(palette, title).color(palette.secondary),
+        content.into(),
+    ]
+    .spacing(palette.dimensions.field_spacing)
+    .width(Fill)
 }
 
 pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {

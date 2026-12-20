@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "按下映射" };
     (mapping_touch) => { "轻触" };
     (mapping_press) => { "按压" };
-    (mapping_unmapped) => { "不映射" };
     (mapping_mapped) => { "映射" };
     (mapping_behavior) => { "触发行为" };
     (mapping_turbo) => { "连发" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "自定义曲线须有 {} 至 {} 个控制点，X 和 Y 的范围均为 0% 至 100%（含端点），且 X 须严格递增" };
     (mapping_custom_digital_preview) => { "带圆点的曲线表示校准后的行程，阶梯线表示数字输出" };
     (err_plugin_slider_pair) => { "配对滑块后必须紧跟同一作用域的普通滑块：{}" };
-    (mapping_curve_output) => { "输出" };
     (mapping_output_mode) => { "输出模式" };
     (mapping_response_curve) => { "响应曲线" };
     (mapping_stick_advanced) => { "摇杆进阶" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms 必须至少为 2ms，保证按下和松开各占一段时间" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms 必须保证完整周期在 2ms..=u32::MAX ms 内" };
     (err_mapping_shift_turbo) => { "Shift 层切换不支持连发" };
+    (mapping_layer) => { "第{index}层" };
     (err_mapping_duplicate_axis_plugin) => { "第{index}层的左右{axis}不能绑定到同一个插件控件" };
     (err_mapping_self_shift) => { "第{index}层不能映射到自身的{system}" };
     (err_mapping_missing_button) => { "缺少按键配置：{button:?}" };

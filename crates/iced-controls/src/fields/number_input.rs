@@ -40,7 +40,7 @@ pub(super) fn number_input<'a, Message: 'a>(
     let child = if on_change.is_some() {
         number_editor(palette, &display.text)
     } else {
-        container(label(palette, display.text.clone()).color(palette.text_tertiary))
+        container(label(palette, display.text.clone()).color(palette.secondary))
             .padding(palette.dimensions.number_input_padding)
             .center_x(Length::Fill)
             .into()
@@ -70,7 +70,7 @@ fn number_editor(palette: Style, value: &str) -> Element<'static, NumberEdit> {
         .style(move |theme, status| {
             let mut style = input::style(palette, theme, status);
             if !matches!(status, text_input::Status::Focused { .. }) {
-                style.value = palette.text_tertiary;
+                style.value = palette.secondary;
             }
             style
         })

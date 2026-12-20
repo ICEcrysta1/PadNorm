@@ -1,9 +1,6 @@
 //! 横向分段按钮和纵向导航，直接按调用方的选中状态绘制。
 
-use std::fmt::Display;
-
 use iced::Border;
-use iced::Color;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
@@ -31,79 +28,44 @@ use crate::button;
 use crate::layout::Column;
 use crate::layout::Container;
 use crate::render::Renderer;
-use crate::style::Radius;
 use crate::style::Style;
 
-#[derive(Debug, Clone, Copy)]
-pub enum Appearance {
-    Inset,
-    Tabs,
-}
-
-/// 任意数量的选项共享布局；点击已选项仍发送消息，选中结果由调用方决定。
-pub fn view<'a, T, Message>(
+/// 选项按文字宽度排列，选中状态和点击消息由调用方提供。
+pub fn view<'a, Message: Clone + 'a>(
     palette: impl Into<Style>,
-    options: &[T],
-    is_selected: impl Fn(T) -> bool,
-    on_press: impl Fn(T) -> Option<Message>,
-    appearance: Appearance,
-) -> Container<'a, Message>
-where
-    T: Copy + Display + 'a,
-    Message: Clone + 'a,
-{
+    items: impl IntoIterator<Item = (bool, String, Message)>,
+) -> Container<'a, Message> {
     let palette = palette.into();
     let dimensions = palette.dimensions;
-    let padding = dimensions.segmented_padding;
-    let height = (dimensions.control_height - 2.0 * padding).max(0.0);
-    let (width, inset) = match appearance {
-        Appearance::Inset => (Length::Fill, Padding::ZERO),
-        Appearance::Tabs => (Length::Shrink, dimensions.tab_padding),
-    };
-
-    let buttons = options.iter().copied().map(|option| {
+    let padding = dimensions.tab_padding;
+    let buttons = items.into_iter().map(|(selected, label, message)| {
         button::raw(
             container(
-                text(option.to_string())
+                text(label)
                     .font(palette.font)
                     .size(palette.text_size)
                     .wrapping(text::Wrapping::None)
                     .line_height(Pixels(palette.text_line_height)),
             )
-            .center_x(width)
-            .center_y(Fill)
             .clip(true),
         )
-        .width(width)
-        .height(height)
-        .padding(Padding::ZERO.top(inset.top).bottom(inset.bottom))
-        .on_press_maybe(on_press(option))
+        .padding(Padding::ZERO.top(padding.top).bottom(padding.bottom))
+        .on_press(message)
         .style(item_style(
             palette,
-            is_selected(option),
-            palette.segment_radius,
-            palette.text,
+            selected,
+            Border {
+                radius: palette.segment_radius,
+                width: dimensions.outline_width,
+                color: palette.control_outline,
+            },
         ))
         .into()
     });
     let row = Row::with_children(buttons)
         .spacing(dimensions.segmented_spacing)
-        .width(width);
-    let content = match appearance {
-        Appearance::Inset => row.into(),
-        Appearance::Tabs => Element::new(Tabs {
-            row,
-            padding: inset,
-        }),
-    };
-    container(content)
-        .width(width)
-        .padding(padding)
-        .style(move |_| container::Style {
-            background: Some(palette.background.into()),
-            border: Border::default().rounded(palette.radius),
-            ..container::Style::default()
-        })
+        .width(Length::Shrink);
+    container(Element::new(Tabs { row, padding })).center_y(dimensions.control_height)
 }
 
 /// 调用方提供各导航项的选中状态、内容和消息。
@@ -124,8 +86,7 @@ pub fn navigation<'a, Message: Clone + 'a>(
             .style(item_style(
                 palette,
                 selected,
-                palette.radius,
-                palette.text_bright,
+                Border::default().rounded(palette.radius),
             ))
             .into()
     });
@@ -135,24 +96,22 @@ pub fn navigation<'a, Message: Clone + 'a>(
 fn item_style(
     palette: Style,
     selected: bool,
-    radius: Radius,
-    hover_text: Color,
+    border: Border,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let highlighted = selected || status == button::Status::Hovered;
         button::Style {
-            background: if selected {
-                Some(palette.control_hover.into())
+            background: highlighted.then_some(palette.control.into()),
+            text_color: if highlighted {
+                palette.text_bright
             } else {
-                hovered.then_some(palette.control.into())
+                palette.secondary
             },
-            text_color: match status {
-                button::Status::Disabled => palette.text.scale_alpha(0.45),
-                _ if selected => palette.text_bright,
-                _ if hovered => hover_text,
-                _ => palette.text,
+            border: if highlighted {
+                border.width(0.0)
+            } else {
+                border
             },
-            border: Border::default().rounded(radius),
             ..button::Style::default()
         }
     }

@@ -64,18 +64,18 @@ pub fn view<'a, Message: Clone + 'a>(
         .style(move |_, status| {
             let t = progress.get();
             let background = match status {
-                button::Status::Disabled => palette.control_hover.scale_alpha(0.45),
+                button::Status::Disabled => palette.control.scale_alpha(0.45),
                 button::Status::Hovered => mix(palette.outline, palette.blue, t),
                 button::Status::Active | button::Status::Pressed => {
-                    mix(palette.control_hover, palette.accent_emphasis, t)
+                    mix(palette.control, palette.accent_emphasis, t)
                 }
             };
             button::Style {
                 background: Some(background.into()),
                 text_color: if status == button::Status::Disabled {
-                    palette.text.scale_alpha(0.45)
+                    palette.secondary
                 } else {
-                    mix(palette.text, palette.active_thumb, t)
+                    mix(palette.secondary, palette.active_thumb, t)
                 },
                 border: Border::default().rounded(palette.radius),
                 ..button::Style::default()

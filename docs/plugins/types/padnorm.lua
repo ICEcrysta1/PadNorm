@@ -159,7 +159,7 @@
 --- 主题圆角，单位为逻辑像素。各项可省略，沿用宿主默认值。
 ---@class PadNorm.ThemeRadii
 ---@field control? number 控件和面板外框，默认 12。
----@field segment? number 分段控件内的选项，默认 10。
+---@field segment? number 分段控件内的选项，默认 16。
 
 ---@alias PadNorm.Easing "linear" | "ease_in_out" | "ease_out_cubic"
 
@@ -184,12 +184,10 @@
 ---@field panel? integer
 ---@field outline? integer
 ---@field drag_handle? integer
----@field text? integer
----@field text_tertiary? integer
----@field text_primary? integer
+---@field secondary? integer 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
+---@field text_primary? integer 正文、输入内容、按钮文字和悬停的小按钮图标。
 ---@field text_bright? integer
----@field control? integer
----@field control_hover? integer
+---@field control? integer 控件背景、选中导航与分段选项、小按钮悬停背景和关闭的开关轨道。
 ---@field control_outline? integer
 ---@field mapping_line? integer
 ---@field mapping_icon_foreground? integer

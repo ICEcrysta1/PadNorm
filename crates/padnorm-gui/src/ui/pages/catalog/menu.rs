@@ -32,7 +32,7 @@ fn item(
 ) -> Button<'static, Message> {
     let mut style = Style::from(palette);
     let mut icon = graphics::operation_icon(data, 16, None);
-    if danger {
+    if danger && message.is_some() {
         style.text_primary = palette.danger_text;
         icon = icon.color(palette.danger);
     }
@@ -156,7 +156,11 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
         .id("profile-name-editor")
         .on_input(Message::ProfileName)
         .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName));
-    let check = graphics::operation_icon(action::CHECK, 16, None).color(palette.success_text);
+    let check = graphics::operation_icon(
+        action::CHECK,
+        16,
+        can_submit.then_some(palette.success_text),
+    );
     let confirm = button::view(palette, check, button::Tone::Text)
         .padding(6)
         .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));

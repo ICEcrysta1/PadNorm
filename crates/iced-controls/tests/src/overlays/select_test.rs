@@ -223,7 +223,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
                 select_scrollbar_spacing: 4.0,
                 ..Dimensions::default()
             },
-            control_hover: Color::WHITE,
+            control: Color::WHITE,
             ..Style::default()
         },
         &[10_u8, 20, 30],

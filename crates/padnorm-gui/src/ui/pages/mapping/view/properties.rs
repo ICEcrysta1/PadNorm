@@ -1,6 +1,6 @@
 //! 按键、摇杆、扳机与触摸板分区属性视图；编辑消息交给映射页面维护草稿。
 
-use std::borrow::Cow;
+use std::mem::discriminant;
 use std::sync::OnceLock;
 
 use iced_controls::Element;
@@ -11,13 +11,14 @@ use iced_controls::layout as control_layout;
 use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
+use iced_controls::layout::Shrink;
 use iced_controls::layout::alignment;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
-use iced_controls::segmented;
 use iced_controls::select;
 use iced_controls::slider;
+use iced_controls::style::Style;
 use iced_controls::text::caption;
 use iced_controls::text::label as body;
 use iced_controls::toggle;
@@ -272,9 +273,8 @@ pub(super) fn view<'a>(
     }
     if !forms.is_empty() {
         let titles = forms.len() > 1;
-        content = content
-            .push(control_layout::divider(palette))
-            .push(body(palette, message::plugin_configuration()).color(palette.text));
+        content =
+            content.push(body(palette, message::plugin_configuration()).color(palette.secondary));
         for (slot, label, target, fields) in forms {
             let default_language = registry
                 .manifests()
@@ -282,7 +282,7 @@ pub(super) fn view<'a>(
                 .find(|manifest| manifest.guid == target.plugin)
                 .and_then(|manifest| manifest.default_language.as_deref());
             let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
-            content = content.push(plugin_form::view(
+            let form = plugin_form::view(
                 palette,
                 titles.then_some(label),
                 &fields,
@@ -297,7 +297,8 @@ pub(super) fn view<'a>(
                         (&control).into(),
                     )
                 },
-            ));
+            );
+            content = content.push(container(form).padding(PARAMETER_PADDING));
         }
     }
 
@@ -319,29 +320,25 @@ fn touchpad_fields<'a>(
     registry: &'a Registry,
     icons: &'a ButtonIcons,
 ) -> Column<'a, Message> {
-    let mapped = message::mapping_mapped();
     let mut content = Column::new().spacing(12).width(Fill);
     for action in TouchpadAction::ALL {
         let source = PressSource::Touchpad(region, action);
         if !editor.capabilities.supports(source) {
             continue;
         }
-        let label = touchpad_action_label(action);
         let binding = editor.profile.binding(source).cloned();
         let is_mapped = binding.is_some();
-        let mut behavior = column![control_layout::field(
+        let mut behavior = control_layout::field(
             palette,
-            label,
-            segmented::view(
+            touchpad_action_label(action),
+            toggle_row(
                 palette,
-                &[message::mapping_unmapped(), mapped],
-                move |option| (option == mapped) == is_mapped,
-                move |option| { Some(Message::TouchpadEnabled(region, action, option == mapped)) },
-                segmented::Appearance::Inset,
+                message::mapping_mapped(),
+                None,
+                is_mapped,
+                Message::TouchpadEnabled(region, action, !is_mapped),
             ),
-        )]
-        .spacing(12)
-        .width(Fill);
+        );
         if let Some(binding) = binding {
             behavior = behavior.push(
                 binding_fields(palette, editor, binding, source, registry, icons)
@@ -360,59 +357,44 @@ fn output_type(
     layer: usize,
     first_plugin: Option<ButtonTarget>,
 ) -> Element<'static, BindingEdit> {
-    let options = [
-        message::mapping_type_gamepad(),
-        message::mapping_type_keyboard(),
-        message::ui_mouse(),
-        message::ui_system(),
-        message::mapping_type_plugin(),
+    let mut options = vec![
+        default_button.into(),
+        Target::Keyboard {
+            keyboard: KeyboardKey::W,
+        },
+        Target::Mouse {
+            mouse: MouseAction::Left,
+        },
+        Target::System {
+            system: system_targets(layer)[0],
+        },
     ];
-    let [gamepad, keyboard, mouse, system, plugin] = options;
-    let selected = match target {
-        Target::Gamepad { .. } => gamepad,
-        Target::Keyboard { .. } => keyboard,
-        Target::Mouse { .. } => mouse,
-        Target::System { .. } => system,
-        Target::Plugin { .. } => plugin,
-    };
-    segmented::view(
+    if let Some(plugin) = first_plugin {
+        options.push(Target::Plugin { plugin });
+    }
+    // 当前类型保留已绑定的具体按键，切换类型时才使用默认目标。
+    for option in &mut options {
+        if discriminant(option) == discriminant(&target) {
+            option.clone_from(&target);
+            break;
+        }
+    }
+    select::view(
         palette,
         &options,
-        move |kind| kind == selected,
-        move |kind| match kind {
-            kind if kind == gamepad => Some(BindingEdit::Target(match target {
-                Target::Gamepad { .. } => target.clone(),
-                _ => default_button.into(),
-            })),
-            kind if kind == keyboard => Some(BindingEdit::Target(match target {
-                Target::Keyboard { .. } => target.clone(),
-                _ => Target::Keyboard {
-                    keyboard: KeyboardKey::W,
-                },
-            })),
-            kind if kind == mouse => Some(BindingEdit::Target(match target {
-                Target::Mouse { .. } => target.clone(),
-                _ => Target::Mouse {
-                    mouse: MouseAction::Left,
-                },
-            })),
-            kind if kind == system => Some(BindingEdit::Target(match target {
-                Target::System { .. } => target.clone(),
-                _ => Target::System {
-                    system: system_targets(layer)[0],
-                },
-            })),
-            kind if kind == plugin => match target {
-                Target::Plugin { .. } => Some(BindingEdit::Target(target.clone())),
-                _ => first_plugin
-                    .clone()
-                    .map(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
-            },
-            _ => None,
+        Some(target),
+        Some(BindingEdit::Target),
+        |target| {
+            match target {
+                Target::Gamepad { .. } => message::mapping_type_gamepad(),
+                Target::Keyboard { .. } => message::mapping_type_keyboard(),
+                Target::Mouse { .. } => message::ui_mouse(),
+                Target::System { .. } => message::ui_system(),
+                Target::Plugin { .. } => message::mapping_type_plugin(),
+            }
+            .to_owned()
         },
-        segmented::Appearance::Inset,
     )
-    .into()
 }
 
 fn binding_fields<'a>(
@@ -430,7 +412,7 @@ fn binding_fields<'a>(
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
-        column![body(palette, message::mapping_behavior()).color(palette.text)].spacing(12);
+        column![body(palette, message::mapping_behavior()).color(palette.secondary)].spacing(12);
     if !system_target {
         behavior = behavior.push(toggle_row(
             palette,
@@ -602,7 +584,6 @@ fn stick_fields<'a>(
         curve_selector(palette, config.curve),
         curve::preview(
             palette,
-            curve_labels(),
             points,
             markers,
             Vec::new(),
@@ -638,7 +619,7 @@ fn stick_fields<'a>(
             Message::StickNumber,
         ),
         column![
-            body(palette, message::mapping_stick_advanced()).color(palette.text),
+            body(palette, message::mapping_stick_advanced()).color(palette.secondary),
             toggle_row(
                 palette,
                 message::mapping_invert_y(),
@@ -717,7 +698,6 @@ fn trigger_fields<'a>(
         curve_selector(palette, config.curve),
         curve::preview(
             palette,
-            curve_labels(),
             points,
             markers,
             digital,
@@ -755,7 +735,7 @@ fn trigger_fields<'a>(
         )
         .into(),
         column![
-            body(palette, message::mapping_trigger_advanced()).color(palette.text),
+            body(palette, message::mapping_trigger_advanced()).color(palette.secondary),
             toggle_row(
                 palette,
                 message::mapping_quick_trigger(),
@@ -925,16 +905,25 @@ fn curve_fields(
 fn toggle_row<Message: Clone + 'static>(
     palette: Palette,
     label: &'static str,
-    description: impl Into<Cow<'static, str>>,
+    description: impl Into<Option<&'static str>>,
     value: bool,
     message: Message,
 ) -> Element<'static, Message> {
+    let description = description.into();
     row![
-        column![body(palette, label), caption(palette, description)]
-            .spacing(4)
-            .width(Fill),
+        column![
+            body(palette, label),
+            description.map(|hint| caption(palette, hint))
+        ]
+        .spacing(4)
+        .width(Fill),
         toggle::view(palette, value, Some(message)),
     ]
+    .height(if description.is_some() {
+        Shrink
+    } else {
+        Style::from(palette).dimensions.control_height.into()
+    })
     .spacing(10)
     .padding(PARAMETER_PADDING)
     .align_y(alignment::Vertical::Center)
@@ -1045,12 +1034,3 @@ fn number_fields<Config: 'static, Message: Clone + 'static>(
 #[cfg(test)]
 #[path = "../../../../../tests/src/ui/pages/mapping/view/properties_test.rs"]
 mod tests;
-
-fn curve_labels() -> [Cow<'static, str>; 4] {
-    [
-        message::mapping_curve_output().into(),
-        decimal(0.0).into(),
-        decimal(1.0).into(),
-        decimal(1.0).into(),
-    ]
-}

@@ -1,7 +1,5 @@
 //! 根据选中项展示已安装插件配置或在线预览，共用集成信息和能力声明。
 
-use std::borrow::Cow;
-
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
@@ -140,7 +138,7 @@ impl Page {
             for text in hints {
                 state = state.push(
                     row![
-                        operation_icon(status::CIRCLE_CHECK, 14, palette.success_text),
+                        operation_icon(status::CIRCLE_CHECK, 14, palette.success_outline),
                         control_text::label(palette, text).color(palette.success_text)
                     ]
                     .spacing(8)
@@ -148,14 +146,18 @@ impl Page {
                 );
             }
             let status = match self.registry().plugin_phase(entry, &self.phases) {
-                Some(PluginPhase::Disabled) => Some((message::plugin_disabled(), palette.text)),
+                Some(PluginPhase::Disabled) => {
+                    Some((message::plugin_disabled(), palette.secondary))
+                }
                 Some(PluginPhase::WaitingForGamepad) => {
-                    Some((message::plugin_waiting_gamepad(), palette.text))
+                    Some((message::plugin_waiting_gamepad(), palette.secondary))
                 }
                 Some(PluginPhase::Running) => {
                     Some((message::plugin_running(), palette.success_text))
                 }
-                Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
+                Some(PluginPhase::Starting) => {
+                    Some((message::plugin_starting(), palette.secondary))
+                }
                 // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                 Some(PluginPhase::Failed) | None => None,
             };
@@ -321,9 +323,11 @@ fn capabilities(
     if let Some(manifest) = manifest {
         let capability = |kind, name| {
             detail_row(
-                palette,
-                kind,
-                localized_text(name, manifest.default_language.as_deref()),
+                control_text::label(palette, kind).color(palette.text_bright),
+                control_text::label(
+                    palette,
+                    localized_text(name, manifest.default_language.as_deref()),
+                ),
             )
         };
         for (kind, item) in manifest.controls() {
@@ -376,35 +380,35 @@ fn integration(
         .into_iter()
         .find(|license| !license.trim().is_empty())
         .unwrap_or(message::plugin_license_reserved());
+    // 在第三个连字符后固定分行，避免不同字符宽度和断词规则改变 GUID 分组。
+    let guid = guid.match_indices('-').nth(2).map_or_else(
+        || guid.to_owned(),
+        |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
+    );
+    let metadata = |name, value: String| {
+        detail_row(
+            control_text::caption(palette, name).color(palette.text_bright),
+            control_text::caption(palette, value).color(palette.text_primary),
+        )
+    };
     let details = column![
-        detail_row(palette, message::ui_source(), source.to_owned()),
-        detail_row(palette, message::ui_author(), author.to_owned()),
-        detail_row(palette, message::plugin_license(), license.to_owned()),
-        guid_row(palette, guid),
+        metadata(message::ui_source(), source.to_owned()),
+        metadata(message::ui_author(), author.to_owned()),
+        metadata(message::plugin_license(), license.to_owned()),
+        metadata("GUID", guid),
     ]
     .spacing(12)
     .width(Fill);
     section(palette, message::plugin_integration(), details)
 }
 
-fn guid_row(palette: Palette, guid: &str) -> Element<'static, Message> {
-    // 在第三个连字符后固定分行，避免不同字符宽度和断词规则改变 GUID 分组。
-    let value = guid.match_indices('-').nth(2).map_or_else(
-        || guid.to_owned(),
-        |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
-    );
-    detail_row(palette, "GUID", value)
-}
-
 fn detail_row<'a>(
-    palette: Palette,
-    name: &'a str,
-    value: impl Into<Cow<'a, str>>,
+    name: control_text::Text<'a>,
+    value: control_text::Text<'a>,
 ) -> Element<'a, Message> {
     row![
-        control_text::caption(palette, name).color(palette.text_bright),
-        control_text::caption(palette, value)
-            .color(palette.text_primary)
+        name,
+        value
             .width(Fill)
             .wrapping(iced_controls::text::text::Wrapping::WordOrGlyph)
             .align_x(iced_controls::layout::alignment::Horizontal::Right)

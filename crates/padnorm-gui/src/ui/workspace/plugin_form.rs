@@ -41,7 +41,8 @@ pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let mut content = iced_controls::layout::column![].spacing(12).width(Fill);
     if let Some(title) = title {
-        content = content.push(control_text::label(palette, title.to_owned()).color(palette.text));
+        content =
+            content.push(control_text::label(palette, title.to_owned()).color(palette.secondary));
     }
     let buttons = std::cell::OnceCell::new();
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {

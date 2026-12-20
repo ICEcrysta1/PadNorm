@@ -79,7 +79,6 @@ macro_rules! catalog {
                 mapping_press_mapping,
                 mapping_touch,
                 mapping_press,
-                mapping_unmapped,
                 mapping_mapped,
                 mapping_behavior,
                 mapping_turbo,
@@ -99,7 +98,6 @@ macro_rules! catalog {
                 mapping_curve_strength,
                 mapping_curve_point_count,
                 mapping_custom_digital_preview,
-                mapping_curve_output,
                 mapping_output_mode,
                 mapping_response_curve,
                 mapping_stick_advanced,
@@ -436,6 +434,7 @@ macro_rules! catalog {
                 err_plugin_operation_lock(error: Display) => (error = error);
                 err_device_neutral_frame(error: Display) => (error = error);
                 err_mapping_unknown_target(field: Display, expected: Display) => (field = field, expected = expected);
+                mapping_layer(index: Display) => (index = index);
                 err_mapping_duplicate_axis_plugin(index: Display, axis: Display) => (index = index, axis = axis);
                 err_mapping_self_shift(index: Display, system: Display) => (index = index, system = system);
                 err_mapping_missing_button(button: Debug) => (button = button);

@@ -49,7 +49,7 @@ pub(super) fn view<'a>(
         if matches(query, &[&name, &source.url]) {
             let applied = saved.contains(&source);
             items.push(source_row(
-                palette, catalog, refreshing, applied, source, name,
+                palette, page, catalog, refreshing, applied, source, name,
             ));
         }
     }
@@ -91,6 +91,7 @@ pub(super) fn view<'a>(
 
 fn source_row(
     palette: Palette,
+    page: &Page,
     catalog: &Catalog,
     refreshing: bool,
     applied: bool,
@@ -132,7 +133,7 @@ fn source_row(
         )
         .padding(9)
         .style(move |_| container::Style {
-            background: Some(palette.control_hover.into()),
+            background: Some(palette.control.into()),
             border: Border::default().rounded(palette.radii.control),
             ..container::Style::default()
         })
@@ -144,7 +145,7 @@ fn source_row(
                 source.enabled,
                 Some(Message::Toggle(source.url.clone(), !source.enabled))
             ),
-            remove_button(palette, Message::Remove(source.url.clone())),
+            remove_button(palette, page, Message::Remove(source.url.clone())),
         ]
         .spacing(12)
         .align_y(Center)

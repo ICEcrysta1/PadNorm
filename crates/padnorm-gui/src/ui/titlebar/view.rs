@@ -36,32 +36,20 @@ impl Titlebar {
         close: M,
         on_window: impl Fn(Message) -> M + Copy + 'a,
     ) -> Element<'a, M> {
-        let control = |icon: Element<'a, M>, action: Option<M>| {
-            button::view(palette, icon, button::Tone::Standard)
-                .padding(5)
-                .on_press_maybe(action)
+        let control = |icon: Element<'a, M>, action| {
+            button::compact(palette, icon, 24.0).on_press_maybe(action)
         };
-        let history = |icon, action: Option<M>| {
-            let color = if action.is_some() {
-                palette.text_bright
-            } else {
-                palette.text_tertiary
-            };
-            control(operation_icon(icon, 14, color).into(), action)
-        };
-        let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, palette.text_bright)
+        let icon = |data| operation_icon(data, 14, None);
+        let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, None)
             .horizontal_arrow(sidebar_progress);
-        let sidebar = stack![
-            operation_icon(navigation::PANEL_LEFT, 14, palette.text_bright),
-            pin(arrow).x(6).y(4),
-        ];
+        let sidebar = stack![icon(navigation::PANEL_LEFT), pin(arrow).x(6).y(4)];
         let drag = mouse_area(space().width(Fill).height(Fill))
             .on_press(on_window(Message::Drag))
             .on_double_click(on_window(Message::Maximize));
         let navigation = row![
             control(sidebar.into(), Some(toggle)),
-            history(navigation::ARROW_LEFT, back),
-            history(navigation::ARROW_RIGHT, forward),
+            control(icon(navigation::ARROW_LEFT).into(), back),
+            control(icon(navigation::ARROW_RIGHT).into(), forward),
         ]
         .spacing(8)
         .padding(Padding::new(8.0).right(0));

@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "누름 매핑" };
     (mapping_touch) => { "터치" };
     (mapping_press) => { "누르기" };
-    (mapping_unmapped) => { "매핑 안 함" };
     (mapping_mapped) => { "매핑" };
     (mapping_behavior) => { "입력 동작" };
     (mapping_turbo) => { "연사" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "사용자 지정 곡선에는 제어점 {}~{}개가 필요합니다. X와 Y는 0% 이상 100% 이하여야 하며 X는 중복 없이 증가해야 합니다" };
     (mapping_custom_digital_preview) => { "점이 표시된 곡선은 보정된 이동 거리를, 계단선은 디지털 출력을 나타냅니다" };
     (err_plugin_slider_pair) => { "쌍을 이루는 슬라이더 뒤에는 같은 범위의 일반 슬라이더가 있어야 합니다: {}" };
-    (mapping_curve_output) => { "출력" };
     (mapping_output_mode) => { "출력 모드" };
     (mapping_response_curve) => { "응답 곡선" };
     (mapping_stick_advanced) => { "스틱 고급 설정" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "누름과 해제 시간을 확보하려면 turbo_interval_ms는 2ms 이상이어야 합니다" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms는 전체 주기를 2ms..=u32::MAX ms 범위로 유지해야 합니다" };
     (err_mapping_shift_turbo) => { "Shift 레이어 전환에는 연사를 사용할 수 없습니다" };
+    (mapping_layer) => { "레이어 {index}" };
     (err_mapping_duplicate_axis_plugin) => { "레이어 {index}의 왼쪽과 오른쪽 {axis}에 같은 플러그인 컨트롤을 지정할 수 없습니다" };
     (err_mapping_self_shift) => { "레이어 {index}은 자신의 {system}에 매핑할 수 없습니다" };
     (err_mapping_missing_button) => { "버튼 설정이 없습니다: {button:?}" };

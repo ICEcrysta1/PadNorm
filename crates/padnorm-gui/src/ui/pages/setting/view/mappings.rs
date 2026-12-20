@@ -46,7 +46,7 @@ pub(super) fn view<'a>(
                 container(
                     row![
                         label(palette, name).color(palette.text_bright).width(Fill),
-                        remove_button(palette, Message::RemoveMapping(id.clone())),
+                        remove_button(palette, page, Message::RemoveMapping(id.clone())),
                     ]
                     .spacing(12)
                     .align_y(Center),

@@ -32,7 +32,7 @@ fn theme_radii_apply_to_each_component_group() {
     let mut palette = Palette::default();
     let defaults = Style::from(palette);
     assert_eq!(defaults.radius, Radius::from(12.0));
-    assert_eq!(defaults.segment_radius, Radius::from(10.0));
+    assert_eq!(defaults.segment_radius, Radius::from(16.0));
     palette.apply(
         plugin_palette(ThemeAppearance {
             radii: ThemeRadii {
@@ -127,13 +127,13 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     let defaults = Palette::default();
     let mut palette = defaults;
     let input_style = |palette| input::style(palette, &IcedTheme::Dark, input::Status::Active);
-    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(input_style(palette).placeholder, defaults.secondary);
     assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
 
     palette.apply(
         plugin_palette(ThemeAppearance {
             active_thumb: Some(0x123456),
-            text_tertiary: Some(0xabcd12),
+            secondary: Some(0xabcd12),
             ..ThemeAppearance::default()
         })
         .unwrap(),
@@ -143,7 +143,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
         themed_input.placeholder.into_rgba8(),
         [0xab, 0xcd, 0x12, 255]
     );
-    assert_eq!(themed_input.icon, palette.text_tertiary);
+    assert_eq!(themed_input.icon, palette.secondary);
     assert_eq!(themed_input.value, defaults.text_primary);
     assert_eq!(
         Style::from(palette).active_thumb.into_rgba8(),
@@ -151,7 +151,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     );
 
     palette.apply(defaults);
-    assert_eq!(input_style(palette).placeholder, defaults.text_tertiary);
+    assert_eq!(input_style(palette).placeholder, defaults.secondary);
     assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
 }
 

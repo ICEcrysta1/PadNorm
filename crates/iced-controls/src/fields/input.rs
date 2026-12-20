@@ -41,10 +41,10 @@ pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) 
             width: palette.dimensions.outline_width,
             radius: palette.radius,
         },
-        icon: palette.text_tertiary,
-        placeholder: palette.text_tertiary,
+        icon: palette.secondary,
+        placeholder: palette.secondary,
         value: if matches!(status, Status::Disabled) {
-            palette.text
+            palette.secondary
         } else {
             palette.text_primary
         },

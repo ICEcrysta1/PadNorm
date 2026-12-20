@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "Press Mapping" };
     (mapping_touch) => { "Touch" };
     (mapping_press) => { "Press" };
-    (mapping_unmapped) => { "Unmapped" };
     (mapping_mapped) => { "Mapped" };
     (mapping_behavior) => { "Trigger Behavior" };
     (mapping_turbo) => { "Turbo" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "Custom curves require {}–{} control points. X and Y must be in the range 0% to 100% inclusive, and X must increase strictly" };
     (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output" };
     (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
-    (mapping_curve_output) => { "Output" };
     (mapping_output_mode) => { "Output Mode" };
     (mapping_response_curve) => { "Response Curve" };
     (mapping_stick_advanced) => { "Advanced Stick" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms must be at least 2ms to allow both press and release phases" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms must keep the full cycle within 2ms..=u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Shift layer switching does not support turbo" };
+    (mapping_layer) => { "Layer {index}" };
     (err_mapping_duplicate_axis_plugin) => { "The left and right {axis} in layer {index} cannot use the same plugin control" };
     (err_mapping_self_shift) => { "Layer {index} cannot map to its own {system}" };
     (err_mapping_missing_button) => { "Missing button configuration: {button:?}" };

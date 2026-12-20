@@ -90,7 +90,6 @@ macro_rules! message {
     (mapping_press_mapping) => { "Belegung beim Drücken" };
     (mapping_touch) => { "Berühren" };
     (mapping_press) => { "Drücken" };
-    (mapping_unmapped) => { "Unbelegt" };
     (mapping_mapped) => { "Belegt" };
     (mapping_behavior) => { "Auslöseverhalten" };
     (mapping_turbo) => { "Turbo" };
@@ -116,7 +115,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "Benutzerdefinierte Kurven benötigen {}–{} Kontrollpunkte. X und Y müssen im Bereich von 0 % bis 100 % einschließlich der Grenzwerte liegen. X muss streng ansteigen" };
     (mapping_custom_digital_preview) => { "Die Kurve mit Punkten zeigt den kalibrierten Weg. Die Stufenlinie zeigt die digitale Ausgabe" };
     (err_plugin_slider_pair) => { "Auf einen gekoppelten Schieberegler muss im selben Geltungsbereich ein normaler Schieberegler folgen: {}" };
-    (mapping_curve_output) => { "Ausgabe" };
     (mapping_output_mode) => { "Ausgabemodus" };
     (mapping_response_curve) => { "Reaktionskurve" };
     (mapping_stick_advanced) => { "Stick · Erweitert" };
@@ -370,6 +368,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms muss für Drücken und Loslassen mindestens 2 ms betragen" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms muss den vollständigen Zyklus in 2ms..=u32::MAX ms halten" };
     (err_mapping_shift_turbo) => { "Shift-Ebenenwechsel unterstützt kein Turbo" };
+    (mapping_layer) => { "Ebene {index}" };
     (err_mapping_duplicate_axis_plugin) => { "In Ebene {index} dürfen linker und rechter {axis} nicht dasselbe Plugin-Steuerelement verwenden" };
     (err_mapping_self_shift) => { "Ebene {index} kann nicht ihrem eigenen {system} zugeordnet werden" };
     (err_mapping_missing_button) => { "Tastenkonfiguration fehlt: {button:?}" };
