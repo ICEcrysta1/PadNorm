@@ -78,8 +78,6 @@ macro_rules! message {
 
     // 映射类型、编辑与触发行为。
     (mapping_no_plugin) => { "プラグインなし" };
-    (ui_undo) => { "元に戻す" };
-    (ui_redo) => { "やり直す" };
     (ui_no_results) => { "該当する項目がありません" };
     (ui_stick) => { "スティック" };
     (mapping_reset_stick) => { "スティック設定をリセット" };
@@ -222,7 +220,6 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "プラグインの ID または名前で検索" };
     (plugin_local_library) => { "ローカルプラグイン" };
-    (plugin_local_install) => { "ローカルプラグインをインストール" };
     (plugin_local_empty) => { "ローカルプラグインはありません" };
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };

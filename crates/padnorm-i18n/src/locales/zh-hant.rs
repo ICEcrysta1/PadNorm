@@ -78,8 +78,6 @@ macro_rules! message {
 
     // 映射类型、编辑与触发行为。
     (mapping_no_plugin) => { "不使用外掛" };
-    (ui_undo) => { "復原" };
-    (ui_redo) => { "重做" };
     (ui_no_results) => { "找不到符合的項目" };
     (ui_stick) => { "搖桿" };
     (mapping_reset_stick) => { "重設搖桿設定" };
@@ -222,7 +220,6 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜尋外掛 ID 或名稱" };
     (plugin_local_library) => { "本機外掛" };
-    (plugin_local_install) => { "從本機安裝外掛" };
     (plugin_local_empty) => { "暫無本機外掛" };
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };

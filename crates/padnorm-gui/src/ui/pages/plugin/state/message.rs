@@ -34,6 +34,7 @@ pub(in crate::ui) enum Message {
     Sort(SortOrder),
     Toggle(String, bool),
     Install,
+    RefreshOnline,
     Uninstall(PathBuf),
     Search(String),
     ToggleGroup(PluginSource),

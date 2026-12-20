@@ -229,6 +229,9 @@ impl Pages {
                 }
                 task
             }
+            Message::Plugin(plugin::Message::RefreshOnline) => {
+                self.online.refresh(self.plugin.online_logos())
+            }
             Message::Plugin(message) => {
                 let registry_operation_finished = matches!(message, plugin::Message::Finished);
                 let task = self.plugin.update(message).map(Message::Plugin);

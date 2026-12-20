@@ -78,8 +78,6 @@ macro_rules! message {
 
     // 映射类型、编辑与触发行为。
     (mapping_no_plugin) => { "不使用插件" };
-    (ui_undo) => { "撤销" };
-    (ui_redo) => { "重做" };
     (ui_no_results) => { "没有匹配结果" };
     (ui_stick) => { "摇杆" };
     (mapping_reset_stick) => { "重置摇杆设置" };
@@ -222,7 +220,6 @@ macro_rules! message {
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜索插件 id 或 名称" };
     (plugin_local_library) => { "本地插件" };
-    (plugin_local_install) => { "从本地安装插件" };
     (plugin_local_empty) => { "暂无本地插件" };
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };

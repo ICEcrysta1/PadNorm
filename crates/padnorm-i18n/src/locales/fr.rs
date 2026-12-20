@@ -78,8 +78,6 @@ macro_rules! message {
 
     // 映射类型、编辑与触发行为。
     (mapping_no_plugin) => { "Aucun plugin" };
-    (ui_undo) => { "Annuler" };
-    (ui_redo) => { "Rétablir" };
     (ui_no_results) => { "Aucun résultat" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Réinitialiser le stick" };
@@ -222,7 +220,6 @@ macro_rules! message {
     (plugin_sort_recent) => { "Récents" };
     (plugin_search) => { "Rechercher par ID ou nom du plugin" };
     (plugin_local_library) => { "Plugins locaux" };
-    (plugin_local_install) => { "Installer un plugin local" };
     (plugin_local_empty) => { "Aucun plugin local" };
     (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
     (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };

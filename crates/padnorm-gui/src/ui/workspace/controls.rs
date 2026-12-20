@@ -6,7 +6,6 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
 use iced_controls::input;
-use iced_controls::interaction::tooltip;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
@@ -15,7 +14,6 @@ use iced_controls::layout::container;
 use iced_controls::layout::divider;
 use iced_controls::layout::row;
 use iced_controls::layout::stack;
-use iced_controls::style::Border;
 use iced_controls::style::Color;
 use iced_controls::style::Style;
 use iced_controls::text as control_text;
@@ -99,27 +97,15 @@ fn toolbar<'a, M: 'a>(
 pub(in crate::ui) fn compact_action<'a, M: Clone + 'a>(
     palette: Palette,
     icon: &'static [u8],
-    title: &'a str,
     message: Option<M>,
 ) -> Element<'a, M> {
-    tooltip(
-        button::view(
-            palette,
-            operation_icon(icon, 14, None),
-            button::Tone::Standard,
-        )
-        .padding(5)
-        .on_press_maybe(message),
-        control_text::caption(palette, title),
-        tooltip::Position::Bottom,
+    button::view(
+        palette,
+        operation_icon(icon, 14, None),
+        button::Tone::Standard,
     )
-    .padding(8)
-    .gap(6)
-    .style(move |_| container::Style {
-        background: Some(palette.control.into()),
-        border: Border::default().rounded(palette.radii.control),
-        ..container::Style::default()
-    })
+    .padding(5)
+    .on_press_maybe(message)
     .into()
 }
 
@@ -131,8 +117,8 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     save: Option<M>,
 ) -> Element<'a, M> {
     row![
-        compact_action(palette, action::UNDO, message::ui_undo(), undo),
-        compact_action(palette, action::REDO, message::ui_redo(), redo),
+        compact_action(palette, action::UNDO, undo),
+        compact_action(palette, action::REDO, redo),
         header_action(
             palette,
             action::ROTATE_CCW,

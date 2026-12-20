@@ -78,8 +78,6 @@ macro_rules! message {
 
     // 映射类型、编辑与触发行为。
     (mapping_no_plugin) => { "플러그인 사용 안 함" };
-    (ui_undo) => { "실행 취소" };
-    (ui_redo) => { "다시 실행" };
     (ui_no_results) => { "일치하는 항목 없음" };
     (ui_stick) => { "스틱" };
     (mapping_reset_stick) => { "스틱 설정 초기화" };
@@ -222,7 +220,6 @@ macro_rules! message {
     (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
     (plugin_local_library) => { "로컬 플러그인" };
-    (plugin_local_install) => { "로컬 플러그인 설치" };
     (plugin_local_empty) => { "로컬 플러그인 없음" };
     (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };

@@ -196,20 +196,24 @@ impl Page {
         refreshing: bool,
     ) -> Element<'a, Message> {
         let section = |source, title, entries: &[Entry<'a>], empty| {
-            let install = (source == PluginSource::Offline).then(|| {
-                SectionAction::Inline(compact_action(
-                    palette,
+            let (icon, on_press) = match source {
+                PluginSource::Offline => (
                     action::DOWNLOAD,
-                    message::plugin_local_install(),
                     (!self.operation.running()).then_some(Message::Install),
-                ))
-            });
+                ),
+                PluginSource::Online => (
+                    action::REFRESH_CW,
+                    (!refreshing).then_some(Message::RefreshOnline),
+                ),
+            };
             collapsible(
                 section_style(palette),
                 title,
                 self.sections.get(&source),
                 Message::ToggleGroup(source),
-                install,
+                Some(SectionAction::Inline(compact_action(
+                    palette, icon, on_press,
+                ))),
                 || {
                     if entries.is_empty() {
                         let hint = if self.filter == Filter::All && self.search.trim().is_empty() {
