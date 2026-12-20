@@ -333,15 +333,11 @@ impl Sidebar {
         );
         let groups: Element<'_, Message> = column![devices, workspace].spacing(12).into();
 
-        let github = if palette.background.relative_luminance() > 0.179 {
-            navigation::GITHUB_BLACK
-        } else {
-            navigation::GITHUB_WHITE
-        };
+        let brand_color = palette.text_bright;
         let source = tooltip(
             button::view(
                 palette,
-                graphics::Graphic::square(graphics::embedded_svg(github), 20),
+                graphics::operation_icon(navigation::GITHUB, 20, brand_color),
                 button::Tone::Text,
             )
             .padding(0)
@@ -357,14 +353,14 @@ impl Sidebar {
             ..Default::default()
         });
         let brand = row![
-            graphics::operation_icon(logo::PADNORM, 20, palette.text_bright),
+            graphics::operation_icon(logo::PADNORM, 20, brand_color),
             text(padnorm_i18n::display::APP_NAME)
                 .size(19)
                 .font(Font {
                     weight: font::Weight::Semibold,
                     ..palette.font()
                 })
-                .color(palette.text_bright)
+                .color(brand_color)
                 .width(Fill),
             source,
         ]

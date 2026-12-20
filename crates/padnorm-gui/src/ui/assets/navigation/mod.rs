@@ -5,8 +5,7 @@
 
 pub(crate) const ARROW_LEFT: &[u8] = include_bytes!("Vector/arrow-left.svg");
 pub(crate) const ARROW_RIGHT: &[u8] = include_bytes!("Vector/arrow-right.svg");
-pub(crate) const GITHUB_BLACK: &[u8] = include_bytes!("Vector/GitHub_Invertocat_Black.svg");
-pub(crate) const GITHUB_WHITE: &[u8] = include_bytes!("Vector/GitHub_Invertocat_White.svg");
+pub(crate) const GITHUB: &[u8] = include_bytes!("Vector/GitHub_Invertocat.svg");
 pub(crate) const PANEL_LEFT_CLOSE: &[u8] = include_bytes!("Vector/panel-left-close.svg");
 pub(crate) const PANEL_LEFT_OPEN: &[u8] = include_bytes!("Vector/panel-left-open.svg");
 pub(crate) const TRIANGLE_DOWN: &[u8] = include_bytes!("Vector/triangle-down.svg");

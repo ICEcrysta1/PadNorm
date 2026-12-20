@@ -137,7 +137,7 @@ PadNorm/
 │       └── plugins.md                  外置能力声明、插件注册、接口契约与宿主接入职责
 ├── assets/                             根目录本地测试图像、SVG与UI设计稿，整个目录不入库
 ├── branding/                           与前端无关的应用品牌素材
-│   └── padnorm-logo.svg                Windows 应用图标、标题栏及映射空状态共用的标志轮廓
+│   └── padnorm-logo.svg                Windows 应用图标与左侧栏共用的标志轮廓
 ├── third_party/                        第三方分发依赖及其原始许可证
 │   ├── THIRD_PARTY_NOTICES.md          组件和素材上游链接、锁定Rust依赖及去重许可附录，构建时复制到主程序同级
 │   ├── viiper/                         libVIIPER 0.10.0 原始分发文件，raw扩展单独构建
@@ -370,9 +370,8 @@ crates/padnorm-gui/
 │   │   ├── assets/                     品牌标志、界面图标、输入图标及手柄轮廓和布局
 │   │   │   ├── mod.rs                  声明素材分类模块，由前端库入口加载
 │   │   │   ├── logo/                   品牌标志素材
-│   │   │   │   ├── mod.rs                引用共享品牌素材并声明渲染模块
-│   │   │   │   └── recessed.rs           按工作区背景色生成凹印标志
-│   │   │   ├── navigation/             标题栏、GitHub 官方黑白 Invertocat、页面入口、菜单与选择图标
+│   │   │   │   └── mod.rs                嵌入左侧栏使用的品牌标志
+│   │   │   ├── navigation/             标题栏、GitHub 官方 Invertocat、页面入口、菜单与选择图标
 │   │   │   │   ├── mod.rs                嵌入导航图标
 │   │   │   │   └── Vector/              导航 SVG 素材
 │   │   │   │       ├── arrow-down-wide-narrow.svg 从Pen导出的插件排序图标
@@ -436,7 +435,6 @@ crates/padnorm-gui/
         ├── app/
         │   ├── task_test.rs                   有界队列背压下的后台进度与完成消息顺序
         │   └── theme_test.rs                  插件字体优先级、动效覆盖、主题刷新控制器纹理与 GPU 光晕
-        ├── assets/logo/recessed_test.rs       浅色凹印标志的缩放暗边与对比度
         ├── messages/queue_test.rs             弹窗通知顺序、去重与退出排空
         ├── workspace/history_test.rs          连续拖动合并、回到原值、撤销重做及新编辑清除重做分支
         ├── pages/

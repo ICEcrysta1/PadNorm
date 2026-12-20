@@ -1,9 +1,7 @@
 //! 映射页面组合配置标题、手柄图与当前控件属性。
 
 use iced_controls::Element;
-use iced_controls::graphics;
 use iced_controls::interaction::lock_input;
-use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
@@ -20,7 +18,6 @@ use super::super::Page;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use super::properties;
-use crate::assets::logo;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
@@ -153,18 +150,13 @@ impl Workspace {
                 page.properties(palette, locked, registry, icons).map(route)
             });
         }
+        let hint = if self.selected.is_some() {
+            message::mapping_loading()
+        } else {
+            message::device_connect_hint()
+        };
         View::new(move |palette| {
-            let mut content = column![].align_x(Center).spacing(16);
-            let hint = if self.selected.is_some() {
-                message::mapping_loading()
-            } else {
-                content = content.push(graphics::Graphic::square(
-                    logo::recessed::handle(palette.background),
-                    256,
-                ));
-                message::device_connect_hint()
-            };
-            container(content.push(label(palette, hint).color(palette.text)))
+            container(label(palette, hint).color(palette.text))
                 .center(Fill)
                 .into()
         })

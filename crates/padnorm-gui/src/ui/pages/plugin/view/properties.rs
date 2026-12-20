@@ -1,5 +1,7 @@
 //! 根据选中项展示已安装插件配置或在线预览，共用集成信息和能力声明。
 
+use std::borrow::Cow;
+
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
@@ -315,20 +317,14 @@ fn capabilities(
     palette: Palette,
     manifest: Option<&padnorm_plugin_api::Manifest>,
 ) -> Element<'_, Message> {
-    let mut capabilities = column![].spacing(8).width(Fill);
+    let mut capabilities = column![].spacing(12).width(Fill);
     if let Some(manifest) = manifest {
         let capability = |kind, name| {
-            row![
-                control_text::label(palette, kind).color(palette.text_bright),
-                control_text::label(
-                    palette,
-                    localized_text(name, manifest.default_language.as_deref())
-                )
-                .width(Fill)
-                .align_x(control_layout::Right)
-                .wrapping(control_text::text::Wrapping::WordOrGlyph),
-            ]
-            .spacing(8)
+            detail_row(
+                palette,
+                kind,
+                localized_text(name, manifest.default_language.as_deref()),
+            )
         };
         for (kind, item) in manifest.controls() {
             let name = match kind {
@@ -400,7 +396,11 @@ fn guid_row(palette: Palette, guid: &str) -> Element<'static, Message> {
     detail_row(palette, "GUID", value)
 }
 
-fn detail_row<'a>(palette: Palette, name: &'a str, value: String) -> Element<'a, Message> {
+fn detail_row<'a>(
+    palette: Palette,
+    name: &'a str,
+    value: impl Into<Cow<'a, str>>,
+) -> Element<'a, Message> {
     row![
         control_text::caption(palette, name).color(palette.text_bright),
         control_text::caption(palette, value)
