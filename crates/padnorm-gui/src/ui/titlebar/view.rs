@@ -16,6 +16,7 @@ use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::layout::stack;
 use iced_controls::style::Color;
+use iced_controls::style::Style;
 use iced_controls::text::text;
 use padnorm_platform::window::CaptionAction;
 
@@ -35,8 +36,12 @@ impl Titlebar {
         close: M,
         on_window: impl Fn(Message) -> M + Copy + 'a,
     ) -> Element<'a, M> {
+        let navigation_style = Style {
+            text_primary: palette.text_bright,
+            ..palette.into()
+        };
         let control = |icon: Element<'a, M>, action| {
-            button::compact(palette, icon, 24.0).on_press_maybe(action)
+            button::compact(navigation_style, icon, 24.0).on_press_maybe(action)
         };
         let icon = |data| operation_icon(data, theme::ICON_SIZE, None);
         let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, None)

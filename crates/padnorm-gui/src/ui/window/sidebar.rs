@@ -350,7 +350,8 @@ impl Sidebar {
             navigation,
         );
         let dimensions = iced_controls::style::Style::from(palette).dimensions;
-        let groups = column![devices.map(on_message), workspace].spacing(dimensions.list_spacing);
+        let groups =
+            column![devices.map(on_message), workspace, profiles].spacing(theme::SECTION_SPACING);
 
         let brand_color = palette.text_bright;
         let source = tooltip(
@@ -407,7 +408,7 @@ impl Sidebar {
         .on_press(navigate(Page::Setting));
         let content = control_layout::panel_scroll(
             palette,
-            column![groups, profiles].spacing(dimensions.list_spacing),
+            groups,
             Padding::ZERO
                 .horizontal(dimensions.list_padding)
                 .bottom(dimensions.list_spacing),
