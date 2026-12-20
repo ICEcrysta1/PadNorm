@@ -52,7 +52,7 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     placeholder: &'a str,
     value: &'a str,
     on_input: impl Fn(String) -> M + 'a,
-    detail: Option<String>,
+    detail: Option<&'a str>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
     let dimensions = Style::from(palette).dimensions;
@@ -64,7 +64,8 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     });
     let icon = container(operation_icon(action::SEARCH, ICON_SIZE, palette.secondary))
         .padding(padding.left);
-    let field = container(stack![input, icon]).width(384);
+    // 图标层只覆盖输入框，避免 Iced 合并图层时沿用侧栏滚动区的裁剪范围。
+    let field = container(stack![input, icon].clip(true)).width(384);
     let status = detail.map(|text| {
         container(
             control_text::label(palette, text)

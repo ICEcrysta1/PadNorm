@@ -90,7 +90,6 @@ impl Entry<'_> {
 pub(super) struct Library<'a> {
     local: Vec<Entry<'a>>,
     online: Vec<Entry<'a>>,
-    pub(super) downloadable: usize,
 }
 
 impl Page {
@@ -162,12 +161,6 @@ impl Page {
             }
         }
         online.extend(self.unlisted_online_entries(listed).map(directory));
-        let downloadable = online
-            .iter()
-            .filter(|item| item.downloadable())
-            .filter_map(|item| item.guid)
-            .collect::<BTreeSet<_>>()
-            .len();
         let query = self.search.trim().to_lowercase();
         for entries in [&mut local, &mut online] {
             entries.retain(|item| {
@@ -195,11 +188,7 @@ impl Page {
                 }),
             }
         }
-        Library {
-            local,
-            online,
-            downloadable,
-        }
+        Library { local, online }
     }
 
     pub(super) fn list<'a, M: Clone + 'a>(

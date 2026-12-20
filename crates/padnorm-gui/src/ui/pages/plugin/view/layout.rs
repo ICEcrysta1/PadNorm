@@ -39,7 +39,7 @@ impl Page {
             message::plugin_search(),
             &self.search,
             Message::Search,
-            Some(message::plugin_downloadable_count(&library.downloadable)),
+            None,
             actions,
         );
         View::new(move |palette| self.list(palette, &library, refresh.as_ref(), on_message))

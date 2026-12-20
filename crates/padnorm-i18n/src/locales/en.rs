@@ -207,7 +207,6 @@ macro_rules! message {
     (plugin_filter_enabled) => { "Enabled" };
     (plugin_filter_disabled) => { "Disabled" };
     (plugin_filter_downloadable) => { "Available" };
-    (plugin_downloadable_count) => { "Available to download ({count})" };
     (plugin_sort_label) => { "Sort by {label}" };
     (plugin_sort_name) => { "Name" };
     (plugin_sort_time) => { "Time" };

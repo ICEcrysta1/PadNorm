@@ -56,7 +56,7 @@ impl Page {
             message::settings_search(),
             &self.search,
             Message::Search,
-            status.map(str::to_owned),
+            status,
             actions,
         );
         let search = self.search.trim().to_lowercase();

@@ -207,7 +207,6 @@ macro_rules! message {
     (plugin_filter_enabled) => { "有効" };
     (plugin_filter_disabled) => { "無効" };
     (plugin_filter_downloadable) => { "入手可能" };
-    (plugin_downloadable_count) => { "ダウンロード可能なプラグイン {count} 件" };
     (plugin_sort_label) => { "{label}順" };
     (plugin_sort_name) => { "名前" };
     (plugin_sort_time) => { "日時" };

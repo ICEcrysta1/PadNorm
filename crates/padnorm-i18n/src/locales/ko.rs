@@ -207,7 +207,6 @@ macro_rules! message {
     (plugin_filter_enabled) => { "활성" };
     (plugin_filter_disabled) => { "비활성화" };
     (plugin_filter_downloadable) => { "다운로드 가능" };
-    (plugin_downloadable_count) => { "다운로드 가능한 플러그인 {count}개" };
     (plugin_sort_label) => { "{label}순" };
     (plugin_sort_name) => { "이름" };
     (plugin_sort_time) => { "시간" };

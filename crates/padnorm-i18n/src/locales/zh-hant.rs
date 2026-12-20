@@ -207,7 +207,6 @@ macro_rules! message {
     (plugin_filter_enabled) => { "已啟用" };
     (plugin_filter_disabled) => { "已停用" };
     (plugin_filter_downloadable) => { "可下載" };
-    (plugin_downloadable_count) => { "共 {count} 個外掛可下載" };
     (plugin_sort_label) => { "依{label}排序" };
     (plugin_sort_name) => { "名稱" };
     (plugin_sort_time) => { "時間" };
