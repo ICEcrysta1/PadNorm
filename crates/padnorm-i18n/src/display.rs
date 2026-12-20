@@ -52,10 +52,6 @@ pub fn notification_line(category: &str, message: &str) -> String {
     format!("[{category}] {message}\n")
 }
 
-pub fn sort_label(label: &str) -> String {
-    message::plugin_sort_label(&label)
-}
-
 struct Shift(usize);
 
 impl fmt::Display for Shift {

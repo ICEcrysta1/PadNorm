@@ -8,7 +8,6 @@ macro_rules! catalog {
           {
                 ui_reload,
                 ui_save_apply,
-                ui_working,
                 ui_saving,
                 ui_unreadable,
                 ui_local,
@@ -32,7 +31,6 @@ macro_rules! catalog {
                 other_configuration_default_output,
                 other_configuration_touchpad_split,
                 other_configuration_touchpad_split_hint,
-                other_configuration_adaptive_triggers,
                 plugin_title,
                 settings_title,
                 settings_search,
@@ -211,8 +209,7 @@ macro_rules! catalog {
                 plugin_waiting_gamepad,
                 plugin_uninstall,
                 plugin_online_library,
-                plugin_checking,
-                plugin_unchecked,
+                plugin_refreshing,
                 plugin_online_empty,
                 plugin_install,
                 plugin_fetch_failed,
@@ -482,7 +479,6 @@ macro_rules! catalog {
                 err_ui_save_layout(error: Display) => (error = error);
                 err_theme_color(field: Display) => (field);
                 err_ui_svg_outline(id: Display) => (id = id);
-                err_ui_native_frame(error: Display) => (error = error);
                 err_isolation_persistence(error: Display) => (error = error);
                 message_context(context: Display, message: Display) => (context = context, message = message);
           }

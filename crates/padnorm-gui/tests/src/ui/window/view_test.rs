@@ -194,9 +194,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let local = find(message::plugin_local_library());
             let online = find(message::plugin_online_library());
             let all = find(message::ui_all());
-            let sort = find(&padnorm_i18n::display::sort_label(
-                message::plugin_sort_time(),
-            ));
+            let sort = find(&message::plugin_sort_label(&message::plugin_sort_time()));
             assert_eq!(local.x, 16.0 + 8.0);
             assert_eq!(local.x, online.x);
             assert_eq!(all.center_y(), 48.0 + 12.0 + 16.0);
@@ -406,8 +404,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .map(|(_, bounds)| bounds)
                 .collect();
             assert_eq!(toggles.len(), device.touchpads.len());
-            let trigger = find(message::other_configuration_adaptive_triggers())
-                .expect("其他配置应显示自适应扳机分类");
             let mut bottom = select.y + select.height;
             for (index, toggle) in toggles.iter().enumerate() {
                 let name = match (toggles.len(), index) {
@@ -418,7 +414,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
                 assert_eq!(touchpad.x, output.x);
                 assert_eq!(toggle.x, touchpad.x + 8.0);
-                assert!(bottom < touchpad.y && touchpad.y < toggle.y && toggle.y < trigger.y);
+                assert!(bottom < touchpad.y && touchpad.y < toggle.y);
                 bottom = toggle.y + toggle.height;
             }
         }
@@ -595,6 +591,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 pages::Page::Mapping,
                 iced_controls::layout::space().into(),
                 |_| (),
+                |_| (),
+                (),
             ),
             &mut renderer,
             Size::new(MIN_LEFT_WIDTH, 720.0),
@@ -613,7 +611,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             &output,
         );
         drop(pages.set_registry(registry.clone()));
-        drop(pages.select(Some(device), None));
+        pages.select(Some((device, device.input_capabilities())));
         for snapshot in &snapshots {
             drop(pages.sync_profile(
                 snapshot.device.id,
@@ -637,9 +635,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             inspect(&pages, Size::new(width, merged.height), device);
         }
         let edit = |message| {
-            pages::Message::Mapping(mapping::workspace::Message::ButtonMapping(
-                device.id, message,
-            ))
+            pages::Message::Mapping(mapping::workspace::Message::ForDevice(device.id, message))
         };
         drop(pages.update(edit(mapping::Message::Binding(
             padnorm_core::mapping::GamepadButton::South.into(),
@@ -659,7 +655,10 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
         drop(pages.navigate(pages::Page::OtherConfig));
         for snapshot in &snapshots {
-            drop(pages.select(Some(snapshot.device), None));
+            pages.select(Some((
+                snapshot.device,
+                snapshot.device.input_capabilities(),
+            )));
             inspect(&pages, merged, snapshot.device);
         }
         drop(pages.navigate(pages::Page::Setting));

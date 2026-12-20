@@ -57,7 +57,7 @@ impl Catalog {
 
 /// 模拟共享监视器送达已经解析的启动基线。
 fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Snapshot) {
-    drop(catalog.select(Some(device)));
+    catalog.select(Some(device));
     drop(catalog.update(Message::Synced(
         device.id,
         catalog.revision(),
@@ -107,7 +107,7 @@ fn selection_uses_baselines_published_per_device() {
     assert!(catalog.snapshot(device.id).is_none());
     assert_eq!(catalog.selected(), None);
 
-    drop(catalog.select(Some(device)));
+    catalog.select(Some(device));
     assert_eq!(catalog.selected(), Some(device.id));
     assert!(catalog.snapshot(device.id).is_none());
     drop(catalog.profiles(palette, device.id, false));
@@ -123,7 +123,7 @@ fn selection_uses_baselines_published_per_device() {
         catalog.snapshot(other.id).unwrap().path,
         other_snapshot.path
     );
-    drop(catalog.select(None));
+    catalog.select(None);
     assert_eq!(catalog.selected(), None);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -190,7 +190,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
-    assert!(catalog.mapping_busy());
+    assert!(catalog.locks_mapping());
     drop(catalog.update(Message::ProfileAction("精准瞄准.yaml".into(), Action::Copy)));
     assert!(catalog.busy());
     let activated = created.activate(&directory, "default.yaml").unwrap();
@@ -445,14 +445,14 @@ fn switching_device_cancels_profile_name_edit() {
     loaded(&mut catalog, device, snapshot);
     drop(catalog.update(Message::NewProfile));
     assert!(catalog.profile_edit_active());
-    drop(catalog.select(Some(other)));
+    catalog.select(Some(other));
     assert!(!catalog.profile_edit_active());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// 配置操作在途（Catalog.busy）时映射编辑被禁、草稿保持干净，避免激活/导入被误判外部冲突。
 #[test]
-fn mapping_edits_blocked_while_catalog_busy() {
+fn exclusive_operations_lock_edits_but_reordering_only_blocks_saves() {
     use crate::ui::pages::mapping;
     use crate::ui::pages::mapping::BindingEdit;
     use crate::ui::pages::mapping::workspace;
@@ -460,10 +460,10 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let mut workspace = workspace::Workspace::new(Output::new(|_| {}));
-    workspace.ensure_page(&snapshot);
+    workspace.select(Some((device, device.input_capabilities())), &mut catalog);
     assert!(!workspace.dirty(device.id));
 
-    let edit = workspace::Message::ButtonMapping(
+    let edit = workspace::Message::ForDevice(
         device.id,
         mapping::Message::Binding(
             padnorm_core::mapping::GamepadButton::South.into(),
@@ -472,12 +472,12 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = padnorm_core::plugins::Registry::default();
-    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Edit);
+    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Exclusive);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
     catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Reorder);
-    assert!(!catalog.mapping_busy());
+    assert!(!catalog.locks_mapping());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
     let save = workspace::Message::Save(device.id);
@@ -490,12 +490,12 @@ fn mapping_edits_blocked_while_catalog_busy() {
     assert!(workspace.update(save, &mut catalog, &registry).units() > 0);
     assert!(catalog.busy());
     assert!(catalog.revision() > initial_revision);
-    drop(catalog.select(models::find("dualsense")));
+    catalog.select(models::find("dualsense"));
     drop(catalog.update(Message::Synced(
         device.id,
         catalog.revision(),
         std::time::Instant::now(),
-        Arc::new(snapshot.clone()),
+        Arc::new(snapshot),
     )));
     assert!(catalog.pending.contains(device.id));
     let completion = workspace.update(

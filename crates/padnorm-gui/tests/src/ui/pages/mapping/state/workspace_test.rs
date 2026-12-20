@@ -31,13 +31,13 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     )));
     let mut workspace = Workspace::new(Output::new(|_| {}));
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
-    workspace.select(Some(first), None, &catalog);
-    assert_eq!(workspace.selected, Some(first.id));
+    workspace.select(Some((first, first.input_capabilities())), &mut catalog);
+    assert_eq!(catalog.selected(), Some(first.id));
     assert_eq!(
         workspace.pages[first.id].draft,
         catalog.snapshot(first.id).unwrap().profile
     );
-    workspace.select(Some(second), None, &catalog);
+    workspace.select(Some((second, second.input_capabilities())), &mut catalog);
     assert!(workspace.pages.contains_key(first.id));
     assert!(!workspace.pages.contains_key(second.id));
     // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
@@ -55,7 +55,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     );
     // 消息携带型号标识；编辑非选中型号仍交回原页面，不串草稿。
     drop(workspace.update(
-        Message::ButtonMapping(
+        Message::ForDevice(
             first.id,
             mapping::Message::Binding(
                 padnorm_core::mapping::GamepadButton::South.into(),
@@ -68,7 +68,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     assert!(workspace.dirty(first.id));
     assert!(!workspace.dirty(second.id));
     // 重复选择保留已有草稿，不重建页面。
-    workspace.select(Some(first), None, &catalog);
+    workspace.select(Some((first, first.input_capabilities())), &mut catalog);
     assert!(workspace.dirty(first.id));
 
     // 基线刷新经 Workspace 分发：未脏草稿跟随新基线，脏草稿保留。
@@ -127,8 +127,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     let original = default_snapshot(&directory, device);
     let mut catalog = Catalog::new_test(directory.clone());
     let mut workspace = Workspace::new(Output::new(|_| {}));
-    drop(catalog.select(Some(device)));
-    workspace.select(Some(device), None, &catalog);
+    workspace.select(Some((device, device.input_capabilities())), &mut catalog);
     drop(workspace.apply_catalog(
         &mut catalog,
         catalog::Message::Written(Ok(Box::new(original.clone()))),
@@ -146,7 +145,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
 
     let registry = Registry::default();
     drop(workspace.update(
-        Message::ButtonMapping(
+        Message::ForDevice(
             device.id,
             mapping::Message::Binding(
                 padnorm_core::mapping::GamepadButton::South.into(),
@@ -159,7 +158,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     let edited = workspace.pages[device.id].draft.clone();
     assert!(workspace.dirty(device.id));
     drop(workspace.update(Message::Save(device.id), &mut catalog, &registry));
-    assert!(catalog.mapping_busy());
+    assert!(catalog.locks_mapping());
     let saved = workspace.pages[device.id]
         .saved
         .save(&directory, &edited)
@@ -171,6 +170,6 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     assert!(!workspace.dirty(device.id));
     assert!(!workspace.pages[device.id].history.can_undo());
     assert!(!workspace.pages[device.id].conflict);
-    assert!(!catalog.mapping_busy());
+    assert!(!catalog.locks_mapping());
     std::fs::remove_dir_all(directory).unwrap();
 }

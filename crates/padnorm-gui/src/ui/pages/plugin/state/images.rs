@@ -18,7 +18,7 @@ use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 
-use crate::ui::workspace::plugin_form::ButtonIcons;
+use crate::assets::keys::PluginButtonIcons;
 
 type Stamp = (SystemTime, u64);
 pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, image::Handle)>;
@@ -27,7 +27,7 @@ pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, image::Handle)>;
 pub(in crate::ui) struct LocalIcons {
     pub(super) cache: IconCache,
     pub(super) logos: BTreeMap<PathBuf, image::Handle>,
-    pub(super) buttons: ButtonIcons,
+    pub(super) buttons: PluginButtonIcons,
     pub(super) diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
 }
 

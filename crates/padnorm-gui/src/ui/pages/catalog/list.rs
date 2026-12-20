@@ -18,7 +18,6 @@ use padnorm_i18n::message;
 
 use super::Catalog;
 use super::Message;
-use super::OperationKind;
 use super::menu;
 use super::profile_name;
 use crate::assets::navigation;
@@ -50,7 +49,7 @@ impl Catalog {
         let row_height = iced_controls::style::Style::from(palette)
             .dimensions
             .control_height;
-        let reordering = self.operation.active() == Some(&OperationKind::Reorder);
+        let reordering = self.reordering();
         let enabled = !dirty && self.profile_edit.is_none();
         let sortable = enabled && !self.busy() && catalog.profiles.len() > pinned + 1;
         let content = collapsible(

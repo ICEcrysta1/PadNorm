@@ -10,7 +10,6 @@ pub const DECORATIONS: bool = true;
 #[derive(Debug)]
 pub enum Error {
     UnsupportedHandle,
-    Frame(io::Error),
     System(io::Error),
 }
 

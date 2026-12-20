@@ -1,5 +1,8 @@
 //! 在线仓库列表、添加入口与来源状态。
 
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics::operation_icon;
@@ -24,7 +27,6 @@ use super::layout::remove_button;
 use super::layout::rows;
 use crate::assets::action;
 use crate::assets::status;
-use crate::ui::app::elapsed_since;
 use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
@@ -162,4 +164,13 @@ fn source_row(
         padnorm_i18n::display::detail(&source.url, detail),
         actions,
     )
+}
+
+/// 距上次抓取的显示时长，系统时间回拨时按零处理。
+fn elapsed_since(timestamp: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    padnorm_i18n::display::elapsed(now.saturating_sub(timestamp))
 }

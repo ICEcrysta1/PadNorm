@@ -22,6 +22,8 @@ impl Window {
                     self.pages.active,
                     self.pages.profiles(palette).map(Message::Pages),
                     Message::Sidebar,
+                    Message::Navigate,
+                    Message::OpenProjectRepository,
                 )
             },
             |palette| self.pages.view(palette).map(Message::Pages),

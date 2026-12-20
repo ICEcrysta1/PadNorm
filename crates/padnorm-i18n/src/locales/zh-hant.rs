@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "復原並重新載入" };
     (ui_save_apply) => { "儲存並套用" };
-    (ui_working) => { "正在處理…" };
     (ui_saving) => { "正在儲存…" };
     (ui_unreadable) => { "無法讀取" };
     (ui_local) => { "本機" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "預設" };
     (other_configuration_touchpad_split) => { "左右分區" };
     (other_configuration_touchpad_split_hint) => { "分別映射觸控板的左右半邊" };
-    (other_configuration_adaptive_triggers) => { "自適應扳機" };
     (plugin_title) => { "外掛管理" };
     (settings_search) => { "搜尋設定名稱" };
     (settings_title) => { "設定" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "未註冊額外控制項" };
     (plugin_unreadable_capabilities) => { "無法讀取能力聲明" };
     (plugin_integration_status) => { "接入狀態" };
-    (plugin_available_in_mapping) => { "按鈕映射中可選擇" };
+    (plugin_available_in_mapping) => { "可在手把映射中選擇" };
     (plugin_available_in_themes) => { "可在設定中選擇主題" };
     (plugin_identity_hint) => { "設定檔按 GUID 和控制項 ID 讀寫" };
     (plugin_disabled) => { "已停用" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "線上外掛" };
-    (plugin_checking) => { "正在檢查…" };
-    (plugin_unchecked) => { "尚未檢查" };
+    (plugin_refreshing) => { "正在重新整理…" };
     (plugin_online_empty) => { "暫無線上外掛" };
     (plugin_install) => { "安裝外掛" };
     (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "線上儲存庫" };
     (settings_add_repository) => { "新增第三方儲存庫" };
     (settings_repository_address_hint) => { "填寫 YAML 索引地址或 GitHub 儲存庫連結" };
-    (settings_repository_warning) => { "第三方外掛未經官方審核，安裝前請確認來源可信；檢查更新時同步擷取儲存庫" };
+    (settings_repository_warning) => { "第三方外掛未經官方審核，安裝前請確認來源可信。重新整理線上外掛清單時會同步儲存庫索引" };
     (settings_pending_apply) => { "待儲存並套用" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "只能切換已添加的第三方儲存庫" };
     (err_repository_duplicate) => { "儲存庫地址重複：{}" };
     (err_repository_duplicate_guid) => { "儲存庫中的外掛 GUID 重複：{}" };
-    (err_repository_manifest_mismatch) => { "下載的外掛 GUID 或版本與儲存庫清單不一致，請重新檢查更新" };
+    (err_repository_manifest_mismatch) => { "下載的外掛 GUID 或版本與儲存庫清單不一致，請重新整理線上外掛清單後再試" };
     (err_repository_missing_main) => { "線上外掛必須在 files 中聲明 main.lua" };
     (err_repository_invalid_url) => { "儲存庫地址無效：{error}" };
     (err_repository_http) => { "儲存庫地址必須使用 HTTP(S)" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "無法創建按鈕命中區域" };
     (err_ui_outline_transform) => { "按鈕輪廓變換無效" };
     (err_ui_outline_vector) => { "按鈕輪廓必須是 SVG 矢量路徑" };
-    (err_ui_native_window) => { "原生標題列按鈕需要相容的視窗控制代碼" };
-    (err_ui_native_frame) => { "原生視窗框線設定失敗（{error}）" };
+    (err_ui_native_window) => { "不支援目前的視窗控制代碼" };
     (err_ui_layout_duplicate) => { "內置布局的控制項身份重複" };
     (err_ui_layout_unsupported) => { "內置布局聲明了型號不支援的控制項" };
     (err_ui_layout_outline) => { "可點擊的實體控制項缺少 SVG 輪廓" };

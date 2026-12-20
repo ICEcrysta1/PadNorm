@@ -9,4 +9,3 @@ pub(in crate::ui) use state::Message;
 pub(in crate::ui) use state::Page;
 pub(in crate::ui) use state::Selection;
 pub(in crate::ui) use state::workspace;
-pub(super) use view::other_config::view as other_config_view;

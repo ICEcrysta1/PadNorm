@@ -115,7 +115,6 @@ pub const DECORATIONS: bool = true;
 #[derive(Debug)]
 pub enum Error {
     UnsupportedHandle,
-    Frame(io::Error),
     System(io::Error),
 }
 
@@ -225,14 +224,19 @@ pub fn reveal(window: &dyn HasWindowHandle) -> Result<(), Error> {
 
 fn set_cloaked(hwnd: HWND, cloaked: bool) -> Result<(), Error> {
     let cloaked = i32::from(cloaked);
-    check(unsafe {
+    // SAFETY: 调用方持有窗口句柄，属性值是本次调用期间有效的 Win32 BOOL。
+    let status = unsafe {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_CLOAK as u32,
             (&cloaked as *const i32).cast(),
             size_of::<i32>() as u32,
         )
-    })
+    };
+    if status < 0 {
+        return Err(io::Error::from_raw_os_error(status).into());
+    }
+    Ok(())
 }
 
 fn install_icon(hwnd: HWND) {
@@ -294,16 +298,16 @@ pub fn set_caption_button_size(width: f32, height: f32) {
         .unwrap_or_else(PoisonError::into_inner) = (width, height);
 }
 
-fn check(status: i32) -> Result<(), Error> {
-    if status < 0 {
-        Err(Error::Frame(io::Error::from_raw_os_error(status)))
-    } else {
-        Ok(())
-    }
+fn mouse_lparam(point: POINT) -> LPARAM {
+    (point.x as u16 as LPARAM) | ((point.y as u16 as LPARAM) << 16)
 }
 
-fn mouse_coords(point: POINT) -> LPARAM {
-    (point.x as u16 as LPARAM) | ((point.y as u16 as LPARAM) << 16)
+fn mouse_point(lparam: LPARAM) -> POINT {
+    // 符号扩展坐标，兼容位于主屏左上方的显示器和鼠标捕获时的负坐标。
+    POINT {
+        x: lparam as i16 as i32,
+        y: (lparam >> 16) as i16 as i32,
+    }
 }
 
 // 仅最大化按钮属于非客户区。切换跟踪，避免 winit 将跨过按钮边界判为离开窗口。
@@ -314,7 +318,7 @@ fn track_caption_transition(hwnd: HWND, message: u32) -> bool {
         if GetCursorPos(&mut point) == 0 || WindowFromPoint(point) != hwnd {
             return false;
         }
-        let hit = SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_coords(point)) as u32;
+        let hit = SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_lparam(point)) as u32;
         let flags = match (message, hit) {
             (WM_MOUSELEAVE, HTMAXBUTTON) => TME_LEAVE | TME_NONCLIENT,
             (WM_NCMOUSELEAVE, HTCLIENT) => TME_LEAVE,
@@ -408,10 +412,8 @@ unsafe extern "system" fn subclass(
         return 0;
     }
     if message == WM_NCHITTEST {
-        // 符号扩展屏幕坐标，兼容位于主屏左上方的显示器。
-        let x = lparam as i16 as i32;
-        let y = (lparam >> 16) as i16 as i32;
-        let mut point = POINT { x, y };
+        let screen = mouse_point(lparam);
+        let mut point = screen;
         // SAFETY: 窗口过程持有有效句柄，坐标与矩形均为本次调用的可写局部变量。
         let mut client = RECT::default();
         if unsafe { ScreenToClient(hwnd, &mut point) } != 0
@@ -443,10 +445,10 @@ unsafe extern "system" fn subclass(
                 let border_x = unsafe { GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) } + padding;
                 let border_y = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) } + padding;
                 // 顶边已扩进客户区；其余边缘继续使用系统原生命中。
-                if y < rect.top + border_y {
-                    return if x < rect.left + border_x {
+                if screen.y < rect.top + border_y {
+                    return if screen.x < rect.left + border_x {
                         HTTOPLEFT
-                    } else if x >= rect.right - border_x {
+                    } else if screen.x >= rect.right - border_x {
                         HTTOPRIGHT
                     } else {
                         HTTOP
@@ -468,13 +470,10 @@ unsafe extern "system" fn subclass(
     // 用释放坐标判定是否执行系统命令，不依赖悬停消息或渲染器缓存的光标位置。
     match message {
         WM_NCMOUSEMOVE if wparam == HTMAXBUTTON as WPARAM => {
-            let mut point = POINT {
-                x: lparam as i16 as i32,
-                y: (lparam >> 16) as i16 as i32,
-            };
+            let mut point = mouse_point(lparam);
             // 向界面同步悬停位置，原始移动消息仍交给系统触发贴靠布局。
             if unsafe { ScreenToClient(hwnd, &mut point) } != 0 {
-                unsafe { DefSubclassProc(hwnd, WM_MOUSEMOVE, 0, mouse_coords(point)) };
+                unsafe { DefSubclassProc(hwnd, WM_MOUSEMOVE, 0, mouse_lparam(point)) };
             }
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if wparam == HTMAXBUTTON as WPARAM => {
@@ -489,15 +488,12 @@ unsafe extern "system" fn subclass(
             return 0;
         }
         WM_LBUTTONUP | WM_NCLBUTTONUP if maximize_pressed() => {
-            let mut point = POINT {
-                x: lparam as i16 as i32,
-                y: (lparam >> 16) as i16 as i32,
-            };
+            let mut point = mouse_point(lparam);
             // SAFETY: 在原窗口上同步释放并重做命中，拖出按钮松手会取消操作。
             unsafe {
                 ReleaseCapture();
                 if (message == WM_NCLBUTTONUP || ClientToScreen(hwnd, &mut point) != 0)
-                    && SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_coords(point))
+                    && SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_lparam(point))
                         == HTMAXBUTTON as LRESULT
                 {
                     let command = if IsZoomed(hwnd) == 0 {

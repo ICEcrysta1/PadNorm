@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Verwerfen & neu laden" };
     (ui_save_apply) => { "Speichern & anwenden" };
-    (ui_working) => { "Wird verarbeitet…" };
     (ui_saving) => { "Wird gespeichert…" };
     (ui_unreadable) => { "Nicht lesbar" };
     (ui_local) => { "Lokal" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "Standard" };
     (other_configuration_touchpad_split) => { "Touchpad in zwei Bereiche teilen" };
     (other_configuration_touchpad_split_hint) => { "Linke und rechte Hälfte getrennt belegen" };
-    (other_configuration_adaptive_triggers) => { "Adaptive Trigger" };
     (plugin_title) => { "Plugins" };
     (settings_search) => { "Einstellungen suchen" };
     (settings_title) => { "Einstellungen" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "Keine zusätzlichen Steuerelemente registriert" };
     (plugin_unreadable_capabilities) => { "Funktionsdeklaration nicht lesbar" };
     (plugin_integration_status) => { "Einbindungsstatus" };
-    (plugin_available_in_mapping) => { "In der Tastenbelegung auswählbar" };
+    (plugin_available_in_mapping) => { "In der Controllerbelegung auswählbar" };
     (plugin_available_in_themes) => { "Designs sind in den Einstellungen verfügbar" };
     (plugin_identity_hint) => { "Einstellungen über GUID und Steuerelement-ID" };
     (plugin_disabled) => { "Deaktiviert" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "Online-Plugins" };
-    (plugin_checking) => { "Wird geprüft…" };
-    (plugin_unchecked) => { "Noch nicht geprüft" };
+    (plugin_refreshing) => { "Wird aktualisiert…" };
     (plugin_online_empty) => { "Keine Online-Plugins" };
     (plugin_install) => { "Plugin installieren" };
     (plugin_previous_count) => { "Plugins: {} · Vorherige Ergebnisse" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Online-Repositorys" };
     (settings_add_repository) => { "Drittanbieter-Repository hinzufügen" };
     (settings_repository_address_hint) => { "YAML-Index-URL oder GitHub-Repository-Link eingeben" };
-    (settings_repository_warning) => { "Drittanbieter-Plugins ohne offizielle Prüfung. Vor Installation Quelle auf Vertrauenswürdigkeit prüfen. Repositorys laden bei Update-Suche" };
+    (settings_repository_warning) => { "Drittanbieter-Plugins sind ungeprüft. Vor der Installation die Quelle prüfen. Beim Aktualisieren der Online-Plugins werden die Repository-Indizes neu geladen" };
     (settings_pending_apply) => { "Speichern & anwenden ausstehend" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Nur hinzugefügte Drittanbieter-Repositorys können umgeschaltet werden" };
     (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
     (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
-    (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Erneut nach Updates suchen" };
+    (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
     (err_repository_missing_main) => { "Online-Plugins müssen main.lua unter files deklarieren" };
     (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
     (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "Trefferbereich der Taste konnte nicht erstellt werden" };
     (err_ui_outline_transform) => { "Ungültige Transformation des Tastenumrisses" };
     (err_ui_outline_vector) => { "Der Tastenumriss muss ein SVG-Vektorpfad sein" };
-    (err_ui_native_window) => { "Die nativen Titelleistenschaltflächen erfordern ein kompatibles Fensterhandle" };
-    (err_ui_native_frame) => { "Der native Fensterrahmen konnte nicht eingerichtet werden ({error})" };
+    (err_ui_native_window) => { "Nicht unterstütztes Fensterhandle" };
     (err_ui_layout_duplicate) => { "Doppelte Steuerelementidentität im integrierten Layout" };
     (err_ui_layout_unsupported) => { "Das integrierte Layout deklariert ein von diesem Modell nicht unterstütztes Steuerelement" };
     (err_ui_layout_outline) => { "Ein anklickbares physisches Steuerelement hat keinen SVG-Umriss" };

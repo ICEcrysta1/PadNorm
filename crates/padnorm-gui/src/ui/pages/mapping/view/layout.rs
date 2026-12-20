@@ -5,7 +5,6 @@ use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
-use iced_controls::layout::space;
 use iced_controls::segmented;
 use iced_controls::text::label;
 use padnorm_core::mapping::SystemButton;
@@ -16,19 +15,18 @@ use super::super::Message;
 use super::super::Page;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
-use super::properties;
+use crate::assets::keys::PluginButtonIcons;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
 use crate::ui::workspace;
 use crate::ui::workspace::View;
-use crate::ui::workspace::plugin_form::ButtonIcons;
 
 impl Page {
     fn body<'a>(
         &'a self,
         palette: Palette,
-        icons: &'a ButtonIcons,
+        icons: &'a PluginButtonIcons,
         previous: Option<&'a Page>,
     ) -> Element<'a, Message> {
         let layers = (0..SystemButton::ALL.len()).map(|layer| {
@@ -59,19 +57,6 @@ impl Page {
         );
         column![bar, diagram].width(Fill).height(Fill).into()
     }
-
-    pub(in crate::ui) fn properties<'a>(
-        &'a self,
-        palette: Palette,
-        busy: bool,
-        registry: &'a Registry,
-        icons: &'a ButtonIcons,
-    ) -> Element<'a, Message> {
-        if !self.selected.is_supported(self.capabilities) {
-            return space().into();
-        }
-        properties::view(self.into(), palette, busy, registry, icons)
-    }
 }
 
 pub(super) fn header<'a>(
@@ -84,10 +69,10 @@ pub(super) fn header<'a>(
         .unwrap_or(message::other_configuration_title());
     let (undo, redo, reload, save) = selected.map_or((None, None, None, None), |(page, _)| {
         let id = page.device.id;
-        let action = |message| WorkspaceMessage::ButtonMapping(id, message);
+        let action = |message| WorkspaceMessage::ForDevice(id, message);
         let dirty = page.dirty();
         // 写入时整页已锁定，保留保存按钮原来的外观。
-        let can_save = dirty && (!catalog.busy() || catalog.mapping_busy());
+        let can_save = dirty && !catalog.reordering();
         (
             page.history.can_undo().then_some(action(Message::Undo)),
             page.history.can_redo().then_some(action(Message::Redo)),
@@ -104,7 +89,14 @@ pub(super) fn header<'a>(
 
 impl Workspace {
     pub(super) fn current<'a>(&'a self, catalog: &'a Catalog) -> Option<(&'a Page, &'a str)> {
-        let id = self.selected?;
+        self.page_with_profile(catalog, catalog.selected()?)
+    }
+
+    fn page_with_profile<'a>(
+        &'a self,
+        catalog: &'a Catalog,
+        id: &str,
+    ) -> Option<(&'a Page, &'a str)> {
         let profile = &catalog.snapshot(id)?.settings.devices[id].active;
         Some((self.pages.get(id)?, profile_name(profile)))
     }
@@ -114,23 +106,16 @@ impl Workspace {
         palette: Palette,
         catalog: &'a Catalog,
         registry: &'a Registry,
-        icons: &'a ButtonIcons,
+        icons: &'a PluginButtonIcons,
     ) -> View<'a, WorkspaceMessage> {
         let current = self.current(catalog);
         let previous = self.previous.and_then(|id| self.pages.get(id));
         // 等待新型号的配置时保留原布局并锁定旧设备的输入；配置到达后只保留旧图。
-        let visible = current.or_else(|| {
-            let old = previous?;
-            let id = old.device.id;
-            Some((
-                old,
-                profile_name(&catalog.snapshot(id)?.settings.devices[id].active),
-            ))
-        });
+        let visible = current.or_else(|| self.page_with_profile(catalog, self.previous?));
         if let Some((page, _)) = visible {
-            let locked = current.is_none() || catalog.mapping_busy();
+            let locked = current.is_none() || catalog.locks_mapping();
             let fallback = previous.filter(|_| !page.diagram.has_frame());
-            let route = move |message| WorkspaceMessage::ButtonMapping(page.device.id, message);
+            let route = move |message| WorkspaceMessage::ForDevice(page.device.id, message);
             return View::new(move |palette| {
                 lock_input(locked, page.body(palette, icons, fallback)).map(route)
             })
@@ -139,7 +124,7 @@ impl Workspace {
                 page.properties(palette, locked, registry, icons).map(route)
             });
         }
-        let hint = if self.selected.is_some() {
+        let hint = if catalog.selected().is_some() {
             message::mapping_loading()
         } else {
             message::device_connect_hint()

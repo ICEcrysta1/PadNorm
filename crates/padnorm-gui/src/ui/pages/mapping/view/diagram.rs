@@ -66,12 +66,13 @@ use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
-use super::icons::target_icon;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
 use crate::assets::gamepad;
+use crate::assets::keys::PluginButtonIcons;
+use crate::assets::keys::target_icon;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
 use crate::ui::app::theme;
@@ -712,7 +713,7 @@ impl Diagram {
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
         output: OutputKind,
-        icons: &'a crate::ui::workspace::plugin_form::ButtonIcons,
+        icons: &'a PluginButtonIcons,
     ) -> Element<'a, Message> {
         responsive(move |size| {
             // 新布局准备好前继续显示上一帧，保持底图和流光连续。
@@ -780,7 +781,13 @@ impl Diagram {
                     Selection::Button(source) => {
                         #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
                         let binding = draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                        target_icon(palette, &binding.target, output, self.device, icons)
+                        target_icon(
+                            palette.mapping_icon_foreground,
+                            &binding.target,
+                            output,
+                            self.device,
+                            icons,
+                        )
                     }
                     Selection::Touchpad(_) => target.selection.icon(palette, self.device).into(),
                     _ => target.selection.icon(palette, stick_model).into(),

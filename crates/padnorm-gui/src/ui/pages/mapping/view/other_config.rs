@@ -7,7 +7,6 @@ use iced_controls::layout::container;
 use iced_controls::layout::field;
 use iced_controls::layout::list_panel;
 use iced_controls::select;
-use iced_controls::text::label;
 use iced_controls::toggle;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -25,18 +24,20 @@ use crate::ui::pages::catalog::Catalog;
 use crate::ui::workspace::View;
 use crate::ui::workspace::setting_row;
 
-pub(in crate::ui::pages) fn view<'a>(
-    palette: Palette,
-    mapping: &'a Workspace,
-    catalog: &'a Catalog,
-) -> View<'a, WorkspaceMessage> {
-    let selected = mapping.current(catalog);
-    let locked = catalog.mapping_busy();
-    let page = selected.map(|(page, _)| page);
-    View::new(move |palette| lock_input(locked, categories(palette, page))).header(lock_input(
-        locked,
-        layout::header(palette, selected, catalog),
-    ))
+impl Workspace {
+    pub(in crate::ui::pages) fn other_config<'a>(
+        &'a self,
+        palette: Palette,
+        catalog: &'a Catalog,
+    ) -> View<'a, WorkspaceMessage> {
+        let selected = self.current(catalog);
+        let locked = catalog.locks_mapping();
+        let page = selected.map(|(page, _)| page);
+        View::new(move |palette| lock_input(locked, categories(palette, page))).header(lock_input(
+            locked,
+            layout::header(palette, selected, catalog),
+        ))
+    }
 }
 
 fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, WorkspaceMessage> {
@@ -46,7 +47,7 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
     let output_model = selected.map(|page| page.draft.output);
     let set_output = selected.map(|page| {
         let id = page.device.id;
-        move |model| WorkspaceMessage::ButtonMapping(id, Message::OutputModel(model))
+        move |model| WorkspaceMessage::ForDevice(id, Message::OutputModel(model))
     });
     let default_label = message::other_configuration_default_output();
     let default_output = selected.map(|page| page.device.default_output.name());
@@ -84,7 +85,7 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
                 toggle::view(
                     palette,
                     split,
-                    Some(WorkspaceMessage::ButtonMapping(
+                    Some(WorkspaceMessage::ForDevice(
                         page.device.id,
                         Message::TouchpadSplit(id, !split),
                     )),
@@ -93,8 +94,5 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
             categories = categories.push(field(palette, title, row));
         }
     }
-    categories = categories.push(
-        label(palette, message::other_configuration_adaptive_triggers()).color(palette.secondary),
-    );
     list_panel(palette, None, categories)
 }

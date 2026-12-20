@@ -14,6 +14,7 @@ use iced_controls::runtime::Task;
 use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::repository;
 use padnorm_core::plugins::repository::Sources;
@@ -27,7 +28,6 @@ use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog;
 use crate::ui::pages::catalog::Catalog;
-use crate::ui::pages::mapping::other_config_view;
 use crate::ui::pages::mapping::workspace;
 use crate::ui::pages::plugin;
 use crate::ui::pages::setting;
@@ -61,6 +61,7 @@ pub(in crate::ui) enum Message {
     Mapping(workspace::Message),
     Plugin(plugin::Message),
     Setting(setting::Message),
+    RefreshOnline,
     RepositoryUpdated(Sources, Update),
     RepositoryLogo(Sources, String, repository::Release, image::Handle),
     RepositoriesRefreshed(Sources, Result<repository::Catalog, Text>),
@@ -126,7 +127,7 @@ impl Pages {
         self.active = page;
         if matches!(page, Page::Setting | Page::Plugin) {
             let refresh = if self.online.catalog.indexes.is_empty() {
-                self.online.refresh(self.plugin.online_logos())
+                self.online.refresh()
             } else {
                 Task::none()
             };
@@ -155,17 +156,10 @@ impl Pages {
 
     pub(in crate::ui) fn select(
         &mut self,
-        device: Option<&'static DeviceDefinition>,
-        connected: Option<&padnorm_core::mapping::gamepad::DeviceStatus>,
-    ) -> Task<Message> {
-        let capabilities = device.map(|model| {
-            connected.map_or_else(|| model.input_capabilities(), |pad| pad.info.capabilities)
-        });
-        self.plugin.device = device.zip(capabilities);
-        self.mapping.select(device, capabilities, &self.catalog);
-        self.catalog
-            .select(device)
-            .map(|message| Message::Mapping(workspace::Message::Catalog(message)))
+        input: Option<(&'static DeviceDefinition, InputCapabilities)>,
+    ) {
+        self.plugin.device = input;
+        self.mapping.select(input, &mut self.catalog);
     }
 
     pub(in crate::ui) fn sync_profile(
@@ -190,7 +184,7 @@ impl Pages {
         match message {
             Message::EndEdit => {
                 match self.active {
-                    Page::Mapping | Page::OtherConfig => self.mapping.end_edit(),
+                    Page::Mapping | Page::OtherConfig => self.mapping.end_edit(&self.catalog),
                     Page::Plugin => self.plugin.end_edit(),
                     Page::Setting => {}
                 }
@@ -208,29 +202,17 @@ impl Pages {
                 to.push(self.active);
                 self.show(page)
             }
+            Message::RefreshOnline => self.online.refresh(),
             Message::RepositoryUpdated(sources, update) => {
-                if self.online.apply(&sources, update) {
-                    self.plugin.refresh_catalog(&self.online.catalog);
-                }
+                self.online.apply(&sources, update);
                 Task::none()
             }
             Message::RepositoryLogo(sources, source, release, logo) => {
-                if self.online.accepts_logo(&sources, &source, &release) {
-                    self.plugin.set_online_logo(release, logo);
-                }
+                self.online.apply_logo(&sources, &source, release, logo);
                 Task::none()
             }
             Message::RepositoriesRefreshed(sources, result) => {
-                let (task, applied) =
-                    self.online
-                        .complete(sources, result, self.plugin.online_logos());
-                if applied {
-                    self.plugin.refresh_catalog(&self.online.catalog);
-                }
-                task
-            }
-            Message::Plugin(plugin::Message::RefreshOnline) => {
-                self.online.refresh(self.plugin.online_logos())
+                self.online.complete(sources, result)
             }
             Message::Plugin(message) => {
                 let registry_operation_finished = matches!(message, plugin::Message::Finished);
@@ -248,8 +230,7 @@ impl Pages {
             Message::Setting(message) => {
                 let task = self.setting.update(message).map(Message::Setting);
                 if self.online.update_sources(self.setting.sources()) {
-                    self.plugin.refresh_catalog(&self.online.catalog);
-                    Task::batch([task, self.online.refresh(self.plugin.online_logos())])
+                    Task::batch([task, self.online.refresh()])
                 } else {
                     task
                 }
@@ -291,21 +272,20 @@ impl Pages {
                     &self.plugin.button_icons,
                 )
                 .map(Message::Mapping),
-            Page::OtherConfig => {
-                other_config_view(palette, &self.mapping, &self.catalog).map(Message::Mapping)
-            }
-            Page::Plugin => self
-                .plugin
-                .view(palette, &self.online.catalog, self.online.refresh.running())
-                .map(Message::Plugin),
+            Page::OtherConfig => self
+                .mapping
+                .other_config(palette, &self.catalog)
+                .map(Message::Mapping),
+            Page::Plugin => self.plugin.view(
+                palette,
+                &self.online.catalog,
+                &self.online.logos,
+                (!self.online.refresh.running()).then_some(Message::RefreshOnline),
+                Message::Plugin,
+            ),
             Page::Setting => self
                 .setting
-                .view(
-                    palette,
-                    &self.online.catalog,
-                    self.online.refresh.running(),
-                    self.plugin.registry(),
-                )
+                .view(palette, &self.online.catalog, self.online.refresh.running())
                 .map(Message::Setting),
         }
     }
@@ -314,7 +294,7 @@ impl Pages {
         let Some(selected) = self.catalog.selected() else {
             return space().into();
         };
-        let dirty = self.mapping.selected_dirty();
+        let dirty = self.mapping.dirty(selected);
         self.catalog
             .profiles(palette, selected, dirty)
             .map(|message| Message::Mapping(workspace::Message::Catalog(message)))

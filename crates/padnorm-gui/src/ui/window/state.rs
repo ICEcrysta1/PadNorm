@@ -87,6 +87,8 @@ pub(super) enum Message {
     ToggleSidebar,
     SidebarFrame(Instant),
     Sidebar(sidebar::Message),
+    Navigate(pages::Page),
+    OpenProjectRepository,
     Pages(pages::Message),
     Display(Vec<Event>),
     GuiConfig(Result<GuiSettings, Text>),
@@ -129,9 +131,7 @@ pub(in crate::ui) fn run(
     iced_controls::runtime::application(
         move || {
             let mut pages = pages.clone();
-            let load = pages
-                .select(sidebar.selected_model(), sidebar.selected_device())
-                .map(Message::Pages);
+            pages.select(sidebar.selected_input());
             let load_theme = pages.load_theme().map(Message::Pages);
             (
                 Window {
@@ -147,7 +147,7 @@ pub(in crate::ui) fn run(
                     gui_config: loaded_gui.clone(),
                     errors: errors.clone(),
                 },
-                Task::batch([load, load_theme]),
+                load_theme,
             )
         },
         move |window: &mut Window, message| {
@@ -268,6 +268,8 @@ impl Window {
             }
             Message::Pages(_)
             | Message::Sidebar(_)
+            | Message::Navigate(_)
+            | Message::OpenProjectRepository
             | Message::Display(_)
             | Message::GuiConfig(_)
             | Message::ToggleSidebar
@@ -306,10 +308,8 @@ impl Window {
                     .advance_sidebar(now, Style::from(previous).collapse_transition);
                 Task::none()
             }
-            Message::Sidebar(sidebar::Message::Navigate(page)) => {
-                self.pages.navigate(page).map(Message::Pages)
-            }
-            Message::Sidebar(sidebar::Message::OpenRepository) => {
+            Message::Navigate(page) => self.pages.navigate(page).map(Message::Pages),
+            Message::OpenProjectRepository => {
                 let output = self.output.clone();
                 crate::ui::app::task::background_task(
                     Background::Detached,
@@ -325,21 +325,10 @@ impl Window {
                 .discard()
             }
             Message::Sidebar(message) => {
-                let select = matches!(
-                    message,
-                    sidebar::Message::Select(_) | sidebar::Message::SetEnabled(..)
-                );
-                self.sidebar.update(message);
-                if select {
-                    self.pages
-                        .select(
-                            self.sidebar.selected_model(),
-                            self.sidebar.selected_device(),
-                        )
-                        .map(Message::Pages)
-                } else {
-                    Task::none()
+                if self.sidebar.update(message) {
+                    self.pages.select(self.sidebar.selected_input());
                 }
+                Task::none()
             }
             Message::Titlebar(message) => match self.titlebar.update(previous, message) {
                 Ok(task) => task.map(Message::Titlebar),
@@ -386,22 +375,12 @@ impl Window {
     }
 
     fn gui_settings_changed(&mut self, settings: &GuiSettings) -> Task<Message> {
-        let before = self.sidebar.selected_model();
-        self.sidebar.set_debug(settings.debug);
-        let task = self
-            .pages
-            .gui_settings_changed(settings)
-            .map(Message::Pages);
-        let current = self.sidebar.selected_model();
-        if before == current {
-            task
-        } else {
-            let selection = self
-                .pages
-                .select(current, self.sidebar.selected_device())
-                .map(Message::Pages);
-            Task::batch([task, selection])
+        if self.sidebar.set_debug(settings.debug) {
+            self.pages.select(self.sidebar.selected_input());
         }
+        self.pages
+            .gui_settings_changed(settings)
+            .map(Message::Pages)
     }
 
     fn apply_display_events(&mut self, events: Vec<Event>) -> Task<Message> {
@@ -447,14 +426,7 @@ impl Window {
                     .map(Message::Pages),
             );
             if inventory_changed {
-                tasks.push(
-                    self.pages
-                        .select(
-                            self.sidebar.selected_model(),
-                            self.sidebar.selected_device(),
-                        )
-                        .map(Message::Pages),
-                );
+                self.pages.select(self.sidebar.selected_input());
             }
         }
         Task::batch(tasks)

@@ -21,14 +21,15 @@ use padnorm_plugin_api::ControlKind;
 
 use super::super::Message;
 use super::super::Page;
+use super::super::state::Selection;
 use crate::assets::action;
 use crate::assets::status;
-use crate::ui::app::localized_text;
 use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
 use crate::ui::workspace::action_button;
+use crate::ui::workspace::localized_text;
 use crate::ui::workspace::plugin_form;
 
 impl Page {
@@ -43,7 +44,7 @@ impl Page {
             return None;
         }
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        Some(plugin_form::view(
+        Some(plugin_form(
             palette,
             None,
             &configuration.fields,
@@ -58,7 +59,7 @@ impl Page {
         palette: Palette,
         catalog: &'a repository::Catalog,
     ) -> Element<'a, Message> {
-        let online = self.online_selected.as_ref().and_then(|(source, guid)| {
+        let online = if let Some(Selection::Online { source, guid }) = &self.selected {
             catalog
                 .indexes
                 .iter()
@@ -70,20 +71,13 @@ impl Page {
                         .find(|plugin| &plugin.release().guid == guid)
                         .map(|plugin| (&index.source, plugin))
                 })
-        });
-        if let Some((source, plugin)) = online
-            && self.installed(&plugin.release().guid).is_none()
-        {
-            return self.online_properties(palette, source, plugin);
-        }
-        let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
-            self.installed(guid)
         } else {
-            self.registry()
-                .entries()
-                .iter()
-                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
-        }) else {
+            None
+        };
+        let Some(entry) = self.selected_entry() else {
+            if let Some((source, plugin)) = online {
+                return self.online_properties(palette, source, plugin);
+            }
             return control_layout::property_panel(
                 palette,
                 None,
@@ -97,13 +91,12 @@ impl Page {
             if entry.source != PluginSource::Online {
                 return None;
             }
+            let guid = &registered?.guid;
             catalog.indexes.iter().find_map(|index| {
                 index
                     .plugins
                     .iter()
-                    .find(|plugin| {
-                        registered.is_some_and(|item| item.guid == plugin.release().guid)
-                    })
+                    .find(|plugin| &plugin.release().guid == guid)
                     .map(|plugin| (&index.source, plugin))
             })
         });
@@ -245,7 +238,7 @@ impl Page {
                     button::Tone::Success,
                 )
                 .width(Fill)
-                .on_press_with(move || Message::Download(Box::new(plugin.clone()))),
+                .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone()))),
             );
         }
         let locked = self.operation.running();
@@ -294,7 +287,7 @@ impl Page {
             button::Tone::Success,
             Fill,
         )
-        .on_press_with(move || Message::Download(Box::new(plugin.clone())));
+        .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())));
         control_layout::property_panel(
             palette,
             None,

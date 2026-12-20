@@ -9,7 +9,6 @@ use iced::Animation;
 use iced::Border;
 pub use iced::Center;
 use iced::Color;
-pub use iced::ContentFit;
 use iced::Event;
 pub use iced::Fill;
 pub use iced::Length;
@@ -18,7 +17,6 @@ pub use iced::Pixels;
 pub use iced::Point;
 use iced::Radians;
 pub use iced::Rectangle;
-pub use iced::Right;
 pub use iced::Shrink;
 pub use iced::Size;
 use iced::Theme;
@@ -472,23 +470,6 @@ pub fn list_entry<'a, Message: 'a>(
     .into()
 }
 
-/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
-pub(super) fn scrollable_style(
-    palette: impl Into<Style>,
-    iced_theme: &iced::Theme,
-    status: scrollable::Status,
-) -> scrollable::Style {
-    let palette = palette.into();
-    let mut style = scrollable::default(iced_theme, status);
-    style.vertical_rail.background = None;
-    style.horizontal_rail.background = None;
-    style.vertical_rail.scroller.background = palette.drag_handle.into();
-    style.vertical_rail.scroller.border.radius = palette.radius;
-    style.horizontal_rail.scroller.background = palette.drag_handle.into();
-    style.horizontal_rail.scroller.border.radius = palette.radius;
-    style
-}
-
 /// 滑块在右内距中居中。靠面板边缘的轨道端点留出相同距离，其余内距留给内容。
 fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
     let inset = (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0;
@@ -584,7 +565,13 @@ pub(super) fn scroll_column<'a, Message: 'a>(
     scrollbar: scrollable::Scrollbar,
 ) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     scrollable(content)
-        .style(move |theme, status| scrollable_style(palette, theme, status))
+        .style(move |theme, status| {
+            let mut style = scrollable::default(theme, status);
+            style.vertical_rail.background = None;
+            style.vertical_rail.scroller.background = palette.drag_handle.into();
+            style.vertical_rail.scroller.border.radius = palette.radius;
+            style
+        })
         .direction(scrollable::Direction::Vertical(
             scrollbar
                 .width(palette.dimensions.scrollbar_width)

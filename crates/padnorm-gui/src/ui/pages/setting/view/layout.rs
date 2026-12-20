@@ -8,7 +8,6 @@ use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::list_panel;
 use iced_controls::text::caption;
-use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
 
@@ -34,7 +33,6 @@ impl Page {
         palette: Palette,
         catalog: &'a Catalog,
         refreshing: bool,
-        registry: &'a Registry,
     ) -> View<'a, Message> {
         let work = self.preference_work();
         let locked = work.is_some();
@@ -86,7 +84,7 @@ impl Page {
                         repositories::view(palette, self, catalog, refreshing, query)
                     }
                     Section::Mappings => mappings::view(palette, self, query),
-                    Section::Other => appearance::view(palette, self, registry, query),
+                    Section::Other => appearance::view(palette, self, query),
                 };
                 let content = if query.is_empty() {
                     None

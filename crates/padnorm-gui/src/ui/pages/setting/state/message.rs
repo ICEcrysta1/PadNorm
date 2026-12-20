@@ -52,8 +52,7 @@ pub(in crate::ui) enum Message {
     RemoveMapping(String),
     Save,
     Reload,
-    Saved(Result<Box<AppliedPreferences>, Text>),
-    Reloaded(Result<Box<AppliedPreferences>, Text>),
+    Applied(Result<Box<AppliedPreferences>, Text>),
     ExternalChanged,
     ExternalSynced(Duration, Result<Box<Settings>, Text>),
     MappingsLoaded(

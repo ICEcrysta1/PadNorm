@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
@@ -13,12 +14,14 @@ use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::list_panel;
+use iced_controls::render::image;
 use iced_controls::style::Style;
 use iced_controls::text::caption;
 use padnorm_core::plugins::PluginEntry;
 use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_core::plugins::repository::Plugin;
+use padnorm_core::plugins::repository::Release;
 use padnorm_core::plugins::repository::Source;
 use padnorm_i18n::message;
 
@@ -27,11 +30,11 @@ use super::super::Page;
 use super::super::state::Filter;
 use super::super::state::SortOrder;
 use crate::assets::action;
-use crate::ui::app::localized_text;
-use crate::ui::app::plugin_name;
 use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::compact_action;
+use crate::ui::workspace::localized_text;
+use crate::ui::workspace::plugin_name;
 use crate::ui::workspace::section_style;
 
 #[derive(Clone, Copy)]
@@ -51,6 +54,7 @@ impl<'a> Origin<'a> {
 
 pub(super) struct Entry<'a> {
     pub(super) origin: Origin<'a>,
+    pub(super) logo: Option<&'a image::Handle>,
     pub(super) name: Cow<'a, str>,
     pub(super) description: &'a str,
     pub(super) version: Option<&'a str>,
@@ -96,12 +100,17 @@ impl Page {
             .is_some_and(|manifest| plugin.release().is_newer_than(&manifest.version))
     }
 
-    pub(super) fn library<'a>(&'a self, catalog: &'a Catalog) -> Library<'a> {
+    pub(super) fn library<'a>(
+        &'a self,
+        catalog: &'a Catalog,
+        online_logos: &'a BTreeMap<Release, image::Handle>,
+    ) -> Library<'a> {
         let language = padnorm_i18n::language();
         let directory = |entry: &'a PluginEntry| {
             let manifest = entry.manifest.as_deref();
             Entry {
                 origin: Origin::Directory(entry),
+                logo: self.logos.get(&entry.directory),
                 name: plugin_name(entry, language),
                 description: manifest.map_or("", |item| {
                     localized_text(&item.description, item.default_language.as_deref())
@@ -126,12 +135,15 @@ impl Page {
             for plugin in &index.plugins {
                 let listing = plugin.listing();
                 let release = plugin.release();
-                let installed = self.installed(&release.guid);
+                let installed = self.installed_online(&release.guid);
                 if let Some(entry) = installed {
                     listed.insert(entry.directory.as_path());
                 }
                 online.push(Entry {
                     origin: Origin::Online(&index.source, plugin, installed),
+                    logo: installed
+                        .and_then(|entry| self.logos.get(&entry.directory))
+                        .or_else(|| online_logos.get(release)),
                     name: localized_text(&listing.name, listing.default_language.as_deref()).into(),
                     description: localized_text(
                         &listing.description,
@@ -190,28 +202,26 @@ impl Page {
         }
     }
 
-    pub(super) fn list<'a>(
+    pub(super) fn list<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
         library: &Library<'a>,
-        refreshing: bool,
-    ) -> Element<'a, Message> {
+        refresh: Option<&M>,
+        on_message: fn(Message) -> M,
+    ) -> Element<'a, M> {
         let section = |source, title, entries: &[Entry<'a>], empty| {
             let (icon, on_press) = match source {
                 PluginSource::Offline => (
                     action::DOWNLOAD,
-                    (!self.operation.running()).then_some(Message::Install),
+                    (!self.operation.running()).then(|| on_message(Message::InstallLocal)),
                 ),
-                PluginSource::Online => (
-                    action::REFRESH_CW,
-                    (!refreshing).then_some(Message::RefreshOnline),
-                ),
+                PluginSource::Online => (action::REFRESH_CW, refresh.cloned()),
             };
             collapsible(
                 section_style(palette),
                 title,
                 self.sections.get(&source),
-                Message::ToggleGroup(source),
+                on_message(Message::ToggleGroup(source)),
                 Some(SectionAction::Inline(compact_action(
                     palette, icon, on_press,
                 ))),
@@ -224,9 +234,11 @@ impl Page {
                         };
                         return container(caption(palette, hint)).padding(8).into();
                     }
-                    column(entries.iter().map(|item| self.entry(palette, item)))
-                        .spacing(ITEM_SPACING)
-                        .into()
+                    let items: Element<'_, Message> =
+                        column(entries.iter().map(|item| self.entry(palette, item)))
+                            .spacing(ITEM_SPACING)
+                            .into();
+                    items.map(on_message)
                 },
             )
         };
@@ -241,8 +253,8 @@ impl Page {
                 PluginSource::Online,
                 message::plugin_online_library(),
                 &library.online,
-                if refreshing {
-                    message::plugin_checking()
+                if refresh.is_none() {
+                    message::plugin_refreshing()
                 } else {
                     message::plugin_online_empty()
                 }
@@ -250,6 +262,6 @@ impl Page {
         ]
         .spacing(Style::from(palette).dimensions.list_spacing)
         .width(Fill);
-        list_panel(palette, Some(self.filters(palette)), groups)
+        list_panel(palette, Some(self.filters(palette).map(on_message)), groups)
     }
 }

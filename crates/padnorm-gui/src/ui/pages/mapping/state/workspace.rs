@@ -17,15 +17,14 @@ use crate::ui::pages::catalog::Catalog;
 #[derive(Clone)]
 pub(in crate::ui) struct Workspace {
     output: Output,
-    pub(in crate::ui::pages::mapping) selected: Option<&'static str>,
     pub(in crate::ui::pages::mapping) previous: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
-    capabilities: Option<InputCapabilities>,
+    capabilities: InputCapabilities,
 }
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
-    ButtonMapping(&'static str, mapping::Message),
+    ForDevice(&'static str, mapping::Message),
     Catalog(catalog::Message),
     Save(&'static str),
     Saved(Result<Box<Snapshot>, Text>),
@@ -35,26 +34,25 @@ impl Workspace {
     pub(in crate::ui) fn new(output: Output) -> Self {
         Self {
             output,
-            selected: None,
             previous: None,
             pages: BTreeMap::new(),
-            capabilities: None,
+            capabilities: InputCapabilities::default(),
         }
     }
 
     /// 选中型号时用目录中的基线建立草稿，尚未加载时等待同步消息。
     pub(in crate::ui) fn select(
         &mut self,
-        device: Option<&'static DeviceDefinition>,
-        capabilities: Option<InputCapabilities>,
-        catalog: &Catalog,
+        input: Option<(&'static DeviceDefinition, InputCapabilities)>,
+        catalog: &mut Catalog,
     ) {
-        let selected = device.map(|device| device.id);
+        let (device, capabilities) = input.unzip();
+        let selected = device.map(|model| model.id);
+        let current = catalog.selected();
         // 快速连切时，尚未出图的中间设备不能取代最后可见的设备。
-        if self.selected != selected {
-            self.end_edit();
-            self.previous = self
-                .selected
+        if current != selected {
+            self.end_edit(catalog);
+            self.previous = current
                 .filter(|id| {
                     self.pages
                         .get(id)
@@ -62,7 +60,7 @@ impl Workspace {
                 })
                 .or(self.previous)
                 .filter(|id| selected.is_some_and(|next| next != *id));
-            self.selected = selected;
+            catalog.select(device);
             // 草稿按型号保留，手柄图只留当前和上一个已出图的型号。
             for (&id, page) in &mut self.pages {
                 if Some(id) != selected {
@@ -70,7 +68,7 @@ impl Workspace {
                 }
             }
         }
-        self.capabilities = capabilities;
+        self.capabilities = capabilities.unwrap_or_default();
         if let Some(device) = device
             && let Some(baseline) = catalog.snapshot(device.id)
         {
@@ -79,15 +77,13 @@ impl Workspace {
     }
 
     /// 首次基线加载完成后补建草稿页，不触碰已有草稿。
-    pub(in crate::ui) fn ensure_page(&mut self, baseline: &Snapshot) {
+    fn ensure_page(&mut self, baseline: &Snapshot) {
         let device = baseline.device.id;
         let page = self
             .pages
             .entry(device)
             .or_insert_with(|| mapping::Page::new(baseline, self.output.clone()));
-        if self.selected == Some(device) {
-            page.set_capabilities(self.capabilities);
-        }
+        page.set_capabilities(self.capabilities);
     }
 
     /// 基线变化时由对应草稿页判断是否保留本地修改并报告冲突。
@@ -103,22 +99,18 @@ impl Workspace {
         };
         let saved = page.saved.clone();
         let draft = page.draft.clone();
-        catalog.operation(
-            catalog::OperationKind::Edit,
+        catalog.run_operation(
+            catalog::OperationKind::Exclusive,
             Some(device),
             move |directory| saved.save(&directory, &draft).map(Box::new),
             Message::Saved,
         )
     }
 
-    pub(in crate::ui) fn end_edit(&mut self) {
-        if let Some(page) = self.selected.and_then(|id| self.pages.get_mut(id)) {
+    pub(in crate::ui) fn end_edit(&mut self, catalog: &Catalog) {
+        if let Some(page) = catalog.selected().and_then(|id| self.pages.get_mut(id)) {
             page.history.end_edit();
         }
-    }
-
-    pub(in crate::ui) fn selected_dirty(&self) -> bool {
-        self.selected.is_some_and(|id| self.dirty(id))
     }
 
     pub(in crate::ui) fn dirty(&self, device: &str) -> bool {
@@ -128,15 +120,19 @@ impl Workspace {
     fn apply_catalog(&mut self, catalog: &mut Catalog, message: catalog::Message) -> Task<Message> {
         let selected = catalog.selected();
         catalog
-            .apply(message, self.selected_dirty(), |old, baseline| {
-                let device = baseline.device.id;
-                if selected == Some(device) {
-                    self.ensure_page(baseline);
-                }
-                if let Some(old) = old {
-                    self.sync_baseline(device, old, baseline);
-                }
-            })
+            .apply(
+                message,
+                selected.is_some_and(|id| self.dirty(id)),
+                |old, baseline| {
+                    let device = baseline.device.id;
+                    if selected == Some(device) {
+                        self.ensure_page(baseline);
+                    }
+                    if let Some(old) = old {
+                        self.sync_baseline(device, old, baseline);
+                    }
+                },
+            )
             .map(Message::Catalog)
     }
 
@@ -158,13 +154,14 @@ impl Workspace {
                 }
                 return self.apply_catalog(catalog, catalog::Message::Written(result));
             }
-            Message::ButtonMapping(device, message) => (device, message),
+            Message::ForDevice(device, message) => (device, message),
         };
-        if matches!(message, mapping::Message::DiagramRequested(_)) && self.selected != Some(device)
+        if matches!(message, mapping::Message::DiagramRequested(_))
+            && catalog.selected() != Some(device)
         {
             return Task::none();
         }
-        if catalog.mapping_busy()
+        if catalog.locks_mapping()
             && !matches!(
                 message,
                 mapping::Message::DiagramRequested(_) | mapping::Message::DiagramReady(_)
@@ -184,7 +181,7 @@ impl Workspace {
         if ready && self.previous.is_some() {
             page.diagram.retain_frame();
         }
-        task.map(move |message| Message::ButtonMapping(device, message))
+        task.map(move |message| Message::ForDevice(device, message))
     }
 }
 

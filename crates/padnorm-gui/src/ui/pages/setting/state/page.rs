@@ -78,7 +78,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::setting) history: History<Preferences>,
     pub(in crate::ui::pages::setting) search: String,
     pub(in crate::ui::pages::setting) sections: BTreeMap<Section, Expansion>,
-    registry: Option<Arc<Registry>>,
+    pub(in crate::ui::pages::setting) registry: Option<Arc<Registry>>,
     theme_request: u64,
     theme_load: ThemeLoad,
     pending_refresh: Option<u64>,
@@ -410,7 +410,7 @@ impl Page {
                 }
                 return Task::none();
             }
-            Message::Saved(result) | Message::Reloaded(result) => {
+            Message::Applied(result) => {
                 self.preferences.finish();
                 let Ok(saved) = result else {
                     return self.sync_after_preferences();
@@ -558,7 +558,7 @@ impl Page {
                     background_task(
                         Background::Save(Category::Settings, self.output.clone()),
                         move |_| draft.save(&path, &gui_path, language).map(Box::new),
-                        Message::Saved,
+                        Message::Applied,
                     )
                 });
             }
@@ -578,7 +578,7 @@ impl Page {
                                 appearance,
                             }))
                         },
-                        Message::Reloaded,
+                        Message::Applied,
                     )
                 });
             }

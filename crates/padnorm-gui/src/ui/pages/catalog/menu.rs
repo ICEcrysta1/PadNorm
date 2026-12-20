@@ -33,15 +33,14 @@ fn item(
     danger: bool,
 ) -> Button<'static, Message> {
     let mut style = Style::from(palette);
-    let mut icon = graphics::operation_icon(data, ICON_SIZE, None);
-    if danger && message.is_some() {
+    let danger = danger && message.is_some();
+    if danger {
         style.text_primary = palette.danger_text;
-        icon = icon.color(palette.danger);
     }
     button::view(
         style,
         row![
-            icon,
+            graphics::operation_icon(data, ICON_SIZE, danger.then_some(palette.danger)),
             control_text::label(palette, title).color_maybe(None::<Color>),
         ]
         .spacing(10)

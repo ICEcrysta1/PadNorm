@@ -9,6 +9,7 @@ pub use iced::advanced::Clipboard;
 use iced::advanced::Layout;
 pub use iced::advanced::Shell;
 use iced::advanced::Widget;
+#[cfg(any(test, feature = "test-support"))]
 pub use iced::advanced::clipboard;
 use iced::advanced::layout;
 use iced::advanced::renderer;

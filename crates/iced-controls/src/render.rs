@@ -14,6 +14,7 @@ pub use iced::advanced::graphics::geometry;
 pub use iced::advanced::graphics::mesh;
 pub use iced::advanced::image;
 pub use iced::advanced::layout;
+#[cfg(any(test, feature = "test-support"))]
 pub use iced::advanced::overlay;
 pub use iced::advanced::renderer;
 pub use iced::advanced::svg as svg_renderer;

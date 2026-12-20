@@ -6,7 +6,7 @@
 use padnorm_plugin_api::ConfigControl;
 
 use super::*;
-use crate::ui::app::plugin_name;
+use crate::ui::workspace::plugin_name;
 
 fn apply_pending_icons(page: &mut Page) {
     let registry = page.registry.clone();
@@ -51,7 +51,7 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     )));
     assert_ne!(page.logos[&directory].id(), first_logo);
     assert_eq!(
-        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+        page.installed_online("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
             .map(|entry| &entry.directory),
         Some(&directory)
     );
@@ -143,11 +143,11 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         assert!(!page.history.can_redo());
     }
     assert!(
-        page.installed("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
+        page.installed_online("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
             .is_none()
     );
     assert_eq!(
-        page.installed("00000000-0000-4000-8000-000000000001")
+        page.installed_online("00000000-0000-4000-8000-000000000001")
             .map(|entry| &entry.directory),
         Some(&directory)
     );
@@ -165,24 +165,38 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     page.selected = None;
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
     assert_eq!(page.unlisted_online_entries(BTreeSet::new()).count(), 2);
-    assert_eq!(page.selected.as_ref(), Some(&directory));
+    assert_eq!(
+        page.selected_entry().map(|entry| &entry.directory),
+        Some(&directory)
+    );
     let listed = BTreeSet::from([directory.as_path()]);
     assert!(
         page.unlisted_online_entries(listed)
             .map(|item| &item.directory)
             .eq([&broken])
     );
-    drop(page.update(Message::Select(broken.clone())));
+    drop(page.update(Message::Select(Selection::Directory(broken.clone()))));
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    assert_eq!(page.selected.as_ref(), Some(&broken));
-    assert!(page.online_selected.is_none());
+    assert_eq!(
+        page.selected_entry().map(|entry| &entry.directory),
+        Some(&broken)
+    );
     let guid = "019b6bae-8fc4-49c9-aef2-2e392d022e7e";
-    drop(page.update(Message::SelectOnline("repo".into(), guid.into())));
-    assert_eq!(page.selected.as_ref(), Some(&directory));
+    drop(page.update(Message::Select(Selection::Online {
+        source: "repo".into(),
+        guid: guid.into(),
+    })));
+    assert_eq!(
+        page.selected_entry().map(|entry| &entry.directory),
+        Some(&directory)
+    );
     // 两个目录声明都完整时，后一个目录因 GUID 冲突而拒绝注册。
     std::fs::write(broken.join("config.yaml"), original).unwrap();
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    assert_eq!(page.selected.as_ref(), Some(&broken));
+    assert_eq!(
+        page.selected_entry().map(|entry| &entry.directory),
+        Some(&broken)
+    );
     let listed = BTreeSet::from([broken.as_path()]);
     assert!(
         page.unlisted_online_entries(listed)
@@ -190,6 +204,9 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     );
     std::fs::remove_dir_all(&directory).unwrap();
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    assert_eq!(page.selected.as_ref(), Some(&broken));
+    assert_eq!(
+        page.selected_entry().map(|entry| &entry.directory),
+        Some(&broken)
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

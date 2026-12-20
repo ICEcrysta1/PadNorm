@@ -1,6 +1,5 @@
 //! 启动桌面会话，将显示事件分发至窗口、终端与原生通知。
 
-use std::borrow::Cow;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::io;
@@ -8,21 +7,14 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use std::time::SystemTime;
-use std::time::UNIX_EPOCH;
 
 use padnorm_core::app;
 use padnorm_core::integrations::errors::to_text;
-use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Event;
-use padnorm_core::integrations::output::Notification;
 use padnorm_core::integrations::output::Output;
-use padnorm_core::plugins::PluginEntry;
 use padnorm_message::Language;
 use padnorm_message::Text;
-use padnorm_message::message;
 use padnorm_platform::process;
-use padnorm_plugin_api::LocalizedText;
 use tokio::sync::mpsc;
 
 use super::configuration::GuiSettings;
@@ -79,69 +71,6 @@ fn launch_desktop(display: Display) -> io::Result<ExitCode> {
         })
     })?;
     Ok(ExitCode::SUCCESS)
-}
-
-pub(in crate::ui) fn localized_text<'a>(
-    text: &'a LocalizedText,
-    default_language: Option<&str>,
-) -> &'a str {
-    localized_text_in(text, default_language, padnorm_i18n::language())
-}
-
-fn localized_text_in<'a>(
-    text: &'a LocalizedText,
-    default_language: Option<&str>,
-    language: Language,
-) -> &'a str {
-    text.get(
-        language.code(),
-        default_language.unwrap_or(padnorm_plugin_api::DEFAULT_LANGUAGE),
-    )
-}
-
-/// 声明不可读时用目录名展示。
-pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow<'_, str> {
-    if let Some(name) = entry
-        .manifest
-        .as_ref()
-        .map(|manifest| {
-            localized_text_in(
-                &manifest.name,
-                manifest.default_language.as_deref(),
-                language,
-            )
-        })
-        .filter(|name| !name.is_empty())
-    {
-        return Cow::Borrowed(name);
-    }
-    entry.directory.file_name().map_or_else(
-        || entry.directory.to_string_lossy(),
-        |name| name.to_string_lossy(),
-    )
-}
-
-/// 距上次抓取的显示时长，系统时间回拨时按零处理。
-pub(in crate::ui) fn elapsed_since(timestamp: u64) -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    padnorm_i18n::display::elapsed(now.saturating_sub(timestamp))
-}
-
-pub(in crate::ui) fn notice_line(language: Language, notification: &Notification) -> String {
-    let category = match notification.category {
-        Category::Mapping => message::message_mapping(),
-        Category::Settings => message::message_settings(),
-        Category::Isolation => message::message_isolation(),
-        Category::Plugin => message::message_plugin(),
-        Category::Device => message::message_device(),
-        Category::App => message::message_app(),
-    };
-    let label = padnorm_i18n::render_in(language, &category);
-    let message = padnorm_i18n::render_in(language, &notification.message);
-    padnorm_i18n::display::notification_line(&label, &message)
 }
 
 fn trace(language: Option<Language>, text: &Text) {

@@ -260,10 +260,10 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     let standard = &padnorm_core::mapping::gamepad::models::STANDARD_GAMEPAD;
     let generic = default_snapshot(&directory, standard);
     let mut generic_page = Page::new(&generic, Output::new(|_| {}));
-    generic_page.set_capabilities(Some(device.input_capabilities()));
+    generic_page.set_capabilities(device.input_capabilities());
     drop(generic_page.update(bind(paddle, south), &generic, &registry));
     assert!(!generic_page.dirty());
-    generic_page.set_capabilities(Some(standard.input_capabilities()));
+    generic_page.set_capabilities(standard.input_capabilities());
     drop(generic_page.update(bind(paddle, south), &generic, &registry));
     let saved = generic.save(&directory, &generic_page.draft).unwrap();
     assert_eq!(
@@ -274,7 +274,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     // SDL 实报的布局外按键允许作为来源，不会扩大当前输出协议的目标集合。
     let extra = GamepadButton::Misc6;
     let mut live = Page::new(&saved, Output::new(|_| {}));
-    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], &[])));
+    live.set_capabilities(InputCapabilities::new([south, extra], [], &[]));
     drop(live.update(Message::Select(Selection::Button(extra)), &saved, &registry));
     assert_eq!(live.selected, Selection::Button(extra));
     drop(live.update(bind(south, extra), &saved, &registry));
@@ -287,11 +287,11 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         reloaded.profile.layers[0].binding(extra).unwrap().target,
         south.into()
     );
-    live.set_capabilities(Some(standard.input_capabilities()));
+    live.set_capabilities(standard.input_capabilities());
     assert_ne!(live.selected, Selection::Button(extra));
     drop(live.update(bind(extra, GamepadButton::East), &edited, &registry));
     assert_eq!(live.draft, reloaded.profile);
-    live.set_capabilities(Some(InputCapabilities::new([extra], [], &[])));
+    live.set_capabilities(InputCapabilities::new([extra], [], &[]));
     drop(live.update(Message::ResetSelected, &edited, &registry));
     assert_eq!(live.draft, saved.profile);
     assert_eq!(
@@ -300,11 +300,11 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     );
     // 通用布局没有触摸板，SDL 上报触点后可以选整板和分区。
     let click = GamepadButton::Touchpad;
-    live.set_capabilities(Some(InputCapabilities::new(
+    live.set_capabilities(InputCapabilities::new(
         [south, click],
         [],
         PLAYSTATION_TOUCHPADS,
-    )));
+    ));
     let whole = Selection::Touchpad(TouchpadId::First.region(TouchpadSide::Whole));
     drop(live.update(Message::Select(whole), &saved, &registry));
     assert_eq!(live.selected, whole);
@@ -332,14 +332,14 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         );
     }
     // 仅支持触点时，重置区域仍保留当前不可用的按压映射。
-    live.set_capabilities(Some(InputCapabilities::new(
+    live.set_capabilities(InputCapabilities::new(
         [south],
         [],
         &[padnorm_core::mapping::gamepad::models::TouchpadCapability {
             fingers: 2,
             press: None,
         }],
-    )));
+    ));
     drop(live.update(Message::ResetSelected, &saved, &registry));
     assert!(
         live.draft.layers[0]
@@ -351,7 +351,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
             .binding(PressSource::Touchpad(left, TouchpadAction::Press))
             .is_some()
     );
-    live.set_capabilities(Some(standard.input_capabilities()));
+    live.set_capabilities(standard.input_capabilities());
     drop(live.update(
         Message::TouchpadSplit(TouchpadId::First, false),
         &saved,
@@ -364,14 +364,14 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         &padnorm_core::mapping::gamepad::models::DUALSENSE,
     );
     let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
-    click_only.set_capabilities(Some(InputCapabilities::new([click], [], &[])));
+    click_only.set_capabilities(InputCapabilities::new([click], [], &[]));
     assert_eq!(click_only.selected, Selection::Button(click));
     drop(click_only.update(bind(click, south), &touchpad, &registry));
     assert_eq!(
         click_only.draft.layers[0].binding(click).unwrap().target,
         south.into()
     );
-    click_only.set_capabilities(Some(touchpad.device.input_capabilities()));
+    click_only.set_capabilities(touchpad.device.input_capabilities());
     assert_ne!(click_only.selected, Selection::Button(click));
     for kind in OutputKind::ALL {
         let mut page = Page::new(&touchpad, Output::new(|_| {}));

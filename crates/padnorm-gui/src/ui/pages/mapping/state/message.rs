@@ -105,11 +105,10 @@ impl BindingEdit {
                     && !matches!(target, Target::System { system } if system.layer() == layer) =>
             {
                 binding.target = target;
-                if !matches!(binding.target, Target::System { .. }) {
-                    binding.pass_through_shift = false;
-                }
                 if matches!(binding.target, Target::System { .. }) {
                     binding.turbo = false;
+                } else {
+                    binding.pass_through_shift = false;
                 }
             }
             Self::Turbo(value) if !matches!(binding.target, Target::System { .. }) => {

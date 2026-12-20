@@ -85,8 +85,8 @@ impl Page {
         }
     }
 
-    pub(super) fn set_capabilities(&mut self, capabilities: Option<InputCapabilities>) {
-        self.capabilities = capabilities.unwrap_or_else(|| self.device.input_capabilities());
+    pub(super) fn set_capabilities(&mut self, capabilities: InputCapabilities) {
+        self.capabilities = capabilities;
         let mut available = Selection::available(self.capabilities, self.draft.touchpad_split);
         if let Some(first) = available.next()
             && self.selected != first

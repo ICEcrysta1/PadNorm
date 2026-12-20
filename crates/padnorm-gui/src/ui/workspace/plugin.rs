@@ -1,12 +1,11 @@
-//! 插件页与映射页共用的声明式配置表单和按键图标。调用方持有草稿并处理编辑消息。
+//! 插件、设置和映射页共用的插件文案与配置表单。调用方持有草稿并处理编辑消息。
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
 
 use iced_controls::Element;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
-use iced_controls::render::image;
 use iced_controls::select;
 use iced_controls::slider;
 use iced_controls::text as control_text;
@@ -14,10 +13,12 @@ use iced_controls::toggle;
 use padnorm_core::mapping::gamepad::PressSource;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
-use padnorm_core::plugins::ButtonTarget;
+use padnorm_core::plugins::PluginEntry;
 use padnorm_i18n::message;
+use padnorm_message::Language;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigField;
+use padnorm_plugin_api::LocalizedText;
 
 use crate::assets::action;
 use crate::assets::keys::button_label;
@@ -25,13 +26,50 @@ use crate::assets::keys::recolor_icon;
 use crate::assets::keys::touchpad_action_label;
 use crate::assets::keys::touchpad_label;
 use crate::assets::keys::visuals;
-use crate::ui::app::localized_text;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 
-pub(in crate::ui) type ButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
+pub(in crate::ui) fn localized_text<'a>(
+    text: &'a LocalizedText,
+    default_language: Option<&str>,
+) -> &'a str {
+    localized_text_in(text, default_language, padnorm_i18n::language())
+}
 
-pub(in crate::ui) fn view<'a, Message: Clone + 'a>(
+fn localized_text_in<'a>(
+    text: &'a LocalizedText,
+    default_language: Option<&str>,
+    language: Language,
+) -> &'a str {
+    text.get(
+        language.code(),
+        default_language.unwrap_or(padnorm_plugin_api::DEFAULT_LANGUAGE),
+    )
+}
+
+/// 声明不可读时用目录名展示。
+pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow<'_, str> {
+    if let Some(name) = entry
+        .manifest
+        .as_ref()
+        .map(|manifest| {
+            localized_text_in(
+                &manifest.name,
+                manifest.default_language.as_deref(),
+                language,
+            )
+        })
+        .filter(|name| !name.is_empty())
+    {
+        return Cow::Borrowed(name);
+    }
+    entry.directory.file_name().map_or_else(
+        || entry.directory.to_string_lossy(),
+        |name| name.to_string_lossy(),
+    )
+}
+
+pub(in crate::ui) fn plugin_form<'a, Message: Clone + 'a>(
     palette: Palette,
     title: Option<&str>,
     fields: &[ConfigField],

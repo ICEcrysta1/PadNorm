@@ -273,18 +273,17 @@ fn menu<'a, Message: 'a>(
         .max(bottom);
     let margin = edge_inset - right;
     let scroll = crate::layout::scroll_column(
-        palette,
+        // 原生滚动区负责交互，滑块由下拉菜单按当前展开范围绘制。
+        Style {
+            drag_handle: Color::TRANSPARENT,
+            ..palette
+        },
         rows,
         scrollable::Scrollbar::default()
             .spacing(right - outline)
             .margin(margin),
     )
-    .width(Fill)
-    .style(move |theme, status| {
-        let mut style = crate::layout::scrollable_style(palette, theme, status);
-        style.vertical_rail.scroller.background = Color::TRANSPARENT.into();
-        style
-    });
+    .width(Fill);
     let element = container(scroll)
         .width(Fill)
         .padding(Padding {
@@ -340,8 +339,10 @@ where
         None
     });
     let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
+    let selected = selected
+        .as_ref()
+        .and_then(|value| options.iter().position(|option| option == value));
     let menu_options = Rc::clone(&options);
-    let menu_selection = selected.clone();
     let on_select = on_select.map(Rc::new);
     let menu_select = on_select.clone();
     let build_menu = move |anchor: Anchor| {
@@ -361,13 +362,12 @@ where
             labels.push(label);
             let focused = Rc::clone(&focus);
             let opacity = Rc::clone(&opacity);
-            let selected = menu_selection.as_ref() == Some(option);
             row.on_press_with(move || select(options[index].clone()))
                 .style(move |_, status| {
                     option_style(
                         palette,
                         status,
-                        focused.get().map_or(selected, |item| item == index),
+                        focused.get().or(selected) == Some(index),
                         opacity.get(),
                     )
                 })
@@ -375,7 +375,7 @@ where
         });
         let mut content = menu(
             palette,
-            anchor.trigger_radius(palette.radius),
+            crate::render::fit_radius(anchor.bounds, palette.radius),
             Column::with_children(rows)
                 .spacing(palette.dimensions.select_option_spacing)
                 .width(Fill),
@@ -384,9 +384,7 @@ where
         content.element = Element::new(Menu {
             content: content.element,
             labels,
-            selected: menu_options
-                .iter()
-                .position(|option| Some(option) == menu_selection.as_ref()),
+            selected,
             options: Rc::clone(&menu_options),
             focus,
             on_select: menu_select.clone(),
@@ -420,9 +418,6 @@ where
                     && modifiers.command()
                     && cursor.is_over(bounds)
                 {
-                    let selected = options
-                        .iter()
-                        .position(|option| Some(option) == selected.as_ref());
                     let next = if *y < 0.0 {
                         selected.map_or(Some(0), |index| index.checked_add(1))
                     } else if *y > 0.0 {

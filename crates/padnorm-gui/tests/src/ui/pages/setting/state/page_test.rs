@@ -152,11 +152,7 @@ themes:
             preferences(page.saved.sources.clone(), page.saved.language, true),
             Some(selections[1].clone()),
         ));
-        drop(page.update(if reload {
-            Message::Reloaded(result)
-        } else {
-            Message::Saved(result)
-        }));
+        drop(page.update(Message::Applied(result)));
         // 成功结果与错误结果都不能覆盖刚应用的主题 B 或其状态。
         for result in [
             Ok(appearance(
@@ -220,7 +216,11 @@ themes:
     drop(page.update(Message::Theme(Some(selections[1].clone()))));
     drop(page.update(Message::Save));
     assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
-    assert!(page.update(Message::Saved(Err("保存失败".into()))).units() > 0);
+    assert!(
+        page.update(Message::Applied(Err("保存失败".into())))
+            .units()
+            > 0
+    );
     let mut updated = Theme::default();
     updated.radii.control = 16.0;
     drop(page.update(Message::ThemeRefreshed(
@@ -331,7 +331,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     let gui = GuiSettings::read_at(&gui_path).unwrap();
     assert_eq!(gui.font.as_deref(), Some(selection));
     assert!(saved.core.is_none());
-    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
     assert_eq!(Style::from(page.theme.palette()).font.family, expected);
     assert_eq!(page.theme.palette().revision(), revision);
     assert!(!page.draft_changed());
@@ -374,7 +374,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
         .draft_preferences()
         .save(&page.path, &gui_path, Language::En)
         .unwrap();
-    drop(page.update(Message::Saved(Ok(Box::new(reset)))));
+    drop(page.update(Message::Applied(Ok(Box::new(reset)))));
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().font, None);
     assert!(!page.draft_changed());
     std::fs::remove_dir_all(root).unwrap();
@@ -408,7 +408,7 @@ fn mapping_removals_survive_late_reads_and_failed_saves() {
     assert!(!page.draft.mappings.contains_key(offline));
     assert!(page.draft.mappings.contains_key("new"));
     drop(page.update(Message::Save));
-    drop(page.update(Message::Saved(Err("写入失败".into()))));
+    drop(page.update(Message::Applied(Err("写入失败".into()))));
     assert!(!page.draft.mappings.contains_key(offline));
     assert!(page.saved.mappings.contains_key(offline));
     // 失败保留未保存的移除操作，撤销不得回退新设备或改动搜索与分组状态。
@@ -433,13 +433,13 @@ controller_state:
     settings.repositories = page.saved.sources.clone();
     settings.language = page.saved.language;
     let expected = page.draft.mappings.clone();
-    drop(page.update(Message::Saved(Ok(applied(settings.clone(), None)))));
+    drop(page.update(Message::Applied(Ok(applied(settings.clone(), None)))));
     assert_eq!(page.saved.mappings, expected);
     drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
     assert_eq!(page.saved.mappings, expected);
     assert_eq!(page.draft.mappings, expected);
     drop(page.update(Message::RemoveMapping("other".into())));
-    drop(page.update(Message::Reloaded(Ok(applied(settings, None)))));
+    drop(page.update(Message::Applied(Ok(applied(settings, None)))));
     assert_eq!(page.draft.mappings, expected);
     assert!(!page.history.can_undo() && !page.history.can_redo());
 }
@@ -463,7 +463,7 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
         output,
     );
     drop(page.load_mappings());
-    drop(page.update(Message::Saved(Ok(applied(
+    drop(page.update(Message::Applied(Ok(applied(
         preferences(Sources::default(), page.saved.language, true),
         None,
     )))));
@@ -492,11 +492,11 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     assert_eq!(page.saved.language, saved_language);
     assert_eq!(padnorm_i18n::language(), saved_language);
     drop(page.update(Message::Save));
-    drop(page.update(Message::Saved(Err("写入失败".into()))));
+    drop(page.update(Message::Applied(Err("写入失败".into()))));
     assert_eq!(page.draft.sources, draft);
     assert_eq!(page.saved.sources, Sources::default());
     drop(page.update(Message::Reload));
-    drop(page.update(Message::Reloaded(Err("读取失败".into()))));
+    drop(page.update(Message::Applied(Err("读取失败".into()))));
     assert_eq!(page.draft.sources, draft);
     assert_eq!(page.saved.sources, Sources::default());
     assert_eq!(page.draft.language, language);
@@ -511,21 +511,14 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     )));
     // 过期主题结果被忽略，不产生新报错。
     assert!(events.try_recv().is_err());
-    for message in [
-        Message::Saved(Ok(applied(
-            preferences(page.saved.sources.clone(), saved_language, true),
-            None,
-        ))),
-        Message::Reloaded(Ok(applied(
-            preferences(page.saved.sources.clone(), saved_language, true),
-            None,
-        ))),
-    ] {
-        assert_eq!(page.update(message).units(), 0);
-    }
+    let unchanged = applied(
+        preferences(page.saved.sources.clone(), saved_language, true),
+        None,
+    );
+    assert_eq!(page.update(Message::Applied(Ok(unchanged))).units(), 0);
     let mut sources = page.saved.sources.clone();
     sources.add("https://new.example/online_repo.yaml").unwrap();
-    drop(page.update(Message::Saved(Ok(applied(
+    drop(page.update(Message::Applied(Ok(applied(
         preferences(sources.clone(), saved_language, true),
         None,
     )))));
@@ -566,7 +559,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
         .unwrap();
     assert_eq!(saved.core.as_ref().unwrap().language, Language::Fr);
     assert!(saved.appearance.is_err());
-    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
     assert_eq!(page.saved.language, Language::Fr);
     assert_eq!(page.draft.language, page.saved.language);
     assert_eq!(padnorm_i18n::language(), Language::Fr);
@@ -582,7 +575,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
         .unwrap();
     assert_eq!(saved.core.as_ref().unwrap().language, Language::De);
     assert!(saved.appearance.is_err());
-    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
     assert_eq!(page.saved.language, Language::De);
     assert_eq!(page.draft.language, page.saved.language);
     assert_eq!(page.saved.theme, Some(selection));
@@ -600,7 +593,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
         .unwrap();
     assert!(saved.core.is_none());
     assert!(saved.appearance.is_ok());
-    drop(page.update(Message::Saved(Ok(Box::new(saved)))));
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
     assert_eq!(std::fs::read_to_string(&core_path).unwrap(), core_text);
     assert!(!page.draft_changed());
     std::fs::remove_dir_all(root).unwrap();
@@ -702,19 +695,14 @@ fn external_change_is_resynced_after_save_or_reload() {
     for action in [Message::Save, Message::Reload] {
         page.saved.language = Language::En;
         page.draft.language = Language::En;
-        assert!(page.update(action.clone()).units() > 0);
+        assert!(page.update(action).units() > 0);
         assert_eq!(page.update(Message::ExternalChanged).units(), 0);
         assert!(page.pending_external);
         let stale = Ok(applied(
             preferences(Sources::default(), Language::En, true),
             None,
         ));
-        let completed = match action {
-            Message::Save => Message::Saved(stale),
-            Message::Reload => Message::Reloaded(stale),
-            _ => unreachable!(),
-        };
-        assert!(page.update(completed).units() > 0);
+        assert!(page.update(Message::Applied(stale)).units() > 0);
         assert!(page.external_sync.running());
         drop(page.update(external_synced(preferences(
             Sources::default(),

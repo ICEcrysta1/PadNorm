@@ -20,7 +20,6 @@ use iced::advanced::mouse;
 use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::widget;
-use iced::border::Radius;
 use iced::keyboard;
 use iced::touch;
 use iced::window;
@@ -39,13 +38,6 @@ pub(super) struct Anchor {
     pub(super) content: Rectangle,
     pub(super) translation: Vector,
     pub(super) opacity: f32,
-}
-
-impl Anchor {
-    /// 展开的列表更高，仍沿用触发器实际绘制的半径。
-    pub(super) fn trigger_radius(self, radius: Radius) -> Radius {
-        crate::render::fit_radius(self.bounds, radius)
-    }
 }
 
 type ContentLayout<'a, Message> = dyn Fn(

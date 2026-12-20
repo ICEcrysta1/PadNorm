@@ -2,7 +2,7 @@
 
 mod controls;
 mod history;
-pub(super) mod plugin_form;
+mod plugin;
 mod view;
 
 pub(super) use controls::PROPERTY_INDENT;
@@ -17,4 +17,7 @@ pub(super) use controls::section_style;
 pub(super) use controls::setting_row;
 pub(super) use history::History;
 pub(super) use history::edit_finished;
+pub(super) use plugin::localized_text;
+pub(super) use plugin::plugin_form;
+pub(super) use plugin::plugin_name;
 pub(super) use view::View;

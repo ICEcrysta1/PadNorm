@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "취소 후 다시 불러오기" };
     (ui_save_apply) => { "저장 후 적용" };
-    (ui_working) => { "처리하는 중…" };
     (ui_saving) => { "저장 중…" };
     (ui_unreadable) => { "읽을 수 없음" };
     (ui_local) => { "로컬" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "기본값" };
     (other_configuration_touchpad_split) => { "터치패드를 좌우로 분할" };
     (other_configuration_touchpad_split_hint) => { "터치패드의 왼쪽과 오른쪽을 따로 매핑합니다" };
-    (other_configuration_adaptive_triggers) => { "적응형 트리거" };
     (plugin_title) => { "플러그인 관리" };
     (settings_search) => { "설정 이름 검색" };
     (settings_title) => { "설정" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "등록된 추가 컨트롤이 없습니다" };
     (plugin_unreadable_capabilities) => { "지원 기능을 읽을 수 없습니다" };
     (plugin_integration_status) => { "연동 상태" };
-    (plugin_available_in_mapping) => { "버튼 매핑에서 선택 가능" };
+    (plugin_available_in_mapping) => { "컨트롤러 매핑에서 선택 가능" };
     (plugin_available_in_themes) => { "설정에서 테마를 선택할 수 있습니다" };
     (plugin_identity_hint) => { "GUID와 컨트롤 ID로 설정 관리" };
     (plugin_disabled) => { "비활성" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "온라인 플러그인" };
-    (plugin_checking) => { "확인 중…" };
-    (plugin_unchecked) => { "아직 확인하지 않음" };
+    (plugin_refreshing) => { "새로 고치는 중…" };
     (plugin_online_empty) => { "온라인 플러그인 없음" };
     (plugin_install) => { "플러그인 설치" };
     (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "온라인 저장소" };
     (settings_add_repository) => { "타사 저장소 추가" };
     (settings_repository_address_hint) => { "YAML 색인 URL 또는 GitHub 저장소 링크 입력" };
-    (settings_repository_warning) => { "타사 플러그인은 공식 미검토입니다. 설치 전 출처의 신뢰성을 확인하세요. 업데이트 확인 시 저장소도 불러옵니다" };
+    (settings_repository_warning) => { "타사 플러그인은 공식 검토를 거치지 않았습니다. 설치 전 출처를 확인하세요. 온라인 플러그인 목록을 새로 고치면 저장소 색인도 업데이트됩니다" };
     (settings_pending_apply) => { "저장 후 적용 필요" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "추가된 타사 저장소만 활성화 상태를 변경할 수 있습니다" };
     (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
     (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
-    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 업데이트를 다시 확인하세요" };
+    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
     (err_repository_missing_main) => { "온라인 플러그인은 files에 main.lua를 선언해야 합니다" };
     (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
     (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "버튼 적중 영역을 만들 수 없습니다" };
     (err_ui_outline_transform) => { "버튼 윤곽 변환이 잘못되었습니다" };
     (err_ui_outline_vector) => { "버튼 윤곽은 SVG 벡터 경로여야 합니다" };
-    (err_ui_native_window) => { "네이티브 제목 표시줄 버튼에는 호환되는 창 핸들이 필요합니다" };
-    (err_ui_native_frame) => { "네이티브 창 프레임을 설정하지 못했습니다 ({error})" };
+    (err_ui_native_window) => { "지원하지 않는 창 핸들입니다" };
     (err_ui_layout_duplicate) => { "내장 레이아웃의 컨트롤 ID가 중복되었습니다" };
     (err_ui_layout_unsupported) => { "내장 레이아웃에 이 모델이 지원하지 않는 컨트롤이 선언되었습니다" };
     (err_ui_layout_outline) => { "클릭 가능한 실제 컨트롤에 SVG 윤곽이 없습니다" };

@@ -10,8 +10,7 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut online = OnlineCatalog::new(old.clone(), Output::new(|_| {}));
     let current = Sources::default();
-    let logos = plugin::OnlineLogos::new();
-    drop(online.refresh(&logos));
+    drop(online.refresh());
     assert!(online.update_sources(&current));
     let catalog = |sources: &Sources, time| repository::Catalog {
         indexes: sources
@@ -27,18 +26,18 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     };
     let late = catalog(&old, 1);
     for index in late.indexes.iter().cloned() {
-        assert!(!online.apply(&old, Update::Index(index)));
+        online.apply(&old, Update::Index(index));
     }
-    let (retry, applied) = online.complete(old, Ok(late), &logos);
-    assert!(!applied);
+    assert!(online.catalog.indexes.is_empty());
+    let retry = online.complete(old, Ok(late));
     assert!(retry.units() > 0);
     assert!(online.catalog.indexes.is_empty());
     let latest = catalog(&current, 2);
     for index in latest.indexes.iter().cloned() {
-        assert!(online.apply(&current, Update::Index(index)));
+        online.apply(&current, Update::Index(index));
     }
-    let (_, applied) = online.complete(current, Ok(latest), &logos);
-    assert!(applied);
+    assert_eq!(online.catalog.indexes[0].fetched_at, Some(2));
+    assert_eq!(online.complete(current, Ok(latest)).units(), 0);
     assert!(!online.refresh.running());
     assert_eq!(online.catalog.indexes.len(), 1);
     assert!(online.catalog.indexes[0].source.is_official());
@@ -163,11 +162,11 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         height,
         pixels,
         ..
-    } = logo
+    } = &logo
     else {
         panic!("在线图标必须传递已解码的 RGBA");
     };
-    assert_eq!((width, height), (2, 1));
+    assert_eq!((*width, *height), (2, 1));
     assert_eq!(pixels[3], 128);
     assert!(pixels[0] >= 238);
     let roundtrip: repository::Listing =
@@ -180,13 +179,22 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     sources.add(&source.url).unwrap();
     let mut online = OnlineCatalog::new(sources.clone(), Output::new(|_| {}));
     online.catalog = catalog;
-    assert!(online.accepts_logo(&sources, &source.url, &release));
     let mut outdated = release.clone();
     outdated.version = "0.0.1".into();
-    assert!(!online.accepts_logo(&sources, &source.url, &outdated));
-    assert!(!online.accepts_logo(&sources, "https://other.example", &release));
+    online.apply_logo(&sources, &source.url, outdated, logo.clone());
+    online.apply_logo(
+        &sources,
+        "https://other.example",
+        release.clone(),
+        logo.clone(),
+    );
+    assert!(online.logos.is_empty());
+    online.apply_logo(&sources, &source.url, release.clone(), logo.clone());
+    assert!(online.logos.contains_key(&release));
     assert!(online.update_sources(&Sources::default()));
-    assert!(!online.accepts_logo(&sources, &source.url, &release));
+    assert!(online.logos.is_empty());
+    online.apply_logo(&sources, &source.url, release, logo);
+    assert!(online.logos.is_empty());
 
     let check_invalid_logo = |expected_bytes| {
         let (catalog, logo) = refresh();

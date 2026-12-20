@@ -6,6 +6,6 @@ mod page;
 
 pub(super) use message::Filter;
 pub(in crate::ui) use message::Message;
+pub(super) use message::Selection;
 pub(super) use message::SortOrder;
-pub(in crate::ui) use page::OnlineLogos;
 pub(in crate::ui) use page::Page;

@@ -24,6 +24,7 @@ use padnorm_i18n::message;
 use super::super::Message;
 use super::super::Page;
 use super::super::state::Filter;
+use super::super::state::Selection;
 use super::super::state::SortOrder;
 use super::list::Entry;
 use super::list::Origin;
@@ -71,29 +72,20 @@ impl Page {
 
     pub(super) fn entry<'a>(&'a self, palette: Palette, item: &Entry<'a>) -> Element<'a, Message> {
         let installed = item.origin.installed();
-        let (selected, select, icon) = match item.origin {
-            Origin::Online(source, plugin, _) => {
-                let release = plugin.release();
-                let selected = match &self.online_selected {
-                    Some((url, guid)) => url == &source.url && guid == &release.guid,
-                    None => installed
-                        .is_some_and(|entry| self.selected.as_ref() == Some(&entry.directory)),
-                };
-                (
-                    selected,
-                    Message::SelectOnline(source.url.clone(), release.guid.clone()),
-                    installed
-                        .and_then(|entry| self.logos.get(&entry.directory))
-                        .or_else(|| self.online_logos.get(release)),
-                )
-            }
-            Origin::Directory(entry) => (
-                self.online_selected.is_none() && self.selected.as_ref() == Some(&entry.directory),
-                Message::Select(entry.directory.clone()),
-                self.logos.get(&entry.directory),
-            ),
+        let selection = match item.origin {
+            Origin::Online(source, plugin, _) => Selection::Online {
+                source: source.url.clone(),
+                guid: plugin.release().guid.clone(),
+            },
+            Origin::Directory(entry) => Selection::Directory(entry.directory.clone()),
         };
-        let logo: Element<'_, Message> = if let Some(icon) = icon {
+        let selected = match &self.selected {
+            Some(Selection::Directory(path)) => {
+                installed.is_some_and(|entry| &entry.directory == path)
+            }
+            current => current.as_ref() == Some(&selection),
+        };
+        let logo: Element<'_, Message> = if let Some(icon) = item.logo {
             graphics::Graphic::square(graphics::Icon::Png(icon.clone()), 40).into()
         } else {
             operation_icon(navigation::PLUGIN.as_bytes(), 40, palette.text_bright).into()
@@ -129,7 +121,7 @@ impl Page {
             button::Tone::ListEntry,
         )
         .width(Fill)
-        .on_press(select);
+        .on_press(Message::Select(selection));
         let action: Element<'_, Message> = match item.origin {
             Origin::Directory(entry) | Origin::Online(_, _, Some(entry)) => toggle::view(
                 palette,
@@ -138,7 +130,7 @@ impl Page {
                     .manifest
                     .as_ref()
                     .filter(|_| entry.is_registered())
-                    .map(|manifest| Message::Toggle(manifest.guid.clone(), !item.enabled)),
+                    .map(|manifest| Message::SetEnabled(manifest.guid.clone(), !item.enabled)),
             ),
             Origin::Online(_, plugin, None) => {
                 let download = icon_action(palette, action::DOWNLOAD);
@@ -146,7 +138,7 @@ impl Page {
                     download.into()
                 } else {
                     download
-                        .on_press_with(move || Message::Download(Box::new(plugin.clone())))
+                        .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())))
                         .into()
                 }
             }
@@ -208,8 +200,7 @@ fn sort_menu(palette: Palette, current: SortOrder) -> Element<'static, Message> 
                 ICON_SIZE,
                 palette.secondary
             ),
-            label(palette, padnorm_i18n::display::sort_label(current.label()))
-                .color(palette.secondary),
+            label(palette, message::plugin_sort_label(&current.label())).color(palette.secondary),
         ]
         .spacing(8)
         .align_y(Center),

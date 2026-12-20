@@ -38,6 +38,7 @@ use padnorm_core::mapping::gamepad::DeviceUpdate;
 use padnorm_core::mapping::gamepad::Phase;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_i18n::message;
 use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
@@ -55,7 +56,7 @@ static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
 #[derive(Clone)]
-pub(in crate::ui) struct Sidebar {
+pub(super) struct Sidebar {
     commands: mpsc::Sender<Command>,
     wake: padnorm_platform::wait::Wake,
     devices: Vec<DeviceStatus>,
@@ -67,7 +68,7 @@ pub(in crate::ui) struct Sidebar {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::ui) enum Selection {
+pub(super) enum Selection {
     Device(String),
     Preview(&'static str),
 }
@@ -79,17 +80,15 @@ impl Selection {
 }
 
 #[derive(Debug, Clone)]
-pub(in crate::ui) enum Message {
+pub(super) enum Message {
     SetEnabled(String, bool),
     Select(Selection),
-    Navigate(Page),
     ToggleDevices,
     ToggleWorkspace,
-    OpenRepository,
 }
 
 impl Sidebar {
-    pub(in crate::ui) fn new(
+    pub(super) fn new(
         commands: mpsc::Sender<Command>,
         debug: bool,
         wake: padnorm_platform::wait::Wake,
@@ -109,12 +108,14 @@ impl Sidebar {
         }
     }
 
-    /// 热加载全局 debug：同步预览开关；关闭时清除已失效的预览选区，回退首个已连接设备。
-    pub(in crate::ui) fn set_debug(&mut self, debug: bool) {
+    /// 关闭调试预览时回退到首个已连接设备，返回选区是否发生变化。
+    pub(super) fn set_debug(&mut self, debug: bool) -> bool {
         self.debug = debug;
         if !debug && matches!(self.selected, Some(Selection::Preview(_))) {
             self.selected = self.devices.first().map(Selection::device);
+            return true;
         }
+        false
     }
 
     fn device_index(&self, id: &str) -> Option<usize> {
@@ -123,17 +124,17 @@ impl Sidebar {
             .position(|device| same_path(&device.info.id, id))
     }
 
-    pub(in crate::ui) fn update(&mut self, message: Message) {
-        match message {
+    /// 只有选中的设备或预览发生变化时，才需要同步工作区。
+    pub(super) fn update(&mut self, message: Message) -> bool {
+        let selection = match message {
             Message::SetEnabled(id, enabled) => {
                 let Some(index) = self.device_index(&id) else {
-                    return;
+                    return false;
                 };
                 let device = &mut self.devices[index];
                 if enabled && !device.info.can_takeover {
-                    return;
+                    return false;
                 }
-                self.selected = Some(Selection::device(device));
                 device.metrics = None;
                 let id = device.info.id.clone();
                 device.phase = match self.commands.send(Command::SetEnabled { id, enabled }) {
@@ -142,27 +143,37 @@ impl Sidebar {
                     Err(_) => Phase::Failed(padnorm_message::message::device_thread_stopped()),
                 };
                 self.wake.signal();
+                Selection::device(device)
             }
             Message::Select(Selection::Device(id)) => {
-                if let Some(index) = self.device_index(&id) {
-                    self.selected = Some(Selection::device(&self.devices[index]));
-                }
+                let Some(index) = self.device_index(&id) else {
+                    return false;
+                };
+                Selection::device(&self.devices[index])
             }
             Message::Select(Selection::Preview(id)) => {
-                if self.previews().any(|model| model.id == id) {
-                    self.selected = Some(Selection::Preview(id));
+                if !self.previews().any(|model| model.id == id) {
+                    return false;
                 }
+                Selection::Preview(id)
             }
-            Message::ToggleDevices => self.device_section.toggle(),
-            Message::ToggleWorkspace => self.workspace_section.toggle(),
-            Message::Navigate(_) | Message::OpenRepository => {}
+            Message::ToggleDevices => {
+                self.device_section.toggle();
+                return false;
+            }
+            Message::ToggleWorkspace => {
+                self.workspace_section.toggle();
+                return false;
+            }
+        };
+        if self.selected.as_ref() == Some(&selection) {
+            return false;
         }
+        self.selected = Some(selection);
+        true
     }
 
-    pub(in crate::ui) fn update_devices(
-        &mut self,
-        updates: impl Iterator<Item = DeviceUpdate>,
-    ) -> bool {
+    pub(super) fn update_devices(&mut self, updates: impl Iterator<Item = DeviceUpdate>) -> bool {
         let mut preview = None;
         let mut inventory_changed = false;
         for update in updates {
@@ -213,29 +224,38 @@ impl Sidebar {
         true
     }
 
-    pub(in crate::ui) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
+    pub(super) fn set_remembered_devices(&mut self, devices: BTreeMap<String, String>) {
         self.remembered_devices = devices;
     }
 
-    pub(in crate::ui) fn remembered_devices(&self) -> &BTreeMap<String, String> {
+    pub(super) fn remembered_devices(&self) -> &BTreeMap<String, String> {
         &self.remembered_devices
     }
 
-    pub(in crate::ui) fn selected_device(&self) -> Option<&DeviceStatus> {
+    fn selected_device(&self) -> Option<&DeviceStatus> {
         let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;
         };
         Some(&self.devices[self.device_index(id)?])
     }
 
-    pub(in crate::ui) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
+    pub(super) fn selected_model(&self) -> Option<&'static DeviceDefinition> {
         match self.selected.as_ref() {
             Some(Selection::Preview(id)) => padnorm_core::mapping::gamepad::models::find(id),
             _ => self.selected_device().map(|device| device.info.model),
         }
     }
 
-    pub(in crate::ui) fn selected_name(&self) -> Option<&str> {
+    /// 实体设备以本次枚举的能力为准，调试预览使用型号的默认能力。
+    pub(super) fn selected_input(&self) -> Option<(&'static DeviceDefinition, InputCapabilities)> {
+        if let Some(device) = self.selected_device() {
+            return Some((device.info.model, device.info.capabilities));
+        }
+        self.selected_model()
+            .map(|model| (model, model.input_capabilities()))
+    }
+
+    pub(super) fn selected_name(&self) -> Option<&str> {
         self.selected_device()
             .map(|device| connected_device_name(&device.info.name))
             .or_else(|| self.selected_model().map(input_name))
@@ -251,12 +271,14 @@ impl Sidebar {
         })
     }
 
-    pub(in crate::ui) fn view<'a, M: Clone + 'a>(
+    pub(super) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
         active: Page,
         profiles: Element<'a, M>,
         on_message: impl Fn(Message) -> M + 'a,
+        navigate: impl Fn(Page) -> M,
+        open_repository: M,
     ) -> Element<'a, M> {
         let navigation = || {
             segmented::navigation(
@@ -280,7 +302,7 @@ impl Sidebar {
                         .spacing(8)
                         .align_y(alignment::Vertical::Center)
                         .into(),
-                        Message::Navigate(page),
+                        navigate(page),
                     )
                 }),
                 SIDEBAR_NAV_PADDING,
@@ -288,7 +310,7 @@ impl Sidebar {
             )
         };
 
-        let devices = control_layout::collapsible(
+        let devices: Element<'_, Message> = control_layout::collapsible(
             palette,
             message::message_device(),
             &self.device_section,
@@ -317,19 +339,18 @@ impl Sidebar {
                     .into()
                 }
             },
-        );
+        )
+        .into();
         let workspace = control_layout::collapsible(
             palette,
             message::ui_workspace(),
             &self.workspace_section,
-            Message::ToggleWorkspace,
+            on_message(Message::ToggleWorkspace),
             None,
             navigation,
         );
         let dimensions = iced_controls::style::Style::from(palette).dimensions;
-        let groups: Element<'_, Message> = column![devices, workspace]
-            .spacing(dimensions.list_spacing)
-            .into();
+        let groups = column![devices.map(on_message), workspace].spacing(dimensions.list_spacing);
 
         let brand_color = palette.text_bright;
         let source = tooltip(
@@ -339,7 +360,7 @@ impl Sidebar {
                 button::Tone::Text,
             )
             .padding(0)
-            .on_press(on_message(Message::OpenRepository)),
+            .on_press(open_repository),
             control_text::caption(palette, message::ui_github_source()),
             tooltip::Position::Bottom,
         )
@@ -383,10 +404,10 @@ impl Sidebar {
         .width(Fill)
         .height(dimensions.control_height)
         .padding(SIDEBAR_NAV_PADDING)
-        .on_press(on_message(Message::Navigate(Page::Setting)));
+        .on_press(navigate(Page::Setting));
         let content = control_layout::panel_scroll(
             palette,
-            column![groups.map(on_message), profiles].spacing(dimensions.list_spacing),
+            column![groups, profiles].spacing(dimensions.list_spacing),
             Padding::ZERO
                 .horizontal(dimensions.list_padding)
                 .bottom(dimensions.list_spacing),

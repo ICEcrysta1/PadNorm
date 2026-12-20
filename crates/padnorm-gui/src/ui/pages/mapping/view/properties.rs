@@ -60,18 +60,18 @@ use super::super::CurveEdit;
 use super::super::Message;
 use super::super::Page;
 use super::super::Selection;
-use super::icons::button_model;
-use super::icons::target_icon;
 use crate::assets::action;
+use crate::assets::keys::PluginButtonIcons;
 use crate::assets::keys::button_label;
+use crate::assets::keys::button_model;
+use crate::assets::keys::target_icon;
 use crate::assets::keys::touchpad_action_label;
-use crate::ui::app::localized_text;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
 use crate::ui::workspace::action_button;
+use crate::ui::workspace::localized_text;
 use crate::ui::workspace::plugin_form;
-use crate::ui::workspace::plugin_form::ButtonIcons;
 use crate::ui::workspace::property_row;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
@@ -134,7 +134,22 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'static>(
 
 const TRIGGER_OUTPUTS: [TriggerOutput; 2] = [TriggerOutput::Analog, TriggerOutput::Digital];
 
-pub(super) struct Editor<'a> {
+impl Page {
+    pub(super) fn properties<'a>(
+        &'a self,
+        palette: Palette,
+        locked: bool,
+        registry: &'a Registry,
+        icons: &'a PluginButtonIcons,
+    ) -> Element<'a, Message> {
+        if !self.selected.is_supported(self.capabilities) {
+            return control_layout::space().into();
+        }
+        view(self.into(), palette, locked, registry, icons)
+    }
+}
+
+struct Editor<'a> {
     device: &'static DeviceDefinition,
     output: OutputKind,
     capabilities: InputCapabilities,
@@ -158,12 +173,12 @@ impl<'a> From<&'a Page> for Editor<'a> {
     }
 }
 
-pub(super) fn view<'a>(
+fn view<'a>(
     editor: Editor<'a>,
     palette: Palette,
     locked: bool,
     registry: &'a Registry,
-    icons: &'a ButtonIcons,
+    icons: &'a PluginButtonIcons,
 ) -> Element<'a, Message> {
     let Editor {
         device,
@@ -276,7 +291,7 @@ pub(super) fn view<'a>(
                 .find(|manifest| manifest.guid == target.plugin)
                 .and_then(|manifest| manifest.default_language.as_deref());
             let ids: Vec<_> = fields.iter().map(|field| field.id.clone()).collect();
-            let form = plugin_form::view(
+            let form = plugin_form(
                 palette,
                 titles.then_some(label),
                 &fields,
@@ -318,7 +333,7 @@ fn touchpad_fields<'a>(
     editor: &Editor<'_>,
     region: TouchpadRegion,
     registry: &'a Registry,
-    icons: &'a ButtonIcons,
+    icons: &'a PluginButtonIcons,
 ) -> Column<'a, Message> {
     let mut content = Column::new().spacing(SECTION_SPACING).width(Fill);
     for action in TouchpadAction::ALL {
@@ -403,7 +418,7 @@ fn binding_fields<'a>(
     binding: ButtonBinding,
     source: PressSource,
     registry: &'a Registry,
-    icons: &'a ButtonIcons,
+    icons: &'a PluginButtonIcons,
 ) -> Element<'a, BindingEdit> {
     let device = editor.device;
     let output = editor.output;
@@ -471,7 +486,15 @@ fn binding_fields<'a>(
         layer,
         registry.button_targets().first().cloned(),
     );
-    let icon = move |target| target_icon(palette, &target, output, device, icons);
+    let icon = move |target| {
+        target_icon(
+            palette.mapping_icon_foreground,
+            &target,
+            output,
+            device,
+            icons,
+        )
+    };
     let target = match binding.target {
         Target::Gamepad { gamepad } => select::with_icon(
             palette,

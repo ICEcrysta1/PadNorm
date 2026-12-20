@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Revert & Reload" };
     (ui_save_apply) => { "Save & Apply" };
-    (ui_working) => { "Working…" };
     (ui_saving) => { "Saving…" };
     (ui_unreadable) => { "Cannot read" };
     (ui_local) => { "Local" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "Default" };
     (other_configuration_touchpad_split) => { "Split Touchpad into Halves" };
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
-    (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
     (settings_search) => { "Search settings" };
     (settings_title) => { "Settings" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "No additional controls registered" };
     (plugin_unreadable_capabilities) => { "Cannot read capabilities" };
     (plugin_integration_status) => { "Integration Status" };
-    (plugin_available_in_mapping) => { "Available in button mappings" };
+    (plugin_available_in_mapping) => { "Available in Controller Mapping" };
     (plugin_available_in_themes) => { "Choose a theme in Settings" };
     (plugin_identity_hint) => { "Settings use the GUID and control ID" };
     (plugin_disabled) => { "Disabled" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "Online plugins" };
-    (plugin_checking) => { "Checking…" };
-    (plugin_unchecked) => { "Not checked yet" };
+    (plugin_refreshing) => { "Refreshing…" };
     (plugin_online_empty) => { "No online plugins" };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
-    (settings_repository_warning) => { "Third-party plugins lack official review. Check source trust before installing. Repositories refresh with update checks" };
+    (settings_repository_warning) => { "Third-party plugins are not officially reviewed. Verify the source before installing. Refresh Online plugins to update repository indexes" };
     (settings_pending_apply) => { "Pending Save & Apply" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Only added third-party repositories can be toggled" };
     (err_repository_duplicate) => { "Duplicate repository URL: {}" };
     (err_repository_duplicate_guid) => { "Duplicate plugin GUID in repository: {}" };
-    (err_repository_manifest_mismatch) => { "Downloaded plugin GUID or version differs from the catalog. Check for updates again" };
+    (err_repository_manifest_mismatch) => { "The downloaded plugin GUID or version differs from the catalog. Refresh the online plugin list and try again" };
     (err_repository_missing_main) => { "Online plugins must declare main.lua in files" };
     (err_repository_invalid_url) => { "Invalid repository URL: {error}" };
     (err_repository_http) => { "Repository URL must use HTTP(S)" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "Cannot create button hit region" };
     (err_ui_outline_transform) => { "Invalid button outline transform" };
     (err_ui_outline_vector) => { "Button outline must be an SVG vector path" };
-    (err_ui_native_window) => { "Native title bar buttons require a compatible window handle" };
-    (err_ui_native_frame) => { "Native window frame setup failed ({error})" };
+    (err_ui_native_window) => { "Unsupported window handle" };
     (err_ui_layout_duplicate) => { "Duplicate control identity in built-in layout" };
     (err_ui_layout_unsupported) => { "Built-in layout declares a control unsupported by this model" };
     (err_ui_layout_outline) => { "Clickable physical control has no SVG outline" };

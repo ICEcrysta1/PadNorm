@@ -85,9 +85,7 @@ pub fn compact<'a, Message: 'a>(
     size: f32,
 ) -> Button<'a, Message> {
     let palette = palette.into();
-    raw(container(icon).center(size))
-        .padding(Padding::ZERO)
-        .style(move |_, status| compact_style(palette, size, status))
+    raw(container(icon).center(size)).style(move |_, status| compact_style(palette, size, status))
 }
 
 /// 需要松开确认的按钮在按住期间也保持悬浮高亮。
@@ -125,7 +123,6 @@ pub fn mapping<'a, Message: Clone + 'a>(
     let button = raw(icon)
         .width(size)
         .height(size)
-        .padding(Padding::ZERO)
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let mut style = style(

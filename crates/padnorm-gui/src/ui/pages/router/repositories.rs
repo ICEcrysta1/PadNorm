@@ -1,5 +1,7 @@
 //! 插件管理和设置共用的在线仓库刷新与预览校验。
 
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io;
 
 use iced_controls::graphics::decode_png;
@@ -17,7 +19,6 @@ use padnorm_message::message;
 use super::Message;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
-use crate::ui::pages::plugin;
 
 /// 两个页面共用的在线仓库目录及正在进行的刷新。
 #[derive(Clone)]
@@ -25,6 +26,7 @@ pub(super) struct OnlineCatalog {
     output: Output,
     sources: Sources,
     pub(super) catalog: repository::Catalog,
+    pub(super) logos: BTreeMap<repository::Release, image::Handle>,
     pub(super) refresh: Operation,
 }
 
@@ -34,6 +36,7 @@ impl OnlineCatalog {
             output,
             sources,
             catalog: repository::Catalog::default(),
+            logos: BTreeMap::new(),
             refresh: Operation::default(),
         }
     }
@@ -47,16 +50,17 @@ impl OnlineCatalog {
         self.catalog
             .indexes
             .retain(|index| index.source.enabled && active.contains(&index.source));
+        self.retain_logos();
         true
     }
 
-    pub(super) fn refresh(&mut self, cached_logos: &plugin::OnlineLogos) -> Task<Message> {
+    pub(super) fn refresh(&mut self) -> Task<Message> {
         self.refresh.run((), || {
             let sources = self.sources.clone();
             let request = sources.clone();
             let mut catalog = self.catalog.clone();
             let output = self.output.clone();
-            let cached_logos = cached_logos.clone();
+            let cached_logos = self.logos.clone();
             background_task(
                 Background::Detached,
                 move |publish| {
@@ -93,55 +97,69 @@ impl OnlineCatalog {
         })
     }
 
-    pub(super) fn apply(&mut self, sources: &Sources, update: Update) -> bool {
+    pub(super) fn apply(&mut self, sources: &Sources, update: Update) {
         if sources != &self.sources {
-            return false;
+            return;
         }
         self.catalog.update(update);
         let order = self.sources.list();
         self.catalog
             .indexes
             .sort_by_key(|index| order.iter().position(|source| source == &index.source));
-        true
+        self.retain_logos();
     }
 
-    pub(super) fn accepts_logo(
-        &self,
+    fn retain_logos(&mut self) {
+        let visible: BTreeSet<_> = self
+            .catalog
+            .indexes
+            .iter()
+            .filter(|index| index.source.enabled)
+            .flat_map(|index| &index.plugins)
+            .filter(|plugin| plugin.manifest().is_some())
+            .map(repository::Plugin::release)
+            .collect();
+        self.logos.retain(|release, _| visible.contains(release));
+    }
+
+    pub(super) fn apply_logo(
+        &mut self,
         sources: &Sources,
         source: &str,
-        release: &repository::Release,
-    ) -> bool {
-        sources == &self.sources
+        release: repository::Release,
+        logo: image::Handle,
+    ) {
+        if sources == &self.sources
             && self.catalog.indexes.iter().any(|index| {
                 index.source.enabled
                     && index.source.url == source
                     && index
                         .plugins
                         .iter()
-                        .any(|plugin| plugin.release() == release && plugin.manifest().is_some())
+                        .any(|plugin| plugin.release() == &release && plugin.manifest().is_some())
             })
+        {
+            self.logos.insert(release, logo);
+        }
     }
 
     pub(super) fn complete(
         &mut self,
         sources: Sources,
         result: Result<repository::Catalog, Text>,
-        cached_logos: &plugin::OnlineLogos,
-    ) -> (Task<Message>, bool) {
+    ) -> Task<Message> {
         self.refresh.finish();
         if sources != self.sources {
-            return (self.refresh(cached_logos), false);
+            return self.refresh();
         }
         match result {
             Ok(catalog) => {
                 self.catalog = catalog;
-                (Task::none(), true)
+                self.retain_logos();
             }
-            Err(error) => {
-                self.output.error(Category::Settings, error);
-                (Task::none(), false)
-            }
+            Err(error) => self.output.error(Category::Settings, error),
         }
+        Task::none()
     }
 }
 

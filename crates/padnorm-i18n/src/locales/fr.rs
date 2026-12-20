@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Annuler et recharger" };
     (ui_save_apply) => { "Enregistrer et appliquer" };
-    (ui_working) => { "Traitement en cours…" };
     (ui_saving) => { "Enregistrement…" };
     (ui_unreadable) => { "Illisible" };
     (ui_local) => { "Local" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "Par défaut" };
     (other_configuration_touchpad_split) => { "Diviser le pavé tactile en deux" };
     (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément" };
-    (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
     (settings_search) => { "Rechercher un réglage" };
     (settings_title) => { "Paramètres" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "Aucune commande supplémentaire enregistrée" };
     (plugin_unreadable_capabilities) => { "Déclaration des fonctions illisible" };
     (plugin_integration_status) => { "État de l'intégration" };
-    (plugin_available_in_mapping) => { "Disponible dans l'affectation des boutons" };
+    (plugin_available_in_mapping) => { "Disponible dans le mappage manette" };
     (plugin_available_in_themes) => { "Choisissez un thème dans les paramètres" };
     (plugin_identity_hint) => { "Paramètres gérés par GUID et ID de commande" };
     (plugin_disabled) => { "Désactivé" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "Plugins en ligne" };
-    (plugin_checking) => { "Recherche…" };
-    (plugin_unchecked) => { "Pas encore vérifié" };
+    (plugin_refreshing) => { "Actualisation…" };
     (plugin_online_empty) => { "Aucun plugin en ligne" };
     (plugin_install) => { "Installer le plugin" };
     (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "Dépôts en ligne" };
     (settings_add_repository) => { "Ajouter un dépôt tiers" };
     (settings_repository_address_hint) => { "URL d'index YAML ou de dépôt GitHub à saisir" };
-    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifier la fiabilité de la source avant installation. Dépôts rechargés à la recherche de mises à jour" };
+    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifiez la source avant installation. Actualiser les plugins en ligne recharge les index des dépôts" };
     (settings_pending_apply) => { "Enregistrement et application requis" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Seuls les dépôts tiers ajoutés peuvent être activés ou désactivés" };
     (err_repository_duplicate) => { "URL de dépôt en double : {}" };
     (err_repository_duplicate_guid) => { "GUID de plugin en double dans le dépôt : {}" };
-    (err_repository_manifest_mismatch) => { "Le GUID ou la version téléchargée diffère du catalogue. Recherchez à nouveau les mises à jour" };
+    (err_repository_manifest_mismatch) => { "Le GUID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
     (err_repository_missing_main) => { "Les plugins en ligne doivent déclarer main.lua dans files" };
     (err_repository_invalid_url) => { "URL de dépôt invalide : {error}" };
     (err_repository_http) => { "L'URL du dépôt doit utiliser HTTP(S)" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "Impossible de créer la zone de détection du bouton" };
     (err_ui_outline_transform) => { "Transformation du contour du bouton invalide" };
     (err_ui_outline_vector) => { "Le contour du bouton doit être un tracé vectoriel SVG" };
-    (err_ui_native_window) => { "Les boutons natifs de la barre de titre nécessitent un identifiant de fenêtre compatible" };
-    (err_ui_native_frame) => { "Échec de la configuration du cadre natif de la fenêtre ({error})" };
+    (err_ui_native_window) => { "Identifiant de fenêtre non pris en charge" };
     (err_ui_layout_duplicate) => { "Identifiant de commande en double dans la disposition intégrée" };
     (err_ui_layout_unsupported) => { "La disposition intégrée déclare une commande non prise en charge par ce modèle" };
     (err_ui_layout_outline) => { "Une commande physique cliquable n'a pas de contour SVG" };

@@ -63,7 +63,7 @@ fn sidebar_visibility_preserves_widths_and_page_history() {
     let size = Size::new(1384.0, 720.0);
     drop(window.update(Message::Layout(layout::Message::Resized(size)), ready));
     let widths = window.layout.saved();
-    let go = |page| Message::Sidebar(sidebar::Message::Navigate(page));
+    let go = Message::Navigate;
     drop(window.update(go(pages::Page::OtherConfig), ready));
     drop(window.update(go(pages::Page::OtherConfig), ready));
     drop(window.update(Message::ToggleSidebar, ready));
@@ -226,7 +226,7 @@ fn gui_debug_change_syncs_sidebar_and_pages_selection() {
     // 初始 debug 开启：侧栏预选首个型号预览，主页面同步选中。
     let preview = window.sidebar.selected_model();
     assert!(preview.is_some());
-    drop(window.pages.select(preview, None));
+    window.pages.select(window.sidebar.selected_input());
     assert_eq!(window.pages.selected(), preview.map(|model| model.id));
     assert_eq!(window.title(), "DualShock 4 - PadNorm");
 

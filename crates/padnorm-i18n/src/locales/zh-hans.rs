@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "恢复并重载" };
     (ui_save_apply) => { "保存并应用" };
-    (ui_working) => { "正在处理…" };
     (ui_saving) => { "正在保存…" };
     (ui_unreadable) => { "无法读取" };
     (ui_local) => { "本地" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "默认" };
     (other_configuration_touchpad_split) => { "左右分区" };
     (other_configuration_touchpad_split_hint) => { "分别映射触摸板的左右半边" };
-    (other_configuration_adaptive_triggers) => { "自适应扳机" };
     (plugin_title) => { "插件管理" };
     (settings_search) => { "搜索设置名称" };
     (settings_title) => { "设置" };
@@ -232,10 +230,10 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "未注册额外控件" };
     (plugin_unreadable_capabilities) => { "无法读取能力声明" };
     (plugin_integration_status) => { "接入状态" };
-    (plugin_available_in_mapping) => { "按钮映射中可选择" };
+    (plugin_available_in_mapping) => { "可在手柄映射中选择" };
     (plugin_available_in_themes) => { "可在设置中选择主题" };
     (plugin_identity_hint) => { "配置按 GUID 和控件 ID 读写" };
-    (plugin_disabled) => { "已停用" };
+    (plugin_disabled) => { "已禁用" };
     (plugin_running) => { "正在运行" };
     (plugin_starting) => { "正在启动…" };
     (plugin_waiting_gamepad) => { "已启用，等待手柄接管" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "在线插件" };
-    (plugin_checking) => { "正在检查…" };
-    (plugin_unchecked) => { "尚未检查" };
+    (plugin_refreshing) => { "正在刷新…" };
     (plugin_online_empty) => { "暂无在线插件" };
     (plugin_install) => { "安装插件" };
     (plugin_previous_count) => { "{} 个插件 · 上次结果" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "在线仓库" };
     (settings_add_repository) => { "添加第三方仓库" };
     (settings_repository_address_hint) => { "填写 YAML 索引地址或 GitHub 仓库链接" };
-    (settings_repository_warning) => { "第三方插件未经官方审核，安装前请确认来源可信；检查更新时同步拉取仓库" };
+    (settings_repository_warning) => { "第三方插件未经官方审核，安装前请确认来源可信。刷新在线插件列表时会同步仓库索引" };
     (settings_pending_apply) => { "待保存并应用" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "只能切换已添加的第三方仓库" };
     (err_repository_duplicate) => { "仓库地址重复：{}" };
     (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
-    (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请重新检查更新" };
+    (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
     (err_repository_missing_main) => { "在线插件必须在 files 中声明 main.lua" };
     (err_repository_invalid_url) => { "仓库地址无效：{error}" };
     (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "无法创建按钮命中区域" };
     (err_ui_outline_transform) => { "按钮轮廓变换无效" };
     (err_ui_outline_vector) => { "按钮轮廓必须是 SVG 矢量路径" };
-    (err_ui_native_window) => { "原生标题栏按钮需要兼容的窗口句柄" };
-    (err_ui_native_frame) => { "原生窗口边框设置失败（{error}）" };
+    (err_ui_native_window) => { "不支持当前窗口句柄" };
     (err_ui_layout_duplicate) => { "内置布局的控件身份重复" };
     (err_ui_layout_unsupported) => { "内置布局声明了型号不支持的控件" };
     (err_ui_layout_outline) => { "可点击的实体控件缺少 SVG 轮廓" };

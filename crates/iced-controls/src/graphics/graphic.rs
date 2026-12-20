@@ -7,13 +7,13 @@ use std::collections::HashMap;
 use std::io;
 use std::rc::Rc;
 
+use iced::ContentFit;
 use iced::Radians;
 use resvg::tiny_skia;
 use resvg::usvg;
 
 use crate::Element;
 use crate::interaction::mouse;
-use crate::layout::ContentFit;
 use crate::layout::Length;
 use crate::layout::Point;
 use crate::layout::Rectangle;
@@ -38,7 +38,8 @@ pub(super) const TEXTURE_SCALE: f32 = 2.0;
 pub fn operation_icon(data: &'static [u8], size: u32, color: impl Into<Option<Color>>) -> Graphic {
     let mut graphic = Graphic::square(embedded_svg(data), size);
     if let Some(color) = color.into() {
-        graphic.color(color).opacity(color.a)
+        graphic.tint = Tint::Fixed(color);
+        graphic.opacity(color.a)
     } else {
         graphic.tint = Tint::Text;
         graphic.inherit_opacity()
@@ -163,12 +164,10 @@ impl Arrow {
         let palette = palette.into();
         let dim = palette.dimensions;
         let (svg, size) = match self {
-            Self::Section => (palette.section_arrow?, dim.section_arrow_size as f32),
+            Self::Section => (palette.section_arrow?, dim.section_arrow_size),
             Self::Dropdown => (palette.dropdown_arrow?, dim.select_arrow_size),
         };
-        let mut icon = Graphic::new(embedded_svg(svg), Size::new(size, size))
-            .color(palette.secondary)
-            .opacity(palette.secondary.a);
+        let mut icon = operation_icon(svg, size, palette.secondary);
         icon.arrow_progress = Some(Rc::clone(progress));
         Some(icon)
     }
@@ -184,24 +183,15 @@ pub struct Graphic {
 }
 
 impl Graphic {
-    pub fn new(source: impl Into<Icon>, size: Size) -> Self {
+    pub fn square(source: impl Into<Icon>, size: u32) -> Self {
         Self {
             source: source.into(),
-            size,
+            size: Size::new(size as f32, size as f32),
             tint: Tint::Original,
             fit_svg_content: false,
             arrow_progress: None,
             opacity: Some(1.0),
         }
-    }
-
-    pub fn square(source: impl Into<Icon>, size: u32) -> Self {
-        Self::new(source, Size::new(size as f32, size as f32))
-    }
-
-    pub fn color(mut self, color: Color) -> Self {
-        self.tint = Tint::Fixed(color);
-        self
     }
 
     pub fn opacity(mut self, opacity: f32) -> Self {

@@ -4,7 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "破棄して再読み込み" };
     (ui_save_apply) => { "保存して適用" };
-    (ui_working) => { "処理しています…" };
     (ui_saving) => { "保存しています…" };
     (ui_unreadable) => { "読み取れません" };
     (ui_local) => { "ローカル" };
@@ -33,7 +32,6 @@ macro_rules! message {
     (other_configuration_default_output) => { "既定" };
     (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
     (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
-    (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
     (settings_search) => { "設定名を検索" };
     (settings_title) => { "設定" };
@@ -232,7 +230,7 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "追加のコントロールは登録されていません" };
     (plugin_unreadable_capabilities) => { "対応機能を読み取れません" };
     (plugin_integration_status) => { "連携状態" };
-    (plugin_available_in_mapping) => { "ボタンマッピングで選択可能" };
+    (plugin_available_in_mapping) => { "コントローラー割り当てで選択可能" };
     (plugin_available_in_themes) => { "設定でテーマを選択できます" };
     (plugin_identity_hint) => { "設定は GUID とコントロールID で管理" };
     (plugin_disabled) => { "無効" };
@@ -244,8 +242,7 @@ macro_rules! message {
 
     // 在线插件与仓库状态。
     (plugin_online_library) => { "オンラインプラグイン" };
-    (plugin_checking) => { "確認しています…" };
-    (plugin_unchecked) => { "未確認" };
+    (plugin_refreshing) => { "更新中…" };
     (plugin_online_empty) => { "オンラインプラグインはありません" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
@@ -275,7 +272,7 @@ macro_rules! message {
     (settings_online_repositories) => { "オンラインリポジトリ" };
     (settings_add_repository) => { "外部リポジトリを追加" };
     (settings_repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };
-    (settings_repository_warning) => { "外部プラグインは公式未審査。インストール前に提供元の信頼性を確認。更新確認時にリポジトリも取得" };
+    (settings_repository_warning) => { "外部プラグインは公式未審査です。インストール前に提供元を確認してください。オンラインプラグイン一覧の更新時にリポジトリの索引も取得します" };
     (settings_pending_apply) => { "保存と適用が必要" };
 
     // 键盘键名与媒体按键。
@@ -433,7 +430,7 @@ macro_rules! message {
     (err_repository_toggle) => { "追加済みの外部リポジトリのみ有効状態を変更できます" };
     (err_repository_duplicate) => { "リポジトリのURL が重複しています：{}" };
     (err_repository_duplicate_guid) => { "リポジトリ内でプラグインの GUID が重複しています：{}" };
-    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンが一覧と異なります。更新を再確認してください" };
+    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンがカタログと異なります。オンラインプラグイン一覧を更新して再試行してください" };
     (err_repository_missing_main) => { "オンラインプラグインは files に main.lua を宣言してください" };
     (err_repository_invalid_url) => { "リポジトリのURL が無効です：{error}" };
     (err_repository_http) => { "リポジトリのURL は HTTP(S) にしてください" };
@@ -506,8 +503,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "ボタンの当たり判定領域を作成できません" };
     (err_ui_outline_transform) => { "ボタンの輪郭の変換が無効です" };
     (err_ui_outline_vector) => { "ボタンの輪郭は SVG ベクターパスにしてください" };
-    (err_ui_native_window) => { "ネイティブのタイトルバーボタンには対応するウィンドウハンドルが必要です" };
-    (err_ui_native_frame) => { "ネイティブのウィンドウ枠を設定できませんでした（{error}）" };
+    (err_ui_native_window) => { "このウィンドウハンドルはサポートされていません" };
     (err_ui_layout_duplicate) => { "内蔵レイアウトのコントロール識別子が重複しています" };
     (err_ui_layout_unsupported) => { "内蔵レイアウトにこのモデルが対応していないコントロールがあります" };
     (err_ui_layout_outline) => { "クリック可能な実機コントロールに SVG 輪郭がありません" };

@@ -5,7 +5,6 @@ use iced_controls::layout::container;
 use iced_controls::select;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
-use padnorm_core::plugins::Registry;
 use padnorm_core::settings::Language;
 use padnorm_i18n::message;
 
@@ -15,6 +14,7 @@ use super::layout::matches;
 use super::layout::rows;
 use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
+use crate::ui::workspace::localized_text;
 use crate::ui::workspace::setting_row;
 
 #[derive(Clone, PartialEq)]
@@ -23,16 +23,9 @@ struct ThemeChoice {
     name: String,
 }
 
-impl std::fmt::Display for ThemeChoice {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.name)
-    }
-}
-
 pub(super) fn view<'a>(
     palette: Palette,
     page: &'a Page,
-    registry: &Registry,
     query: &str,
 ) -> Option<Element<'a, Message>> {
     let mut items = Vec::new();
@@ -61,18 +54,13 @@ pub(super) fn view<'a>(
             selection: None,
             name: message::settings_default_theme().to_owned(),
         }];
-        themes.extend(registry.themes().map(|(manifest, item)| {
-            ThemeChoice {
-                selection: Some(PluginItemRef {
-                    plugin: manifest.guid.clone(),
-                    id: item.id.clone(),
-                }),
-                name: crate::ui::app::localized_text(
-                    &item.name,
-                    manifest.default_language.as_deref(),
-                )
-                .to_owned(),
-            }
+        let available = page.registry.iter().flat_map(|registry| registry.themes());
+        themes.extend(available.map(|(manifest, item)| ThemeChoice {
+            selection: Some(PluginItemRef {
+                plugin: manifest.guid.clone(),
+                id: item.id.clone(),
+            }),
+            name: localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
         }));
         // 默认主题固定在首位，其余主题按当前显示名称排序，忽略大小写。
         themes[1..].sort_by_cached_key(|theme| theme.name.to_lowercase());
@@ -85,7 +73,7 @@ pub(super) fn view<'a>(
             &themes,
             selected_theme,
             Some(|theme: ThemeChoice| Message::Theme(theme.selection)),
-            ToString::to_string,
+            |theme| theme.name.clone(),
         );
         items.push(setting_row(
             palette,

@@ -27,24 +27,28 @@ pub(in crate::ui) enum SortOrder {
     Recent,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Selection {
+    Directory(PathBuf),
+    Online { source: String, guid: String },
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::ui) enum Message {
-    Select(PathBuf),
+    Select(Selection),
     Filter(Filter),
     Sort(SortOrder),
-    Toggle(String, bool),
-    Install,
-    RefreshOnline,
+    SetEnabled(String, bool),
+    InstallLocal,
+    InstallOnline(Box<repository::Plugin>),
     Uninstall(PathBuf),
     Search(String),
     ToggleGroup(PluginSource),
-    SelectOnline(String, String),
-    Download(Box<repository::Plugin>),
     Finished,
     LocalIcons(Arc<Registry>, Result<Box<LocalIcons>, Text>),
     Configure(PathBuf, usize, ConfigControl),
     Undo,
     Redo,
-    Reload,
+    DiscardChanges,
     Save,
 }
