@@ -229,7 +229,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         &[10_u8, 20, 30],
         Some(20),
         Some(std::convert::identity),
-        button::raw(space().width(100).height(30)).padding(Padding::ZERO),
+        |_| button::raw(space().width(100).height(30)).padding(Padding::ZERO),
         |option| {
             builds.set(builds.get() + 1);
             (

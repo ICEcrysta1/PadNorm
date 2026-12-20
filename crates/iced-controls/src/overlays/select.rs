@@ -39,9 +39,9 @@ use super::anchored::Anchored;
 use super::anchored::Content;
 use super::scrollbar::Scrollbar;
 use crate::button;
+use crate::graphics::Arrow;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
-use crate::graphics::embedded_svg;
 use crate::layout::space;
 use crate::style::Style;
 
@@ -98,16 +98,6 @@ where
     Message: Clone + 'a,
 {
     let dim = palette.dimensions;
-    let arrow = palette
-        .dropdown_arrow
-        .filter(|_| on_select.is_some() && !options.is_empty())
-        .map(|svg| {
-            Graphic::new(
-                embedded_svg(svg),
-                Size::new(dim.select_arrow_size, dim.select_arrow_size),
-            )
-            .color(palette.text)
-        });
     let leading = move |value| {
         icon(value).map(|image| Graphic::square(image, dim.select_icon_size).fit_svg_content())
     };
@@ -117,48 +107,48 @@ where
             .color_maybe(None::<Color>)
             .width(Fill)
     };
-    let header = button::raw(
-        row![
-            selected.clone().and_then(&leading),
-            content(selected.as_ref().map(&label).unwrap_or_default()),
-            arrow,
-        ]
-        .spacing(dim.select_spacing)
-        .height(Fill)
-        .align_y(iced::Center),
-    )
-    .width(Fill)
-    .height(dim.control_height)
-    .padding(dim.select_padding)
-    .clip(true)
-    .style(move |_, status| {
-        let disabled = status == button::Status::Disabled;
-        button::Style {
-            background: Some(
-                if disabled {
-                    palette.background
+    let image = selected.clone().and_then(&leading);
+    let value = content(selected.as_ref().map(&label).unwrap_or_default());
+    let header = move |arrow: Option<Graphic>| {
+        button::raw(
+            row![image, value, arrow]
+                .spacing(dim.select_spacing)
+                .height(Fill)
+                .align_y(iced::Center),
+        )
+        .width(Fill)
+        .height(dim.control_height)
+        .padding(dim.select_padding)
+        .clip(true)
+        .style(move |_, status| {
+            let disabled = status == button::Status::Disabled;
+            button::Style {
+                background: Some(
+                    if disabled {
+                        palette.background
+                    } else {
+                        palette.control
+                    }
+                    .into(),
+                ),
+                text_color: if disabled {
+                    palette.text
                 } else {
-                    palette.control
-                }
-                .into(),
-            ),
-            text_color: if disabled {
-                palette.text
-            } else {
-                palette.text_bright
-            },
-            border: Border {
-                color: if status == button::Status::Hovered {
-                    palette.outline
-                } else {
-                    palette.control_outline
+                    palette.text_bright
                 },
-                width: dim.outline_width,
-                radius: palette.radius,
-            },
-            ..button::Style::default()
-        }
-    });
+                border: Border {
+                    color: if status == button::Status::Hovered {
+                        palette.outline
+                    } else {
+                        palette.control_outline
+                    },
+                    width: dim.outline_width,
+                    radius: palette.radius,
+                },
+                ..button::Style::default()
+            }
+        })
+    };
     let row = move |option: &T| {
         let label = label(option);
         let row = button::raw(
@@ -336,7 +326,7 @@ fn dropdown<'a, T, Message>(
     options: &[T],
     selected: Option<T>,
     on_select: Option<impl Fn(T) -> Message + 'a>,
-    header: Button<'a, ()>,
+    header: impl FnOnce(Option<Graphic>) -> Button<'a, ()>,
     row: impl Fn(&T) -> (String, Button<'a, Message>) + 'a,
 ) -> Element<'a, Message>
 where
@@ -344,6 +334,12 @@ where
     Message: Clone + 'a,
 {
     let enabled = on_select.is_some() && !options.is_empty();
+    let arrow_progress = Rc::new(Cell::new(0.0));
+    let header = header(if enabled {
+        Arrow::Dropdown.view(palette, &arrow_progress)
+    } else {
+        None
+    });
     let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
     let menu_options = Rc::clone(&options);
     let menu_selection = selected.clone();
@@ -416,6 +412,7 @@ where
     );
     Element::new(
         dropdown
+            .arrow_progress(arrow_progress)
             // 只有组合键滚轮切换选项，普通滚轮仍交给外层列表。
             .on_shortcut(move |event, modifiers, bounds, cursor, shell| {
                 if let Event::Mouse(mouse::Event::WheelScrolled {

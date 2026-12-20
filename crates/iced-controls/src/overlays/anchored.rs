@@ -1,5 +1,8 @@
 //! 锚定弹层的公共状态、事件委托与鼠标隔离；调用方提供内容、定位和自身快捷操作。
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use iced::Animation;
 use iced::Element;
 use iced::Event;
@@ -105,6 +108,7 @@ impl State {
 
 pub(super) struct Anchored<'a, Message> {
     trigger: Element<'a, ()>,
+    arrow_progress: Option<Rc<Cell<f32>>>,
     content: Option<Content<'a, Message>>,
     build_content: Box<ContentBuilder<'a, Message>>,
     transition: Transition,
@@ -129,6 +133,7 @@ impl<'a, Message> Anchored<'a, Message> {
     ) -> Self {
         Self {
             trigger: trigger.on_press_maybe(enabled.then_some(())).into(),
+            arrow_progress: None,
             content: None,
             build_content: Box::new(content),
             transition,
@@ -136,6 +141,11 @@ impl<'a, Message> Anchored<'a, Message> {
             on_shortcut: None,
             enabled,
         }
+    }
+
+    pub(super) fn arrow_progress(mut self, progress: Rc<Cell<f32>>) -> Self {
+        self.arrow_progress = Some(progress);
+        self
     }
 
     pub(super) fn on_shortcut(
@@ -199,6 +209,19 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        let opacity = tree.state.downcast_ref::<State>().opacity;
+        let dropdown = self
+            .content
+            .as_ref()
+            .and_then(|content| content.dropdown.as_ref());
+        // 方向取自本帧的弹层布局，收起到零时两个方向都回到朝右。
+        if let Some(progress) = &self.arrow_progress {
+            progress.set(if dropdown.is_some_and(|menu| !menu.down) {
+                -opacity
+            } else {
+                opacity
+            });
+        }
         let draw = |renderer: &mut Renderer| {
             self.trigger.as_widget().draw(
                 &tree.children[0],
@@ -210,11 +233,8 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
                 viewport,
             );
         };
-        if let Some(dropdown) = self
-            .content
-            .as_ref()
-            .and_then(|content| content.dropdown.as_ref())
-            && tree.state.downcast_ref::<State>().opacity > 0.0
+        if let Some(dropdown) = dropdown
+            && opacity > 0.0
             && let Some(clip) = layout.bounds().intersection(viewport)
         {
             dropdown.draw_join(renderer, layout.bounds(), clip);
@@ -331,6 +351,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             tree.diff(&content.element);
             content
         });
+        // 复用缓存的选项时，在首次命中测试之前恢复当前帧的展开进度。
+        if let Some(dropdown) = &content.dropdown {
+            dropdown.opacity.set(state.opacity);
+        }
         Some(overlay::Element::new(Box::new(Panel {
             content: &mut content.element,
             build_content: self.build_content.as_ref(),

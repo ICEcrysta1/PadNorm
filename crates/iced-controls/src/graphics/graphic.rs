@@ -28,6 +28,7 @@ use crate::render::svg_renderer as svg;
 use crate::render::widget::Tree;
 use crate::render::widget::tree;
 use crate::style::Color;
+use crate::style::Style;
 use crate::style::Theme;
 
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
@@ -150,12 +151,35 @@ enum Tint {
     Text,
 }
 
+/// 箭头随展开进度旋转，0 朝右，正向展开到 1 朝下，反向展开到 -1 朝上。
+#[derive(Clone, Copy)]
+pub enum Arrow {
+    Section,
+    Dropdown,
+}
+
+impl Arrow {
+    pub fn view(self, palette: impl Into<Style>, progress: &Rc<Cell<f32>>) -> Option<Graphic> {
+        let palette = palette.into();
+        let dim = palette.dimensions;
+        let (svg, size) = match self {
+            Self::Section => (palette.section_arrow?, dim.section_arrow_size as f32),
+            Self::Dropdown => (palette.dropdown_arrow?, dim.select_arrow_size),
+        };
+        let mut icon = Graphic::new(embedded_svg(svg), Size::new(size, size))
+            .color(palette.text)
+            .opacity(palette.text.a);
+        icon.arrow_progress = Some(Rc::clone(progress));
+        Some(icon)
+    }
+}
+
 pub struct Graphic {
     source: Icon,
     size: Size,
     tint: Tint,
     fit_svg_content: bool,
-    aligned_rotation: Option<Rc<Cell<Radians>>>,
+    arrow_progress: Option<Rc<Cell<f32>>>,
     opacity: Option<f32>,
 }
 
@@ -166,7 +190,7 @@ impl Graphic {
             size,
             tint: Tint::Original,
             fit_svg_content: false,
-            aligned_rotation: None,
+            arrow_progress: None,
             opacity: Some(1.0),
         }
     }
@@ -177,12 +201,6 @@ impl Graphic {
 
     pub fn color(mut self, color: Color) -> Self {
         self.tint = Tint::Fixed(color);
-        self
-    }
-
-    /// 只对齐旋转框的起点，保持图标尺寸，避免奇数宽高在半像素处丢掉一行。
-    pub(crate) fn aligned_rotation(mut self, rotation: Rc<Cell<Radians>>) -> Self {
-        self.aligned_rotation = Some(rotation);
         self
     }
 
@@ -368,10 +386,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
         use crate::render::image::Renderer as _;
 
         let mut bounds = layout.bounds();
-        if self.aligned_rotation.is_some() {
+        // 只对齐旋转框的起点，避免奇数宽高的小箭头在半像素处丢掉一行。
+        let rotation = if let Some(progress) = &self.arrow_progress {
             bounds.x = bounds.x.round();
             bounds.y = bounds.y.round();
-        }
+            Radians((progress.get() - 1.0) * std::f32::consts::FRAC_PI_2)
+        } else {
+            Radians(0.0)
+        };
         if !bounds.intersects(viewport) {
             return;
         }
@@ -382,10 +404,6 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
                 bounds.center_x() - size.width / 2.0,
                 bounds.center_y() - size.height / 2.0,
             );
-            let rotation = self
-                .aligned_rotation
-                .as_ref()
-                .map_or(Radians(0.0), |angle| angle.get());
             renderer.draw_image(
                 image::Image::new(handle)
                     .rotation(rotation)

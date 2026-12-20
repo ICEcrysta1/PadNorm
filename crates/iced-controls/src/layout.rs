@@ -55,6 +55,7 @@ pub use iced::widget::space;
 pub use iced::widget::stack;
 use iced::window;
 
+use crate::graphics::Arrow;
 use crate::style::Style;
 use crate::style::Transition;
 use crate::text::label;
@@ -138,16 +139,12 @@ pub fn collapsible<'a, Message: Clone + 'a>(
         state.progress.set(f32::from(expanded));
         state.animation.replace(Animation::new(expanded));
     }
-    let angle = Rc::new(Cell::new(Radians(0.0)));
-    let arrow = palette.section_arrow.map(|svg| {
-        crate::graphics::operation_icon(svg, dim.section_arrow_size, palette.text)
-            .aligned_rotation(Rc::clone(&angle))
-    });
+    let arrow_progress = Rc::new(Cell::new(1.0));
     let heading = crate::button::view(
         palette,
         row![
             label(palette, title.clone()).color_maybe(None::<Color>),
-            arrow
+            Arrow::Section.view(palette, &arrow_progress)
         ]
         .height(Fill)
         .spacing(dim.section_arrow_spacing)
@@ -168,7 +165,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
     let body = Element::new(SectionBody {
         title,
         expansion,
-        angle,
+        arrow_progress,
         spacing: dim.section_spacing,
         fade: ScrollFade {
             background: palette.background,
@@ -183,7 +180,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
 struct SectionBody<'a, Message> {
     title: Cow<'a, str>,
     expansion: Option<&'a Expansion>,
-    angle: Rc<Cell<Radians>>,
+    arrow_progress: Rc<Cell<f32>>,
     spacing: f32,
     fade: ScrollFade,
     transition: Transition,
@@ -239,8 +236,7 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
         limits: &layout::Limits,
     ) -> layout::Node {
         let progress = self.progress();
-        self.angle
-            .set(Radians((progress - 1.0) * std::f32::consts::FRAC_PI_2));
+        self.arrow_progress.set(progress);
         // 展开首帧便挂载内容，允许同一操作为新增配置的名称输入框设置焦点。
         if !self.expanded() && progress == 0.0 {
             self.content = None;
