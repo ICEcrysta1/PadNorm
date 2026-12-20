@@ -141,6 +141,35 @@ fn explicit_output_roundtrips_for_each_input_without_discarding_targets() {
 }
 
 #[test]
+fn digital_output_applies_thresholds_to_all_layers_without_changing_the_profile() {
+    let mut profile = Profile::default();
+    profile.layers[0]
+        .edit_axis(Axis::LeftTrigger)
+        .trigger_mut()
+        .actuation = Some(35.0);
+    let digital = profile.for_output(OutputKind::NintendoSwitch2Pro);
+    for (index, layer) in digital.layers.iter().enumerate() {
+        let expected = if index == 0 { 35.0 } else { 12.0 };
+        assert_eq!(
+            layer.axis(Axis::LeftTrigger).trigger().actuation,
+            Some(expected)
+        );
+        assert_eq!(
+            layer.axis(Axis::RightTrigger).trigger().actuation,
+            Some(12.0)
+        );
+    }
+    assert_eq!(
+        profile.layers[0]
+            .axis(Axis::RightTrigger)
+            .trigger()
+            .actuation,
+        None
+    );
+    assert_eq!(profile.for_output(OutputKind::DualSense), profile);
+}
+
+#[test]
 fn default_profile_serializes_complete_layers_without_device() {
     let profile = Profile::default();
     let yaml = profile.to_yaml().unwrap();

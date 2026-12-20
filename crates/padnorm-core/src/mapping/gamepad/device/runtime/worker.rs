@@ -209,7 +209,7 @@ impl Runtime {
         let kind = profile.output_kind(current.model);
         let previous = current.device.output_kind();
         if previous == Some(kind) {
-            current.mapping.replace_if_changed(profile.clone());
+            current.mapping.replace_if_changed(profile.for_output(kind));
             return;
         }
 
@@ -221,7 +221,7 @@ impl Runtime {
             if let Some(error) = failed {
                 self.status.output.error(Category::Mapping, to_text(&error));
             } else {
-                current.mapping.replace_if_changed(profile.clone());
+                current.mapping.replace_if_changed(profile.for_output(kind));
             }
             current.mapping.set_input_capabilities(capabilities);
             current.forward(Some(sample)).map(drop)
@@ -381,7 +381,7 @@ impl Runtime {
             let mut active = Active::new(
                 &device,
                 session,
-                profile.clone(),
+                profile.for_output(kind),
                 self.plugin_registry.clone(),
                 self.wake.clone(),
             );

@@ -26,7 +26,12 @@ fn ratio_edits_preserve_percent_steps_and_manual_fractions() {
         assert_eq!(config_value(ratio, field.scale as f32), step as f32);
     }
     assert_eq!(config_value(0.12625, field.scale as f32), 12.625);
-    assert_eq!((field.display)(12.0 / field.scale).text, "0.12");
+    let trigger = TriggerConfig {
+        output_mode: TriggerOutput::Digital,
+        ..Default::default()
+    };
+    let value = (field.parameter.value)(&trigger).unwrap();
+    assert_eq!((field.display)(value / field.scale).text, "0.12");
 }
 
 #[test]

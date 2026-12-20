@@ -126,8 +126,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "把方形範圍修正為圓形" };
     (mapping_trigger_preview_hint) => { "預覽顯示從釋放到逐步壓下時的輸出" };
     (mapping_trigger_advanced) => { "扳機進階" };
-    (mapping_default_actuation) => { "使用預設觸發行程" };
-    (mapping_native_actuation_hint) => { "原始行程超過 {}/{} 時按下，關閉後可自訂" };
     (mapping_quick_trigger) => { "快速觸發" };
     (mapping_quick_trigger_hint) => { "回鬆即釋放，再壓下即觸發" };
     (mapping_curve_linear) => { "線性" };

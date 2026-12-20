@@ -43,7 +43,6 @@ pub(in crate::ui) enum Message {
     TriggerPlugin(Option<padnorm_core::plugins::TriggerTarget>),
     PluginConfig(usize, PluginSlot, PluginItemRef, String, ConfigValue),
     TriggerOutput(TriggerOutput),
-    DefaultActuation(bool),
     QuickTrigger(bool),
     ResetSelected,
     Discard,

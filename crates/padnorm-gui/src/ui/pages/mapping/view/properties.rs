@@ -41,7 +41,6 @@ use padnorm_core::mapping::gamepad::CURVE_POINT_COUNT;
 use padnorm_core::mapping::gamepad::CURVE_STRENGTH;
 use padnorm_core::mapping::gamepad::CurveParameters;
 use padnorm_core::mapping::gamepad::PressSource;
-use padnorm_core::mapping::gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -668,7 +667,7 @@ fn trigger_fields<'a>(
     output: OutputKind,
     registry: &'a Registry,
 ) -> Column<'a, Message> {
-    // 仅在预览中使用设备能表示的扳机模式，切换回模拟设备时保留原配置。
+    // 按输出设备显示扳机参数和预览，切回支持模拟扳机的设备时保留原模式。
     let digital_only = !output.has_analog_triggers();
     let digital_config;
     let config = if digital_only && config.output_mode != TriggerOutput::Digital {
@@ -757,13 +756,6 @@ fn trigger_fields<'a>(
         .into(),
         column![
             body(palette, message::mapping_trigger_advanced()).color(palette.text),
-            toggle_row(
-                palette,
-                message::mapping_default_actuation(),
-                message::mapping_native_actuation_hint(&DEFAULT_TRIGGER_THRESHOLD, &u8::MAX),
-                config.actuation.is_none(),
-                Message::DefaultActuation(config.actuation.is_some()),
-            ),
             toggle_row(
                 palette,
                 message::mapping_quick_trigger(),

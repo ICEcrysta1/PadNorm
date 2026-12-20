@@ -6,7 +6,6 @@ pub(in crate::mapping::gamepad) use padnorm_gamepad::AxisTable;
 use padnorm_gamepad::Quantization;
 use padnorm_gamepad::StickBoundary;
 use padnorm_gamepad::StickOutput;
-use padnorm_gamepad::models::DEFAULT_TRIGGER_THRESHOLD;
 use padnorm_message::Text;
 use padnorm_message::ToText;
 use padnorm_message::message;
@@ -556,7 +555,7 @@ pub struct TriggerConfig {
     pub curve: Curve,
     #[serde(skip_serializing_if = "CurveParameters::is_default")]
     pub curve_parameters: CurveParameters,
-    /// 校准死区与曲线后的触发行程百分比；null 保留实体报告的按下位。
+    /// 死区和曲线处理后的触发行程百分比。未设置时，数字扳机用默认阈值，模拟扳机保留实体按下位。
     pub actuation: Option<f64>,
     pub quick_trigger: bool,
     pub output_mode: TriggerOutput,
@@ -578,6 +577,8 @@ impl Default for TriggerConfig {
 }
 
 impl TriggerConfig {
+    pub(crate) const DEFAULT_ACTUATION: f64 = 12.0;
+
     pub const INNER_DEADZONE: NumberParameter<Self> = NumberParameter {
         value: |config| Some(config.inner_deadzone),
         range: |_| 0.0..=100.0,
@@ -595,10 +596,14 @@ impl TriggerConfig {
     };
 
     pub const ACTUATION: NumberParameter<Self> = NumberParameter {
-        value: |config| config.actuation,
+        value: |config| (config.output_mode == TriggerOutput::Digital).then(|| config.actuation()),
         range: |_| 0.0..=100.0,
         write: |config, value| config.actuation = Some(value),
     };
+
+    fn actuation(&self) -> f64 {
+        self.actuation.unwrap_or(Self::DEFAULT_ACTUATION)
+    }
 
     fn validate(&self) -> io::Result<()> {
         validate_deadzones(self.inner_deadzone, self.outer_deadzone)?;
@@ -621,7 +626,7 @@ impl TriggerConfig {
         )
     }
 
-    /// 数字预览按完整行程依次采样，与 SDL 实体输入共用按下阈值。
+    /// 数字预览按完整行程依次采样，复用实际映射的阈值和快速触发逻辑。
     pub fn response_curve(&self) -> Vec<[f64; 2]> {
         if self.output_mode == TriggerOutput::Analog {
             return sample_response(|strength| self.response_at(strength));
@@ -629,8 +634,7 @@ impl TriggerConfig {
         let mut state = TriggerState::default();
         (0..=u8::MAX)
             .map(|value| {
-                let (output, _) =
-                    state.process(self, f64::from(value), value > DEFAULT_TRIGGER_THRESHOLD);
+                let (output, _) = state.process(self, f64::from(value), false);
                 [f64::from(value) / 255.0, f64::from(output) / 255.0]
             })
             .collect()
@@ -659,10 +663,13 @@ impl TriggerState {
         };
         let position = value / 255.0;
         let adjusted = config.response_at(position);
-        let activation = config.actuation.map_or(pressed, |threshold| {
-            adjusted > 0.0 && adjusted * 100.0 >= threshold
-        }) && (config.inner_deadzone == 0.0
-            || position * 100.0 > config.inner_deadzone);
+        let activation = match (config.output_mode, config.actuation) {
+            (TriggerOutput::Analog, None) => {
+                pressed
+                    && (config.inner_deadzone == 0.0 || position * 100.0 > config.inner_deadzone)
+            }
+            _ => adjusted > 0.0 && adjusted * 100.0 >= config.actuation(),
+        };
 
         if config.quick_trigger {
             // 首次达到触发行程后，回退即释放、再增加即按下；回到内死区重新计次。

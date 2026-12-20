@@ -126,8 +126,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "사각형 범위를 원형으로 보정" };
     (mapping_trigger_preview_hint) => { "놓인 상태에서 서서히 누를 때의 출력 미리 보기" };
     (mapping_trigger_advanced) => { "트리거 고급 설정" };
-    (mapping_default_actuation) => { "기본 작동 지점 사용" };
-    (mapping_native_actuation_hint) => { "원본 눌림 값 > {}/{}일 때 작동. 끄면 직접 설정 가능" };
     (mapping_quick_trigger) => { "래피드 트리거" };
     (mapping_quick_trigger_hint) => { "되돌리면 해제하고 다시 누르면 작동" };
     (mapping_curve_linear) => { "선형" };

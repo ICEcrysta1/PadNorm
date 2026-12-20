@@ -340,9 +340,6 @@ impl Page {
                     Message::TriggerNumber(parameter, value) => parameter.edit(trigger, value),
                     Message::TriggerOutput(value) => trigger.output_mode = value,
                     Message::TriggerPlugin(value) => trigger.plugin = value,
-                    Message::DefaultActuation(value) => {
-                        trigger.actuation = (!value).then_some(15.0)
-                    }
                     Message::QuickTrigger(value) => trigger.quick_trigger = value,
                     _ => {}
                 },

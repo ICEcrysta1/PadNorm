@@ -126,8 +126,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "Corriger la plage carrée en cercle" };
     (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement" };
     (mapping_trigger_advanced) => { "Gâchette · Avancé" };
-    (mapping_default_actuation) => { "Seuil d'activation par défaut" };
-    (mapping_native_actuation_hint) => { "Course brute > {}/{} : appui. Désactiver pour personnaliser" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (mapping_curve_linear) => { "Linéaire" };

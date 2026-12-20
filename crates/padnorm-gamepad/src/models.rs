@@ -99,7 +99,7 @@ impl InputCapabilities {
     }
 }
 
-/// 实体扳机的原始行程超过此值时视为按下，采样与曲线预览共用。
+/// 采样时，实体扳机的原始行程超过此值即置位。
 pub const DEFAULT_TRIGGER_THRESHOLD: u8 = 30;
 
 /// 运行时 USB 端点。键鼠可以和配置选定的虚拟手柄同时存在。

@@ -75,7 +75,7 @@ fn deadzone_edits_stop_at_boundaries_without_rewriting_valid_fractions() {
 }
 
 #[test]
-fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
+fn numeric_edits_preserve_sensitivity_precision_and_digital_actuation() {
     let sensitivity = StickConfig::SENSITIVITY;
     let mut stick = StickConfig {
         inner_deadzone: 12.5,
@@ -99,11 +99,13 @@ fn numeric_edits_preserve_sensitivity_precision_and_optional_actuation() {
     let actuation = TriggerConfig::ACTUATION;
     let mut trigger = TriggerConfig::default();
     assert_eq!((actuation.value)(&trigger), None);
+    trigger.output_mode = TriggerOutput::Digital;
+    assert_eq!((actuation.value)(&trigger), Some(12.0));
     actuation.edit(&mut trigger, 30.5);
-    assert_eq!(trigger.actuation, None);
-    trigger.actuation = Some(15.0);
-    actuation.edit(&mut trigger, 30.5);
-    assert_eq!(trigger.actuation, Some(30.5));
+    assert_eq!((actuation.value)(&trigger), Some(30.5));
+    trigger.output_mode = TriggerOutput::Analog;
+    assert_eq!((actuation.value)(&trigger), None);
+    // 纯数字输出显示数字模式，写回时仍保留原来的模拟模式。
     for (value, expected) in [(-1.0, 0.0), (101.0, 100.0), (12.625, 12.625)] {
         actuation.edit(&mut trigger, value);
         assert_eq!(trigger.actuation, Some(expected));
@@ -139,26 +141,31 @@ fn response_curve_includes_stick_sensitivity_and_saturation() {
 }
 
 #[test]
-fn response_curve_preserves_trigger_activation_source_and_processed_threshold() {
-    let native = TriggerConfig {
+fn digital_trigger_preview_and_mapping_use_processed_travel_even_at_default() {
+    let mut config = TriggerConfig {
         output_mode: TriggerOutput::Digital,
         ..TriggerConfig::default()
     };
     assert_eq!(TriggerConfig::default().response_curve().len(), 256);
-    let threshold = DEFAULT_TRIGGER_THRESHOLD;
-    let points = native.response_curve();
-    assert_eq!(points[usize::from(threshold)][1], 0.0);
-    assert_eq!(points[usize::from(threshold) + 1][1], 1.0);
+    let points = config.response_curve();
+    assert_eq!(points[30][1], 0.0);
+    assert_eq!(points[31][1], 1.0);
 
-    let custom = TriggerConfig {
-        inner_deadzone: 20.0,
-        outer_deadzone: 80.0,
-        curve: Curve::EaseIn,
-        actuation: Some(25.0),
-        quick_trigger: true,
-        ..native
-    };
-    let points = custom.response_curve();
+    config.inner_deadzone = 20.0;
+    config.outer_deadzone = 80.0;
+    config.curve = Curve::EaseIn;
+    let default = config.response_curve();
+    assert_eq!(default[104][1], 0.0);
+    assert_eq!(default[105][1], 1.0);
+    let mut state = TriggerState::default();
+    assert_eq!(state.process(&config, 104.0, true), (0, false));
+    assert_eq!(state.process(&config, 105.0, false), (255, true));
+    TriggerConfig::ACTUATION.edit(&mut config, 12.0);
+    assert_eq!(config.response_curve(), default);
+
+    config.quick_trigger = true;
+    TriggerConfig::ACTUATION.edit(&mut config, 25.0);
+    let points = config.response_curve();
     assert_eq!(points[127][1], 0.0);
     assert_eq!(points[128][1], 1.0);
     assert_eq!(points[255], [1.0, 1.0]);

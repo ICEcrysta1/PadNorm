@@ -109,7 +109,6 @@ macro_rules! catalog {
                 mapping_circular_hint,
                 mapping_trigger_preview_hint,
                 mapping_trigger_advanced,
-                mapping_default_actuation,
                 mapping_quick_trigger,
                 mapping_quick_trigger_hint,
                 mapping_curve_linear,
@@ -412,7 +411,6 @@ macro_rules! catalog {
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
                 err_mapping_curve_strength(minimum: Display, maximum: Display) => (minimum, maximum);
                 err_mapping_curve_points(minimum: Display, maximum: Display) => (minimum, maximum);
-                mapping_native_actuation_hint(threshold: Display, maximum: Display) => (threshold, maximum);
                 plugin_downloadable_count(count: Display) => (count = count);
                 plugin_sort_label(label: Display) => (label = label);
                 err_plugin_slider_pair(field: Display) => (field);
