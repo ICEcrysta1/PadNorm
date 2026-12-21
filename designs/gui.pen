@@ -464,7 +464,7 @@
                                 "byMuo": {
                                   "content": "配置"
                                 },
-                                "j1C3vB": {
+                                "j1C3vB/vZs0M": {
                                   "icon": "plus"
                                 }
                               }
@@ -3332,7 +3332,7 @@
                             "iKMsv": {
                               "content": "搜索插件 ID 或名称"
                             },
-                            "i056J": {
+                            "i056J/vZs0M": {
                               "icon": "funnel"
                             }
                           }
@@ -3374,15 +3374,11 @@
                                 "展开状态": "展开",
                                 "右侧图标": "有"
                               },
-                              "width": "fit_content",
                               "descendants": {
-                                "hb5I3": {
-                                  "width": "fit_content"
-                                },
                                 "byMuo": {
                                   "content": "已安装"
                                 },
-                                "j1C3vB": {
+                                "j1C3vB/vZs0M": {
                                   "icon": "hard-drive-download"
                                 }
                               }
@@ -3438,13 +3434,10 @@
                                 "右侧图标": "有"
                               },
                               "descendants": {
-                                "hb5I3": {
-                                  "width": "fit_content"
-                                },
                                 "byMuo": {
                                   "content": "在线插件"
                                 },
-                                "j1C3vB": {
+                                "j1C3vB/vZs0M": {
                                   "icon": "refresh-cw"
                                 }
                               }
@@ -5616,7 +5609,7 @@
                   "reusable": {
                     "状态": "未选中"
                   },
-                  "padding": 4,
+                  "padding": "$控件紧凑间距",
                   "justifyContent": "center",
                   "alignItems": "center",
                   "children": [
@@ -5643,7 +5636,7 @@
                   "reusable": {
                     "状态": "选中"
                   },
-                  "padding": 4,
+                  "padding": "$控件紧凑间距",
                   "justifyContent": "center",
                   "alignItems": "center",
                   "children": [
@@ -6229,6 +6222,7 @@
                   "id": "zh2rP",
                   "name": "搜索输入框 · 未聚焦",
                   "width": 264,
+                  "height": 32,
                   "stroke": "$控件描边",
                   "strokeWidth": 1,
                   "strokeAlignment": "inner",
@@ -6237,49 +6231,62 @@
                   "reusable": {
                     "焦点": "未聚焦"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "icon",
-                      "id": "W90dJ",
-                      "name": "文本搜索图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "text-search",
-                      "fill": "$次级颜色"
-                    },
-                    {
-                      "type": "text",
-                      "id": "iKMsv",
-                      "name": "占位文字",
-                      "fill": "$次级颜色",
-                      "fontFamily": "Noto Sans SC",
-                      "fontSize": "$控件字号",
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "带图标的输入框"
-                    },
-                    {
                       "type": "frame",
                       "id": "B9YJy",
-                      "name": "弹性间距",
+                      "name": "搜索内容",
                       "width": "fill_container",
                       "height": "fill_container",
-                      "layout": "none",
-                      "clip": true
+                      "gap": "$控件内容间距",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "W90dJ",
+                          "name": "文本搜索图标",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "text-search",
+                          "fill": "$次级颜色"
+                        },
+                        {
+                          "type": "text",
+                          "id": "iKMsv",
+                          "name": "占位文字",
+                          "width": "fill_container",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": "$控件字号",
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "带图标的输入框",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
                     },
                     {
-                      "type": "icon",
                       "id": "i056J",
-                      "name": "筛选调节图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "sliders-horizontal",
-                      "fill": "$次级颜色"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "筛选按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      },
+                      "descendants": {
+                        "vZs0M": {
+                          "icon": "sliders-horizontal"
+                        }
+                      }
                     }
                   ]
                 },
@@ -6288,6 +6295,7 @@
                   "id": "n7Si08",
                   "name": "搜索输入框 · 聚焦",
                   "width": 264,
+                  "height": 32,
                   "stroke": "$控件描边",
                   "strokeWidth": 1,
                   "strokeAlignment": "inner",
@@ -6296,49 +6304,62 @@
                   "reusable": {
                     "焦点": "聚焦"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "icon",
-                      "id": "g14ub",
-                      "name": "文本搜索图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "text-search",
-                      "fill": "$标题文字"
-                    },
-                    {
-                      "type": "text",
-                      "id": "W9kPR",
-                      "name": "占位文字",
-                      "fill": "$标题文字",
-                      "fontFamily": "Noto Sans SC",
-                      "fontSize": "$控件字号",
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "带图标的输入框"
-                    },
-                    {
                       "type": "frame",
                       "id": "EdlZO",
-                      "name": "弹性间距",
+                      "name": "搜索内容",
                       "width": "fill_container",
                       "height": "fill_container",
-                      "layout": "none",
-                      "clip": true
+                      "gap": "$控件内容间距",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "g14ub",
+                          "name": "文本搜索图标",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "text-search",
+                          "fill": "$标题文字"
+                        },
+                        {
+                          "type": "text",
+                          "id": "W9kPR",
+                          "name": "占位文字",
+                          "width": "fill_container",
+                          "fill": "$标题文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": "$控件字号",
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "带图标的输入框",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
                     },
                     {
-                      "type": "icon",
                       "id": "NYNED",
-                      "name": "筛选调节图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "sliders-horizontal",
-                      "fill": "$标题文字"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "筛选按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      },
+                      "descendants": {
+                        "vZs0M": {
+                          "icon": "sliders-horizontal"
+                        }
+                      }
                     }
                   ]
                 }
@@ -6725,47 +6746,62 @@
                   "id": "a34bti",
                   "name": "带右侧图标导航按钮 · 未选中",
                   "width": "fill_container",
+                  "height": 32,
                   "cornerRadius": "$控件圆角",
                   "reusable": {
                     "状态": "未选中",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "icon",
-                      "id": "dRMEv",
-                      "name": "导航图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "compass",
-                      "fill": "$次级颜色"
-                    },
-                    {
-                      "type": "text",
-                      "id": "m3tjdr",
-                      "name": "导航文字",
+                      "type": "frame",
+                      "id": "j8i76l",
+                      "name": "导航内容",
                       "width": "fill_container",
-                      "fill": "$次级颜色",
-                      "fontFamily": "Noto Sans SC",
-                      "fontSize": "$控件字号",
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "带右侧图标的导航按钮",
-                      "textGrowth": "fixed-width"
+                      "gap": "$控件内容间距",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dRMEv",
+                          "name": "导航图标",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "compass",
+                          "fill": "$次级颜色"
+                        },
+                        {
+                          "type": "text",
+                          "id": "m3tjdr",
+                          "name": "导航文字",
+                          "width": "fill_container",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": "$控件字号",
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "带右侧图标的导航按钮",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
                     },
                     {
-                      "type": "icon",
                       "id": "D7pbe",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$次级颜色"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      }
                     }
                   ]
                 },
@@ -6774,48 +6810,63 @@
                   "id": "jhDV0",
                   "name": "带右侧图标导航按钮 · 选中",
                   "width": "fill_container",
+                  "height": 32,
                   "fill": "$控件背景",
                   "cornerRadius": "$控件圆角",
                   "reusable": {
                     "状态": "选中",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "icon",
-                      "id": "GStxs",
-                      "name": "导航图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "compass",
-                      "fill": "$标题文字"
-                    },
-                    {
-                      "type": "text",
-                      "id": "Yuzcp",
-                      "name": "导航文字",
+                      "type": "frame",
+                      "id": "rQZZt",
+                      "name": "导航内容",
                       "width": "fill_container",
-                      "fill": "$标题文字",
-                      "fontFamily": "Noto Sans SC",
-                      "fontSize": "$控件字号",
-                      "fontWeight": "500",
-                      "lineHeight": 1,
-                      "content": "带右侧图标的导航按钮",
-                      "textGrowth": "fixed-width"
+                      "gap": "$控件内容间距",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "GStxs",
+                          "name": "导航图标",
+                          "width": 16,
+                          "height": 16,
+                          "library": "lucide",
+                          "icon": "compass",
+                          "fill": "$标题文字"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Yuzcp",
+                          "name": "导航文字",
+                          "width": "fill_container",
+                          "fill": "$标题文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": "$控件字号",
+                          "fontWeight": "500",
+                          "lineHeight": 1,
+                          "content": "带右侧图标的导航按钮",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
                     },
                     {
-                      "type": "icon",
                       "id": "z9lRJ",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$次级颜色"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      }
                     }
                   ]
                 }
@@ -6998,14 +7049,20 @@
                   "id": "xGycG",
                   "name": "带右侧图标分组折叠按钮 · 展开 · 未悬浮",
                   "width": "fill_container",
+                  "height": 32,
                   "cornerRadius": "$控件圆角",
                   "reusable": {
                     "悬浮状态": "未悬浮",
                     "展开状态": "展开",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -7036,14 +7093,13 @@
                       ]
                     },
                     {
-                      "type": "icon",
                       "id": "j1C3vB",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$次级颜色"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      }
                     }
                   ]
                 },
@@ -7052,6 +7108,7 @@
                   "id": "v2h6H",
                   "name": "带右侧图标分组折叠按钮 · 展开 · 悬浮",
                   "width": "fill_container",
+                  "height": 32,
                   "fill": "$控件背景",
                   "cornerRadius": "$控件圆角",
                   "reusable": {
@@ -7059,8 +7116,13 @@
                     "展开状态": "展开",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -7096,14 +7158,13 @@
                       ]
                     },
                     {
-                      "type": "icon",
                       "id": "LBwCg",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$标题文字"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "选中"
+                      }
                     }
                   ]
                 },
@@ -7112,14 +7173,20 @@
                   "id": "xG8HL",
                   "name": "带右侧图标分组折叠按钮 · 折叠 · 未悬浮",
                   "width": "fill_container",
+                  "height": 32,
                   "cornerRadius": "$控件圆角",
                   "reusable": {
                     "悬浮状态": "未悬浮",
                     "展开状态": "折叠",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -7151,14 +7218,13 @@
                       ]
                     },
                     {
-                      "type": "icon",
                       "id": "Oq66h",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$次级颜色"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "未选中"
+                      }
                     }
                   ]
                 },
@@ -7167,6 +7233,7 @@
                   "id": "d7lDP5",
                   "name": "带右侧图标分组折叠按钮 · 折叠 · 悬浮",
                   "width": "fill_container",
+                  "height": 32,
                   "fill": "$控件背景",
                   "cornerRadius": "$控件圆角",
                   "reusable": {
@@ -7174,8 +7241,13 @@
                     "展开状态": "折叠",
                     "右侧图标": "有"
                   },
-                  "gap": "$控件内容间距",
-                  "padding": "$控件内边距",
+                  "gap": "$控件紧凑间距",
+                  "padding": [
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件紧凑间距",
+                    "$控件内边距"
+                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -7212,14 +7284,13 @@
                       ]
                     },
                     {
-                      "type": "icon",
                       "id": "OoS4e",
-                      "name": "右侧操作图标",
-                      "width": 16,
-                      "height": 16,
-                      "library": "lucide",
-                      "icon": "ellipsis",
-                      "fill": "$标题文字"
+                      "type": "ref",
+                      "ref": "Q26ae2",
+                      "name": "右侧操作按钮",
+                      "variant": {
+                        "状态": "选中"
+                      }
                     }
                   ]
                 }
@@ -7525,7 +7596,7 @@
                   "gap": "$控件内容间距",
                   "padding": [
                     "$控件内边距",
-                    16,
+                    "$控件紧凑间距",
                     "$控件内边距",
                     "$控件内边距"
                   ],
@@ -7675,7 +7746,7 @@
                   "gap": "$控件内容间距",
                   "padding": [
                     "$控件内边距",
-                    16,
+                    "$控件紧凑间距",
                     "$控件内边距",
                     "$控件内边距"
                   ],
@@ -8628,6 +8699,10 @@
     "控件字号": {
       "type": "number",
       "value": 14
+    },
+    "控件紧凑间距": {
+      "type": "number",
+      "value": 4
     }
   },
   "fileToken": "3e390791-62ff-46d1-89b7-54fef55846d8"
