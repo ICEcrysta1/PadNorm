@@ -1268,7 +1268,12 @@
                           "id": "erS9e",
                           "name": "面包屑",
                           "gap": 8,
-                          "padding": 4,
+                          "padding": [
+                            4,
+                            4,
+                            4,
+                            8
+                          ],
                           "clip": true,
                           "children": [
                             {
@@ -1461,7 +1466,7 @@
                                   "id": "s8qWR3",
                                   "name": "分类",
                                   "width": "fill_container",
-                                  "padding": 12,
+                                  "padding": 16,
                                   "alignItems": "center",
                                   "clip": true,
                                   "children": [
@@ -5093,7 +5098,12 @@
                   "id": "W1wEA",
                   "name": "面包屑",
                   "gap": 8,
-                  "padding": 4,
+                  "padding": [
+                    4,
+                    4,
+                    4,
+                    8
+                  ],
                   "clip": true,
                   "children": [
                     {
@@ -5278,7 +5288,12 @@
                       "id": "Frubs",
                       "name": "分类",
                       "gap": 12,
-                      "padding": 12,
+                      "padding": [
+                        16,
+                        16,
+                        4,
+                        16
+                      ],
                       "alignItems": "center",
                       "clip": true,
                       "children": [
@@ -7039,7 +7054,12 @@
                   "id": "iDAPy",
                   "name": "面包屑",
                   "gap": 8,
-                  "padding": 4,
+                  "padding": [
+                    4,
+                    4,
+                    4,
+                    8
+                  ],
                   "clip": true,
                   "children": [
                     {
