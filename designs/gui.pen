@@ -47,7 +47,6 @@
                   "width": 24,
                   "height": 24,
                   "cornerRadius": 12,
-                  "gap": 10,
                   "padding": 4,
                   "justifyContent": "center",
                   "alignItems": "center",
@@ -72,7 +71,6 @@
                   "height": 24,
                   "fill": "$控件背景",
                   "cornerRadius": 12,
-                  "gap": 10,
                   "padding": 4,
                   "justifyContent": "center",
                   "alignItems": "center",
@@ -96,7 +94,6 @@
                   "width": 24,
                   "height": 24,
                   "cornerRadius": 12,
-                  "gap": 10,
                   "padding": 4,
                   "justifyContent": "center",
                   "alignItems": "center",
@@ -1019,7 +1016,7 @@
                               "name": "配置排序列表",
                               "width": "fill_container",
                               "layout": "vertical",
-                              "gap": 14,
+                              "gap": 4,
                               "children": [
                                 {
                                   "type": "frame",
@@ -1309,7 +1306,6 @@
                               "id": "P5d0hq",
                               "name": "撤销",
                               "cornerRadius": 12,
-                              "gap": 5,
                               "padding": 4,
                               "alignItems": "center",
                               "children": [
@@ -1338,7 +1334,6 @@
                               "id": "gujg5",
                               "name": "重做",
                               "cornerRadius": 12,
-                              "gap": 5,
                               "padding": 4,
                               "alignItems": "center",
                               "children": [
@@ -5136,7 +5131,7 @@
                       "id": "UolEm",
                       "name": "撤销",
                       "cornerRadius": 16,
-                      "gap": 5,
+                      "gap": 4,
                       "padding": 4,
                       "alignItems": "center",
                       "children": [
@@ -5165,7 +5160,7 @@
                       "id": "DOmiU",
                       "name": "重做",
                       "cornerRadius": 16,
-                      "gap": 5,
+                      "gap": 4,
                       "padding": 4,
                       "alignItems": "center",
                       "children": [
@@ -5291,7 +5286,7 @@
                           "type": "frame",
                           "id": "h8diju",
                           "name": "搜索插件",
-                          "width": 270,
+                          "width": 264,
                           "stroke": "$控件描边",
                           "strokeWidth": 1,
                           "strokeAlignment": "inner",
@@ -5805,7 +5800,7 @@
                                   "type": "frame",
                                   "id": "ui0m1",
                                   "name": "插件名称和已安装版本",
-                                  "gap": 10,
+                                  "gap": 8,
                                   "alignItems": "center",
                                   "children": [
                                     {
@@ -7119,7 +7114,6 @@
                       "id": "UiBsH",
                       "name": "撤销",
                       "cornerRadius": 16,
-                      "gap": 5,
                       "padding": 4,
                       "alignItems": "center",
                       "children": [
@@ -7148,7 +7142,6 @@
                       "id": "GrGXL",
                       "name": "重做",
                       "cornerRadius": 16,
-                      "gap": 5,
                       "padding": 4,
                       "alignItems": "center",
                       "children": [
