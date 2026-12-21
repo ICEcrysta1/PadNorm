@@ -1388,13 +1388,13 @@
                                   "height": 16,
                                   "library": "lucide",
                                   "icon": "rotate-ccw",
-                                  "fill": "$正文文字"
+                                  "fill": "$次级颜色"
                                 },
                                 {
                                   "type": "text",
                                   "id": "D9Adv",
                                   "name": "恢复并重载",
-                                  "fill": "$正文文字",
+                                  "fill": "$次级颜色",
                                   "fontFamily": "Noto Sans SC",
                                   "fontSize": 14,
                                   "fontWeight": "500",
@@ -1994,13 +1994,13 @@
                                       "height": 16,
                                       "library": "lucide",
                                       "icon": "rotate-ccw",
-                                      "fill": "$正文文字"
+                                      "fill": "$次级颜色"
                                     },
                                     {
                                       "type": "text",
                                       "id": "vhmvW",
                                       "name": "重置此按键",
-                                      "fill": "$正文文字",
+                                      "fill": "$次级颜色",
                                       "fontFamily": "Noto Sans SC",
                                       "fontSize": 14,
                                       "fontWeight": "500",
@@ -2576,13 +2576,13 @@
                       "height": 16,
                       "library": "lucide",
                       "icon": "rotate-ccw",
-                      "fill": "$正文文字"
+                      "fill": "$次级颜色"
                     },
                     {
                       "type": "text",
                       "id": "DX7Re",
                       "name": "重置此分区",
-                      "fill": "$正文文字",
+                      "fill": "$次级颜色",
                       "fontFamily": "Noto Sans SC",
                       "fontSize": 14,
                       "fontWeight": "500",
@@ -3474,13 +3474,13 @@
                       "height": 16,
                       "library": "lucide",
                       "icon": "rotate-ccw",
-                      "fill": "$正文文字"
+                      "fill": "$次级颜色"
                     },
                     {
                       "type": "text",
                       "id": "aUZYp",
                       "name": "重置摇杆设置",
-                      "fill": "$正文文字",
+                      "fill": "$次级颜色",
                       "fontFamily": "Noto Sans SC",
                       "fontSize": 14,
                       "fontWeight": "500",
@@ -4706,13 +4706,13 @@
                       "height": 16,
                       "library": "lucide",
                       "icon": "rotate-ccw",
-                      "fill": "$正文文字"
+                      "fill": "$次级颜色"
                     },
                     {
                       "type": "text",
                       "id": "uEt0T",
                       "name": "重置扳机设置",
-                      "fill": "$正文文字",
+                      "fill": "$次级颜色",
                       "fontFamily": "Noto Sans SC",
                       "fontSize": 14,
                       "fontWeight": "500",
@@ -5103,13 +5103,13 @@
                       "height": 16,
                       "library": "lucide",
                       "icon": "rotate-ccw",
-                      "fill": "$正文文字"
+                      "fill": "$次级颜色"
                     },
                     {
                       "type": "text",
                       "id": "GcZzW",
                       "name": "重置此按键",
-                      "fill": "$正文文字",
+                      "fill": "$次级颜色",
                       "fontFamily": "Noto Sans SC",
                       "fontSize": 14,
                       "fontWeight": "500",
@@ -5274,13 +5274,13 @@
                           "height": 16,
                           "library": "lucide",
                           "icon": "rotate-ccw",
-                          "fill": "$正文文字"
+                          "fill": "$次级颜色"
                         },
                         {
                           "type": "text",
                           "id": "ZcrZG",
                           "name": "恢复并重载",
-                          "fill": "$正文文字",
+                          "fill": "$次级颜色",
                           "fontFamily": "Noto Sans SC",
                           "fontSize": 14,
                           "fontWeight": "500",
@@ -6003,13 +6003,13 @@
                                           "height": 16,
                                           "library": "lucide",
                                           "icon": "power",
-                                          "fill": "$正文文字"
+                                          "fill": "$次级颜色"
                                         },
                                         {
                                           "type": "text",
                                           "id": "k7pnBl",
                                           "name": "禁用",
-                                          "fill": "$正文文字",
+                                          "fill": "$次级颜色",
                                           "fontFamily": "Noto Sans SC",
                                           "fontSize": 14,
                                           "fontWeight": "500",
@@ -7257,13 +7257,13 @@
                           "height": 16,
                           "library": "lucide",
                           "icon": "rotate-ccw",
-                          "fill": "$正文文字"
+                          "fill": "$次级颜色"
                         },
                         {
                           "type": "text",
                           "id": "fe4y9",
                           "name": "恢复并重载",
-                          "fill": "$正文文字",
+                          "fill": "$次级颜色",
                           "fontFamily": "Noto Sans SC",
                           "fontSize": 14,
                           "fontWeight": "500",
@@ -8289,6 +8289,467 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "InAkw",
+          "x": -369,
+          "y": 14,
+          "name": "按钮示例",
+          "stroke": "$面板描边",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "cornerRadius": 12,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 16,
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "EHhUN",
+              "name": "可点击按钮-未选中",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "DmA0J",
+                  "name": "power",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "power",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "LCDEx",
+                  "name": "禁用",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "禁用"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "djL0j",
+              "name": "可点击按钮-选中",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "DLhz7",
+                  "name": "power",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "power",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "l5Y7Jx",
+                  "name": "禁用",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "禁用"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yHNMB",
+              "name": "开关-开",
+              "fill": "$开关启用背景",
+              "cornerRadius": 12,
+              "gap": 4,
+              "padding": 4,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "jT5FY",
+                  "name": "滑块 · 关",
+                  "width": 14,
+                  "height": 14
+                },
+                {
+                  "type": "ellipse",
+                  "id": "wAzx9",
+                  "name": "滑块 · 开",
+                  "width": 14,
+                  "height": 14,
+                  "fill": "$开关启用滑块"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "f6SP7",
+              "name": "开关-开",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 4,
+              "padding": 4,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "ahacD",
+                  "name": "滑块 · 关",
+                  "width": 14,
+                  "height": 14,
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "ellipse",
+                  "id": "m5yFul",
+                  "name": "滑块 · 开",
+                  "width": 14,
+                  "height": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "SNDBl",
+              "name": "警告色按钮-未选中",
+              "stroke": "$危险色",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "aUmZT",
+                  "name": "trash-2",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "trash-2",
+                  "fill": "$危险文字"
+                },
+                {
+                  "type": "text",
+                  "id": "AQNf2",
+                  "name": "卸载",
+                  "fill": "$危险文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "卸载"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yo1wH",
+              "name": "警告色按钮-选中",
+              "fill": "$危险色",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "DFj83",
+                  "name": "trash-2",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "trash-2",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "qJLDT",
+                  "name": "卸载",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "卸载"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aCLIX",
+              "name": "小按钮-未选中",
+              "width": 24,
+              "height": 24,
+              "cornerRadius": 12,
+              "padding": 4,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "vZs0M",
+                  "name": "后退图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "arrow-left",
+                  "fill": "$次级颜色"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ErjZQ",
+              "name": "小按钮-选中",
+              "width": 24,
+              "height": 24,
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "padding": 4,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "eQwyj",
+                  "name": "后退图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "arrow-left",
+                  "fill": "$标题文字"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pjzwF",
+              "name": "绿色按钮-未激活",
+              "fill": "$成功未选中",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "rQuS5",
+                  "name": "保存并应用图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "check",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "M5JOFl",
+                  "name": "保存并应用",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "保存并应用"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "V7WDQ",
+              "name": "绿色按钮-激活",
+              "fill": "$成功背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "YrSVX",
+                  "name": "保存并应用图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "check",
+                  "fill": "$成功按钮前景"
+                },
+                {
+                  "type": "text",
+                  "id": "JasXv",
+                  "name": "保存并应用",
+                  "fill": "$成功按钮前景",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "保存并应用"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "p1wEF",
+              "name": "恢复按钮-未激活",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cIpkp",
+                  "name": "恢复并重载图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "rotate-ccw",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "K6w4e",
+                  "name": "恢复并重载",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "恢复并重载"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "MIvAV",
+              "name": "恢复按钮-激活",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "EIfbb",
+                  "name": "恢复并重载图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "rotate-ccw",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "SOvMt",
+                  "name": "恢复并重载",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "恢复并重载"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "alEKB",
+              "name": "导航按钮-未激活",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "wbp9H",
+                  "name": "按钮映射图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "gamepad-2",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "zRmkH",
+                  "name": "按钮映射",
+                  "width": "fill_container",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "手柄映射",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GB2bN",
+              "name": "导航按钮-激活",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "iMhWR",
+                  "name": "按钮映射图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "gamepad-2",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "qIeub",
+                  "name": "按钮映射",
+                  "width": "fill_container",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "手柄映射",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            }
+          ]
         }
       ]
     }
@@ -8634,6 +9095,17 @@
       "value": [
         {
           "value": "#A7AABA",
+          "theme": {
+            "配色方案": "默认深色"
+          }
+        }
+      ]
+    },
+    "成功未选中": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#214d3aff",
           "theme": {
             "配色方案": "默认深色"
           }
