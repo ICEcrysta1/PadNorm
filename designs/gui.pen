@@ -7245,7 +7245,10 @@
               "width": "fill_container",
               "layout": "vertical",
               "gap": 16,
-              "padding": 16,
+              "padding": [
+                16,
+                196
+              ],
               "clip": true,
               "children": [
                 {
@@ -7364,7 +7367,7 @@
                                   "fontSize": 12,
                                   "fontWeight": "normal",
                                   "lineHeight": 1,
-                                  "content": "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml · 3 个插件",
+                                  "content": "https://raw.githubusercontent.com/icecrysta1/padnorm_plugins/HEAD/online_repo.yaml",
                                   "textGrowth": "fixed-width"
                                 }
                               ]
