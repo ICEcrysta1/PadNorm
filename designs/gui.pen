@@ -308,7 +308,7 @@
                               "id": "UfYof",
                               "name": "设备折叠项",
                               "width": "fill_container",
-                              "cornerRadius": 15,
+                              "cornerRadius": 12,
                               "gap": 8,
                               "padding": 8,
                               "alignItems": "center",
@@ -763,7 +763,7 @@
                               "id": "bjMO2",
                               "name": "工作空间折叠项",
                               "width": "fill_container",
-                              "cornerRadius": 15,
+                              "cornerRadius": 12,
                               "gap": 8,
                               "padding": 8,
                               "alignItems": "center",
@@ -2712,9 +2712,6 @@
                           "name": "输出模式控件",
                           "width": "fill_container",
                           "height": 32,
-                          "stroke": "$控件描边",
-                          "strokeWidth": 1,
-                          "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
                           "padding": 8,
@@ -8307,97 +8304,48 @@
           "children": [
             {
               "type": "frame",
-              "id": "EHhUN",
-              "name": "可选择按钮 · 未选中",
-              "stroke": "$控件描边",
-              "strokeWidth": 1,
-              "strokeAlignment": "inner",
+              "id": "aCLIX",
+              "name": "图标按钮 · 未选中",
+              "width": 24,
+              "height": 24,
               "cornerRadius": 12,
-              "gap": 8,
-              "padding": 8,
+              "padding": 4,
+              "justifyContent": "center",
               "alignItems": "center",
               "children": [
                 {
                   "type": "icon",
-                  "id": "DmA0J",
-                  "name": "点击图标",
+                  "id": "vZs0M",
+                  "name": "更多图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "mouse-pointer-click",
+                  "icon": "ellipsis",
                   "fill": "$次级颜色"
-                },
-                {
-                  "type": "text",
-                  "id": "LCDEx",
-                  "name": "按钮文字",
-                  "fill": "$次级颜色",
-                  "fontFamily": "Noto Sans SC",
-                  "fontSize": 14,
-                  "fontWeight": "500",
-                  "lineHeight": 1,
-                  "content": "可选择按钮"
                 }
               ]
             },
             {
               "type": "frame",
-              "id": "djL0j",
-              "name": "可选择按钮 · 选中",
+              "id": "ErjZQ",
+              "name": "图标按钮 · 选中",
+              "width": 24,
+              "height": 24,
               "fill": "$控件背景",
               "cornerRadius": 12,
-              "gap": 8,
-              "padding": 8,
+              "padding": 4,
+              "justifyContent": "center",
               "alignItems": "center",
               "children": [
                 {
                   "type": "icon",
-                  "id": "DLhz7",
-                  "name": "点击图标",
+                  "id": "eQwyj",
+                  "name": "更多图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "mouse-pointer-click",
+                  "icon": "ellipsis",
                   "fill": "$标题文字"
-                },
-                {
-                  "type": "text",
-                  "id": "l5Y7Jx",
-                  "name": "按钮文字",
-                  "fill": "$标题文字",
-                  "fontFamily": "Noto Sans SC",
-                  "fontSize": 14,
-                  "fontWeight": "500",
-                  "lineHeight": 1,
-                  "content": "可选择按钮"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "yHNMB",
-              "name": "开关 · 开",
-              "fill": "$开关启用背景",
-              "cornerRadius": 12,
-              "gap": 4,
-              "padding": 4,
-              "justifyContent": "end",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "ellipse",
-                  "id": "jT5FY",
-                  "name": "滑块 · 关",
-                  "width": 14,
-                  "height": 14
-                },
-                {
-                  "type": "ellipse",
-                  "id": "wAzx9",
-                  "name": "滑块 · 开",
-                  "width": 14,
-                  "height": 14,
-                  "fill": "$开关启用滑块"
                 }
               ]
             },
@@ -8426,6 +8374,34 @@
                   "name": "滑块 · 开",
                   "width": 14,
                   "height": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yHNMB",
+              "name": "开关 · 开",
+              "fill": "$开关启用背景",
+              "cornerRadius": 12,
+              "gap": 4,
+              "padding": 4,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "jT5FY",
+                  "name": "滑块 · 关",
+                  "width": 14,
+                  "height": 14
+                },
+                {
+                  "type": "ellipse",
+                  "id": "wAzx9",
+                  "name": "滑块 · 开",
+                  "width": 14,
+                  "height": 14,
+                  "fill": "$开关启用滑块"
                 }
               ]
             },
@@ -8499,53 +8475,6 @@
             },
             {
               "type": "frame",
-              "id": "aCLIX",
-              "name": "图标按钮 · 未选中",
-              "width": 24,
-              "height": 24,
-              "cornerRadius": 12,
-              "padding": 4,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "vZs0M",
-                  "name": "更多图标",
-                  "width": 16,
-                  "height": 16,
-                  "library": "lucide",
-                  "icon": "ellipsis",
-                  "fill": "$次级颜色"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "ErjZQ",
-              "name": "图标按钮 · 选中",
-              "width": 24,
-              "height": 24,
-              "fill": "$控件背景",
-              "cornerRadius": 12,
-              "padding": 4,
-              "justifyContent": "center",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "eQwyj",
-                  "name": "更多图标",
-                  "width": 16,
-                  "height": 16,
-                  "library": "lucide",
-                  "icon": "ellipsis",
-                  "fill": "$标题文字"
-                }
-              ]
-            },
-            {
-              "type": "frame",
               "id": "pjzwF",
               "name": "成功色按钮 · 未激活",
               "fill": "$成功未选中",
@@ -8612,9 +8541,59 @@
             },
             {
               "type": "frame",
-              "id": "alEKB",
-              "name": "导航按钮 · 未选中",
-              "width": "fill_container",
+              "id": "tgjIE",
+              "name": "纯文本可选择按钮 · 未选中",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "tBbnc",
+                  "name": "按钮文字",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "纯文本可选择按钮"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "lNrwE",
+              "name": "纯文本可选择按钮 · 选中",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "NnvY2",
+                  "name": "按钮文字",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "纯文本可选择按钮"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "EHhUN",
+              "name": "带图标可选择按钮 · 未选中",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
               "cornerRadius": 12,
               "gap": 8,
               "padding": 8,
@@ -8622,34 +8601,31 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "wbp9H",
-                  "name": "导航图标",
+                  "id": "DmA0J",
+                  "name": "点击图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "compass",
+                  "icon": "mouse-pointer-click",
                   "fill": "$次级颜色"
                 },
                 {
                   "type": "text",
-                  "id": "zRmkH",
-                  "name": "导航文字",
-                  "width": "fill_container",
+                  "id": "LCDEx",
+                  "name": "按钮文字",
                   "fill": "$次级颜色",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "适用于导航的按钮",
-                  "textGrowth": "fixed-width"
+                  "content": "带图标的可选择按钮"
                 }
               ]
             },
             {
               "type": "frame",
-              "id": "GB2bN",
-              "name": "导航按钮 · 选中",
-              "width": "fill_container",
+              "id": "djL0j",
+              "name": "带图标可选择按钮 · 选中",
               "fill": "$控件背景",
               "cornerRadius": 12,
               "gap": 8,
@@ -8658,26 +8634,153 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "iMhWR",
-                  "name": "导航图标",
+                  "id": "DLhz7",
+                  "name": "点击图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "compass",
+                  "icon": "mouse-pointer-click",
                   "fill": "$标题文字"
                 },
                 {
                   "type": "text",
-                  "id": "qIeub",
-                  "name": "导航文字",
-                  "width": "fill_container",
+                  "id": "l5Y7Jx",
+                  "name": "按钮文字",
                   "fill": "$标题文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "适用于导航的按钮",
-                  "textGrowth": "fixed-width"
+                  "content": "带图标的可选择按钮"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fO8hD",
+              "name": "数值输入框 · 未聚焦",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "bJ47W",
+                  "name": "占位文字",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "输入框"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "oKpwj",
+              "name": "数值输入框 · 聚焦",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "KqX7x",
+                  "name": "占位文字",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "输入框"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "wZWJ5",
+              "name": "数值滑动条",
+              "width": "fill_container",
+              "gap": 16,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "B7rg2O",
+                  "name": "滑动条区域",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Y5c5g",
+                      "name": "标签文字",
+                      "fill": "$正文文字",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "滑块"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "TzqsX",
+                      "name": "滑动轨道",
+                      "width": "fill_container",
+                      "height": 4,
+                      "fill": "$控件描边",
+                      "cornerRadius": 2,
+                      "alignItems": "center",
+                      "clip": true,
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "Q5c6JI",
+                          "name": "已选范围",
+                          "width": 106,
+                          "height": 4,
+                          "fill": "$通用强调色",
+                          "cornerRadius": 2
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JoJll",
+                  "name": "数值输入框 · 未聚焦",
+                  "stroke": "$控件描边",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "$基础背景",
+                  "cornerRadius": 12,
+                  "padding": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Nij0Y",
+                      "name": "数值文字",
+                      "fill": "$次级颜色",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "1.00"
+                    }
+                  ]
                 }
               ]
             },
@@ -8795,36 +8898,85 @@
             },
             {
               "type": "frame",
-              "id": "fO8hD",
-              "name": "数值输入框 · 未聚焦",
+              "id": "TwaSa",
+              "name": "纯文本下拉框 · 未选中",
+              "width": "fill_container",
               "stroke": "$控件描边",
               "strokeWidth": 1,
               "strokeAlignment": "inner",
               "fill": "$基础背景",
               "cornerRadius": 12,
+              "gap": 8,
               "padding": 8,
               "alignItems": "center",
               "children": [
                 {
                   "type": "text",
-                  "id": "bJ47W",
-                  "name": "占位文字",
+                  "id": "OniRN",
+                  "name": "选项文字",
+                  "width": "fill_container",
                   "fill": "$次级颜色",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "输入框"
+                  "content": "纯文本下拉框",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "LjAsO",
+                  "name": "下拉箭头",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$次级颜色"
                 }
               ]
             },
             {
               "type": "frame",
-              "id": "oKpwj",
-              "name": "数值输入框 · 聚焦",
-              "stroke": "$控件描边",
-              "strokeWidth": 1,
-              "strokeAlignment": "inner",
+              "id": "tos8o",
+              "name": "纯文本下拉框 · 选中",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "S3jOW",
+                  "name": "选项文字",
+                  "width": "fill_container",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "纯文本下拉框",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "N1xBo",
+                  "name": "下拉箭头",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$次级颜色"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "D8VIm",
+              "name": "纯文本下拉框 · 禁用",
+              "width": "fill_container",
+              "height": 32,
               "fill": "$基础背景",
               "cornerRadius": 12,
               "padding": 8,
@@ -8832,14 +8984,1002 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "KqX7x",
-                  "name": "占位文字",
+                  "id": "q8pTio",
+                  "name": "选项文字",
+                  "width": "fill_container",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "纯文本下拉框",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "xPI3m",
+              "name": "带图标下拉框 · 未选中",
+              "width": "fill_container",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "V0SICp",
+                  "name": "列表图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "list",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "xzYvK",
+                  "name": "选项文字",
+                  "width": "fill_container",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "带图标下拉框",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "Yg6Hm",
+                  "name": "下拉箭头",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$次级颜色"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "M8DvY",
+              "name": "带图标下拉框 · 选中",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "wRfgE",
+                  "name": "列表图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "list",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "n8hHB4",
+                  "name": "选项文字",
+                  "width": "fill_container",
                   "fill": "$标题文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "输入框"
+                  "content": "带图标下拉框",
+                  "textGrowth": "fixed-width"
+                },
+                {
+                  "type": "icon",
+                  "id": "yzrgC",
+                  "name": "下拉箭头",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$次级颜色"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "alEKB",
+              "name": "导航按钮 · 未选中",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "wbp9H",
+                  "name": "导航图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "compass",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "zRmkH",
+                  "name": "导航文字",
+                  "width": "fill_container",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "适用于导航的按钮",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GB2bN",
+              "name": "导航按钮 · 选中",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "iMhWR",
+                  "name": "导航图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "compass",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "qIeub",
+                  "name": "导航文字",
+                  "width": "fill_container",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "适用于导航的按钮",
+                  "textGrowth": "fixed-width"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "hYqyY",
+              "name": "分组折叠按钮 · 展开 · 未悬浮",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "jeHwu",
+                  "name": "分组标题",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "可折叠项"
+                },
+                {
+                  "id": "dvfOm",
+                  "type": "ref",
+                  "ref": "UiICa",
+                  "name": "折叠箭头"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "V0uWM",
+              "name": "分组折叠按钮 · 展开 · 悬浮",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "q1HggF",
+                  "name": "分组标题",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "可折叠项"
+                },
+                {
+                  "id": "tVJGj",
+                  "type": "ref",
+                  "ref": "UiICa",
+                  "name": "折叠箭头",
+                  "descendants": {
+                    "zMVlJ": {
+                      "fill": "$标题文字"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "J6GnGP",
+              "name": "分组折叠按钮 · 折叠 · 未悬浮",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "FqiA3",
+                  "name": "分组标题",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "可折叠项"
+                },
+                {
+                  "id": "VljTH",
+                  "type": "ref",
+                  "ref": "UiICa",
+                  "name": "折叠箭头",
+                  "rotation": -270
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ygsjF",
+              "name": "分组折叠按钮 · 折叠 · 悬浮",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "TibnR",
+                  "name": "分组标题",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "可折叠项"
+                },
+                {
+                  "id": "orLR9",
+                  "type": "ref",
+                  "ref": "UiICa",
+                  "name": "折叠箭头",
+                  "rotation": -270,
+                  "descendants": {
+                    "zMVlJ": {
+                      "fill": "$标题文字"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ZDNV3",
+              "name": "插件列表项 · 未选中",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": [
+                8,
+                16,
+                8,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "eYvoD",
+                  "name": "插件图标",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "TKDMh",
+                      "x": 5,
+                      "y": 5,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "uM318",
+                      "x": 5,
+                      "y": 23.3333,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "DeWzS",
+                      "x": 23.3333,
+                      "y": 23.3333,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "path",
+                      "id": "drPMU",
+                      "x": 0,
+                      "y": 0,
+                      "name": "插件加号",
+                      "width": 40,
+                      "height": 40,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "strokeLinecap": "round",
+                      "strokeLinejoin": "round",
+                      "geometry": "M14 6.5h7m-3.5-3.5v7",
+                      "viewBox": [
+                        0,
+                        0,
+                        24,
+                        24
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "AnNCu",
+                  "name": "插件信息",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "justifyContent": "center",
+                  "clip": true,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "h00h3",
+                      "name": "插件名称",
+                      "fill": "$标题文字",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "插件名称"
+                    },
+                    {
+                      "type": "text",
+                      "id": "J6Jje",
+                      "name": "插件描述",
+                      "fill": "$次级颜色",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "lineHeight": 1,
+                      "content": "插件详细描述内容"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "JZ02J",
+              "name": "插件列表项 · 选中",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": [
+                8,
+                16,
+                8,
+                8
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "gcA9u",
+                  "name": "插件图标",
+                  "width": 40,
+                  "height": 40,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "C6vf39",
+                      "x": 5,
+                      "y": 5,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "AWq28",
+                      "x": 5,
+                      "y": 23.3333,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "YZehZ",
+                      "x": 23.3333,
+                      "y": 23.3333,
+                      "name": "插件网格",
+                      "width": 11.6667,
+                      "height": 11.6667,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "cornerRadius": 2.5
+                    },
+                    {
+                      "type": "path",
+                      "id": "PWp5N",
+                      "x": 0,
+                      "y": 0,
+                      "name": "插件加号",
+                      "width": 40,
+                      "height": 40,
+                      "stroke": "$标题文字",
+                      "strokeWidth": 2.8333,
+                      "strokeLinecap": "round",
+                      "strokeLinejoin": "round",
+                      "geometry": "M14 6.5h7m-3.5-3.5v7",
+                      "viewBox": [
+                        0,
+                        0,
+                        24,
+                        24
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NQNHO",
+                  "name": "插件信息",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "justifyContent": "center",
+                  "clip": true,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Hvali",
+                      "name": "插件名称",
+                      "fill": "$标题文字",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "插件名称"
+                    },
+                    {
+                      "type": "text",
+                      "id": "T8mS1",
+                      "name": "插件描述",
+                      "fill": "$次级颜色",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "lineHeight": 1,
+                      "content": "插件详细描述内容"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "T9Z91R",
+              "name": "设备列表项 · 未选中",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "e0XiKP",
+                  "name": "设备名称与开关",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "iQPzP",
+                      "name": "设备名称",
+                      "fill": "$标题文字",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "手柄名称"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "LE8Tl",
+                      "name": "设备开关 · 开",
+                      "fill": "$开关启用背景",
+                      "cornerRadius": 12,
+                      "gap": 4,
+                      "padding": 4,
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "vKKUg",
+                          "name": "滑块 · 关",
+                          "width": 14,
+                          "height": 14
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "jwwaV",
+                          "name": "滑块 · 开",
+                          "width": 14,
+                          "height": 14,
+                          "fill": "$开关启用滑块"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "VYubn",
+                  "name": "设备连接与性能",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "B20kCG",
+                      "name": "连接与电量",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "L2Wuv",
+                          "name": "连接方式",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "有线"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "T6xeD",
+                          "name": "电池电量",
+                          "gap": 4,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "oqAHe",
+                              "name": "电池图标",
+                              "width": 16,
+                              "height": 16,
+                              "layout": "none",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "l7Lqr",
+                                  "x": 1.3333333333333335,
+                                  "y": 4.333333333333334,
+                                  "name": "电池主体",
+                                  "width": 11.333333333333334,
+                                  "height": 7.333333333333334,
+                                  "stroke": "$次级颜色",
+                                  "strokeWidth": 1.3333333333333335,
+                                  "fill": "$成功背景",
+                                  "cornerRadius": 1.6666666666666667
+                                },
+                                {
+                                  "type": "path",
+                                  "id": "V7ib8",
+                                  "x": 0,
+                                  "y": 0,
+                                  "name": "电池端子",
+                                  "width": 16,
+                                  "height": 16,
+                                  "stroke": "$次级颜色",
+                                  "strokeWidth": 1.3333333333333335,
+                                  "strokeLinecap": "round",
+                                  "strokeLinejoin": "round",
+                                  "geometry": "M22 10.5v3",
+                                  "viewBox": [
+                                    0,
+                                    0,
+                                    24,
+                                    24
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "HEEUr",
+                              "name": "电量数值与单位",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "HpWnF",
+                                  "name": "电量数值",
+                                  "fill": "$成功提示文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "100"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "W4JvmH",
+                                  "name": "电量单位",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "%"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "b9utb",
+                      "name": "频率与映射耗时",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "hXWiV",
+                          "name": "频率数值",
+                          "fill": "$成功提示文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "000"
+                        },
+                        {
+                          "type": "text",
+                          "id": "rYtGv",
+                          "name": "频率单位",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "Hz"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ubHs1",
+                          "name": "映射耗时数值",
+                          "fill": "$成功提示文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "0"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Ph7u9",
+                          "name": "映射耗时单位",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "µs"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dzhuR",
+              "name": "设备列表项 · 选中",
+              "width": "fill_container",
+              "fill": "$控件背景",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "NYvQ7",
+                  "name": "设备名称与开关",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "F1i6c",
+                      "name": "设备名称",
+                      "fill": "$标题文字",
+                      "fontFamily": "Noto Sans SC",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1,
+                      "content": "手柄名称"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BNg04",
+                      "name": "设备开关 · 开",
+                      "fill": "$开关启用背景",
+                      "cornerRadius": 12,
+                      "gap": 4,
+                      "padding": 4,
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "f9KmKD",
+                          "name": "滑块 · 关",
+                          "width": 14,
+                          "height": 14
+                        },
+                        {
+                          "type": "ellipse",
+                          "id": "rH1qg",
+                          "name": "滑块 · 开",
+                          "width": 14,
+                          "height": 14,
+                          "fill": "$开关启用滑块"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "SmwQL",
+                  "name": "设备连接与性能",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "LUBbB",
+                      "name": "连接与电量",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "caYYH",
+                          "name": "连接方式",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "有线"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Ssryq",
+                          "name": "电池电量",
+                          "gap": 4,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "KbOAP",
+                              "name": "电池图标",
+                              "width": 16,
+                              "height": 16,
+                              "layout": "none",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "ORYq5",
+                                  "x": 1.3333333333333335,
+                                  "y": 4.333333333333334,
+                                  "name": "电池主体",
+                                  "width": 11.333333333333334,
+                                  "height": 7.333333333333334,
+                                  "stroke": "$次级颜色",
+                                  "strokeWidth": 1.3333333333333335,
+                                  "fill": "$成功背景",
+                                  "cornerRadius": 1.6666666666666667
+                                },
+                                {
+                                  "type": "path",
+                                  "id": "W6TRi",
+                                  "x": 0,
+                                  "y": 0,
+                                  "name": "电池端子",
+                                  "width": 16,
+                                  "height": 16,
+                                  "stroke": "$次级颜色",
+                                  "strokeWidth": 1.3333333333333335,
+                                  "strokeLinecap": "round",
+                                  "strokeLinejoin": "round",
+                                  "geometry": "M22 10.5v3",
+                                  "viewBox": [
+                                    0,
+                                    0,
+                                    24,
+                                    24
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "lCkEI",
+                              "name": "电量数值与单位",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ktlEh",
+                                  "name": "电量数值",
+                                  "fill": "$成功提示文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "100"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "fEAX2",
+                                  "name": "电量单位",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "%"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agAqJ",
+                      "name": "频率与映射耗时",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "xagSX",
+                          "name": "频率数值",
+                          "fill": "$成功提示文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "000"
+                        },
+                        {
+                          "type": "text",
+                          "id": "A2fR5",
+                          "name": "频率单位",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "Hz"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Z5U9O",
+                          "name": "映射耗时数值",
+                          "fill": "$成功提示文字",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "0"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dkChv",
+                          "name": "映射耗时单位",
+                          "fill": "$次级颜色",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "lineHeight": 1,
+                          "content": "µs"
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
