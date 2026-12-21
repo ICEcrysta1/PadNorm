@@ -6505,9 +6505,9 @@
                                               "name": "github_theme",
                                               "fill": "$正文文字",
                                               "fontFamily": "Noto Sans SC",
-                                              "fontSize": 13,
+                                              "fontSize": 14,
                                               "fontWeight": "500",
-                                              "lineHeight": 1.0769230769230769,
+                                              "lineHeight": 1,
                                               "content": "github_theme"
                                             }
                                           ]
