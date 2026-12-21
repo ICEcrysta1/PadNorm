@@ -6723,7 +6723,7 @@
                                         {
                                           "type": "frame",
                                           "id": "UgUwz",
-                                          "name": "反馈问题",
+                                          "name": "仓库",
                                           "gap": 8,
                                           "alignItems": "center",
                                           "children": [
@@ -6753,7 +6753,7 @@
                                         {
                                           "type": "frame",
                                           "id": "DyM7t",
-                                          "name": "反馈问题",
+                                          "name": "许可证",
                                           "gap": 8,
                                           "alignItems": "center",
                                           "children": [
@@ -6777,6 +6777,36 @@
                                               "fontWeight": "500",
                                               "lineHeight": 1,
                                               "content": "LICENSE"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "FDlVJ",
+                                          "name": "参考来源",
+                                          "gap": 8,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "icon",
+                                              "id": "dZs2G",
+                                              "name": "外部链接图标",
+                                              "width": 16,
+                                              "height": 16,
+                                              "library": "lucide",
+                                              "icon": "external-link",
+                                              "fill": "$标题文字"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "e8enhf",
+                                              "name": "参考来源",
+                                              "fill": "$标题文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "参考来源"
                                             }
                                           ]
                                         }
