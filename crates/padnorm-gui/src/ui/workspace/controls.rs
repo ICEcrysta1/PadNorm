@@ -1,4 +1,4 @@
-//! 共用的页头、搜索框与保存操作。
+//! 共用的页头、设置列、搜索框与保存操作。
 
 use std::borrow::Cow;
 
@@ -6,6 +6,7 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::input;
 use iced_controls::layout::Center;
+use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Shrink;
@@ -20,6 +21,7 @@ use padnorm_i18n::message;
 use crate::assets::action;
 use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
 
 pub(in crate::ui) const PROPERTY_INDENT: Padding = Padding {
     left: 8.0,
@@ -31,6 +33,13 @@ pub(in crate::ui) fn section_style(palette: Palette) -> Style {
         background: palette.panel,
         ..palette.into()
     }
+}
+
+/// 工作区宽 1016 时左右各留 196，缩窄时优先收起留白。
+pub(in crate::ui) fn settings_column<'a, M: 'a>(sections: Column<'a, M>) -> Element<'a, M> {
+    container(sections.spacing(SECTION_SPACING).width(Fill).max_width(624))
+        .center_x(Fill)
+        .into()
 }
 
 pub(in crate::ui) fn header<'a, M: 'a>(

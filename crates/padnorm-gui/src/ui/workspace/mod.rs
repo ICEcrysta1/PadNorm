@@ -11,6 +11,7 @@ pub(super) use controls::save_actions;
 pub(super) use controls::search_field;
 pub(super) use controls::search_header;
 pub(super) use controls::section_style;
+pub(super) use controls::settings_column;
 pub(super) use history::History;
 pub(super) use history::edit_finished;
 pub(super) use plugin::localized_text;

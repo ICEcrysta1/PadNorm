@@ -8,7 +8,6 @@ use iced_controls::layout::Padding;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
-use iced_controls::layout::container;
 use iced_controls::layout::list_panel;
 use iced_controls::text::caption;
 use padnorm_core::plugins::repository::Catalog;
@@ -28,6 +27,7 @@ use crate::ui::workspace::View;
 use crate::ui::workspace::save_actions;
 use crate::ui::workspace::search_header;
 use crate::ui::workspace::section_style;
+use crate::ui::workspace::settings_column;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -114,11 +114,7 @@ impl Page {
             if sections.is_empty() {
                 sections.push(caption(palette, message::ui_no_results()).into());
             }
-            let list = column(sections)
-                .spacing(SECTION_SPACING)
-                .width(Fill)
-                .max_width(625);
-            let list = container(list).center_x(Fill);
+            let list = settings_column(column(sections));
             list_panel(palette, None, lock_input(locked, list))
         })
         .header(lock_input(locked, header))

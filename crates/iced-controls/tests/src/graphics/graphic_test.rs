@@ -6,6 +6,27 @@
 use super::*;
 
 #[test]
+fn dropdown_arrow_turns_from_right_towards_the_menu() {
+    let style = Style {
+        dropdown_arrow: Some(b"<svg/>"),
+        ..Style::default()
+    };
+    let progress = Rc::new(Cell::new(0.0));
+    let arrow = Arrow::Dropdown.view(style, &progress).unwrap();
+    // 原始 SVG 朝下。正负进度分别表示向下和向上弹出。
+    for (value, degrees) in [
+        (0.0, -90.0),
+        (0.5, -45.0),
+        (1.0, 0.0),
+        (-0.5, -135.0),
+        (-1.0, -180.0),
+    ] {
+        progress.set(value);
+        assert!((arrow.arrow_rotation().unwrap().0.to_degrees() - degrees).abs() < 0.001);
+    }
+}
+
+#[test]
 fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
     let source = "<svg fill='#FFFFFF' stroke='#EEF2F6'/>";
     let original = embedded_svg(source.as_bytes());

@@ -109,6 +109,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             }
             assert_eq!(viewport.y, 48.0);
             assert_eq!(viewport.height, size.height - 48.0 - 56.0);
+            let settings = Layout::new(&node).child(2).child(0).bounds();
+            assert_eq!(settings.x, 16.0);
+            assert_eq!(settings.width, size.width - 32.0);
+            assert_eq!(settings.height, 32.0);
+            assert_eq!(settings.y + settings.height, size.height - 8.0);
         } else {
             let action = message::ui_reload();
             let (_, action) = text.0.iter().find(|(label, _)| label == action).unwrap();
@@ -264,6 +269,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             "DualSense Edge",
             "Xbox 360",
         ];
+        let margin = (size.width - 624.0) / 2.0;
         if let Some((_, mapping)) = text
             .0
             .iter()
@@ -287,7 +293,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .iter()
                     .any(|(label, _)| label == repository::OFFICIAL_URL)
             );
-            let margin = (size.width - 625.0) / 2.0;
             // 官方徽标和添加按钮按译文取宽，共用 16px 图标、8px 图文间距和内距。
             for name in [message::ui_official(), message::ui_add()] {
                 let (_, label) = text.0.iter().find(|(value, _)| value == name).unwrap();
@@ -398,7 +403,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(hint.x, label.x);
             assert_eq!(hint.y - label.y - label.height, 4.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
-            assert_eq!(select.x + select.width, size.width - 16.0);
+            assert_eq!(select.x + select.width, size.width - margin);
             assert!(text.1.iter().any(|area| {
                 area.contains(label.center())
                     && area.contains(hint.center())
@@ -412,7 +417,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     .map(|(_, bounds)| bounds)
             };
             let output = find(message::other_configuration_output_model()).unwrap();
-            assert_eq!(output.x, 16.0);
+            assert_eq!(output.x, margin);
             assert_eq!(select.y, output.y + output.height + 16.0);
             assert_eq!(label.x, output.x + 8.0);
             let toggles: Vec<_> = text
@@ -718,6 +723,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             inspect(&pages, merged, device);
         }
         drop(pages.navigate(pages::Page::OtherConfig));
+        inspect(&pages, design_size, device);
         for snapshot in &snapshots {
             pages.select(Some((
                 snapshot.device,

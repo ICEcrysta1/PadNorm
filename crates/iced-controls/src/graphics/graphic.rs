@@ -102,7 +102,7 @@ enum Tint {
     WhiteForeground,
 }
 
-/// 分组收起时朝右，下拉框默认朝下，仅在菜单向上展开时翻转。
+/// 分组与下拉框收起时均朝右，展开时沿内容出现的方向旋转。
 #[derive(Clone, Copy)]
 pub enum Arrow {
     Section,
@@ -122,7 +122,7 @@ impl Arrow {
             size,
             matches!(self, Self::Dropdown).then_some(palette.foreground_secondary),
         );
-        icon.arrow_progress = Some((self, Rc::clone(progress)));
+        icon.arrow_progress = Some(Rc::clone(progress));
         Some(icon)
     }
 }
@@ -132,7 +132,7 @@ pub struct Graphic {
     size: Size,
     tint: Tint,
     fit_svg_content: bool,
-    arrow_progress: Option<(Arrow, Rc<Cell<f32>>)>,
+    arrow_progress: Option<Rc<Cell<f32>>>,
     opacity: Option<f32>,
 }
 
@@ -155,8 +155,13 @@ impl Graphic {
 
     /// 复用分组箭头的旋转方向，从朝右经过朝下转到朝左。
     pub fn horizontal_arrow(mut self, progress: f32) -> Self {
-        self.arrow_progress = Some((Arrow::Section, Rc::new(Cell::new(2.0 * progress))));
+        self.arrow_progress = Some(Rc::new(Cell::new(2.0 * progress)));
         self
+    }
+
+    fn arrow_rotation(&self) -> Option<Radians> {
+        let progress = self.arrow_progress.as_ref()?.get();
+        Some(Radians((progress - 1.0) * std::f32::consts::FRAC_PI_2))
     }
 
     /// 按键图标按含描边的可见范围等比缩放，忽略 SVG 画布留白。
@@ -301,13 +306,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
 
         let mut bounds = layout.bounds();
         // 只对齐旋转框的起点，避免奇数宽高的小箭头在半像素处丢掉一行。
-        let rotation = if let Some((arrow, progress)) = &self.arrow_progress {
+        let rotation = if let Some(rotation) = self.arrow_rotation() {
             bounds.x = bounds.x.round();
             bounds.y = bounds.y.round();
-            Radians(match arrow {
-                Arrow::Section => (progress.get() - 1.0) * std::f32::consts::FRAC_PI_2,
-                Arrow::Dropdown => progress.get().min(0.0) * std::f32::consts::PI,
-            })
+            rotation
         } else {
             Radians(0.0)
         };

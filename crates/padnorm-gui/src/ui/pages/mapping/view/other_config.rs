@@ -19,9 +19,9 @@ use super::super::workspace::Workspace;
 use super::layout;
 use crate::assets::keys::touchpad_label;
 use crate::ui::app::theme::Palette;
-use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::workspace::View;
+use crate::ui::workspace::settings_column;
 
 impl Workspace {
     pub(in crate::ui::pages) fn other_config<'a>(
@@ -67,8 +67,7 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
         palette,
         message::other_configuration_output_model(),
         output
-    )]
-    .spacing(SECTION_SPACING);
+    )];
     if let Some(page) = selected {
         for id in page.capabilities.touchpads() {
             let split = page.draft.touchpad_split[id];
@@ -89,5 +88,5 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
             categories = categories.push(field(palette, title, row));
         }
     }
-    list_panel(palette, None, categories)
+    list_panel(palette, None, settings_column(categories))
 }

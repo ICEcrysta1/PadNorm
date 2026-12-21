@@ -33,7 +33,6 @@ use padnorm_theme::Theme;
 
 pub(in crate::ui) const ICON_SIZE: u32 = 16;
 pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
-pub(in crate::ui) const SIDEBAR_NAV_PADDING: f32 = 8.0;
 pub(in crate::ui) const POPUP_PADDING: f32 = 8.0;
 pub(in crate::ui) const PANEL_PADDING: f32 = 16.0;
 pub(in crate::ui) const ITEM_SPACING: f32 = 4.0;

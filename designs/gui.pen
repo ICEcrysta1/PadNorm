@@ -515,6 +515,7 @@
                           "id": "I60izd",
                           "name": "设置内容区",
                           "width": "fill_container",
+                          "gap": 16,
                           "alignItems": "center",
                           "clip": true,
                           "children": [
@@ -527,7 +528,7 @@
                                 "右侧图标": "无",
                                 "状态": "未选中"
                               },
-                              "width": "fit_content",
+                              "width": "fill_container",
                               "descendants": {
                                 "wbp9H": {
                                   "icon": "settings"
@@ -536,17 +537,6 @@
                                   "content": "设置"
                                 }
                               }
-                            },
-                            {
-                              "type": "text",
-                              "id": "PTYXd",
-                              "name": "v0.1.0-rc.1",
-                              "fill": "$次高亮",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "v0.1.0-rc.1"
                             }
                           ]
                         }

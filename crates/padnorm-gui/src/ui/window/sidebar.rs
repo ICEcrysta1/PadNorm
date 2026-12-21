@@ -1,7 +1,6 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -44,12 +43,9 @@ use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
-use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 use crate::ui::pages::Page;
 
 const BATTERY_ICON_SIZE: u32 = theme::ICON_SIZE;
-static APP_VERSION: LazyLock<String> =
-    LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
 #[derive(Clone)]
 pub(super) struct Sidebar {
@@ -350,13 +346,11 @@ impl Sidebar {
             source,
         ]
         .height(48)
-        .padding([8.0, dimensions.list_padding + SIDEBAR_NAV_PADDING])
+        .padding([
+            8.0,
+            dimensions.list_padding + dimensions.button_padding.left,
+        ])
         .spacing(12)
-        .align_y(alignment::Vertical::Center);
-        let settings = row![
-            navigation(Page::Setting, message::settings_title()).width(control_layout::Shrink),
-            control_text::caption(palette, APP_VERSION.as_str()),
-        ]
         .align_y(alignment::Vertical::Center);
         let content = control_layout::panel_scroll(
             palette,
@@ -366,7 +360,8 @@ impl Sidebar {
                 .bottom(dimensions.list_spacing),
             palette.background,
         );
-        let footer = container(settings).padding(Padding::new(dimensions.list_padding).bottom(8));
+        let footer = container(navigation(Page::Setting, message::settings_title()))
+            .padding(Padding::new(dimensions.list_padding).bottom(8));
         column![brand, content, footer]
             .width(Fill)
             .height(Fill)
