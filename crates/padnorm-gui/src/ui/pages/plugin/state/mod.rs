@@ -3,6 +3,7 @@
 mod local;
 mod message;
 mod page;
+mod readme;
 
 pub(super) use message::Filter;
 pub(in crate::ui) use message::Message;

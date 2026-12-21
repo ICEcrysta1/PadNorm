@@ -524,9 +524,8 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
 }
 
 /// 滑块在右内距中居中。靠面板边缘的轨道端点留出相同距离，其余内距留给内容。
-fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
-    let inset = (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0;
-    (inset, padding - inset)
+fn panel_scroll_margin(palette: Style, padding: f32) -> f32 {
+    (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0
 }
 
 fn panel_scroll_padding(palette: Style, padding: Padding) -> Padding {
@@ -596,7 +595,7 @@ pub fn panel_scroll<'a, Message: 'a>(
     let palette = palette.into();
     let padding = panel_scroll_padding(palette, padding);
     // 原生滚动条在滑块两侧各留一份 margin，整个命中区正好占满右内边距。
-    let (margin, _) = panel_scroll_insets(palette, padding.right);
+    let margin = panel_scroll_margin(palette, padding.right);
     let fade = Element::new(ScrollFade {
         background,
         height: palette.dimensions.panel_scroll_fade,
@@ -634,6 +633,25 @@ pub(super) fn scroll_column<'a, Message: 'a>(
         ))
 }
 
+/// 从面板上下内距中分出与滑块侧边相同的留白，不改变内容起止位置。
+pub fn panel_body<'a, Message: 'a>(
+    palette: impl Into<Style>,
+    content: impl Into<Element<'a, Message>>,
+    padding: Padding,
+) -> Container<'a, Message> {
+    let palette = palette.into();
+    let margin = panel_scroll_margin(palette, padding.right);
+    let top = padding.top.min(margin);
+    let bottom = padding.bottom.min(margin);
+    let inner = padding
+        .top(padding.top - top)
+        .bottom(padding.bottom - bottom);
+    container(panel_scroll(palette, content, inner, palette.panel))
+        .width(Fill)
+        .height(Fill)
+        .padding(Padding::ZERO.top(top).bottom(bottom))
+}
+
 /// 带可选固定工具条的滚动列表。外框由列表所属工作区绘制。
 pub fn list_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
@@ -641,28 +659,11 @@ pub fn list_panel<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let padding = palette.dimensions.list_padding;
-    let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
-    // 有固定工具条时由工具条提供自身留白，列表紧接它的下沿。
-    let (top, content_top) = if header.is_some() {
-        (0.0, 0.0)
-    } else {
-        (scroll_inset, content_inset)
-    };
-    column![
-        header,
-        panel_scroll(
-            palette,
-            content,
-            Padding::ZERO
-                .horizontal(padding)
-                .top(content_top)
-                .bottom(content_inset),
-            palette.panel,
-        ),
-    ]
-    .padding(Padding::ZERO.top(top).bottom(scroll_inset))
-    .into()
+    let mut padding = Padding::new(palette.dimensions.list_padding);
+    if header.is_some() {
+        padding.top = 0.0;
+    }
+    column![header, panel_body(palette, content, padding)].into()
 }
 
 /// 可选的固定选区、可滚动的属性和固定底部操作。
@@ -673,29 +674,17 @@ pub fn property_panel<'a, Message: 'a>(
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let padding = palette.dimensions.property_padding;
-    let insets = panel_scroll_padding(palette, Padding::new(padding));
-    // 固定选区已留出下边距。没有选区时，把滚动条上沿的留白从内容内距中扣除。
-    let (scroll_inset, content_inset) = if header.is_some() {
-        (0.0, 0.0)
-    } else {
-        panel_scroll_insets(palette, padding)
-    };
+    let insets = panel_scroll_padding(palette, Padding::new(palette.dimensions.property_padding));
+    let top = if header.is_some() { 0.0 } else { insets.top };
     column![
         header.map(|item| container(item).padding(insets).width(Fill)),
-        panel_scroll(
-            palette,
-            content,
-            Padding::ZERO.horizontal(padding).top(content_inset),
-            palette.panel
-        ),
+        panel_body(palette, content, insets.top(top).bottom(0)),
         container(footer)
             .padding(insets.top(palette.dimensions.property_spacing))
             .width(Fill)
     ]
     .width(Fill)
     .height(Fill)
-    .padding(Padding::ZERO.top(scroll_inset))
     .into()
 }
 

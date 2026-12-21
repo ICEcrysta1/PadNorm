@@ -26,6 +26,7 @@ use super::Message;
 use super::Selection;
 use super::SortOrder;
 use super::local::LocalAssets;
+use super::readme::Document;
 use crate::ui::app::dialog;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
@@ -48,6 +49,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) diagnostics: Vec<Diagnostic>,
     pub(in crate::ui::pages::plugin) operation: Operation,
     pub(in crate::ui) local: Arc<LocalAssets>,
+    pub(super) document: Option<Box<Document>>,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
@@ -73,6 +75,7 @@ impl Page {
             diagnostics: Vec::new(),
             operation: Operation::default(),
             local: Arc::default(),
+            document: None,
             search: String::new(),
             device: None,
             configurations: BTreeMap::new(),
@@ -200,7 +203,9 @@ impl Page {
                     }
                 }
             }
+            Message::ReadmeLoaded(document) => self.document = Some(document),
             _ if self.operation.running() => return Task::none(),
+            Message::OpenLink(url) => return dialog::open_link(url, self.output.clone()),
             Message::Configure(path, index, control) => {
                 let Some(manifest) = self
                     .registry

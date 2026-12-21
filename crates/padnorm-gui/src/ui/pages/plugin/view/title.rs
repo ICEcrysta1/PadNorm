@@ -89,10 +89,10 @@ fn actions<'a, M: Clone + 'a>(
         };
     }
     if let Some(entry) = item.origin.installed() {
-        let toggle = if item.enabled {
-            message::plugin_disable()
+        let (label, tone) = if item.enabled {
+            (message::plugin_disable(), Tone::Outline)
         } else {
-            message::plugin_enable()
+            (message::plugin_enable(), Tone::Success)
         };
         let change = entry
             .manifest
@@ -100,7 +100,7 @@ fn actions<'a, M: Clone + 'a>(
             .filter(|_| entry.is_registered())
             .map(|manifest| on_message(Message::SetEnabled(manifest.guid.clone(), !item.enabled)));
         actions = actions
-            .push(button(action::POWER, toggle, Tone::Outline).on_press_maybe(change))
+            .push(button(action::POWER, label, tone).on_press_maybe(change))
             .push(
                 button(action::TRASH, message::plugin_uninstall(), Tone::Danger)
                     .on_press(on_message(Message::Uninstall(entry.directory.clone()))),

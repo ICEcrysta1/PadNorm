@@ -93,7 +93,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Some(pages::Page::Setting) => message::settings_title(),
         };
         assert_eq!(heading, expected);
+        // 侧栏、设置和其他配置的折叠标题都由文本行高与共用内距撑开。
+        let dim = iced_controls::style::Style::from(theme::Palette::default()).dimensions;
+        let section_header = |name: &str, margin: f32| {
+            let (_, title) = text.0.iter().find(|(label, _)| label == name).unwrap();
+            let mut bounds = title.expand(dim.section_padding);
+            bounds.width = size.width - 2.0 * margin;
+            assert_eq!(bounds.x, margin);
+            assert!(text.1.contains(&bounds), "{name}: {bounds:?}");
+            bounds
+        };
         if page.is_none() {
+            section_header(message::ui_workspace(), dim.list_padding);
             assert!(
                 (bounds.center_y() - 24.0).abs() < 1.0,
                 "品牌未居中：{bounds:?}"
@@ -233,11 +244,35 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .1;
             assert_eq!(title.x, viewport.width + 16.0 + 108.0 + 16.0);
             let details = text.2.iter().find(|area| area.x == viewport.width).unwrap();
-            assert_eq!(details.y, 48.0 + 16.0 + 108.0 + 16.0 + 1.0);
+            let divider_bottom = 48.0 + 16.0 + 108.0 + 16.0 + 1.0;
+            assert_eq!(details.y, divider_bottom + 6.0);
+            assert_eq!(details.y + details.height, size.height - 6.0);
             assert!(title.y < details.y);
             let information = find(message::plugin_information());
             assert_eq!(information.x, size.width - 264.0);
-            assert_eq!(information.y, details.y + 16.0);
+            let sidebar = text.2.iter().find(|area| area.x == information.x).unwrap();
+            assert_eq!(sidebar.width, 264.0);
+            assert_eq!(sidebar.y, details.y);
+            assert_eq!(sidebar.height, details.height);
+            assert_eq!(details.x + details.width, sidebar.x);
+            let available = details.width - 32.0;
+            let width = available.min(768.0);
+            let left = details.x + 16.0 + (available - width) / 2.0;
+            assert!(
+                text.1
+                    .iter()
+                    .any(|area| area.x == left && area.width == width && area.y == information.y)
+            );
+            let bullets = text.0.iter().filter(|(label, _)| label == "•").count();
+            assert_eq!(
+                bullets,
+                if padnorm_i18n::language() == padnorm_i18n::Language::ZhHans {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert_eq!(information.y, divider_bottom + 16.0);
             assert_eq!(find(message::plugin_identifier()).x, information.x + 8.0);
             assert_eq!(find("example").y, find(message::plugin_identifier()).y);
             assert_eq!(
@@ -281,25 +316,20 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             "DualSense Edge",
             "Xbox 360",
         ];
-        let margin = (size.width - 624.0) / 2.0;
-        if let Some((_, mapping)) = text
-            .0
-            .iter()
-            .find(|(label, _)| label == message::settings_persistent_mapping())
-        {
-            let repositories = text
-                .0
-                .iter()
-                .find(|(label, _)| label == message::settings_online_repositories())
-                .unwrap()
-                .1;
-            let other = text
-                .0
-                .iter()
-                .find(|(label, _)| label == message::settings_other())
-                .unwrap()
-                .1;
-            assert!(repositories.y < mapping.y && mapping.y < other.y);
+        let margin = ((size.width - 768.0) / 2.0).max(16.0);
+        // 长译文会撑高整行，按分组边界检查两页的顺序与间距。
+        let check_spacing = |current: Rectangle, next: Rectangle| {
+            assert!(text.1.iter().any(|area| {
+                area.position() == current.position()
+                    && area.y + area.height + theme::SECTION_SPACING == next.y
+            }));
+        };
+        if page == Some(pages::Page::Setting) {
+            let repositories = section_header(message::settings_online_repositories(), margin);
+            let mapping = section_header(message::settings_persistent_mapping(), margin);
+            let other = section_header(message::settings_other(), margin);
+            check_spacing(repositories, mapping);
+            check_spacing(mapping, other);
             assert!(
                 text.0
                     .iter()
@@ -342,9 +372,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
-            assert_eq!(other.x, margin);
-            assert_eq!(other.height, theme::TEXT_LINE_HEIGHT);
-            assert_eq!(language_label.x, other.x + 8.0);
+            assert_eq!(language_label.x, other.x + 16.0);
             assert_eq!(theme_label.y - language_label.y, 32.0 + 16.0);
             assert_eq!(language_label.x, theme_label.x);
             assert_eq!(language_value.x, theme_value.x);
@@ -422,16 +450,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     && area.x + area.width + 16.0 == select.x
             }));
 
-            let find = |name| {
-                text.0
-                    .iter()
-                    .find(|(label, _)| label == name)
-                    .map(|(_, bounds)| bounds)
-            };
-            let output = find(message::other_configuration_output_model()).unwrap();
-            assert_eq!(output.x, margin);
-            assert_eq!(select.y, output.y + output.height + 16.0);
-            assert_eq!(label.x, output.x + 8.0);
+            let output = section_header(message::other_configuration_output_model(), margin);
+            assert_eq!(select.y, output.y + output.height + theme::SECTION_SPACING);
+            assert_eq!(label.x, output.x + 16.0);
             let toggles: Vec<_> = text
                 .0
                 .iter()
@@ -439,22 +460,22 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .map(|(_, bounds)| bounds)
                 .collect();
             assert_eq!(toggles.len(), device.touchpads.len());
-            let mut bottom = select.y + select.height;
+            let mut previous = output;
             for (index, toggle) in toggles.iter().enumerate() {
                 let name = match (toggles.len(), index) {
                     (1, _) => message::gamepad_touchpad(),
                     (_, 0) => message::gamepad_left_touchpad(),
                     _ => message::gamepad_right_touchpad(),
                 };
-                let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
-                assert_eq!(touchpad.x, output.x);
-                assert_eq!(toggle.x, touchpad.x + 8.0);
-                assert!(bottom < touchpad.y && touchpad.y < toggle.y);
-                bottom = toggle.y + toggle.height;
+                let touchpad = section_header(name, margin);
+                check_spacing(previous, touchpad);
+                assert_eq!(toggle.x, label.x);
+                assert!(toggle.y >= touchpad.y + touchpad.height + theme::SECTION_SPACING);
+                previous = touchpad;
             }
         }
         let mut checked = 0;
-        for (label, bounds) in text.0 {
+        for (label, bounds) in &text.0 {
             if labels.contains(&label.as_str()) {
                 assert!(
                     bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
@@ -491,6 +512,20 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             theme::Palette::default().background,
         );
         if page == Some(pages::Page::Plugin) && size.width == 1016.0 {
+            // 初始选中的是停用插件，在图标左侧的内距中检查完整选中底色。
+            let (_, entry) = text
+                .0
+                .iter()
+                .find(|(name, bounds)| name == "GitHub Theme" && bounds.x < 296.0)
+                .unwrap();
+            let x = (20.0 * 1.5) as usize;
+            let y = (entry.center_y() * 1.5) as usize;
+            let offset = (y * physical.width as usize + x) * 4;
+            assert_eq!(
+                &pixels[offset..offset + 4],
+                theme::Palette::default().control.into_rgba8()
+            );
+
             // 漏斗须能在搜索框上独立打开，菜单同时包含分类与排序。
             let cursor = mouse::Cursor::Available(Point::new(264.0, 80.0));
             let mut messages = Vec::new();
@@ -637,7 +672,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     for (name, manifest) in [
         (
             "GitHub Theme",
-            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\nlicense: MIT\nthemes: [{id: dark, name: {en: GitHub Dark}}]\nconfig_file: config.yaml\nfiles: [config.yaml]\n",
+            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\nlicense: MIT\nthemes: [{id: dark, name: {en: GitHub Dark}}]\nconfig_file: config.yaml\nreadme: {en: README_en.md, zh-hans: README_zh-hans.md}\nfiles: [config.yaml, README_en.md, README_zh-hans.md]\n",
         ),
         (
             "c6d92129-568b-4eca-a115-90931b1d6cc0",
@@ -651,6 +686,13 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     std::fs::write(
         plugins_directory.join("online/GitHub Theme/config.yaml"),
         "fields:\n  - {id: enabled, name: {en: Toggle}, description: {en: Example}, type: toggle, value: false}\n  - {id: strength, name: {en: Strength}, type: slider, min: 0, max: 1, step: 0.01, value: 0.12}\n",
+    )
+    .unwrap();
+    let theme_dir = plugins_directory.join("online/GitHub Theme");
+    std::fs::write(theme_dir.join("README_en.md"), "# Themes\n\n- Light").unwrap();
+    std::fs::write(
+        theme_dir.join("README_zh-hans.md"),
+        "# 主题集\n\n- 浅色\n- 深色",
     )
     .unwrap();
     let registry = Arc::new(padnorm_core::plugins::Registry::load(&plugins_directory).unwrap());
@@ -773,12 +815,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         inspect(&pages, merged, device);
         inspect(&pages, design_size, device);
         drop(pages.navigate(pages::Page::Plugin));
+        use iced_controls::runtime::futures::StreamExt;
+        use iced_controls::runtime::futures::stream;
+        let mut documents = iced_controls::runtime::into_recipes(pages.subscription());
+        let mut updates = documents.pop().unwrap().stream(Box::pin(stream::empty()));
+        drop(pages.update(runtime.block_on(updates.next()).unwrap()));
+        assert!(iced_controls::runtime::into_recipes(pages.subscription()).is_empty());
         inspect(&pages, design_size, device);
         for size in [
             merged,
             Size::new(800.0, 800.0),
             Size::new(900.0, 800.0),
             Size::new(1280.0, 800.0),
+            Size::new(1600.0, 672.0),
         ] {
             inspect(&pages, size, device);
         }

@@ -10,6 +10,7 @@ use padnorm_message::Text;
 use padnorm_plugin_api::ConfigControl;
 
 use super::local::LocalAssets;
+use super::readme::Document;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum Filter {
@@ -46,6 +47,8 @@ pub(in crate::ui) enum Message {
     ToggleGroup(PluginSource),
     Finished,
     LocalAssets(Arc<Registry>, Result<Arc<LocalAssets>, Text>),
+    ReadmeLoaded(Box<Document>),
+    OpenLink(String),
     Configure(PathBuf, usize, ConfigControl),
     Undo,
     Redo,

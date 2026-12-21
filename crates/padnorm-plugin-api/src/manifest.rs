@@ -91,6 +91,9 @@ pub struct Manifest {
     pub license: String,
     #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
     pub description: LocalizedText,
+    /// 各语言的 Markdown 说明文件，路径相对清单目录，随 files 安装。
+    #[serde(default, skip_serializing_if = "LocalizedText::is_empty")]
+    pub readme: LocalizedText,
     /// 本地及在线安装需要的相对文件路径，以 manifest.yaml 所在目录为根，不包含服务器信息。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,

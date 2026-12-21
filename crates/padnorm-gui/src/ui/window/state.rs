@@ -309,21 +309,10 @@ impl Window {
                 Task::none()
             }
             Message::Navigate(page) => self.pages.navigate(page).map(Message::Pages),
-            Message::OpenProjectRepository => {
-                let output = self.output.clone();
-                crate::ui::app::task::background_task(
-                    Background::Detached,
-                    |_| {
-                        padnorm_platform::dialogs::open_url("https://github.com/ICEcrysta1/PadNorm")
-                    },
-                    move |result| {
-                        if let Err(error) = result {
-                            output.error(Category::App, error);
-                        }
-                    },
-                )
-                .discard()
-            }
+            Message::OpenProjectRepository => crate::ui::app::dialog::open_link(
+                "https://github.com/ICEcrysta1/PadNorm".into(),
+                self.output.clone(),
+            ),
             Message::Sidebar(message) => {
                 if self.sidebar.update(message) {
                     self.pages.select(self.sidebar.selected_input());
@@ -456,7 +445,7 @@ impl Window {
                     (!events.is_empty()).then_some(Message::Display(events))
                 }),
             background_subscription().map(|()| Message::BackgroundChanged),
-            self.pages.theme_subscription().map(Message::Pages),
+            self.pages.subscription().map(Message::Pages),
             Subscription::run_with(self.directory.clone(), |directory| {
                 gui_config_messages(directory)
             }),

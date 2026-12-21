@@ -1,4 +1,4 @@
-//! 插件详情保留固定标题，正文右侧放置信息和全局配置。
+//! 插件标题固定，左侧 README 和右侧信息及全局配置分别滚动。
 
 use iced_controls::Element;
 use iced_controls::interaction::lock_input;
@@ -8,8 +8,13 @@ use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::list_panel;
+use iced_controls::layout::panel_body;
+use iced_controls::layout::row;
+use iced_controls::layout::space;
+use iced_controls::markdown;
 use iced_controls::text as control_text;
 use padnorm_core::plugins::PluginEntry;
+use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
 
 use super::super::Message;
@@ -20,6 +25,7 @@ use crate::ui::app::theme::PANEL_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
+use crate::ui::workspace::centered_content;
 use crate::ui::workspace::plugin_form;
 
 const SIDEBAR_WIDTH: f32 = 264.0;
@@ -29,6 +35,7 @@ impl Page {
         &'a self,
         palette: Palette,
         item: Option<&Entry<'a>>,
+        catalog: &Catalog,
         refresh: Option<&M>,
         on_message: fn(Message) -> M,
     ) -> Element<'a, M> {
@@ -54,9 +61,15 @@ impl Page {
             installed.and_then(|entry| self.diagnostics_view(palette, entry)),
         ]
         .spacing(SECTION_SPACING)
-        .padding(PANEL_PADDING)
-        .width(SIDEBAR_WIDTH);
-        let details = container(sidebar).align_right(Fill);
+        .padding(Padding::ZERO.right(PANEL_PADDING))
+        .width(Fill);
+        let body: Element<'_, Message> = match self.document(catalog) {
+            Some(Ok(items)) => markdown::view(palette, items).map(Message::OpenLink),
+            Some(Err(error)) => control_text::caption(palette, padnorm_i18n::render(error))
+                .color(palette.warning)
+                .into(),
+            None => space().into(),
+        };
         let header = column![
             title::view(palette, item, refresh, on_message),
             control_layout::divider(palette, palette.outline_secondary),
@@ -64,11 +77,16 @@ impl Page {
         .spacing(SECTION_SPACING)
         .padding(Padding::new(PANEL_PADDING).bottom(0));
         let locked = self.operation.running();
-        list_panel(
-            palette,
-            Some(lock_input(locked, header)),
-            lock_input(locked, details).map(on_message),
-        )
+        // 正文右内距容纳自己的滚动条，右栏从元数据标题的左边缘开始。
+        let padding = Padding::new(PANEL_PADDING);
+        let document = panel_body(palette, lock_input(locked, centered_content(body)), padding);
+        let sidebar =
+            panel_body(palette, lock_input(locked, sidebar), padding.left(0)).width(SIDEBAR_WIDTH);
+        column![
+            lock_input(locked, header),
+            Element::from(row![document, sidebar].height(Fill)).map(on_message)
+        ]
+        .into()
     }
 
     fn configuration_view<'a>(

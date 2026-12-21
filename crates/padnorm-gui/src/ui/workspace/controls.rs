@@ -1,18 +1,21 @@
-//! 共用的页头、设置列、搜索框与保存操作。
+//! 共用的页头、设置分组、搜索框与保存操作。
 
 use std::borrow::Cow;
 
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::input;
+use iced_controls::interaction::lock_input;
 use iced_controls::layout::Center;
-use iced_controls::layout::Column;
+use iced_controls::layout::Expansion;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Shrink;
+use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::divider;
+use iced_controls::layout::list_panel;
 use iced_controls::layout::row;
 use iced_controls::style::Style;
 use iced_controls::text as control_text;
@@ -35,11 +38,40 @@ pub(in crate::ui) fn section_style(palette: Palette) -> Style {
     }
 }
 
-/// 工作区宽 1016 时左右各留 196，缩窄时优先收起留白。
-pub(in crate::ui) fn settings_column<'a, M: 'a>(sections: Column<'a, M>) -> Element<'a, M> {
-    container(sections.spacing(SECTION_SPACING).width(Fill).max_width(624))
+/// 设置与文档在各自的可用区域内居中，窄窗口占满内宽。
+pub(in crate::ui) fn centered_content<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    container(container(content).width(Fill).max_width(768))
         .center_x(Fill)
         .into()
+}
+
+pub(in crate::ui) fn settings_panel<'a, M: 'a>(
+    palette: Palette,
+    locked: bool,
+    sections: Vec<Element<'a, M>>,
+) -> Element<'a, M> {
+    let content = centered_content(column(sections).spacing(SECTION_SPACING).width(Fill));
+    list_panel(palette, None, lock_input(locked, content))
+}
+
+pub(in crate::ui) fn settings_section<'a, M: Clone + 'a>(
+    palette: Palette,
+    title: &'a str,
+    expansion: Option<&'a Expansion>,
+    on_toggle: M,
+    content: impl FnOnce() -> Element<'a, M>,
+) -> Element<'a, M> {
+    let mut style = section_style(palette);
+    style.dimensions.section_spacing = SECTION_SPACING;
+    collapsible(style, title, expansion, on_toggle, None, || {
+        container(content())
+            .padding(PROPERTY_INDENT)
+            .width(Fill)
+            .into()
+    })
+    .into()
 }
 
 pub(in crate::ui) fn header<'a, M: 'a>(

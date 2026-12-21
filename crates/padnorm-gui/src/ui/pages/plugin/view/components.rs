@@ -2,6 +2,7 @@
 
 use iced_controls::Element;
 use iced_controls::button;
+use iced_controls::button::IconEntryKind;
 use iced_controls::graphics;
 use iced_controls::graphics::operation_icon;
 use iced_controls::layout::Fill;
@@ -100,7 +101,8 @@ impl Page {
 
     pub(super) fn entry<'a>(&'a self, palette: Palette, item: &Entry<'a>) -> Element<'a, Message> {
         let installed = item.origin.installed();
-        let hint = if installed.is_some_and(|entry| !entry.is_registered()) {
+        let load_failed = installed.is_some_and(|entry| !entry.is_registered());
+        let hint = if load_failed {
             caption(palette, message::plugin_load_failed()).color(palette.danger_text)
         } else if installed.is_some_and(|entry| {
             self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed)
@@ -109,15 +111,17 @@ impl Page {
         } else {
             caption(palette, item.description)
         };
-        let download = if let Origin::Online(_, plugin, None) = item.origin {
-            let button = button::icon(palette, action::DOWNLOAD);
-            Some(if self.operation.running() {
-                button
-            } else {
-                button.on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())))
-            })
+        let kind = if let Origin::Online(_, plugin, None) = item.origin {
+            let mut download = button::icon(palette, action::DOWNLOAD);
+            if !self.operation.running() {
+                download = download
+                    .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())));
+            }
+            IconEntryKind::WithAction(download.into())
+        } else if item.disabled() && !load_failed {
+            IconEntryKind::Muted
         } else {
-            None
+            IconEntryKind::Normal
         };
         button::icon_entry(
             palette,
@@ -125,7 +129,7 @@ impl Page {
             plugin_icon(None, item.logo, 40),
             item.name.clone(),
             hint,
-            download.map(Into::into),
+            kind,
         )
         .on_press(Message::Select(item.selection()))
         .into()

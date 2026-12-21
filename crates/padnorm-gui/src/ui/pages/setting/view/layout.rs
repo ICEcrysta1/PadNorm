@@ -4,11 +4,8 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
 use iced_controls::layout::Shrink;
-use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
-use iced_controls::layout::list_panel;
 use iced_controls::text::caption;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_i18n::message;
@@ -26,8 +23,8 @@ use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::View;
 use crate::ui::workspace::save_actions;
 use crate::ui::workspace::search_header;
-use crate::ui::workspace::section_style;
-use crate::ui::workspace::settings_column;
+use crate::ui::workspace::settings_panel;
+use crate::ui::workspace::settings_section;
 
 impl Page {
     pub(in crate::ui) fn view<'a>(
@@ -63,9 +60,6 @@ impl Page {
         );
         let search = self.search.trim().to_lowercase();
         View::new(move |palette| {
-            let mut style = section_style(palette);
-            style.dimensions.section_padding = Padding::ZERO;
-            style.dimensions.section_spacing = SECTION_SPACING;
             let mut sections = Vec::new();
             for (group, title) in [
                 (
@@ -95,27 +89,22 @@ impl Page {
                 } else {
                     continue;
                 };
-                sections.push(
-                    collapsible(
-                        style,
-                        title,
-                        self.sections.get(&group),
-                        Message::ToggleSection(group),
-                        None,
-                        || {
-                            content
-                                .or_else(build)
-                                .unwrap_or_else(|| iced_controls::layout::space().into())
-                        },
-                    )
-                    .into(),
-                );
+                sections.push(settings_section(
+                    palette,
+                    title,
+                    self.sections.get(&group),
+                    Message::ToggleSection(group),
+                    || {
+                        content
+                            .or_else(build)
+                            .unwrap_or_else(|| iced_controls::layout::space().into())
+                    },
+                ));
             }
             if sections.is_empty() {
                 sections.push(caption(palette, message::ui_no_results()).into());
             }
-            let list = settings_column(column(sections));
-            list_panel(palette, None, lock_input(locked, list))
+            settings_panel(palette, locked, sections)
         })
         .header(lock_input(locked, header))
     }

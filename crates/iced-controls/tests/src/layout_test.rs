@@ -24,9 +24,16 @@ fn panel_scroll_matches_top_and_side_margins() {
         style.dimensions.scrollbar_width = width as f32;
         style.dimensions.list_padding = padding as f32;
         style.dimensions.property_padding = padding as f32;
-        for mut panel in [
-            list_panel::<()>(style, None, space().height(200)),
-            property_panel(style, None, space().height(200), space().height(0)),
+        for (mut panel, bottom) in [
+            (
+                list_panel::<()>(style, None, space().height(200)),
+                (padding - width) / 2,
+            ),
+            // 属性栏底部还有固定操作区的内距。
+            (
+                property_panel(style, None, space().height(200), space().height(0)),
+                padding,
+            ),
         ] {
             let mut tree = Tree::new(&panel);
             let node = panel.as_widget_mut().layout(
@@ -34,17 +41,20 @@ fn panel_scroll_matches_top_and_side_margins() {
                 &renderer,
                 &layout::Limits::new(Size::ZERO, viewport.size()),
             );
-            renderer.reset(viewport);
-            panel.as_widget().draw(
-                &tree,
-                &mut renderer,
-                &Theme::Dark,
-                &renderer::Style::default(),
-                Layout::new(&node),
-                mouse::Cursor::Unavailable,
-                &viewport,
-            );
-            let pixels = renderer.screenshot(Size::new(100, 100), 1.0, Color::BLACK);
+            let draw = |panel: &Element<'_, ()>, tree: &Tree, renderer: &mut Renderer| {
+                renderer.reset(viewport);
+                panel.as_widget().draw(
+                    tree,
+                    renderer,
+                    &Theme::Dark,
+                    &renderer::Style::default(),
+                    Layout::new(&node),
+                    mouse::Cursor::Unavailable,
+                    &viewport,
+                );
+                renderer.screenshot(Size::new(100, 100), 1.0, Color::BLACK)
+            };
+            let pixels = draw(&panel, &tree, &mut renderer);
             let rows = pixels.as_chunks::<4>().0.as_chunks::<100>().0;
             let row = &rows[20];
             let left = row.iter().position(|p| p[0] > 0).unwrap();
@@ -53,6 +63,24 @@ fn panel_scroll_matches_top_and_side_margins() {
             assert_eq!(end - left, width);
             assert_eq!(left - (100 - padding), 100 - end);
             assert_eq!(top, 100 - end);
+            panel.as_widget_mut().update(
+                &mut tree,
+                &Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x: 0.0, y: -100.0 },
+                }),
+                Layout::new(&node),
+                mouse::Cursor::Available(viewport.center()),
+                &renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut Vec::new()),
+                &viewport,
+            );
+            let pixels = draw(&panel, &tree, &mut renderer);
+            let rows = pixels.as_chunks::<4>().0.as_chunks::<100>().0;
+            assert_eq!(
+                rows.iter().rev().position(|row| row[left][0] > 0),
+                Some(bottom)
+            );
         }
     }
 }
@@ -185,6 +213,47 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
     ];
     check(section(icon().on_press(true).into()), &direct);
     check(entry(icon().on_press_with(|| true).into()), &direct);
+
+    // 停用行仅弱化内容。悬浮保持正常底色，选中恢复完整亮度。
+    let muted = |selected| {
+        let colors = Style {
+            foreground_secondary: Color::WHITE,
+            ..style
+        };
+        let icon = crate::graphics::operation_icon(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>"#,
+            40, None,
+        );
+        button::icon_entry(
+            colors,
+            selected,
+            icon,
+            "M",
+            caption(colors, "M"),
+            button::IconEntryKind::Muted,
+        )
+        .on_press(false)
+        .into()
+    };
+    let inactive = check(
+        muted(false),
+        &[
+            (outside, hover(outside), None, off),
+            (body, hover(body), None, hover_row),
+            (body, press, Some(false), hover_row),
+        ],
+    );
+    let selected = check(muted(true), &[(body, hover(body), None, selected_row)]);
+    let icon_red = |frame: &[u8]| frame[(16 * 160 + 16) * 4];
+    for (frame, background) in
+        inactive
+            .iter()
+            .zip([Color::BLACK, style.control_hover, style.control_hover])
+    {
+        let expected = ((1.0 + background.r) * 0.5 * 255.0).round() as u8;
+        assert!(icon_red(frame).abs_diff(expected) <= 1);
+    }
+    assert_eq!(icon_red(&selected[0]), 255);
     // 开关独占点击，指针在正文和开关之间移动时，设备名与整卡底色都不变。
     for selected in [false, true] {
         let device = button::switch_entry(

@@ -34,6 +34,7 @@ pub use super::icon::Caption;
 pub use super::icon::caption;
 pub use super::icon::compact;
 pub use super::icon::icon;
+pub use super::list_entry::IconEntryKind;
 pub use super::list_entry::icon_entry;
 pub use super::list_entry::list_entry;
 pub use super::list_entry::switch_entry;

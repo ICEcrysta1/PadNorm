@@ -1390,6 +1390,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
                 author: String::new(),
                 license: String::new(),
                 description: Default::default(),
+                readme: Default::default(),
                 default_language: None,
                 files: Vec::new(),
                 logo: None,

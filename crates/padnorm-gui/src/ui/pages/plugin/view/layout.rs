@@ -40,6 +40,7 @@ impl Page {
                 self.properties(
                     palette,
                     selected.as_ref(),
+                    catalog,
                     check_update.as_ref(),
                     on_message,
                 )

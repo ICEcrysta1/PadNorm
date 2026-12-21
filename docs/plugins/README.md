@@ -36,6 +36,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `author` | 字符串 | 空 | 作者。在线插件可回退到索引声明。 |
 | `license` | 字符串 | 空 | 许可证，例如 `MIT`。在线插件可回退到索引声明。 |
 | `description` | 语言表 | 空表 | 插件简介。 |
+| `readme` | 语言表 | 空表 | 语言代码到 Markdown 文件相对路径的映射。 |
 | `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。 |
 | `logo` | PNG 路径 | 省略 | 插件列表图标。 |
 | `config_file` | YAML 路径 | 省略 | 配置字段声明文件。 |
@@ -44,7 +45,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `triggers` | 控件列表 | `[]` | 扳机属性的附加插件。 |
 | `themes` | 主题列表 | `[]` | 设置页可选主题。 |
 
-上表列出宿主的默认值。Lua 的 `init` 收到的 `manifest` 中，未声明的 `default_language` 和内容为空的 `version`、`author`、`license`、`description`、`files`、`themes` 均为 `nil`。
+上表列出宿主的默认值。Lua 的 `init` 收到的 `manifest` 中，未声明的 `default_language` 和内容为空的 `version`、`author`、`license`、`description`、`readme`、`files`、`themes` 均为 `nil`。
 
 | 条目字段 | 适用 | 类型 | 必填 / 默认 | 用途 |
 | --- | --- | --- | --- | --- |
@@ -54,7 +55,16 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 
 映射绑定、局部配置和主题选择均以 `{plugin: <GUID>, id: <控件或主题 ID>}` 引用插件。`plugin` 必须填写 GUID，控件和主题 ID 区分大小写。插件未安装时，格式有效的映射引用仍可保存在配置中。
 
-路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config_file` 和控件 `icon` 所指文件列入 `files`。
+路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config_file`、各语言的 `readme` 和控件 `icon` 所指文件列入 `files`。
+
+插件详情按界面语言选择 Markdown 文件，缺少对应路径时使用插件默认语言。已安装插件读取本地文件。
+
+```yaml
+readme:
+  en: README_en.md
+  zh-hans: README_zh-hans.md
+files: [main.lua, README_en.md, README_zh-hans.md]
+```
 
 ## 多语言
 
@@ -63,7 +73,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | 语言代码 | `de`、`en`、`fr`、`ja`、`ko`、`zh-hans`、`zh-hant` |
 | 语言表 | `{en: Example, zh-hans: 示例}`。单语言也使用语言表。 |
 | 显示回退 | 当前界面语言 → 插件默认语言。缺失或全空白的译文视为未填写，必填名称需要提供非空白的默认语言译文。 |
-| Lua 读取 | `manifest.name` 和非空的 `manifest.description` 保留原始语言表，`host.language` 是当前语言。 |
+| Lua 读取 | `manifest.name`、非空的 `manifest.description` 和 `manifest.readme` 保留原始语言表，`host.language` 是当前语言。 |
 
 ## 配置项
 
@@ -409,12 +419,13 @@ Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求�
 | `author` | 字符串 | 空 | 作者。 |
 | `license` | 字符串 | 空 | 索引展示的许可证。 |
 | `description` | 语言表 | 空表 | 索引展示的简介。 |
+| `readme` | 语言表 | 空表 | 各语言的 Markdown 文件路径，相对于 `download_url` 指向的清单。省略时使用清单中的 `readme`。 |
 | `updated_at` | 非负整数 | 可选 | 当前版本的更新时间，以 Unix 秒数表示，供列表按时间排序。 |
 | `download_url` | HTTP(S) URL | 必填 | 指向 `manifest.yaml`，其他安装文件按 `files` 从同一 URL 目录获取。 |
 
 | 操作 | 规则 |
 | --- | --- |
-| 在线预览 | 读取索引、声明和可选 PNG。图标最大 `4096 × 4096`。 |
+| 在线预览 | 读取索引、声明和可选 PNG。图标最大 `4096 × 4096`。清单校验通过后，仅在查看详情时获取所选语言的 README。 |
 | 安装 | 只安装声明及其 `files`。缺少清单文件时安装失败。 |
 | 更新 | 保留 `guid` 和 `id`，同步索引和清单的版本。在线插件与本地插件不能相互覆盖。 |
 

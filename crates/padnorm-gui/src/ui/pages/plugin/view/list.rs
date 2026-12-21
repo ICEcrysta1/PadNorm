@@ -93,6 +93,10 @@ impl Entry<'_> {
             .ok()
     }
 
+    pub(super) fn disabled(&self) -> bool {
+        self.origin.installed().is_some() && !self.enabled
+    }
+
     fn downloadable(&self) -> bool {
         self.has_update || self.origin.installed().is_none()
     }
@@ -198,7 +202,7 @@ impl Page {
                         Filter::All => true,
                         Filter::Downloadable => item.downloadable(),
                         Filter::Enabled => item.enabled,
-                        Filter::Disabled => item.origin.installed().is_some() && !item.enabled,
+                        Filter::Disabled => item.disabled(),
                     }
             });
             match self.sort {

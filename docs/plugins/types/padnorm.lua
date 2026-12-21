@@ -26,6 +26,7 @@
 ---@field author? string
 ---@field license? string
 ---@field description? PadNorm.LocalizedText
+---@field readme? PadNorm.LocalizedText 各语言的 Markdown 文件路径，相对于插件目录。
 ---@field files? string[]
 ---@field logo? string
 ---@field config_file? string 配置声明文件相对插件目录的路径。

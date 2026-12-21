@@ -12,6 +12,7 @@ use iced::widget::row;
 use super::button;
 use super::navigation;
 use crate::Element;
+use crate::graphics::Graphic;
 use crate::style::Style;
 use crate::text::Text;
 use crate::text::clip_horizontal;
@@ -46,27 +47,40 @@ pub(super) fn entry<'a, Message: 'a>(
         })
 }
 
+/// 图标行的内容样式独立于按钮的悬浮、选中和点击状态。
+pub enum IconEntryKind<'a, Message> {
+    Normal,
+    Muted,
+    WithAction(Element<'a, Message>),
+}
+
 pub fn icon_entry<'a, Message: 'a>(
     palette: impl Into<Style>,
     selected: bool,
-    icon: impl Into<Element<'a, Message>>,
+    icon: Graphic,
     name: impl Into<Cow<'a, str>>,
     hint: Text<'a>,
-    action: Option<Element<'a, Message>>,
+    kind: IconEntryKind<'a, Message>,
 ) -> button::Button<'a, Message> {
-    let palette = palette.into();
+    let mut palette = palette.into();
     let dim = palette.dimensions;
-    let right = if action.is_some() {
-        dim.compact_spacing
-    } else {
-        dim.list_padding
+    let (hint, action, right) = match kind {
+        IconEntryKind::WithAction(action) => (hint, Some(action), dim.compact_spacing),
+        IconEntryKind::Muted if !selected => {
+            // 只压低图标和两行文字的透明度，整行底色始终由交互状态决定。
+            let opacity = 0.5;
+            palette.foreground = palette.foreground.scale_alpha(opacity);
+            let hint = hint.color(palette.foreground_secondary.scale_alpha(opacity));
+            (hint, None, dim.list_padding)
+        }
+        IconEntryKind::Normal | IconEntryKind::Muted => (hint, None, dim.list_padding),
     };
     let title = label(palette, name)
         .color_maybe(None::<Color>)
         .wrapping(Wrapping::None);
     let info = column![title, hint.wrapping(Wrapping::None)].spacing(dim.content_spacing);
     let content = row![
-        icon.into(),
+        icon.opacity(palette.foreground.a),
         clip_horizontal(container(info).width(Fill).center_y(40)),
         action
     ]

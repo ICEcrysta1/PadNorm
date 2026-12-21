@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use iced_controls::layout::Expansion;
 use iced_controls::runtime::Task;
 use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Output;
+use padnorm_core::mapping::TouchpadId;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::Registry;
@@ -19,11 +21,19 @@ pub(in crate::ui) struct Workspace {
     output: Output,
     pub(in crate::ui::pages::mapping) previous: Option<&'static str>,
     pub(in crate::ui::pages::mapping) pages: BTreeMap<&'static str, mapping::Page>,
+    pub(in crate::ui::pages::mapping) sections: BTreeMap<Section, Expansion>,
     capabilities: InputCapabilities,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::ui) enum Section {
+    Output,
+    Touchpad(TouchpadId),
 }
 
 #[derive(Debug, Clone)]
 pub(in crate::ui) enum Message {
+    ToggleSection(Section),
     ForDevice(&'static str, mapping::Message),
     Catalog(catalog::Message),
     Save(&'static str),
@@ -36,6 +46,7 @@ impl Workspace {
             output,
             previous: None,
             pages: BTreeMap::new(),
+            sections: BTreeMap::new(),
             capabilities: InputCapabilities::default(),
         }
     }
@@ -143,6 +154,10 @@ impl Workspace {
         registry: &Registry,
     ) -> Task<Message> {
         let (device, message) = match message {
+            Message::ToggleSection(section) => {
+                self.sections.entry(section).or_default().toggle();
+                return Task::none();
+            }
             Message::Catalog(event) => return self.apply_catalog(catalog, event),
             Message::Save(device) => return self.save(device, catalog),
             Message::Saved(result) => {
