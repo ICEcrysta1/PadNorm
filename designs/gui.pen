@@ -8295,7 +8295,7 @@
           "id": "InAkw",
           "x": -369,
           "y": 14,
-          "name": "按钮示例",
+          "name": "控件示例",
           "stroke": "$面板描边",
           "strokeWidth": 1,
           "strokeAlignment": "inner",
@@ -8308,7 +8308,7 @@
             {
               "type": "frame",
               "id": "EHhUN",
-              "name": "可点击按钮-未选中",
+              "name": "可选择按钮 · 未选中",
               "stroke": "$控件描边",
               "strokeWidth": 1,
               "strokeAlignment": "inner",
@@ -8320,30 +8320,30 @@
                 {
                   "type": "icon",
                   "id": "DmA0J",
-                  "name": "power",
+                  "name": "点击图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "power",
+                  "icon": "mouse-pointer-click",
                   "fill": "$次级颜色"
                 },
                 {
                   "type": "text",
                   "id": "LCDEx",
-                  "name": "禁用",
+                  "name": "按钮文字",
                   "fill": "$次级颜色",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "禁用"
+                  "content": "可选择按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "djL0j",
-              "name": "可点击按钮-选中",
+              "name": "可选择按钮 · 选中",
               "fill": "$控件背景",
               "cornerRadius": 12,
               "gap": 8,
@@ -8353,30 +8353,30 @@
                 {
                   "type": "icon",
                   "id": "DLhz7",
-                  "name": "power",
+                  "name": "点击图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "power",
+                  "icon": "mouse-pointer-click",
                   "fill": "$标题文字"
                 },
                 {
                   "type": "text",
                   "id": "l5Y7Jx",
-                  "name": "禁用",
+                  "name": "按钮文字",
                   "fill": "$标题文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "禁用"
+                  "content": "可选择按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "yHNMB",
-              "name": "开关-开",
+              "name": "开关 · 开",
               "fill": "$开关启用背景",
               "cornerRadius": 12,
               "gap": 4,
@@ -8404,7 +8404,7 @@
             {
               "type": "frame",
               "id": "f6SP7",
-              "name": "开关-开",
+              "name": "开关 · 关",
               "fill": "$控件背景",
               "cornerRadius": 12,
               "gap": 4,
@@ -8432,7 +8432,7 @@
             {
               "type": "frame",
               "id": "SNDBl",
-              "name": "警告色按钮-未选中",
+              "name": "警告色按钮 · 未选中",
               "stroke": "$危险色",
               "strokeWidth": 1,
               "strokeAlignment": "inner",
@@ -8444,30 +8444,30 @@
                 {
                   "type": "icon",
                   "id": "aUmZT",
-                  "name": "trash-2",
+                  "name": "警告图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "trash-2",
+                  "icon": "triangle-alert",
                   "fill": "$危险文字"
                 },
                 {
                   "type": "text",
                   "id": "AQNf2",
-                  "name": "卸载",
+                  "name": "按钮文字",
                   "fill": "$危险文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "卸载"
+                  "content": "警告色按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "yo1wH",
-              "name": "警告色按钮-选中",
+              "name": "警告色按钮 · 选中",
               "fill": "$危险色",
               "cornerRadius": 12,
               "gap": 8,
@@ -8477,30 +8477,30 @@
                 {
                   "type": "icon",
                   "id": "DFj83",
-                  "name": "trash-2",
+                  "name": "警告图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "trash-2",
+                  "icon": "triangle-alert",
                   "fill": "$标题文字"
                 },
                 {
                   "type": "text",
                   "id": "qJLDT",
-                  "name": "卸载",
+                  "name": "按钮文字",
                   "fill": "$标题文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "卸载"
+                  "content": "警告色按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "aCLIX",
-              "name": "小按钮-未选中",
+              "name": "图标按钮 · 未选中",
               "width": 24,
               "height": 24,
               "cornerRadius": 12,
@@ -8511,11 +8511,11 @@
                 {
                   "type": "icon",
                   "id": "vZs0M",
-                  "name": "后退图标",
+                  "name": "更多图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "arrow-left",
+                  "icon": "ellipsis",
                   "fill": "$次级颜色"
                 }
               ]
@@ -8523,7 +8523,7 @@
             {
               "type": "frame",
               "id": "ErjZQ",
-              "name": "小按钮-选中",
+              "name": "图标按钮 · 选中",
               "width": 24,
               "height": 24,
               "fill": "$控件背景",
@@ -8535,11 +8535,11 @@
                 {
                   "type": "icon",
                   "id": "eQwyj",
-                  "name": "后退图标",
+                  "name": "更多图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "arrow-left",
+                  "icon": "ellipsis",
                   "fill": "$标题文字"
                 }
               ]
@@ -8547,7 +8547,7 @@
             {
               "type": "frame",
               "id": "pjzwF",
-              "name": "绿色按钮-未激活",
+              "name": "成功色按钮 · 未激活",
               "fill": "$成功未选中",
               "cornerRadius": 12,
               "gap": 8,
@@ -8557,30 +8557,30 @@
                 {
                   "type": "icon",
                   "id": "rQuS5",
-                  "name": "保存并应用图标",
+                  "name": "成功图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "check",
+                  "icon": "circle-check",
                   "fill": "$次级颜色"
                 },
                 {
                   "type": "text",
                   "id": "M5JOFl",
-                  "name": "保存并应用",
+                  "name": "按钮文字",
                   "fill": "$次级颜色",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "保存并应用"
+                  "content": "成功色按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "V7WDQ",
-              "name": "绿色按钮-激活",
+              "name": "成功色按钮 · 激活",
               "fill": "$成功背景",
               "cornerRadius": 12,
               "gap": 8,
@@ -8590,98 +8590,30 @@
                 {
                   "type": "icon",
                   "id": "YrSVX",
-                  "name": "保存并应用图标",
+                  "name": "成功图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "check",
+                  "icon": "circle-check",
                   "fill": "$成功按钮前景"
                 },
                 {
                   "type": "text",
                   "id": "JasXv",
-                  "name": "保存并应用",
+                  "name": "按钮文字",
                   "fill": "$成功按钮前景",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "保存并应用"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "p1wEF",
-              "name": "恢复按钮-未激活",
-              "stroke": "$控件描边",
-              "strokeWidth": 1,
-              "strokeAlignment": "inner",
-              "cornerRadius": 12,
-              "gap": 8,
-              "padding": 8,
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "cIpkp",
-                  "name": "恢复并重载图标",
-                  "width": 16,
-                  "height": 16,
-                  "library": "lucide",
-                  "icon": "rotate-ccw",
-                  "fill": "$次级颜色"
-                },
-                {
-                  "type": "text",
-                  "id": "K6w4e",
-                  "name": "恢复并重载",
-                  "fill": "$次级颜色",
-                  "fontFamily": "Noto Sans SC",
-                  "fontSize": 14,
-                  "fontWeight": "500",
-                  "lineHeight": 1,
-                  "content": "恢复并重载"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "MIvAV",
-              "name": "恢复按钮-激活",
-              "fill": "$控件背景",
-              "cornerRadius": 12,
-              "gap": 8,
-              "padding": 8,
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "EIfbb",
-                  "name": "恢复并重载图标",
-                  "width": 16,
-                  "height": 16,
-                  "library": "lucide",
-                  "icon": "rotate-ccw",
-                  "fill": "$标题文字"
-                },
-                {
-                  "type": "text",
-                  "id": "SOvMt",
-                  "name": "恢复并重载",
-                  "fill": "$标题文字",
-                  "fontFamily": "Noto Sans SC",
-                  "fontSize": 14,
-                  "fontWeight": "500",
-                  "lineHeight": 1,
-                  "content": "恢复并重载"
+                  "content": "成功色按钮"
                 }
               ]
             },
             {
               "type": "frame",
               "id": "alEKB",
-              "name": "导航按钮-未激活",
+              "name": "导航按钮 · 未选中",
               "width": "fill_container",
               "cornerRadius": 12,
               "gap": 8,
@@ -8691,24 +8623,24 @@
                 {
                   "type": "icon",
                   "id": "wbp9H",
-                  "name": "按钮映射图标",
+                  "name": "导航图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "gamepad-2",
+                  "icon": "compass",
                   "fill": "$次级颜色"
                 },
                 {
                   "type": "text",
                   "id": "zRmkH",
-                  "name": "按钮映射",
+                  "name": "导航文字",
                   "width": "fill_container",
                   "fill": "$次级颜色",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "手柄映射",
+                  "content": "适用于导航的按钮",
                   "textGrowth": "fixed-width"
                 }
               ]
@@ -8716,7 +8648,7 @@
             {
               "type": "frame",
               "id": "GB2bN",
-              "name": "导航按钮-激活",
+              "name": "导航按钮 · 选中",
               "width": "fill_container",
               "fill": "$控件背景",
               "cornerRadius": 12,
@@ -8727,25 +8659,187 @@
                 {
                   "type": "icon",
                   "id": "iMhWR",
-                  "name": "按钮映射图标",
+                  "name": "导航图标",
                   "width": 16,
                   "height": 16,
                   "library": "lucide",
-                  "icon": "gamepad-2",
+                  "icon": "compass",
                   "fill": "$标题文字"
                 },
                 {
                   "type": "text",
                   "id": "qIeub",
-                  "name": "按钮映射",
+                  "name": "导航文字",
                   "width": "fill_container",
                   "fill": "$标题文字",
                   "fontFamily": "Noto Sans SC",
                   "fontSize": 14,
                   "fontWeight": "500",
                   "lineHeight": 1,
-                  "content": "手柄映射",
+                  "content": "适用于导航的按钮",
                   "textGrowth": "fixed-width"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "zh2rP",
+              "name": "搜索输入框 · 未聚焦",
+              "width": 264,
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "W90dJ",
+                  "name": "文本搜索图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "text-search",
+                  "fill": "$次级颜色"
+                },
+                {
+                  "type": "text",
+                  "id": "iKMsv",
+                  "name": "占位文字",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "带图标的输入框"
+                },
+                {
+                  "type": "frame",
+                  "id": "B9YJy",
+                  "name": "弹性间距",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "none",
+                  "clip": true
+                },
+                {
+                  "type": "icon",
+                  "id": "i056J",
+                  "name": "筛选调节图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "sliders-horizontal",
+                  "fill": "$次级颜色"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "n7Si08",
+              "name": "搜索输入框 · 聚焦",
+              "width": 264,
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "gap": 8,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "g14ub",
+                  "name": "文本搜索图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "text-search",
+                  "fill": "$标题文字"
+                },
+                {
+                  "type": "text",
+                  "id": "W9kPR",
+                  "name": "占位文字",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "带图标的输入框"
+                },
+                {
+                  "type": "frame",
+                  "id": "EdlZO",
+                  "name": "弹性间距",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "none",
+                  "clip": true
+                },
+                {
+                  "type": "icon",
+                  "id": "NYNED",
+                  "name": "筛选调节图标",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "sliders-horizontal",
+                  "fill": "$标题文字"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fO8hD",
+              "name": "数值输入框 · 未聚焦",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "bJ47W",
+                  "name": "占位文字",
+                  "fill": "$次级颜色",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "输入框"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "oKpwj",
+              "name": "数值输入框 · 聚焦",
+              "stroke": "$控件描边",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$基础背景",
+              "cornerRadius": 12,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "KqX7x",
+                  "name": "占位文字",
+                  "fill": "$标题文字",
+                  "fontFamily": "Noto Sans SC",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "lineHeight": 1,
+                  "content": "输入框"
                 }
               ]
             }
