@@ -269,7 +269,7 @@ impl Pages {
                     palette,
                     &self.catalog,
                     self.plugin.registry(),
-                    &self.plugin.button_icons,
+                    &self.plugin.local.buttons,
                 )
                 .map(Message::Mapping),
             Page::OtherConfig => self

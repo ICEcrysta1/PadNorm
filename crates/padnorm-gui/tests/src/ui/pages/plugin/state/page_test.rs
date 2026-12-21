@@ -8,10 +8,10 @@ use padnorm_plugin_api::ConfigControl;
 use super::*;
 use crate::ui::workspace::plugin_name;
 
-fn apply_pending_icons(page: &mut Page) {
+fn apply_pending_assets(page: &mut Page) {
     let registry = page.registry.clone();
-    let icons = LocalIcons::load(&registry, &page.icon_cache);
-    drop(page.update(Message::LocalIcons(registry, Ok(Box::new(icons)))));
+    let assets = LocalAssets::load(&registry, &page.local.cache);
+    drop(page.update(Message::LocalAssets(registry, Ok(Arc::new(assets)))));
 }
 
 #[test]
@@ -31,25 +31,25 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     let (commands, _receiver) = mpsc::channel();
     let mut page = Page::new(commands, Wake::new().unwrap(), Output::new(|_| {}));
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    apply_pending_icons(&mut page);
-    let first_logo = page.logos[&directory].id();
+    apply_pending_assets(&mut page);
+    let first_logo = page.local.logos[&directory].id();
     drop(page.set_registry(Arc::new((*page.registry).clone())));
-    apply_pending_icons(&mut page);
-    assert_eq!(page.logos[&directory].id(), first_logo);
+    apply_pending_assets(&mut page);
+    assert_eq!(page.local.logos[&directory].id(), first_logo);
     let previous_snapshot = page.registry.clone();
-    let previous_icons = LocalIcons::load(&previous_snapshot, &page.icon_cache);
+    let previous_assets = LocalAssets::load(&previous_snapshot, &page.local.cache);
     resvg::tiny_skia::Pixmap::new(3, 1)
         .unwrap()
         .save_png(logo)
         .unwrap();
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    apply_pending_icons(&mut page);
-    assert_ne!(page.logos[&directory].id(), first_logo);
-    drop(page.update(Message::LocalIcons(
+    apply_pending_assets(&mut page);
+    assert_ne!(page.local.logos[&directory].id(), first_logo);
+    drop(page.update(Message::LocalAssets(
         previous_snapshot,
-        Ok(Box::new(previous_icons)),
+        Ok(Arc::new(previous_assets)),
     )));
-    assert_ne!(page.logos[&directory].id(), first_logo);
+    assert_ne!(page.local.logos[&directory].id(), first_logo);
     assert_eq!(
         page.installed_online("019b6bae-8fc4-49c9-aef2-2e392d022e7e")
             .map(|entry| &entry.directory),

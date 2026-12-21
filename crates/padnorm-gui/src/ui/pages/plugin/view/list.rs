@@ -61,8 +61,8 @@ pub(super) struct Entry<'a> {
     pub(super) version: Option<&'a str>,
     pub(super) enabled: bool,
     pub(super) has_update: bool,
-    id: Option<&'a str>,
-    pub(super) guid: Option<&'a str>,
+    pub(super) id: Option<&'a str>,
+    guid: Option<&'a str>,
 }
 
 impl Entry<'_> {
@@ -138,7 +138,7 @@ impl Page {
                 online.push(Entry {
                     origin: Origin::Online(&index.source, plugin, installed),
                     logo: installed
-                        .and_then(|entry| self.logos.get(&entry.directory))
+                        .and_then(|entry| self.local.logos.get(&entry.directory))
                         .or_else(|| online_logos.get(release)),
                     name: localized_text(&listing.name, listing.default_language.as_deref()).into(),
                     description: localized_text(
@@ -164,7 +164,11 @@ impl Page {
             let listing = by_directory.get(&entry.directory).map(|&i| &online[i]);
             let item = Entry {
                 origin: Origin::Directory(entry),
-                logo: self.logos.get(&entry.directory).or_else(|| listing?.logo),
+                logo: self
+                    .local
+                    .logos
+                    .get(&entry.directory)
+                    .or_else(|| listing?.logo),
                 name: plugin_name(entry, language),
                 description: manifest.map_or("", |item| {
                     localized_text(&item.description, item.default_language.as_deref())

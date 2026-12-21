@@ -14,7 +14,6 @@ use iced_controls::render::image;
 use iced_controls::style::Color;
 use iced_controls::text::caption;
 use padnorm_core::plugins::PluginPhase;
-use padnorm_core::plugins::PluginSource;
 use padnorm_i18n::message;
 
 use super::super::Message;
@@ -101,19 +100,8 @@ impl Page {
 
     pub(super) fn entry<'a>(&'a self, palette: Palette, item: &Entry<'a>) -> Element<'a, Message> {
         let installed = item.origin.installed();
-        let hint = if let Some(entry) = installed
-            && !entry.is_registered()
-        {
-            let failed = message::plugin_load_failed();
-            let error = if entry.source == PluginSource::Online
-                && entry.manifest.is_some()
-                && let Some(directory) = entry.directory.file_name()
-            {
-                padnorm_i18n::display::detail(failed, directory.to_string_lossy())
-            } else {
-                failed.to_owned()
-            };
-            caption(palette, error).color(palette.danger_text)
+        let hint = if installed.is_some_and(|entry| !entry.is_registered()) {
+            caption(palette, message::plugin_load_failed()).color(palette.danger_text)
         } else if installed.is_some_and(|entry| {
             self.registry().plugin_phase(entry, &self.phases) == Some(PluginPhase::Failed)
         }) {

@@ -47,7 +47,7 @@ fn localized_text_in<'a>(
     )
 }
 
-/// 声明不可读时用目录名展示。
+/// 声明不可读时仅使用可展示的目录名。
 pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow<'_, str> {
     if let Some(name) = entry
         .manifest
@@ -63,9 +63,9 @@ pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow
     {
         return Cow::Borrowed(name);
     }
-    entry.directory.file_name().map_or_else(
-        || entry.directory.to_string_lossy(),
-        |name| name.to_string_lossy(),
+    entry.directory_label().map_or_else(
+        || Cow::Borrowed(message::ui_unspecified()),
+        std::ffi::OsStr::to_string_lossy,
     )
 }
 

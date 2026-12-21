@@ -1,4 +1,4 @@
-//! 插件 PNG 的解码与本地纹理缓存。
+//! 按注册快照在后台读取本地安装包大小和插件图标。
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -24,20 +24,24 @@ type Stamp = (SystemTime, u64);
 pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, image::Handle)>;
 
 #[derive(Clone, Debug, Default)]
-pub(in crate::ui) struct LocalIcons {
+pub(in crate::ui) struct LocalAssets {
     pub(super) cache: IconCache,
-    pub(super) logos: BTreeMap<PathBuf, image::Handle>,
-    pub(super) buttons: PluginButtonIcons,
-    pub(super) diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    pub(in crate::ui::pages::plugin) sizes: BTreeMap<PathBuf, u64>,
+    pub(in crate::ui::pages::plugin) logos: BTreeMap<PathBuf, image::Handle>,
+    pub(in crate::ui) buttons: PluginButtonIcons,
+    pub(in crate::ui::pages::plugin) diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
 }
 
-impl LocalIcons {
+impl LocalAssets {
     pub(super) fn load(registry: &Registry, previous: &IconCache) -> Self {
         let mut result = Self::default();
         for entry in registry.entries() {
             let Some(manifest) = &entry.manifest else {
                 continue;
             };
+            if let Some(bytes) = package_size(&entry.directory, &manifest.files) {
+                result.sizes.insert(entry.directory.clone(), bytes);
+            }
             let paths: BTreeSet<_> = manifest
                 .logo
                 .iter()
@@ -69,11 +73,7 @@ impl LocalIcons {
                             .push(Diagnostic {
                                 plugin: Some(manifest.guid.clone()),
                                 level: DiagnosticLevel::Warning,
-                                message: message::err_plugin_icon(
-                                    &name,
-                                    &absolute,
-                                    &to_text(&error),
-                                ),
+                                message: message::err_plugin_icon(&name, path, &to_text(&error)),
                             });
                     }
                 }
@@ -95,6 +95,22 @@ impl LocalIcons {
             .collect();
         result
     }
+}
+
+// 与安装时复制的文件范围一致，未声明的用户文件不计入安装包。
+fn package_size(directory: &Path, files: &[String]) -> Option<u64> {
+    let mut paths: BTreeSet<_> = files
+        .iter()
+        .map(String::as_str)
+        .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml"))
+        .collect();
+    paths.insert("manifest.yaml");
+    paths.into_iter().try_fold(0u64, |total, file| {
+        let path = fs_kit::checked_target(Some(directory), Path::new(file)).ok()?;
+        let metadata = fs::metadata(path).ok()?;
+        metadata.is_file().then_some(())?;
+        total.checked_add(metadata.len())
+    })
 }
 
 fn load_icon(
@@ -119,5 +135,5 @@ fn load_icon(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/src/ui/pages/plugin/state/images_test.rs"]
+#[path = "../../../../../tests/src/ui/pages/plugin/state/local_test.rs"]
 mod tests;

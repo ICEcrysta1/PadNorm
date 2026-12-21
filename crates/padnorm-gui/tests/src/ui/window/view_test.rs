@@ -235,7 +235,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let details = text.2.iter().find(|area| area.x == viewport.width).unwrap();
             assert_eq!(details.y, 48.0 + 16.0 + 108.0 + 16.0 + 1.0);
             assert!(title.y < details.y);
-            assert!(find("0.1.0").y >= details.y);
+            let information = find(message::plugin_information());
+            assert_eq!(information.x, size.width - 264.0);
+            assert_eq!(information.y, details.y + 16.0);
+            assert_eq!(find(message::plugin_identifier()).x, information.x + 8.0);
+            assert_eq!(find("example").y, find(message::plugin_identifier()).y);
+            assert_eq!(
+                find(message::plugin_global_configuration()).x,
+                information.x
+            );
+            assert!(find("Toggle").y > find("MIT").y);
+            assert!(text.0.iter().all(|(label, _)| !label.contains("21bb14f0")
+                && !label.contains("c6d92129")
+                && label != "GitHub Dark"));
             assert_eq!(find(message::plugin_version()).y, find("0.1.0").y);
             assert!(text.0.iter().all(|(label, _)| label != "v0.1.0"));
             assert!(online.y > local.y && viewport.contains(online.center()));
@@ -625,14 +637,22 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     for (name, manifest) in [
         (
             "GitHub Theme",
-            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\n",
+            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\nlicense: MIT\nthemes: [{id: dark, name: {en: GitHub Dark}}]\nconfig_file: config.yaml\nfiles: [config.yaml]\n",
         ),
-        ("RC Filter", "name: {en: RC Filter}\n"),
+        (
+            "c6d92129-568b-4eca-a115-90931b1d6cc0",
+            "name: {en: RC Filter}\n",
+        ),
     ] {
         let plugin = plugins_directory.join("online").join(name);
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("manifest.yaml"), manifest).unwrap();
     }
+    std::fs::write(
+        plugins_directory.join("online/GitHub Theme/config.yaml"),
+        "fields:\n  - {id: enabled, name: {en: Toggle}, description: {en: Example}, type: toggle, value: false}\n  - {id: strength, name: {en: Strength}, type: slider, min: 0, max: 1, step: 0.01, value: 0.12}\n",
+    )
+    .unwrap();
     let registry = Arc::new(padnorm_core::plugins::Registry::load(&plugins_directory).unwrap());
     let (commands, _) = mpsc::channel();
     let sidebar = sidebar::Sidebar::new(

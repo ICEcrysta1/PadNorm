@@ -9,7 +9,7 @@ use padnorm_core::plugins::repository;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigControl;
 
-use super::images::LocalIcons;
+use super::local::LocalAssets;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum Filter {
@@ -45,7 +45,7 @@ pub(in crate::ui) enum Message {
     Search(String),
     ToggleGroup(PluginSource),
     Finished,
-    LocalIcons(Arc<Registry>, Result<Box<LocalIcons>, Text>),
+    LocalAssets(Arc<Registry>, Result<Arc<LocalAssets>, Text>),
     Configure(PathBuf, usize, ConfigControl),
     Undo,
     Redo,

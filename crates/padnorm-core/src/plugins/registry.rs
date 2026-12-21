@@ -28,6 +28,7 @@ use serde::Deserialize;
 use super::manifest::PluginCapabilities;
 use super::manifest::invalid;
 use super::manifest::read_configuration;
+use super::manifest::validate_guid;
 use super::manifest::validate_item_ref;
 use super::manifest::validate_manifest;
 use super::preferences::Preference;
@@ -136,6 +137,15 @@ pub struct PluginEntry {
 }
 
 impl PluginEntry {
+    /// 清单不可读时可回退到普通目录名。安装器生成的 GUID 目录仅用于定位。
+    pub fn directory_label(&self) -> Option<&std::ffi::OsStr> {
+        self.directory.file_name().filter(|name| {
+            !name
+                .to_str()
+                .is_some_and(|value| validate_guid(value).is_ok())
+        })
+    }
+
     /// 已安装清单的修改时间，随注册快照读取。
     pub fn updated_at(&self) -> Option<std::time::SystemTime> {
         self.updated_at
