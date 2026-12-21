@@ -1,4 +1,4 @@
-//! 在 Iced 窗口与无窗口渲染中统一处理矩形与单行文字裁剪。
+//! 在 Iced 窗口与无窗口渲染中统一处理图层、矩形与合成。
 
 use std::borrow::Cow;
 
@@ -6,7 +6,6 @@ use iced::Background;
 use iced::Color;
 use iced::Font;
 use iced::Pixels;
-use iced::Point;
 use iced::Rectangle;
 use iced::Renderer as NativeRenderer;
 use iced::Size;
@@ -18,14 +17,14 @@ use iced::advanced::graphics::mesh;
 use iced::advanced::image;
 use iced::advanced::renderer;
 use iced::advanced::svg;
-use iced::advanced::text;
 
 use super::corners::Corners;
 
 pub struct Renderer {
-    inner: NativeRenderer,
+    pub(super) inner: NativeRenderer,
     corners: Corners,
-    single_line_viewport: Option<Rectangle>,
+    pub(super) text_viewport: Option<Rectangle>,
+    pub(crate) button_background: Option<Color>,
 }
 
 impl Renderer {
@@ -33,28 +32,9 @@ impl Renderer {
         Self {
             inner,
             corners: Corners::default(),
-            single_line_viewport: None,
+            text_viewport: None,
+            button_background: None,
         }
-    }
-
-    /// 单行输入沿用横向滚动范围，纵向只受父视口限制。Iced 在选中文字时会额外裁剪整个图层。
-    pub(crate) fn with_single_line(&mut self, viewport: Rectangle, draw: impl FnOnce(&mut Self)) {
-        let previous = self.single_line_viewport.replace(viewport);
-        draw(self);
-        self.single_line_viewport = previous;
-    }
-
-    fn text_clip(&self, bounds: Rectangle) -> Rectangle {
-        let Some(viewport) = self.single_line_viewport else {
-            return bounds;
-        };
-        Rectangle {
-            x: bounds.x,
-            width: bounds.width,
-            ..viewport
-        }
-        .intersection(&viewport)
-        .unwrap_or_default()
     }
 
     pub fn is_software(&self) -> bool {
@@ -107,60 +87,6 @@ impl renderer::Renderer for Renderer {
         callback: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
     ) {
         self.inner.allocate_image(handle, callback);
-    }
-}
-
-impl text::Renderer for Renderer {
-    type Font = Font;
-    type Paragraph = <NativeRenderer as text::Renderer>::Paragraph;
-    type Editor = <NativeRenderer as text::Renderer>::Editor;
-
-    const ICON_FONT: Font = NativeRenderer::ICON_FONT;
-    const CHECKMARK_ICON: char = NativeRenderer::CHECKMARK_ICON;
-    const ARROW_DOWN_ICON: char = NativeRenderer::ARROW_DOWN_ICON;
-    const SCROLL_UP_ICON: char = NativeRenderer::SCROLL_UP_ICON;
-    const SCROLL_DOWN_ICON: char = NativeRenderer::SCROLL_DOWN_ICON;
-    const SCROLL_LEFT_ICON: char = NativeRenderer::SCROLL_LEFT_ICON;
-    const SCROLL_RIGHT_ICON: char = NativeRenderer::SCROLL_RIGHT_ICON;
-    const ICED_LOGO: char = NativeRenderer::ICED_LOGO;
-
-    fn default_font(&self) -> Font {
-        self.inner.default_font()
-    }
-
-    fn default_size(&self) -> Pixels {
-        self.inner.default_size()
-    }
-
-    fn fill_paragraph(
-        &mut self,
-        text: &Self::Paragraph,
-        position: Point,
-        color: Color,
-        clip: Rectangle,
-    ) {
-        self.inner
-            .fill_paragraph(text, position, color, self.text_clip(clip));
-    }
-
-    fn fill_editor(
-        &mut self,
-        editor: &Self::Editor,
-        position: Point,
-        color: Color,
-        clip: Rectangle,
-    ) {
-        self.inner.fill_editor(editor, position, color, clip);
-    }
-
-    fn fill_text(&mut self, text: text::Text, position: Point, color: Color, clip: Rectangle) {
-        self.inner.fill_text(text, position, color, clip);
-    }
-}
-
-impl graphics::text::Renderer for Renderer {
-    fn fill_raw(&mut self, raw: graphics::text::Raw) {
-        self.inner.fill_raw(raw);
     }
 }
 

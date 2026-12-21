@@ -22,10 +22,31 @@ pub use iced::touch;
 pub use iced::widget::mouse_area;
 pub use iced::widget::operation;
 pub use iced::widget::sensor;
-pub use iced::widget::tooltip;
 
 use crate::Element;
 use crate::render::Renderer;
+use crate::style::Style;
+use crate::text::caption;
+
+pub fn tooltip<'a, M: 'a>(
+    palette: impl Into<Style>,
+    content: impl Into<Element<'a, M>>,
+    hint: impl Into<std::borrow::Cow<'a, str>>,
+) -> Element<'a, M> {
+    use iced::widget::container;
+    use iced::widget::tooltip;
+
+    let palette = palette.into();
+    tooltip(content, caption(palette, hint), tooltip::Position::Bottom)
+        .padding(palette.dimensions.popup_padding)
+        .gap(palette.dimensions.popup_gap)
+        .style(move |_| container::Style {
+            background: Some(palette.control.into()),
+            border: iced::Border::default().rounded(palette.radius),
+            ..Default::default()
+        })
+        .into()
+}
 
 /// 暂停提交输入，继续用原来的控件和状态布局、绘制及处理窗口事件。
 pub fn lock_input<'a, Message: 'a>(

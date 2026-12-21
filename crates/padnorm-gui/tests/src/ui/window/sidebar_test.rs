@@ -7,11 +7,7 @@ fn battery_color_interpolates_hue_for_fill_and_text() {
     let palette = Palette::default();
     for colors in [
         [palette.danger, palette.warning, palette.success],
-        [
-            palette.danger_text,
-            palette.warning_text,
-            palette.success_text,
-        ],
+        [palette.danger_text, palette.warning, palette.success_text],
     ] {
         assert_eq!(battery_color(0, colors), colors[0]);
         assert_eq!(battery_color(50, colors), colors[1]);
@@ -33,9 +29,9 @@ fn battery_fill_reaches_the_svg_outline() {
     let scale = size as f32 / 24.0;
     let pixel = |coordinate: f32| (coordinate * scale) as u32;
     let mut palette = Palette::default();
-    palette.danger = palette.axis;
-    palette.warning = palette.curve;
-    palette.success = palette.blue;
+    palette.danger = palette.axis_inactive;
+    palette.warning = palette.foreground;
+    palette.success = palette.accent;
     let fill_colors = [palette.danger, palette.warning, palette.success];
     assert_eq!(battery_color(0, fill_colors), palette.danger);
     for (percent, expected, right_alpha) in [(50, palette.warning, 0), (100, palette.success, 255)]
@@ -158,8 +154,8 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
                         &layout::Limits::new(Size::ZERO, Size::new(240.0, 200.0)),
                     );
                     let size = node.size();
-                    // 上下各 8，标题 20，间隔 8，状态行按电池图标保留 17。
-                    assert_eq!(size.height, 61.0);
+                    // 上下各 8，标题与开关等高 22，间隔 8，状态行按电池图标保留 16。
+                    assert_eq!(size.height, 62.0);
                     assert_eq!(size, *expected.get_or_insert(size));
                 }
             }
@@ -211,6 +207,8 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         )
     );
     assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
+    assert!(!sidebar.update(Message::SetEnabled("2".into(), true)));
+    assert_eq!(sidebar.selected_device().unwrap().info.id, "1");
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
     assert_eq!(sidebar.selected_name(), Some("Edge One SE"));
@@ -219,7 +217,6 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         Battery::Percent(65)
     );
     assert_eq!(sidebar.selected_model(), Some(edge));
-    sidebar.update(Message::SetEnabled("2".into(), true));
     assert!(
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );

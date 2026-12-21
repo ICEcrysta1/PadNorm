@@ -93,7 +93,7 @@ impl State {
 }
 
 pub(super) struct Anchored<'a, Message> {
-    trigger: Element<'a, ()>,
+    trigger: Button<'a, ()>,
     arrow_progress: Option<Rc<Cell<f32>>>,
     content: Option<Content<'a, Message>>,
     build_content: Box<ContentBuilder<'a, Message>>,
@@ -118,7 +118,7 @@ impl<'a, Message> Anchored<'a, Message> {
         + 'a,
     ) -> Self {
         Self {
-            trigger: trigger.on_press_maybe(enabled.then_some(())).into(),
+            trigger: trigger.on_press_maybe(enabled.then_some(())),
             arrow_progress: None,
             content: None,
             build_content: Box::new(content),
@@ -160,18 +160,21 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
     }
 
     fn children(&self) -> Vec<widget::Tree> {
-        vec![widget::Tree::new(&self.trigger), widget::Tree::empty()]
+        vec![
+            widget::Tree::new(&self.trigger as &dyn Widget<(), Theme, Renderer>),
+            widget::Tree::empty(),
+        ]
     }
 
     fn diff(&self, tree: &mut widget::Tree) {
         if !self.enabled {
             tree.state.downcast_mut::<State>().close();
         }
-        tree.children[0].diff(&self.trigger);
+        tree.children[0].diff(&self.trigger as &dyn Widget<(), Theme, Renderer>);
     }
 
     fn size(&self) -> Size<Length> {
-        self.trigger.as_widget().size()
+        self.trigger.size()
     }
 
     fn layout(
@@ -180,9 +183,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        self.trigger
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
+        self.trigger.layout(&mut tree.children[0], renderer, limits)
     }
 
     fn draw(
@@ -195,12 +196,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let opacity = tree.state.downcast_ref::<State>().opacity;
+        let state = tree.state.downcast_ref::<State>();
+        let opacity = state.opacity;
+        self.trigger.selected.set(state.open);
         let dropdown = self
             .content
             .as_ref()
             .and_then(|content| content.dropdown.as_ref());
-        // 方向取自本帧的弹层布局，收起到零时两个方向都回到朝右。
+        // 进度的正负表示本帧菜单的展开方向。
         if let Some(progress) = &self.arrow_progress {
             progress.set(if dropdown.is_some_and(|menu| !menu.down) {
                 -opacity
@@ -209,7 +212,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
             });
         }
         let draw = |renderer: &mut Renderer| {
-            self.trigger.as_widget().draw(
+            self.trigger.draw(
                 &tree.children[0],
                 renderer,
                 theme,
@@ -239,7 +242,6 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         operation: &mut dyn widget::Operation,
     ) {
         self.trigger
-            .as_widget_mut()
             .operate(&mut tree.children[0], layout, renderer, operation);
     }
 
@@ -270,7 +272,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         }
         let mut messages = Vec::new();
         let mut local = Shell::new(&mut messages);
-        self.trigger.as_widget_mut().update(
+        self.trigger.update(
             &mut tree.children[0],
             event,
             layout,
@@ -303,13 +305,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Anchored<'_, Message> {
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.trigger.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
+        if tree.state.downcast_ref::<State>().open {
+            return mouse::Interaction::Idle;
+        }
+        self.trigger
+            .mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
     }
 
     fn overlay<'a>(
@@ -564,8 +564,16 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Panel<'_, '_, Messa
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        if !self.state.open || !cursor.is_over(self.visible(layout)) {
+        if !self.state.open {
             return mouse::Interaction::None;
+        }
+        if !cursor.is_over(self.visible(layout)) {
+            // 操作菜单在外侧按下只会关闭菜单，底下的按钮也不应提前悬浮。
+            return if self.dropdown.is_none() {
+                mouse::Interaction::Idle
+            } else {
+                mouse::Interaction::None
+            };
         }
         // None 会让 Iced 继续查询底层分栏；弹层留白也必须明确占用普通箭头。
         self.content

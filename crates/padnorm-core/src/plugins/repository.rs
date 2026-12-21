@@ -153,7 +153,7 @@ impl Sources {
 }
 
 /// 远端清单的发布身份。只有匹配该身份的预览可复用或用于下载。
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub struct Release {
     pub guid: String,
     pub version: String,
@@ -173,6 +173,12 @@ pub struct Listing {
     pub license: String,
     #[serde(default)]
     pub description: padnorm_plugin_api::LocalizedText,
+    /// 各语言的 Markdown 说明，相对于 download_url 指定的清单。
+    #[serde(
+        default,
+        skip_serializing_if = "padnorm_plugin_api::LocalizedText::is_empty"
+    )]
+    pub readme: padnorm_plugin_api::LocalizedText,
     /// 此版插件最近一次更新的 Unix 秒数。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<u64>,
@@ -493,6 +499,17 @@ impl Release {
         file_url(&self.download_url, path)
     }
 
+    fn resource(&self, agent: &ureq::Agent, path: &str) -> io::Result<ureq::Body> {
+        Ok(get(agent, &self.resource_url(path)?)?.into_body())
+    }
+
+    /// 仅在查看详情时获取所选语言的说明，不下载或执行插件代码。
+    pub fn fetch_readme(&self, path: &str) -> io::Result<String> {
+        self.resource(&http_agent(), path)?
+            .read_to_string()
+            .map_err(io::Error::other)
+    }
+
     fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<VerifiedManifest> {
         http_url(&self.download_url)?;
         let content = get(agent, &self.download_url)?
@@ -521,9 +538,9 @@ impl Plugin {
         else {
             return Ok(None);
         };
-        let url = self.release().resource_url(path)?;
-        let bytes = get(agent, &url)?
-            .body_mut()
+        let bytes = self
+            .release()
+            .resource(agent, path)?
             .read_to_vec()
             .map_err(io::Error::other)?;
         Ok(Some(bytes))

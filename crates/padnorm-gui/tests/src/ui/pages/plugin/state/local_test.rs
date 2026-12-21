@@ -17,13 +17,18 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
     image.save_png(directory.join("button.png")).unwrap();
     std::fs::write(directory.join("broken.png"), "不是 PNG").unwrap();
     let manifest_path = directory.join("manifest.yaml");
-    let manifest = "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\n";
+    let manifest = "id: png\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: PNG测试}\nlogo: button.png\nfiles: [button.png, broken.png, manifest.yaml]\n";
     std::fs::write(&manifest_path, format!("{manifest}buttons:\n  - {{id: good, name: {{en: 图标按钮}}, icon: button.png}}\n  - {{id: bad, name: {{en: 坏图标}}, icon: broken.png}}\n  - {{id: absent, name: {{en: 缺失图标}}, icon: missing.png}}\n")).unwrap();
 
     let registry = Registry::load(&root).unwrap();
     assert!(registry.entries()[0].is_registered());
     assert!(registry.entries()[0].diagnostics.is_empty());
-    let icons = LocalIcons::load(&registry, &IconCache::new());
+    let icons = LocalAssets::load(&registry, &IconCache::new());
+    let total: u64 = ["manifest.yaml", "button.png", "broken.png"]
+        .map(|file| std::fs::metadata(directory.join(file)).unwrap().len())
+        .into_iter()
+        .sum();
+    assert_eq!(icons.sizes[&directory], total);
     let Handle::Rgba {
         width,
         height,
@@ -50,7 +55,7 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
     let rejected = Registry::load(&root).unwrap();
     assert!(!rejected.entries()[0].is_registered());
     assert!(
-        LocalIcons::load(&rejected, &icons.cache)
+        LocalAssets::load(&rejected, &icons.cache)
             .logos
             .contains_key(&directory)
     );
@@ -60,7 +65,7 @@ fn installed_pngs_use_straight_rgba_and_warn_for_unreadable_images() {
     let mixed = Registry::load(&root).unwrap();
     assert!(!mixed.entries()[0].is_registered());
     assert!(mixed.entries()[1].is_registered());
-    let logos = LocalIcons::load(&mixed, &icons.cache).logos;
+    let logos = LocalAssets::load(&mixed, &icons.cache).logos;
     assert_eq!(logos.len(), 1);
     assert_eq!(logos[&directory].id(), icons.logos[&directory].id());
     std::fs::remove_dir_all(root).unwrap();
@@ -78,7 +83,7 @@ fn installed_icon_cache_rejects_junctions_even_inside_plugin() {
     std::fs::create_dir_all(&assets).unwrap();
     std::fs::write(
         directory.join("manifest.yaml"),
-        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nlogo: assets/icon.png\n",
+        "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Example}\nlogo: assets/icon.png\nfiles: [assets/icon.png]\n",
     )
     .unwrap();
     resvg::tiny_skia::Pixmap::new(1, 1)
@@ -86,13 +91,15 @@ fn installed_icon_cache_rejects_junctions_even_inside_plugin() {
         .save_png(assets.join("icon.png"))
         .unwrap();
     let registry = Registry::load(&root).unwrap();
-    let original = LocalIcons::load(&registry, &IconCache::new());
+    let original = LocalAssets::load(&registry, &IconCache::new());
     assert!(original.logos.contains_key(&directory));
+    assert!(original.sizes.contains_key(&directory));
 
     std::fs::rename(&assets, &real).unwrap();
     test_support::create_directory_link(&real, &assets).unwrap();
-    let changed = LocalIcons::load(&registry, &original.cache);
+    let changed = LocalAssets::load(&registry, &original.cache);
     assert!(changed.logos.is_empty());
+    assert!(changed.sizes.is_empty());
     assert_eq!(changed.diagnostics[&directory].len(), 1);
     let warning = &changed.diagnostics[&directory][0].message;
     assert!(

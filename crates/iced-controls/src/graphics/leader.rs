@@ -1,12 +1,35 @@
-//! 公共引线路由：直角骨架最大化 45° 倒角，按钮为硬障碍，已有连线参与避让。
+//! 公共引线路由和绘制。直角骨架最大化 45° 倒角，按钮为硬障碍，已有连线参与避让。
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+use std::ops::Range;
+use std::sync::Arc;
 
+use iced::Color;
+use iced::Length;
+use iced::Theme;
+use iced::Transformation;
+use iced::advanced::Layout;
+use iced::advanced::Renderer as _;
+use iced::advanced::Widget;
+use iced::advanced::layout;
+use iced::advanced::renderer;
+use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
+use iced::mouse;
+
+use crate::Element;
 use crate::layout::Point;
 use crate::layout::Rectangle;
 use crate::layout::Size;
 use crate::layout::Vector;
+use crate::render::Renderer;
+use crate::render::color;
+use crate::render::geometry;
+use crate::render::geometry::Renderer as _;
+use crate::render::mesh;
+use crate::render::mesh::Renderer as _;
+use crate::render::strip_outline;
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -644,6 +667,165 @@ fn simplify(points: Vec<Point>) -> Vec<Point> {
         result.push(p);
     }
     result
+}
+
+/// 引线绘制和障碍物避让使用同一半线宽。
+pub const HALF_WIDTH: f32 = 0.5;
+
+/// 第一段可在起点处指定两个端点，让线头贴合圆弧。
+pub struct Line<'a> {
+    pub route: &'a [Point],
+    pub cap: Option<[Point; 2]>,
+    pub tint: Color,
+}
+
+#[derive(Clone)]
+pub struct Layer {
+    size: Size,
+    mesh: mesh::Cache,
+    strips: Arc<[(Range<usize>, Color)]>,
+}
+
+impl Layer {
+    /// 按传入顺序绘制，将同层的路径合成一个可缓存网格。
+    pub fn new(size: Size, lines: &[Line<'_>]) -> Self {
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        let mut strips = Vec::with_capacity(lines.len());
+        for &Line { route, cap, tint } in lines {
+            if route.len() < 2 {
+                continue;
+            }
+            let first = cap.map_or(route[0], |[a, b]| a + (b - a) * 0.5);
+            let base = vertices.len();
+            let normal = |a: Point, b: Point| {
+                let delta = b - a;
+                Vector::new(-delta.y, delta.x) / delta.x.hypot(delta.y)
+            };
+            let mut before = first;
+            for (index, point) in std::iter::once(first)
+                .chain(route[1..].iter().copied())
+                .enumerate()
+            {
+                let offset = if index == 0 {
+                    normal(point, route[1])
+                } else if index + 1 == route.len() {
+                    normal(before, point)
+                } else {
+                    let a = normal(before, point);
+                    let b = normal(point, route[index + 1]);
+                    (a + b) / (1.0 + a.x * b.x + a.y * b.y)
+                };
+                // 斜线的平端向按钮底下延长半个线宽，避免边缘露出三角形缝隙。
+                let point = if index + 1 == route.len() && offset.x != 0.0 && offset.y != 0.0 {
+                    point + Vector::new(offset.y, -offset.x) * HALF_WIDTH
+                } else {
+                    point
+                };
+                // 实际线宽由网格定义，边缘覆盖率交给窗口的 MSAA。
+                let ends = match cap {
+                    Some(ends) if index == 0 => ends,
+                    _ => [HALF_WIDTH, -HALF_WIDTH].map(|distance| point + offset * distance),
+                };
+                for position in ends {
+                    vertices.push(mesh::SolidVertex2D {
+                        position: [position.x, position.y],
+                        color: color::pack(tint),
+                    });
+                }
+                if index > 0 {
+                    let next = (base + index * 2) as u32;
+                    indices.extend([next - 2, next - 1, next, next, next - 1, next + 1]);
+                }
+                before = point;
+            }
+            strips.push((base..vertices.len(), tint));
+        }
+        let buffers = mesh::Indexed { vertices, indices };
+        // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
+        let mesh = if buffers.indices.is_empty() {
+            mesh::Cache::new(Arc::from([]))
+        } else {
+            mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
+                buffers,
+                transformation: Transformation::IDENTITY,
+                clip_bounds: Rectangle::with_size(size),
+            }]))
+        };
+        Self {
+            size,
+            mesh,
+            strips: strips.into(),
+        }
+    }
+
+    pub fn view<'a, Message: 'a>(self) -> Element<'a, Message> {
+        Element::new(self)
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn mesh(&self) -> &mesh::Cache {
+        &self.mesh
+    }
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for Layer {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<geometry::Cache<Renderer>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new((self.mesh.id(), geometry::Cache::<Renderer>::new()))
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let (id, cache) = tree
+            .state
+            .downcast_mut::<(mesh::Id, geometry::Cache<Renderer>)>();
+        if *id != self.mesh.id() {
+            *id = self.mesh.id();
+            cache.clear();
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.size.width.into(), self.size.height.into())
+    }
+
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, _: &layout::Limits) -> layout::Node {
+        layout::Node::new(self.size)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+        renderer.with_translation(layout.position() - Point::ORIGIN, |renderer| {
+            if renderer.is_software() {
+                let [mesh::Mesh::Solid { buffers, .. }] = self.mesh.batch() else {
+                    return;
+                };
+                // 复用同一批引线，避免软件渲染器把静止的线条也算进每帧的重绘区域。
+                let (_, cache) = tree
+                    .state
+                    .downcast_ref::<(mesh::Id, geometry::Cache<Renderer>)>();
+                let geometry = cache.draw(renderer, self.size, |frame| {
+                    for (range, tint) in self.strips.iter() {
+                        frame.fill(&strip_outline(&buffers.vertices[range.clone()]), *tint);
+                    }
+                });
+                renderer.draw_geometry(geometry);
+            } else {
+                renderer.draw_mesh_cache(self.mesh.clone());
+            }
+        });
+    }
 }
 
 #[cfg(test)]

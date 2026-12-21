@@ -36,6 +36,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `author` | 字符串 | 空 | 作者。在线插件可回退到索引声明。 |
 | `license` | 字符串 | 空 | 许可证，例如 `MIT`。在线插件可回退到索引声明。 |
 | `description` | 语言表 | 空表 | 插件简介。 |
+| `readme` | 语言表 | 空表 | 语言代码到 Markdown 文件相对路径的映射。 |
 | `files` | 字符串列表 | `[]` | 安装文件清单，包含 `main.lua`、配置和依赖。`manifest.yaml` 自动包含。 |
 | `logo` | PNG 路径 | 省略 | 插件列表图标。 |
 | `config_file` | YAML 路径 | 省略 | 配置字段声明文件。 |
@@ -44,7 +45,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | `triggers` | 控件列表 | `[]` | 扳机属性的附加插件。 |
 | `themes` | 主题列表 | `[]` | 设置页可选主题。 |
 
-上表列出宿主的默认值。Lua 的 `init` 收到的 `manifest` 中，未声明的 `default_language` 和内容为空的 `version`、`author`、`license`、`description`、`files`、`themes` 均为 `nil`。
+上表列出宿主的默认值。Lua 的 `init` 收到的 `manifest` 中，未声明的 `default_language` 和内容为空的 `version`、`author`、`license`、`description`、`readme`、`files`、`themes` 均为 `nil`。
 
 | 条目字段 | 适用 | 类型 | 必填 / 默认 | 用途 |
 | --- | --- | --- | --- | --- |
@@ -54,7 +55,16 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 
 映射绑定、局部配置和主题选择均以 `{plugin: <GUID>, id: <控件或主题 ID>}` 引用插件。`plugin` 必须填写 GUID，控件和主题 ID 区分大小写。插件未安装时，格式有效的映射引用仍可保存在配置中。
 
-路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config_file` 和控件 `icon` 所指文件列入 `files`。
+路径使用相对插件目录的文件路径，例如 `images/icon.png`。安装时将 `logo`、`config_file`、各语言的 `readme` 和控件 `icon` 所指文件列入 `files`。
+
+插件详情按界面语言选择 Markdown 文件，缺少对应路径时使用插件默认语言。已安装插件读取本地文件。
+
+```yaml
+readme:
+  en: README_en.md
+  zh-hans: README_zh-hans.md
+files: [main.lua, README_en.md, README_zh-hans.md]
+```
 
 ## 多语言
 
@@ -63,7 +73,7 @@ PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编�
 | 语言代码 | `de`、`en`、`fr`、`ja`、`ko`、`zh-hans`、`zh-hant` |
 | 语言表 | `{en: Example, zh-hans: 示例}`。单语言也使用语言表。 |
 | 显示回退 | 当前界面语言 → 插件默认语言。缺失或全空白的译文视为未填写，必填名称需要提供非空白的默认语言译文。 |
-| Lua 读取 | `manifest.name` 和非空的 `manifest.description` 保留原始语言表，`host.language` 是当前语言。 |
+| Lua 读取 | `manifest.name`、非空的 `manifest.description` 和 `manifest.readme` 保留原始语言表，`host.language` 是当前语言。 |
 
 ## 配置项
 
@@ -124,41 +134,37 @@ end
 
 ## 主题配色
 
-`theme(id, host)` 返回主题表。颜色字段直接放在表中，值为 `0xRRGGBB` 整数。省略的字段使用下表默认色。
+`theme(id, host)` 返回主题表。颜色字段直接放在表中，值为 `0xRRGGBB` 整数。省略的字段使用下表默认色。返回未知字段会导致主题加载失败。
 
 | 字段 | 默认值 | 用途 |
 | --- | --- | --- |
 | `background` | `0x14151b` | 窗口、工作区、输入框和菜单背景 |
-| `panel` | `0x1a1b23` | 侧栏和标签栏背景 |
-| `outline` | `0x4b4f63` | 面板外框、悬停描边 |
-| `drag_handle` | `0x4b4f63` | 分区拖拽线、滚动条滑块 |
-| `secondary` | `0xa7aaba` | 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标 |
-| `text_primary` | `0xd4d6e1` | 正文、输入内容、按钮文字和悬停的小按钮图标 |
-| `text_bright` | `0xeeeef5` | 标题和重点文字 |
-| `control` | `0x232530` | 控件背景、选中导航与分段选项、小按钮悬停背景和关闭的开关轨道 |
-| `control_outline` | `0x373b4c` | 控件默认描边、滑条未填充部分 |
+| `panel` | `0x1a1b23` | 侧栏和内容面板背景 |
+| `outline` | `0x4b4f63` | 面板外框、聚焦描边、分栏拖动线和滚动条滑块 |
+| `outline_secondary` | `0x373b4c` | 控件默认描边、分隔线和滑条未填充部分 |
+| `foreground` | `0xeeeef5` | 主要文字和高亮图标 |
+| `foreground_secondary` | `0xa7aaba` | 辅助文字、占位提示、未选中项的文字和图标 |
+| `control` | `0x232530` | 选中项背景，以及图标按钮和下拉框的悬浮背景 |
+| `control_hover` | `0x1f202a` | 导航、折叠分组、列表项和可选择按钮的悬浮背景 |
+| `accent` | `0x737fc7` | 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线 |
+| `active_thumb` | `0xeeeef5` | 开关打开且可操作时的滑块颜色，独立于文字颜色 |
+| `axis_inactive` | `0x777d95` | 手柄图中不可用的轴图标 |
+| `success` | `0x287f53` | 可用的成功色按钮背景和高电量填充 |
+| `success_inactive` | `0x214d3a` | 成功色按钮的未激活背景 |
+| `success_icon` | `0x4bb77d` | 成功状态图标的描边 |
+| `success_text` | `0x9adeb8` | 成功状态文字、电量与性能读数 |
+| `danger` | `0xb8424a` | 危险操作按钮高亮描边、低电量填充和待删除曲线点 |
+| `danger_inactive` | `0x5c343d` | 危险操作按钮的默认描边 |
+| `danger_icon` | `0xe4777f` | 错误状态图标的描边 |
+| `danger_text` | `0xf2a4aa` | 错误提示文字和危险菜单项文字 |
+| `warning` | `0xe0b365` | 警告文字与图标、未保存标记和曲线死区提示 |
 | `mapping_line` | `0x373b4c` | 未选中的映射连接线 |
-| `mapping_icon_foreground` | `0xffffff` | 映射提示 SVG 的白色与近白色部分 |
-| `controller_foreground` | `0xffffff` | 主手柄底图的轮廓、填充和符号 |
-| `controller_glow` | `0x626eab` | 手柄基础外发光 |
-| `controller_inner_glow` | `0x626eab` | 手柄按钮内发光 |
-| `controller_fill` | `0x626eab` | 选区静态填充，绘制时使用 7.5% 不透明度 |
-| `controller_flow` | `0xb8a6f0` | 手柄动态流光 |
-| `accent_background` | `0x292e48` | 强调按钮、选中摘要和文字选择背景 |
-| `accent_emphasis` | `0x626eab` | 开关启用背景 |
-| `active_thumb` | `0xffffff` | 开关开启且可操作时的滑块颜色 |
-| `blue` | `0x919bcc` | 强调色、选中轮廓和连接线、滑条填充 |
-| `blue_text` | `0xb4bde5` | 强调按钮和重点提示文字 |
-| `curve` | `0xa5abdb` | 响应曲线和活动状态提示 |
-| `axis` | `0x777d95` | 未激活的轴和曲线图标 |
-| `success` | `0x287f53` | 确认、保存等按钮背景 |
-| `success_outline` | `0x4bb77d` | 成功描边、成功按钮悬停背景 |
-| `success_foreground` | `0xffffff` | 安装、确认和保存按钮的文字与图标 |
-| `success_text` | `0x9adeb8` | 成功提示文字和确认图标 |
-| `warning` | `0xe0ac4f` | 警告图标与描边、未保存标记及曲线死区提示 |
-| `warning_text` | `0xf2cf8a` | 警告提示文字 |
-| `danger` | `0xe4777f` | 危险提示图标、描边与状态标记 |
-| `danger_text` | `0xf2a4aa` | 错误提示与危险操作的文字 |
+| `mapping_icon_foreground` | `0xffffff` | 手柄图中映射图标的中性前景，下拉列表中的中性前景跟随文字 |
+| `controller_foreground` | `0xffffff` | 主手柄 SVG 底图的轮廓、填充与符号 |
+| `controller_glow` | `0x626eab` | 主手柄基础外发光 |
+| `controller_inner_glow` | `0x626eab` | 主手柄内发光 |
+| `controller_fill` | `0x626eab` | 手柄选区静态填充，绘制时使用 7.5% 不透明度 |
+| `controller_flow` | `0xb8a6f0` | 主手柄动态流光 |
 
 ## 主题圆角
 
@@ -178,7 +184,7 @@ return {
 | `radii` 字段 | 默认值 | 用途 |
 | --- | --- | --- |
 | `control` | `12` | 控件、面板、下拉菜单及其选项、开关轨道、滑条和滚动条。开关滑块的圆角扣除轨道内距后最小为 0，最大为滑块短边的一半。 |
-| `segment` | `16` | 分段控件内的选项 |
+| `segment` | `12` | 分段控件内的选项 |
 
 各部件的实际圆角最多为短边的一半。下拉列表外框跟随触发控件的圆角。
 
@@ -221,7 +227,7 @@ local plugin = {
             end)
         end
         return {
-            blue = fast and 0x48b6ff or 0x919bcc,
+            accent = fast and 0x48b6ff or 0x737fc7,
             font_family = "Microsoft YaHei",
             radii = { control = fast and 4 or 8 },
             motion = {
@@ -413,12 +419,13 @@ Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求�
 | `author` | 字符串 | 空 | 作者。 |
 | `license` | 字符串 | 空 | 索引展示的许可证。 |
 | `description` | 语言表 | 空表 | 索引展示的简介。 |
+| `readme` | 语言表 | 空表 | 各语言的 Markdown 文件路径，相对于 `download_url` 指向的清单。省略时使用清单中的 `readme`。 |
 | `updated_at` | 非负整数 | 可选 | 当前版本的更新时间，以 Unix 秒数表示，供列表按时间排序。 |
 | `download_url` | HTTP(S) URL | 必填 | 指向 `manifest.yaml`，其他安装文件按 `files` 从同一 URL 目录获取。 |
 
 | 操作 | 规则 |
 | --- | --- |
-| 在线预览 | 读取索引、声明和可选 PNG。图标最大 `4096 × 4096`。 |
+| 在线预览 | 读取索引、声明和可选 PNG。图标最大 `4096 × 4096`。清单校验通过后，仅在查看详情时获取所选语言的 README。 |
 | 安装 | 只安装声明及其 `files`。缺少清单文件时安装失败。 |
 | 更新 | 保留 `guid` 和 `id`，同步索引和清单的版本。在线插件与本地插件不能相互覆盖。 |
 

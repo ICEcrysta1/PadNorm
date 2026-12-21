@@ -2,6 +2,8 @@
 
 pub use iced::Subscription;
 pub use iced::Task;
+#[cfg(any(test, feature = "test-support"))]
+pub use iced::advanced::subscription::into_recipes;
 pub use iced::application;
 pub use iced::event;
 #[cfg(any(test, feature = "test-support"))]

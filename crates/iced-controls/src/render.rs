@@ -2,6 +2,7 @@
 
 mod backend;
 mod corners;
+pub(crate) mod text;
 
 pub use backend::Renderer;
 pub(crate) use corners::corner_inset;

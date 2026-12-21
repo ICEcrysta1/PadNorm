@@ -1,8 +1,7 @@
 //! 界面语言、主题与字体选择。
 
 use iced_controls::Element;
-use iced_controls::layout::container;
-use iced_controls::select;
+use iced_controls::layout::select_row;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::Language;
@@ -15,7 +14,6 @@ use super::layout::rows;
 use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::localized_text;
-use crate::ui::workspace::setting_row;
 
 #[derive(Clone, PartialEq)]
 struct ThemeChoice {
@@ -32,18 +30,14 @@ pub(super) fn view<'a>(
     let title = message::settings_interface_language();
     let hint = message::settings_interface_language_hint();
     if matches(query, &[title, hint]) {
-        let language = select::view(
+        items.push(select_row(
             palette,
+            title,
+            hint,
             Language::ALL,
             Some(page.draft.language),
             Some(Message::Language),
             ToString::to_string,
-        );
-        items.push(setting_row(
-            palette,
-            title,
-            hint,
-            container(language).width(200),
         ));
     }
 
@@ -68,18 +62,14 @@ pub(super) fn view<'a>(
             .iter()
             .find(|theme| theme.selection == page.draft.theme)
             .cloned();
-        let theme = select::view(
+        items.push(select_row(
             palette,
+            title,
+            hint,
             &themes,
             selected_theme,
             Some(|theme: ThemeChoice| Message::Theme(theme.selection)),
             |theme| theme.name.clone(),
-        );
-        items.push(setting_row(
-            palette,
-            title,
-            hint,
-            container(theme).width(200),
         ));
     }
 
@@ -93,8 +83,10 @@ pub(super) fn view<'a>(
             .font
             .as_deref()
             .and_then(theme::installed_font_family);
-        let font = select::view(
+        items.push(select_row(
             palette,
+            title,
+            hint,
             &fonts,
             Some(selected),
             Some(|font: Option<&str>| Message::Font(font.map(str::to_owned))),
@@ -102,12 +94,6 @@ pub(super) fn view<'a>(
                 font.unwrap_or_else(message::settings_follow_theme)
                     .to_owned()
             },
-        );
-        items.push(setting_row(
-            palette,
-            title,
-            hint,
-            container(font).width(200),
         ));
     }
     rows(items)

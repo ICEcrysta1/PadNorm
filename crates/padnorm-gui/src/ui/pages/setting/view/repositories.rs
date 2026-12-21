@@ -5,16 +5,14 @@ use std::time::UNIX_EPOCH;
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
-use iced_controls::style::Border;
+use iced_controls::layout::setting_row;
 use iced_controls::text::caption;
-use iced_controls::text::label;
 use iced_controls::toggle;
 use padnorm_core::plugins::repository::Catalog;
 use padnorm_core::plugins::repository::Source;
@@ -27,12 +25,9 @@ use super::layout::remove_button;
 use super::layout::rows;
 use crate::assets::action;
 use crate::assets::status;
-use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::action_button;
-use crate::ui::workspace::setting_row;
 
 pub(super) fn view<'a>(
     palette: Palette,
@@ -72,7 +67,7 @@ pub(super) fn view<'a>(
                     .on_submit(Message::Add)
             },
         );
-        let add = action_button(
+        let add = button::action(
             palette,
             action::PLUS,
             message::ui_add(),
@@ -90,7 +85,7 @@ pub(super) fn view<'a>(
     if !items.is_empty() {
         let warning = caption(palette, message::settings_repository_warning())
             .width(Fill)
-            .color(palette.warning_text);
+            .color(palette.warning);
         items.insert(0, container(warning).padding(PROPERTY_INDENT).into());
     }
     rows(items)
@@ -106,45 +101,8 @@ fn source_row(
     name: String,
 ) -> Element<'static, Message> {
     let official = source.is_official();
-    let index = catalog.indexes.iter().find(|index| index.source == source);
-    let detail = if !applied {
-        message::settings_pending_apply().to_owned()
-    } else if !source.enabled {
-        message::plugin_disabled().to_owned()
-    } else if let Some(index) = index {
-        if index.error.is_some() {
-            if index.fetched_at.is_some() {
-                message::plugin_previous_count(&(index.plugins.len()))
-            } else {
-                message::plugin_fetch_failed().to_owned()
-            }
-        } else if official {
-            message::plugin_count(&(index.plugins.len()))
-        } else {
-            let age = elapsed_since(index.fetched_at.unwrap_or_default());
-            message::plugin_index_updated(&age)
-        }
-    } else if refreshing {
-        message::ui_reading().to_owned()
-    } else {
-        message::ui_unread().to_owned()
-    };
     let actions: Element<'_, Message> = if official {
-        container(
-            row![
-                operation_icon(status::SHIELD_CHECK, ICON_SIZE, palette.text_bright),
-                label(palette, message::ui_official()).color(palette.text_bright),
-            ]
-            .spacing(8)
-            .align_y(Center),
-        )
-        .padding(8)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: Border::default().rounded(palette.radii.control),
-            ..container::Style::default()
-        })
-        .into()
+        button::badge(palette, status::SHIELD_CHECK, message::ui_official())
     } else {
         row![
             toggle::view(
@@ -158,12 +116,30 @@ fn source_row(
         .align_y(Center)
         .into()
     };
-    setting_row(
-        palette,
-        name,
-        padnorm_i18n::display::detail(&source.url, detail),
-        actions,
-    )
+    let with_status = |status: &str| padnorm_i18n::display::detail(&source.url, status);
+    let hint = if !applied {
+        with_status(message::settings_pending_apply())
+    } else if !source.enabled {
+        with_status(message::plugin_disabled())
+    } else if let Some(index) = catalog.indexes.iter().find(|index| index.source == source) {
+        if index.error.is_some() {
+            with_status(if index.fetched_at.is_some() {
+                message::plugin_previous_results()
+            } else {
+                message::plugin_fetch_failed()
+            })
+        } else if official {
+            source.url
+        } else {
+            let age = elapsed_since(index.fetched_at.unwrap_or_default());
+            with_status(&message::plugin_index_updated(&age))
+        }
+    } else if refreshing {
+        with_status(message::ui_reading())
+    } else {
+        with_status(message::ui_unread())
+    };
+    setting_row(palette, name, hint, actions)
 }
 
 /// 距上次抓取的显示时长，系统时间回拨时按零处理。

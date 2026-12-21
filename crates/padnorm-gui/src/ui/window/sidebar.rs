@@ -1,14 +1,12 @@
 //! 左侧导航、SDL 设备状态与选择。
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
-use iced_controls::interaction::mouse_area;
 use iced_controls::interaction::tooltip;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Expansion;
@@ -21,10 +19,7 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
-use iced_controls::segmented;
 use iced_controls::style::Color;
-use iced_controls::style::Font;
-use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::text::rich_text;
 use iced_controls::text::span;
@@ -48,12 +43,10 @@ use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
-use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 use crate::ui::pages::Page;
 
-const BATTERY_ICON_SIZE: u32 = 17;
-static APP_VERSION: LazyLock<String> =
-    LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
+pub(in crate::ui) const SIDEBAR_SCROLL: &str = "sidebar-scroll";
+const BATTERY_ICON_SIZE: u32 = theme::ICON_SIZE;
 
 #[derive(Clone)]
 pub(super) struct Sidebar {
@@ -143,7 +136,7 @@ impl Sidebar {
                     Err(_) => Phase::Failed(padnorm_message::message::device_thread_stopped()),
                 };
                 self.wake.signal();
-                Selection::device(device)
+                return false;
             }
             Message::Select(Selection::Device(id)) => {
                 let Some(index) = self.device_index(&id) else {
@@ -280,34 +273,9 @@ impl Sidebar {
         navigate: impl Fn(Page) -> M,
         open_repository: M,
     ) -> Element<'a, M> {
-        let navigation = || {
-            segmented::navigation(
-                palette,
-                [
-                    (Page::Mapping, message::mapping_title()),
-                    (Page::Plugin, message::plugin_title()),
-                    (Page::OtherConfig, message::other_configuration_title()),
-                ]
-                .map(|(page, title)| {
-                    let selected = active == page;
-                    (
-                        selected,
-                        row![
-                            navigation_icon(page),
-                            text(title)
-                                .size(theme::TEXT_SIZE)
-                                .font(palette.font())
-                                .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                        ]
-                        .spacing(8)
-                        .align_y(alignment::Vertical::Center)
-                        .into(),
-                        navigate(page),
-                    )
-                }),
-                SIDEBAR_NAV_PADDING,
-                theme::ITEM_SPACING,
-            )
+        let navigation = |page, title| {
+            button::navigation(palette, active == page, navigation_icon(page), title, None)
+                .on_press(navigate(page))
         };
 
         let devices: Element<'_, Message> = control_layout::collapsible(
@@ -347,65 +315,44 @@ impl Sidebar {
             &self.workspace_section,
             on_message(Message::ToggleWorkspace),
             None,
-            navigation,
+            || {
+                column![
+                    navigation(Page::Mapping, message::mapping_title()),
+                    navigation(Page::Plugin, message::plugin_title()),
+                    navigation(Page::OtherConfig, message::other_configuration_title()),
+                ]
+                .spacing(theme::ITEM_SPACING)
+                .into()
+            },
         );
         let dimensions = iced_controls::style::Style::from(palette).dimensions;
         let groups =
             column![devices.map(on_message), workspace, profiles].spacing(theme::SECTION_SPACING);
 
-        let brand_color = palette.text_bright;
+        let brand_color = palette.foreground;
         let source = tooltip(
+            palette,
             button::view(
                 palette,
                 graphics::operation_icon(navigation::GITHUB, 20, brand_color),
-                button::Tone::Text,
+                button::Tone::Icon,
             )
             .padding(0)
             .on_press(open_repository),
-            control_text::caption(palette, message::ui_github_source()),
-            tooltip::Position::Bottom,
-        )
-        .padding(8)
-        .gap(6)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: iced_controls::style::Border::default().rounded(palette.radii.control),
-            ..Default::default()
-        });
+            message::ui_github_source(),
+        );
         let brand = row![
             graphics::operation_icon(logo::PADNORM, 20, brand_color),
-            text(padnorm_i18n::display::APP_NAME)
-                .size(19)
-                .font(Font {
-                    weight: font::Weight::Semibold,
-                    ..palette.font()
-                })
-                .color(brand_color)
-                .width(Fill),
+            control_text::heading(palette, padnorm_i18n::display::APP_NAME, 19.0).width(Fill),
             source,
         ]
         .height(48)
-        .padding([8.0, dimensions.list_padding + SIDEBAR_NAV_PADDING])
+        .padding([
+            8.0,
+            dimensions.list_padding + dimensions.button_padding.left,
+        ])
         .spacing(12)
         .align_y(alignment::Vertical::Center);
-        let settings = button::view(
-            palette,
-            row![
-                navigation_icon(Page::Setting),
-                text(message::settings_title())
-                    .size(theme::TEXT_SIZE)
-                    .font(palette.font())
-                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                control_text::caption(palette, APP_VERSION.as_str()),
-            ]
-            .spacing(8)
-            .align_y(alignment::Vertical::Center),
-            button::Tone::Text,
-        )
-        .width(Fill)
-        .height(dimensions.control_height)
-        .padding(SIDEBAR_NAV_PADDING)
-        .on_press(navigate(Page::Setting));
         let content = control_layout::panel_scroll(
             palette,
             groups,
@@ -413,8 +360,10 @@ impl Sidebar {
                 .horizontal(dimensions.list_padding)
                 .bottom(dimensions.list_spacing),
             palette.background,
-        );
-        let footer = container(settings).padding(Padding::new(dimensions.list_padding).bottom(8));
+        )
+        .id(SIDEBAR_SCROLL);
+        let footer = container(navigation(Page::Setting, message::settings_title()))
+            .padding(Padding::new(dimensions.list_padding).bottom(8));
         column![brand, content, footer]
             .width(Fill)
             .height(Fill)
@@ -463,38 +412,41 @@ impl Sidebar {
             .metrics
             .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
         if let Some(detail) = detail {
-            info = info.push(
+            info = info.push(control_text::clip_horizontal(
                 container(control_text::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
-                    .center_y(Fill)
-                    .clip(true),
-            );
+                    .center_y(Fill),
+            ));
         } else if let Some(metrics) = metrics {
-            let mut spans = Vec::new();
+            let mut values = row![].spacing(theme::ITEM_SPACING);
             if let Some(frequency_hz) = metrics.frequency_hz {
-                spans.extend([
-                    span(frequency_hz.to_string()).color(palette.success_text),
-                    span(padnorm_i18n::display::HERTZ),
-                ]);
+                values = values
+                    .push(
+                        control_text::caption(palette, frequency_hz.to_string())
+                            .color(palette.success_text),
+                    )
+                    .push(control_text::caption(palette, padnorm_i18n::display::HERTZ));
             }
             if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
-                    palette.warning_text
+                    palette.warning
                 } else {
                     palette.success_text
                 };
-                spans.extend([
-                    span(padnorm_i18n::display::mapping_time(duration)).color(color),
-                    span(padnorm_i18n::display::MICROSECONDS),
-                ]);
+                values = values
+                    .push(
+                        control_text::caption(
+                            palette,
+                            padnorm_i18n::display::mapping_time(duration),
+                        )
+                        .color(color),
+                    )
+                    .push(control_text::caption(
+                        palette,
+                        padnorm_i18n::display::MICROSECONDS,
+                    ));
             }
-            info = info.push(space().width(Fill)).push(
-                rich_text::<(), _, _, _>(spans)
-                    .font(palette.font())
-                    .size(theme::CAPTION_SIZE)
-                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                    .color(palette.secondary),
-            );
+            info = info.push(space().width(Fill)).push(values);
         }
         self.device_card(
             palette,
@@ -530,35 +482,9 @@ impl Sidebar {
         let highlighted = selection
             .as_ref()
             .is_none_or(|selection| self.selected.as_ref() == Some(selection));
-        let heading = row![
-            container(
-                text(name)
-                    .size(theme::TEXT_SIZE)
-                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
-                    .font(Font {
-                        weight: font::Weight::Medium,
-                        ..palette.font()
-                    })
-                    .color(palette.text_bright)
-                    .wrapping(text::Wrapping::None)
-                    .width(Fill),
-            )
-            .width(Fill)
-            .center_y(Fill)
-            .clip(true),
-            switch,
-        ]
-        .align_y(alignment::Vertical::Center);
-        let card = control_layout::list_entry(
-            palette,
-            highlighted,
-            column![heading.height(20), info].spacing(8),
-        );
-        if let Some(selection) = selection {
-            mouse_area(card).on_press(Message::Select(selection)).into()
-        } else {
-            card
-        }
+        button::switch_entry(palette, highlighted, name, info, switch)
+            .on_press_maybe(selection.map(Message::Select))
+            .into()
     }
 }
 
@@ -596,7 +522,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
             return graphics::operation_icon(
                 status::BATTERY_UNKNOWN,
                 BATTERY_ICON_SIZE,
-                palette.secondary,
+                palette.foreground_secondary,
             )
             .into();
         }
@@ -608,11 +534,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
     }
     let text_color = battery_color(
         percent,
-        [
-            palette.danger_text,
-            palette.warning_text,
-            palette.success_text,
-        ],
+        [palette.danger_text, palette.warning, palette.success_text],
     );
     let label = rich_text::<(), _, _, _>([
         span(percent.to_string()).color(text_color),
@@ -621,7 +543,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
     .font(palette.font())
     .size(theme::CAPTION_SIZE)
     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-    .color(palette.secondary);
+    .color(palette.foreground_secondary);
     row![battery_icon(palette, percent, fill), label]
         .spacing(4)
         .align_y(alignment::Vertical::Center)
@@ -689,7 +611,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
         return graphics::operation_icon(
             status::BATTERY.as_bytes(),
             BATTERY_ICON_SIZE,
-            palette.secondary,
+            palette.foreground_secondary,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
@@ -702,7 +624,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
 fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
     let [red, green, blue, _] = color.into_rgba8();
     let color = format!("#{red:02x}{green:02x}{blue:02x}");
-    let [red, green, blue, _] = palette.secondary.into_rgba8();
+    let [red, green, blue, _] = palette.foreground_secondary.into_rgba8();
     let edge = if percent == 100 {
         1.0
     } else {

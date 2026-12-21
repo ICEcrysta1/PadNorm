@@ -16,6 +16,7 @@ impl Window {
         let palette = self.visible_palette();
         let body = self.layout.view(
             palette,
+            self.pages.active,
             |palette| {
                 self.sidebar.view(
                     palette,

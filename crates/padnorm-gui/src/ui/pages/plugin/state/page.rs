@@ -1,14 +1,11 @@
 //! 插件页状态、注册快照与后台操作。
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
 use iced_controls::layout::Expansion;
-use iced_controls::render::image;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
@@ -28,9 +25,8 @@ use super::Filter;
 use super::Message;
 use super::Selection;
 use super::SortOrder;
-use super::images::IconCache;
-use super::images::LocalIcons;
-use crate::assets::keys::PluginButtonIcons;
+use super::local::LocalAssets;
+use super::readme::Document;
 use crate::ui::app::dialog;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
@@ -52,10 +48,8 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) phases: BTreeMap<String, PluginPhase>,
     pub(in crate::ui::pages::plugin) diagnostics: Vec<Diagnostic>,
     pub(in crate::ui::pages::plugin) operation: Operation,
-    pub(in crate::ui::pages::plugin) logos: BTreeMap<PathBuf, image::Handle>,
-    pub(in crate::ui) button_icons: PluginButtonIcons,
-    icon_cache: Arc<IconCache>,
-    icon_diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    pub(in crate::ui) local: Arc<LocalAssets>,
+    pub(super) document: Option<Box<Document>>,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
@@ -80,10 +74,8 @@ impl Page {
             phases: BTreeMap::new(),
             diagnostics: Vec::new(),
             operation: Operation::default(),
-            logos: BTreeMap::new(),
-            button_icons: PluginButtonIcons::new(),
-            icon_cache: Arc::default(),
-            icon_diagnostics: BTreeMap::new(),
+            local: Arc::default(),
+            document: None,
             search: String::new(),
             device: None,
             configurations: BTreeMap::new(),
@@ -111,16 +103,6 @@ impl Page {
                 .find(|entry| &entry.directory == path),
             Selection::Online { guid, .. } => self.installed_online(guid),
         }
-    }
-
-    /// 只跳过仓库条目已经展示的目录，同 GUID 的其他副本仍可按目录卸载。
-    pub(in crate::ui::pages::plugin) fn unlisted_online_entries(
-        &self,
-        listed: BTreeSet<&Path>,
-    ) -> impl Iterator<Item = &PluginEntry> {
-        self.registry.entries().iter().filter(move |entry| {
-            entry.source == PluginSource::Online && !listed.contains(entry.directory.as_path())
-        })
     }
 
     pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) -> Task<Message> {
@@ -173,22 +155,13 @@ impl Page {
                 .min_by_key(|entry| !entry.is_registered())
                 .map(|entry| Selection::Directory(entry.directory.clone()));
         }
-        let previous = self.icon_cache.clone();
+        let previous = self.local.clone();
         let source = registry.clone();
         background_task(
             Background::Detached,
-            move |_| Ok(Box::new(LocalIcons::load(&source, &previous))),
-            move |result| Message::LocalIcons(registry, result),
+            move |_| Ok(Arc::new(LocalAssets::load(&source, &previous.cache))),
+            move |result| Message::LocalAssets(registry, result),
         )
-    }
-
-    pub(in crate::ui::pages::plugin) fn icon_diagnostics(
-        &self,
-        entry: &PluginEntry,
-    ) -> &[Diagnostic] {
-        self.icon_diagnostics
-            .get(&entry.directory)
-            .map_or(&[], Vec::as_slice)
     }
 
     pub(in crate::ui) fn status(
@@ -221,21 +194,18 @@ impl Page {
                     return self.set_registry(registry);
                 }
             }
-            Message::LocalIcons(registry, result) => {
-                // 多次刷新可并行读取，只应用当前注册快照对应的纹理和警告。
+            Message::LocalAssets(registry, result) => {
+                // 多次刷新可并行读取，只应用当前注册快照对应的资源和大小。
                 if Arc::ptr_eq(&self.registry, &registry) {
                     match result {
-                        Ok(icons) => {
-                            self.icon_cache = Arc::new(icons.cache);
-                            self.logos = icons.logos;
-                            self.button_icons = icons.buttons;
-                            self.icon_diagnostics = icons.diagnostics;
-                        }
+                        Ok(local) => self.local = local,
                         Err(error) => self.output.warning(Category::Plugin, error),
                     }
                 }
             }
+            Message::ReadmeLoaded(document) => self.document = Some(document),
             _ if self.operation.running() => return Task::none(),
+            Message::OpenLink(url) => return dialog::open_link(url, self.output.clone()),
             Message::Configure(path, index, control) => {
                 let Some(manifest) = self
                     .registry

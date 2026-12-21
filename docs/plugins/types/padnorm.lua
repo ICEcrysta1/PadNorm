@@ -26,6 +26,7 @@
 ---@field author? string
 ---@field license? string
 ---@field description? PadNorm.LocalizedText
+---@field readme? PadNorm.LocalizedText 各语言的 Markdown 文件路径，相对于插件目录。
 ---@field files? string[]
 ---@field logo? string
 ---@field config_file? string 配置声明文件相对插件目录的路径。
@@ -159,7 +160,7 @@
 --- 主题圆角，单位为逻辑像素。各项可省略，沿用宿主默认值。
 ---@class PadNorm.ThemeRadii
 ---@field control? number 控件和面板外框，默认 12。
----@field segment? number 分段控件内的选项，默认 16。
+---@field segment? number 分段控件内的选项，默认 12。
 
 ---@alias PadNorm.Easing "linear" | "ease_in_out" | "ease_out_cubic"
 
@@ -180,37 +181,33 @@
 
 --- 颜色格式为 0xRRGGBB。每次返回完整覆盖表，省略项恢复宿主默认值。
 ---@class PadNorm.ThemeAppearance
----@field background? integer
----@field panel? integer
----@field outline? integer
----@field drag_handle? integer
----@field secondary? integer 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
----@field text_primary? integer 正文、输入内容、按钮文字和悬停的小按钮图标。
----@field text_bright? integer
----@field control? integer 控件背景、选中导航与分段选项、小按钮悬停背景和关闭的开关轨道。
----@field control_outline? integer
----@field mapping_line? integer
----@field mapping_icon_foreground? integer
----@field controller_foreground? integer
----@field controller_glow? integer
----@field controller_inner_glow? integer
----@field controller_fill? integer 选区静态填充色。
----@field controller_flow? integer
----@field accent_background? integer
----@field accent_emphasis? integer
----@field active_thumb? integer 开关开启且可操作时的滑块颜色。
----@field blue? integer
----@field blue_text? integer
----@field curve? integer
----@field axis? integer
----@field success? integer
----@field success_outline? integer
----@field success_foreground? integer
----@field success_text? integer
----@field warning? integer
----@field warning_text? integer
----@field danger? integer
----@field danger_text? integer
+---@field background? integer 窗口、工作区、输入框和菜单背景。
+---@field panel? integer 侧栏和内容面板背景。
+---@field outline? integer 面板外框、聚焦描边、分栏拖动线和滚动条滑块。
+---@field outline_secondary? integer 控件默认描边、分隔线和滑条未填充部分。
+---@field foreground? integer 主要文字和高亮图标。
+---@field foreground_secondary? integer 辅助文字、占位提示、未选中项的文字和图标。
+---@field control? integer 选中项背景，以及图标按钮和下拉框的悬浮背景。
+---@field control_hover? integer 导航、折叠分组、列表项和可选择按钮的悬浮背景。
+---@field accent? integer 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线。
+---@field active_thumb? integer 开关打开且可操作时的滑块颜色，独立于文字颜色。
+---@field axis_inactive? integer 手柄图中不可用的轴图标。
+---@field success? integer 可用的成功色按钮背景和高电量填充。
+---@field success_inactive? integer 成功色按钮的未激活背景。
+---@field success_icon? integer 成功状态图标的描边。
+---@field success_text? integer 成功状态文字、电量与性能读数。
+---@field danger? integer 危险操作按钮高亮描边、低电量填充和待删除曲线点。
+---@field danger_inactive? integer 危险操作按钮的默认描边。
+---@field danger_icon? integer 错误状态图标的描边。
+---@field danger_text? integer 错误提示文字和危险菜单项文字。
+---@field warning? integer 警告文字与图标、未保存标记和曲线死区提示。
+---@field mapping_line? integer 未选中的映射连接线。
+---@field mapping_icon_foreground? integer 手柄图中映射图标的中性前景，下拉列表中的中性前景跟随文字。
+---@field controller_foreground? integer 主手柄 SVG 底图的轮廓、填充与符号。
+---@field controller_glow? integer 主手柄基础外发光。
+---@field controller_inner_glow? integer 主手柄内发光。
+---@field controller_fill? integer 手柄选区静态填充，透明度由绘制层控制。
+---@field controller_flow? integer 主手柄动态流光。
 ---@field font_family? string 已安装字体族，用户设置优先。
 ---@field radii? PadNorm.ThemeRadii
 ---@field motion? PadNorm.ThemeMotion

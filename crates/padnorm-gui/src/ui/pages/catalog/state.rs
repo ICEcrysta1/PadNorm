@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use iced_controls::interaction::operation;
 use iced_controls::layout::Expansion;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
@@ -22,10 +23,12 @@ use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 use padnorm_message::Text;
 
+use super::menu::EDITOR_ID;
 use crate::ui::app::dialog;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
 use crate::ui::app::task::next_retry_delay;
+use crate::ui::window::SIDEBAR_SCROLL;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {
@@ -221,10 +224,7 @@ impl Catalog {
                             name: profile_name(&name).to_owned(),
                             original: Some(name),
                         });
-                        return iced_controls::interaction::operation::focus("profile-name-editor")
-                            .chain(iced_controls::interaction::operation::select_all(
-                                "profile-name-editor",
-                            ));
+                        return operation::focus(EDITOR_ID).chain(operation::select_all(EDITOR_ID));
                     }
                     Action::Export => {
                         return self.run_operation(
@@ -258,7 +258,8 @@ impl Catalog {
                     original: None,
                     name: String::new(),
                 });
-                return iced_controls::interaction::operation::focus("profile-name-editor");
+                // 新建输入框在侧栏末尾，按相对位置滚动可跟随配置组展开动画。
+                return operation::snap_to_end(SIDEBAR_SCROLL).chain(operation::focus(EDITOR_ID));
             }
             Message::ImportProfile if !draft_dirty && self.profile_edit.is_none() => {
                 let Some(saved) = self.selected_snapshot() else {

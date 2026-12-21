@@ -16,6 +16,7 @@ use super::super::Page;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use crate::assets::keys::PluginButtonIcons;
+use crate::ui::app::theme::PANEL_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
@@ -36,7 +37,7 @@ impl Page {
                 Message::Layer(layer),
             )
         });
-        let bar = container(segmented::view(palette, layers)).padding(12);
+        let bar = container(segmented::view(palette, layers)).padding(PANEL_PADDING);
 
         let visible = previous.unwrap_or(self);
         let content = visible.diagram.view(
@@ -130,7 +131,7 @@ impl Workspace {
             message::device_connect_hint()
         };
         View::new(move |palette| {
-            container(label(palette, hint).color(palette.secondary))
+            container(label(palette, hint).color(palette.foreground_secondary))
                 .center(Fill)
                 .into()
         })

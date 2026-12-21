@@ -174,10 +174,21 @@ impl Pages {
         )))
     }
 
-    pub(in crate::ui) fn theme_subscription(&self) -> Subscription<Message> {
-        self.theme()
+    pub(in crate::ui) fn subscription(&self) -> Subscription<Message> {
+        let theme = self
+            .theme()
             .subscription()
-            .map(|generation| Message::Setting(setting::Message::RefreshTheme(generation)))
+            .map(|generation| Message::Setting(setting::Message::RefreshTheme(generation)));
+        if self.active == Page::Plugin {
+            Subscription::batch([
+                theme,
+                self.plugin
+                    .readme_subscription(&self.online.catalog)
+                    .map(Message::Plugin),
+            ])
+        } else {
+            theme
+        }
     }
 
     pub(in crate::ui) fn update(&mut self, message: Message) -> Task<Message> {
@@ -269,7 +280,7 @@ impl Pages {
                     palette,
                     &self.catalog,
                     self.plugin.registry(),
-                    &self.plugin.button_icons,
+                    &self.plugin.local.buttons,
                 )
                 .map(Message::Mapping),
             Page::OtherConfig => self

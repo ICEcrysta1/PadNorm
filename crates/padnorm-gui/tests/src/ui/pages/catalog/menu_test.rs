@@ -16,6 +16,7 @@ use iced_controls::style::Theme;
 
 use super::*;
 use crate::ui::app::theme;
+use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::test_helpers::finish_popup_transition;
 
 #[test]
@@ -75,7 +76,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: palette.text_primary,
+                text_color: palette.foreground,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
@@ -149,7 +150,8 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     mouse::Cursor::Available(Point::new(bounds.x + bounds.width + 10.0, bounds.y)),
                     &renderer
                 ),
-                mouse::Interaction::None,
+                mouse::Interaction::Idle,
+                "操作菜单打开时，其他行不应跟随指针高亮",
             );
             assert_eq!(
                 content
@@ -191,7 +193,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.text_primary,
+                        text_color: palette.foreground,
                     },
                     Layout::new(&panel_node),
                     mouse::Cursor::Available(target),

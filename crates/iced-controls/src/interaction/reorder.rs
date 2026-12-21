@@ -22,16 +22,16 @@ use iced::mouse;
 use iced::window;
 
 use crate::Element;
+use crate::button;
 use crate::layout::Column;
 use crate::render::Renderer;
 use crate::style;
 
 const DRAG_DISTANCE: f32 = 4.0;
-const LEFT_RELEASED: Event = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
 
 pub enum ReorderDrag<Key, Message> {
     Disabled,
-    /// 固定前 `pinned` 行，其余行从行容器内的首个控件开始拖动，松手时提交。
+    /// 固定前 `pinned` 行，其余行由行按钮确认按下后开始拖动，松手时提交。
     Enabled {
         pinned: usize,
         on_drop: fn(&Key, &Key) -> Message,
@@ -80,24 +80,6 @@ fn row_layout<'a>(
 }
 
 impl<Key: Eq, Message> ReorderColumn<'_, Key, Message> {
-    fn drag_source(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<&Key> {
-        let ReorderDrag::Enabled { pinned, .. } = self.drag else {
-            return None;
-        };
-        self.keys
-            .iter()
-            .zip(layout.children())
-            .skip(pinned)
-            .find_map(|(key, row)| {
-                row.children()
-                    .next()?
-                    .children()
-                    .next()
-                    .filter(|entry| cursor.is_over(entry.bounds()))?;
-                Some(key)
-            })
-    }
-
     fn drag_slot(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
         let ReorderDrag::Enabled { pinned, .. } = self.drag else {
             return None;
@@ -140,6 +122,15 @@ struct State<Key> {
 }
 
 impl<Key: Clone + Eq> State<Key> {
+    // 拖动或换位动画中各行可能重叠，指针此时只用于确定排序位置。
+    fn content_cursor(&self, cursor: mouse::Cursor) -> mouse::Cursor {
+        if self.transition.is_some() || self.drag.as_ref().is_some_and(|drag| drag.moved) {
+            mouse::Cursor::Unavailable
+        } else {
+            cursor
+        }
+    }
+
     fn animate_to(&mut self, order: Vec<Key>, started: Instant) {
         self.transition = Some(Transition {
             from: self.positions.clone(),
@@ -313,19 +304,10 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
         let state = tree.state.downcast_mut::<State<Key>>();
         let current_layout = row_layout(layout, &self.frame, &self.original);
         let mut suppress_click = false;
-        let mut cancel_press = false;
         let mut advance = false;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 state.held = true;
-                state.drag = self
-                    .drag_source(current_layout, cursor)
-                    .zip(cursor.position())
-                    .map(|(source, origin)| Drag {
-                        source: source.clone(),
-                        origin,
-                        moved: false,
-                    });
             }
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Window(window::Event::RedrawRequested(_)) => {
@@ -358,8 +340,7 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
             | Event::Window(window::Event::Unfocused) => {
                 state.held = false;
                 if let Some(drag) = state.drag.take() {
-                    cancel_press = matches!(event, Event::Window(_));
-                    suppress_click = !cancel_press && drag.moved;
+                    suppress_click = matches!(event, Event::Mouse(_)) && drag.moved;
                     if suppress_click
                         && cursor.is_over(layout.bounds())
                         && let Some(message) = self.drop_message(&drag.source, &state.displayed)
@@ -379,19 +360,7 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
             }
         }
         let layout = row_layout(layout, &self.frame, &self.original);
-        // 已按下的名称按钮仍需收到松手事件来清理状态，拖动完成时隐去指针以免激活配置。
-        if cancel_press {
-            self.column.update(
-                tree,
-                &LEFT_RELEASED,
-                layout,
-                mouse::Cursor::Unavailable,
-                renderer,
-                clipboard,
-                shell,
-                viewport,
-            );
-        }
+        let cursor = state.content_cursor(cursor);
         self.column.update(
             tree,
             event,
@@ -406,6 +375,23 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
             shell,
             viewport,
         );
+        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) = event
+            && let ReorderDrag::Enabled { pinned, .. } = self.drag
+            && let Some(origin) = cursor.position()
+        {
+            // 复用行按钮的命中结果，菜单和禁用行都不会开始拖动。
+            tree.state.downcast_mut::<State<Key>>().drag = self
+                .keys
+                .iter()
+                .zip(&tree.children)
+                .skip(pinned)
+                .find(|(_, row)| button::is_pressed(row))
+                .map(|(key, _)| Drag {
+                    source: key.clone(),
+                    origin,
+                    moved: false,
+                });
+        }
         if suppress_click {
             shell.capture_event();
         }
@@ -427,7 +413,9 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
             theme,
             style,
             row_layout(layout, &self.frame, &self.original),
-            cursor,
+            tree.state
+                .downcast_ref::<State<Key>>()
+                .content_cursor(cursor),
             viewport,
         );
     }
@@ -448,7 +436,9 @@ impl<Key: Clone + Eq + 'static, Message> Widget<Message, Theme, Renderer>
         self.column.mouse_interaction(
             tree,
             row_layout(layout, &self.frame, &self.original),
-            cursor,
+            tree.state
+                .downcast_ref::<State<Key>>()
+                .content_cursor(cursor),
             viewport,
             renderer,
         )

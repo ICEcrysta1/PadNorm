@@ -1,7 +1,8 @@
-//! 按钮构造、状态外观及带指示标记的图标按钮。
+//! 按钮的尺寸、输入事件与绘制。
 
-use iced::Border;
-use iced::Color;
+use std::cell::Cell;
+
+use iced::Background;
 use iced::Event;
 use iced::Length;
 use iced::Padding;
@@ -18,50 +19,73 @@ use iced::advanced::overlay;
 use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::advanced::widget::Tree;
-use iced::alignment;
 use iced::mouse;
+use iced::theme::palette::mix;
 use iced::touch;
-pub use iced::widget::button::Status;
 pub use iced::widget::button::Style;
 use iced::widget::container;
-use iced::widget::stack;
 
+pub use super::action::MenuTone;
+pub use super::action::action;
+pub use super::action::badge;
+pub use super::action::menu_item;
+use super::danger;
+pub use super::icon::Caption;
+pub use super::icon::caption;
+pub use super::icon::compact;
+pub use super::icon::icon;
+pub use super::list_entry::IconEntryKind;
+pub use super::list_entry::icon_entry;
+pub use super::list_entry::list_entry;
+pub use super::list_entry::switch_entry;
+pub use super::mapping::mapping;
+pub use super::navigation::navigation;
+pub(crate) use super::navigation::style as navigation_style;
+pub(crate) use super::section::section;
+pub(crate) use super::selectable::selectable_style;
+use super::success;
 use crate::Element;
-use crate::graphics::Icon;
-use crate::layout::space;
 use crate::render::Renderer;
 use crate::style::Style as ControlStyle;
 
-/// 普通按钮按下即提交，不保留等待松手的按压状态。
+/// 子操作优先命中。父级统一处理整行背景、按下触发和松手确认。
 pub struct Button<'a, Message> {
     content: Element<'a, Message>,
     size: Size<Length>,
     padding: Padding,
     clip: bool,
-    style: iced::widget::button::StyleFn<'a, Theme>,
+    style: Box<dyn Fn(Status) -> Style + 'a>,
     action: Option<Action<'a, Message>>,
-    hovered: bool,
+    last_status: Cell<Status>,
+    pub(crate) selected: Cell<bool>,
+}
+
+enum Hit {
+    Outside,
+    Body,
+    Child(mouse::Interaction),
+}
+
+struct Pressed(bool);
+
+pub(crate) fn is_pressed(tree: &Tree) -> bool {
+    tree.tag == widget::tree::Tag::of::<Pressed>() && tree.state.downcast_ref::<Pressed>().0
 }
 
 enum Action<'a, Message> {
-    Message(Message),
+    Press(Message),
+    Release(Message),
     Lazy(Box<dyn Fn() -> Message + 'a>),
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum Tone {
-    Standard,
-    Success,
-    Icon,
-    WarningOutline,
     Outline,
-    Accent,
-    Text,
-    Menu,
-    ListEntry,
+    Success,
+    Danger,
+    Icon,
 }
 
-/// 默认按内容取宽，调用方指定尺寸、样式和点击消息。
 pub fn view<'a, Message: 'a>(
     palette: impl Into<ControlStyle>,
     content: impl Into<Element<'a, Message>>,
@@ -70,166 +94,37 @@ pub fn view<'a, Message: 'a>(
     let palette = palette.into();
     raw(content)
         .width(Length::Shrink)
-        .padding(if matches!(tone, Tone::Text | Tone::ListEntry) {
-            palette.dimensions.text_button_padding
-        } else {
-            palette.dimensions.button_padding
-        })
-        .style(move |_, status| style(palette, tone, status))
+        .padding(palette.dimensions.button_padding)
+        .style(move |status| style(palette, tone, status))
 }
 
-/// 小图标按钮只在悬浮时显示圆形底色，点击范围始终为完整的正方形。
-pub fn compact<'a, Message: 'a>(
-    palette: impl Into<ControlStyle>,
-    icon: impl Into<Element<'a, Message>>,
-    size: f32,
-) -> Button<'a, Message> {
-    let palette = palette.into();
-    raw(container(icon).center(size)).style(move |_, status| compact_style(palette, size, status))
+/// 按下仅在持有指针时有效，选中由控件的值或菜单展开状态决定。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Disabled,
+    Idle,
+    Hovered,
+    Pressed,
+    Selected,
+    /// 行尾操作持有指针或菜单。行仍保留自己的底色，正文让出前景高亮。
+    Child {
+        selected: bool,
+    },
 }
 
-/// 需要松开确认的按钮在按住期间也保持悬浮高亮。
-pub(crate) fn highlighted(status: Status) -> bool {
-    matches!(status, Status::Hovered | Status::Pressed)
-}
-
-fn compact_style(palette: ControlStyle, size: f32, status: Status) -> Style {
-    let hovered = highlighted(status);
-    Style {
-        background: hovered.then_some(palette.control.into()),
-        text_color: if hovered {
-            palette.text_primary
-        } else {
-            palette.secondary
-        },
-        border: Border::default().rounded(size / 2.0),
-        ..Style::default()
+impl Status {
+    pub(crate) fn highlighted(self) -> bool {
+        matches!(self, Self::Hovered | Self::Pressed | Self::Selected)
     }
-}
-
-/// 手柄外围的图标映射按钮；选中与待应用互相独立，是否可操作由消息决定。
-pub fn mapping<'a, Message: Clone + 'a>(
-    palette: impl Into<ControlStyle>,
-    icon: Icon,
-    selected: bool,
-    dirty: bool,
-    on_press: Option<Message>,
-) -> Element<'a, Message> {
-    let palette = palette.into();
-    let dimensions = palette.dimensions;
-    let size = dimensions.mapping_button_size;
-    let opacity = if on_press.is_some() { 1.0 } else { 0.4 };
-    let icon = container(icon.view(dimensions.mapping_icon_size, opacity)).center(size);
-    let button = raw(icon)
-        .width(size)
-        .height(size)
-        .on_press_maybe(on_press)
-        .style(move |_, status| {
-            let mut style = style(
-                palette,
-                if selected {
-                    Tone::Accent
-                } else {
-                    Tone::Standard
-                },
-                status,
-            );
-            if matches!(status, Status::Disabled) {
-                style.background = Some(palette.panel.scale_alpha(opacity).into());
-                style.border.color = palette.control_outline.scale_alpha(opacity);
-            }
-            style
-        });
-    if !dirty {
-        return button.into();
-    }
-    let marker = container(
-        space()
-            .width(dimensions.indicator_size)
-            .height(dimensions.indicator_size),
-    )
-    .style(move |_| container::Style {
-        background: Some(palette.warning.scale_alpha(opacity).into()),
-        border: Border {
-            radius: palette.radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    stack![
-        button,
-        container(marker)
-            .width(size)
-            .height(size)
-            .padding(dimensions.indicator_inset)
-            .align_x(alignment::Horizontal::Right),
-    ]
-    .into()
 }
 
 fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
-    let (background, outline, text) = match tone {
-        Tone::Standard => (
-            Some(palette.control),
-            palette.control_outline,
-            palette.text_primary,
-        ),
-        Tone::Success => (
-            Some(palette.success),
-            Color::TRANSPARENT,
-            palette.success_foreground,
-        ),
-        Tone::Icon => (None, palette.control_outline, palette.secondary),
-        Tone::WarningOutline => (None, palette.warning, palette.warning_text),
-        Tone::Outline => (None, palette.control_outline, palette.text_primary),
-        Tone::Accent => (
-            Some(palette.accent_background),
-            palette.blue,
-            palette.blue_text,
-        ),
-        Tone::Menu | Tone::ListEntry => (None, Color::TRANSPARENT, palette.text_primary),
-        Tone::Text => (None, Color::TRANSPARENT, palette.secondary),
-    };
-
-    let mut style = Style {
-        background: background.map(Into::into),
-        text_color: text,
-        border: Border {
-            color: outline,
-            width: if outline == Color::TRANSPARENT {
-                0.0
-            } else {
-                palette.dimensions.outline_width
-            },
-            radius: palette.radius,
-        },
-        ..Style::default()
-    };
-
-    if highlighted(status) {
-        match tone {
-            Tone::Text => style.text_color = palette.text_bright,
-            Tone::Standard => style.border.color = palette.outline,
-            Tone::Success => style.background = Some(palette.success_outline.into()),
-            Tone::Icon => {
-                style.background = Some(palette.control.into());
-                style.border.width = 0.0;
-                style.text_color = palette.text_bright;
-            }
-            Tone::WarningOutline | Tone::Outline | Tone::Menu => {
-                style.background = Some(palette.control.into());
-            }
-            Tone::Accent | Tone::ListEntry => {}
-        }
-    } else if status == Status::Disabled {
-        style.background = style
-            .background
-            .map(|background| background.scale_alpha(0.5));
-        style.text_color = palette.secondary;
-        style.border.color = style.border.color.scale_alpha(0.5);
+    match tone {
+        Tone::Outline => selectable_style(palette, status),
+        Tone::Success => success::style(palette, status),
+        Tone::Danger => danger::style(palette, status),
+        Tone::Icon => super::icon::style(palette, status),
     }
-
-    style
 }
 
 pub(crate) fn raw<'a, Message: 'a>(
@@ -242,9 +137,10 @@ pub(crate) fn raw<'a, Message: 'a>(
         size: Size::new(size.width.fluid(), size.height.fluid()),
         padding: Padding::ZERO,
         clip: false,
-        style: Box::new(iced::widget::button::primary),
+        style: Box::new(|_| Style::default()),
         action: None,
-        hovered: false,
+        last_status: Cell::new(Status::Idle),
+        selected: Cell::new(false),
     }
 }
 
@@ -269,7 +165,12 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self
     }
 
-    pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self {
+    pub(crate) fn selected(self, selected: bool) -> Self {
+        self.selected.set(selected);
+        self
+    }
+
+    pub(crate) fn style(mut self, style: impl Fn(Status) -> Style + 'a) -> Self {
         self.style = Box::new(style);
         self
     }
@@ -279,7 +180,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
     }
 
     pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
-        self.action = message.map(Action::Message);
+        self.action = message.map(Action::Press);
         self
     }
 
@@ -288,23 +189,71 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self
     }
 
-    /// 拖动候选和窗口控制键需要允许按下后移出取消，交给 Iced 的松手判定。
-    #[expect(clippy::disallowed_methods, reason = "复用 Iced 的松手确认和取消判定")]
-    pub fn on_release(
-        self,
-        message: Message,
-    ) -> iced::widget::Button<'a, Message, Theme, Renderer> {
-        iced::widget::Button::new(self.content)
-            .width(self.size.width)
-            .height(self.size.height)
-            .padding(self.padding)
-            .clip(self.clip)
-            .style(self.style)
-            .on_press(message)
+    // 子控件优先拥有指针，禁用按钮也保留命中区，避免点穿到外层列表。
+    fn hit_test(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> Hit {
+        if !layout.bounds().intersects(viewport) {
+            return Hit::Outside;
+        }
+        // 行尾菜单展开时，指针移出行外仍由菜单触发按钮持有交互。
+        let child = self.content.as_widget().mouse_interaction(
+            &tree.children[0],
+            layout.child(0),
+            cursor,
+            viewport,
+            renderer,
+        );
+        if child != mouse::Interaction::None {
+            Hit::Child(child)
+        } else if cursor.is_over(layout.bounds()) {
+            Hit::Body
+        } else {
+            Hit::Outside
+        }
+    }
+
+    fn status(&self, tree: &Tree, hit: &Hit) -> Status {
+        let selected = self.selected.get();
+        match hit {
+            Hit::Child(_) => Status::Child { selected },
+            _ if selected => Status::Selected,
+            Hit::Body if is_pressed(tree) => Status::Pressed,
+            Hit::Body if self.action.is_some() => Status::Hovered,
+            _ if self.action.is_some() => Status::Idle,
+            _ => Status::Disabled,
+        }
+    }
+
+    /// 可拖动行与窗口操作在松手时确认，移出或移到子操作可取消。
+    pub fn on_release(mut self, message: Message) -> Self {
+        self.action = Some(Action::Release(message));
+        self
     }
 }
 
 impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
+    fn tag(&self) -> widget::tree::Tag {
+        if matches!(self.action, Some(Action::Release(_))) {
+            widget::tree::Tag::of::<Pressed>()
+        } else {
+            widget::tree::Tag::stateless()
+        }
+    }
+
+    fn state(&self) -> widget::tree::State {
+        if matches!(self.action, Some(Action::Release(_))) {
+            widget::tree::State::new(Pressed(false))
+        } else {
+            widget::tree::State::None
+        }
+    }
+
     fn children(&self) -> Vec<Tree> {
         vec![Tree::new(&self.content)]
     }
@@ -375,29 +324,52 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             shell,
             viewport,
         );
-        let Some(action) = &self.action else { return };
-        let hovered = cursor.is_over(layout.bounds());
-        if matches!(
+        let hit = self.hit_test(tree, layout, cursor, viewport, renderer);
+        if !matches!(
             event,
             Event::Window(iced::window::Event::RedrawRequested(_))
-        ) {
-            self.hovered = hovered;
-        } else if self.hovered != hovered {
+        ) && self.last_status.get() != self.status(tree, &hit)
+            && layout.bounds().intersects(viewport)
+        {
             shell.request_redraw();
         }
-        if hovered
-            && !shell.is_event_captured()
-            && matches!(
-                event,
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                    | Event::Touch(touch::Event::FingerPressed { .. })
-            )
-        {
-            shell.capture_event();
-            shell.publish(match action {
-                Action::Message(message) => message.clone(),
-                Action::Lazy(create) => create(),
-            });
+        let Some(action) = &self.action else { return };
+        let hovered = matches!(hit, Hit::Body);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. })
+                if hovered && !shell.is_event_captured() =>
+            {
+                shell.capture_event();
+                match action {
+                    Action::Press(message) => shell.publish(message.clone()),
+                    Action::Lazy(create) => shell.publish(create()),
+                    Action::Release(_) => {
+                        tree.state.downcast_mut::<Pressed>().0 = true;
+                        shell.request_redraw();
+                    }
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                if let Action::Release(message) = action
+                    && std::mem::take(&mut tree.state.downcast_mut::<Pressed>().0)
+                {
+                    shell.request_redraw();
+                    if hovered && !shell.is_event_captured() {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+            }
+            Event::Window(iced::window::Event::Unfocused)
+            | Event::Touch(touch::Event::FingerLost { .. })
+                if matches!(action, Action::Release(_)) =>
+            {
+                tree.state.downcast_mut::<Pressed>().0 = false;
+                shell.request_redraw();
+            }
+            _ => {}
         }
     }
 
@@ -415,14 +387,17 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         let Some(visible) = bounds.intersection(viewport) else {
             return;
         };
-        let status = if self.action.is_none() {
-            Status::Disabled
-        } else if cursor.is_over(bounds) {
-            Status::Hovered
-        } else {
-            Status::Active
-        };
-        let style = (self.style)(theme, status);
+        let hit = self.hit_test(tree, layout, cursor, viewport, renderer);
+        let status = self.status(tree, &hit);
+        self.last_status.set(status);
+        let mut style = (self.style)(status);
+        // 子操作与父行底色相同时，在内层底色中混入少量前景色，保留按钮边界。
+        if status.highlighted()
+            && let Some(Background::Color(fill)) = style.background
+            && renderer.button_background == Some(fill)
+        {
+            style.background = Some(mix(fill, style.text_color, 0.01).into());
+        }
         container::draw_background(
             renderer,
             &container::Style {
@@ -434,6 +409,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             },
             bounds,
         );
+        let parent = renderer.button_background;
+        renderer.button_background = match style.background {
+            Some(Background::Color(fill)) => Some(fill),
+            _ => None,
+        };
         self.content.as_widget().draw(
             &tree.children[0],
             renderer,
@@ -445,20 +425,22 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             cursor,
             if self.clip { &visible } else { viewport },
         );
+        renderer.button_background = parent;
     }
 
     fn mouse_interaction(
         &self,
-        _: &Tree,
+        tree: &Tree,
         layout: Layout<'_>,
         cursor: mouse::Cursor,
-        _: &Rectangle,
-        _: &Renderer,
+        viewport: &Rectangle,
+        renderer: &Renderer,
     ) -> mouse::Interaction {
-        if self.action.is_some() && cursor.is_over(layout.bounds()) {
-            mouse::Interaction::Pointer
-        } else {
-            mouse::Interaction::None
+        match self.hit_test(tree, layout, cursor, viewport, renderer) {
+            Hit::Outside => mouse::Interaction::None,
+            Hit::Child(interaction) => interaction,
+            Hit::Body if self.action.is_some() => mouse::Interaction::Pointer,
+            Hit::Body => mouse::Interaction::Idle,
         }
     }
 

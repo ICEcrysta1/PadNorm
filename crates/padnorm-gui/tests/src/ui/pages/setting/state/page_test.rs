@@ -269,7 +269,7 @@ themes:
     drop(page.load_theme());
     let defaults = page.theme.palette();
     let mut stale = Theme::default();
-    stale.blue = stale.danger;
+    stale.accent = stale.danger;
     // 停用前发出的通知、刷新结果和设置加载结果都不能覆盖默认主题。
     assert_ne!(generation, page.theme.generation());
     assert_eq!(page.update(Message::RefreshTheme(generation)).units(), 0);
@@ -277,7 +277,7 @@ themes:
     assert_eq!(page.theme.palette(), defaults);
     for request in [before_disable, page.theme_request] {
         drop(page.update(Message::loaded_theme(request, selections[0].clone(), stale)));
-        assert_eq!(page.theme.palette().blue, defaults.blue);
+        assert_eq!(page.theme.palette().accent, defaults.accent);
         assert_eq!(page.saved.theme, None);
     }
     reconcile_theme(&gui_path, &mut gui, |selection| {

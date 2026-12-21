@@ -9,6 +9,7 @@ use std::time::Duration;
 use iced_controls::graphics::SvgStyle;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::futures::stream;
 use iced_controls::style::Color;
@@ -17,6 +18,7 @@ use iced_controls::style::Easing;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
 use iced_controls::style::Transition;
+use iced_controls::style::font::Weight;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::ThemeSession;
@@ -31,7 +33,6 @@ use padnorm_theme::Theme;
 
 pub(in crate::ui) const ICON_SIZE: u32 = 16;
 pub(in crate::ui) const MAPPING_BUTTON_SIZE: f32 = 40.0;
-pub(in crate::ui) const SIDEBAR_NAV_PADDING: f32 = 8.0;
 pub(in crate::ui) const POPUP_PADDING: f32 = 8.0;
 pub(in crate::ui) const PANEL_PADDING: f32 = 16.0;
 pub(in crate::ui) const ITEM_SPACING: f32 = 4.0;
@@ -197,7 +198,7 @@ pub(in crate::ui) fn controller_style(palette: Palette) -> SvgStyle {
         inner_glow: Color::TRANSPARENT,
         selection_fill: palette.controller_fill.scale_alpha(0.075),
         selection_glow: palette.controller_inner_glow,
-        selection_outline: palette.blue,
+        selection_outline: palette.accent,
     }
 }
 
@@ -253,10 +254,14 @@ impl From<Palette> for Style {
         let number_input_padding = Padding::new(8.0);
         Self {
             dimensions: Dimensions {
-                button_padding: 9.into(),
+                button_padding: 8.into(),
+                icon_size: ICON_SIZE,
+                content_spacing: 8.0,
+                compact_spacing: ITEM_SPACING,
                 input_padding: [9, 8].into(),
-                toggle_padding: 3.into(),
-                tab_padding: 8.into(),
+                toggle_track_size: Size::new(40.0, 22.0),
+                toggle_thumb_size: Size::new(14.0, 14.0),
+                toggle_padding: ITEM_SPACING.into(),
                 segmented_spacing: 12.0,
                 select_spacing: 8.0,
                 select_option_spacing: ITEM_SPACING,
@@ -274,10 +279,7 @@ impl From<Palette> for Style {
                 popup_gap: 6.0,
                 section_padding: 8.into(),
                 section_arrow_size: 5,
-                section_arrow_spacing: 8.0,
                 section_spacing: ITEM_SPACING,
-                entry_marker_width: 1.25,
-                entry_padding: 8.into(),
                 list_padding: PANEL_PADDING,
                 list_spacing: 12.0,
                 property_padding: PANEL_PADDING,
@@ -291,28 +293,26 @@ impl From<Palette> for Style {
             toggle_transition: transition(motion.toggle_duration_ms, motion.toggle_easing),
             popup_transition: transition(motion.popup_duration_ms, motion.popup_easing),
             reorder_transition: transition(motion.reorder_duration_ms, motion.reorder_easing),
-            accent_background: palette.accent_background,
-            accent_emphasis: palette.accent_emphasis,
-            active_thumb: palette.active_thumb,
             background: palette.background,
-            blue: palette.blue,
-            blue_text: palette.blue_text,
-            control: palette.control,
-            control_outline: palette.control_outline,
-            curve: palette.curve,
-            danger: palette.danger,
-            drag_handle: palette.drag_handle,
-            outline: palette.outline,
             panel: palette.panel,
+            outline: palette.outline,
+            outline_secondary: palette.outline_secondary,
+            foreground: palette.foreground,
+            foreground_secondary: palette.foreground_secondary,
+            control: palette.control,
+            control_hover: palette.control_hover,
+            accent: palette.accent,
+            active_thumb: palette.active_thumb,
             success: palette.success,
-            success_foreground: palette.success_foreground,
-            success_outline: palette.success_outline,
-            secondary: palette.secondary,
-            text_bright: palette.text_bright,
-            text_primary: palette.text_primary,
+            success_inactive: palette.success_inactive,
+            danger: palette.danger,
+            danger_inactive: palette.danger_inactive,
+            danger_text: palette.danger_text,
             warning: palette.warning,
-            warning_text: palette.warning_text,
-            font: palette.font(),
+            font: Font {
+                weight: Weight::Medium,
+                ..palette.font()
+            },
             text_size: TEXT_SIZE,
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,

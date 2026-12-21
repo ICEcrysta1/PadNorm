@@ -262,6 +262,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
     ));
     let mut plugin = Plugin::from(Listing {
         id: "../untrusted-id".into(),
+        readme: Default::default(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
         author: String::new(),
         license: String::new(),

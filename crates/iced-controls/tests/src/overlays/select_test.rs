@@ -19,6 +19,35 @@ use crate::tests::View;
 use crate::tests::headless_renderer;
 
 #[test]
+fn dropdown_distinguishes_hover_open_and_disabled() {
+    use button::Status;
+
+    let palette = Style {
+        foreground: Color::WHITE,
+        foreground_secondary: Color::BLACK,
+        ..Style::default()
+    };
+    let control = Some(palette.control);
+    let normal = Some(palette.outline_secondary);
+    let bright = palette.foreground;
+    let dim = palette.foreground_secondary;
+    for (status, fill, outline, text) in [
+        (Status::Idle, None, normal, dim),
+        (Status::Hovered, control, normal, bright),
+        (Status::Selected, control, Some(palette.outline), bright),
+        (Status::Disabled, Some(palette.background), None, dim),
+    ] {
+        let style = trigger_style(palette, status);
+        assert_eq!(style.background, fill.map(Into::into));
+        assert_eq!(
+            (style.border.width > 0.0).then_some(style.border.color),
+            outline
+        );
+        assert_eq!(style.text_color, text);
+    }
+}
+
+#[test]
 fn name_navigation_matches_all_ui_scripts_and_prefers_exact_keys() {
     let labels = ["Dark", "Dunkel", "Défaut", "ダーク", "다크", "动态", "動態"].map(str::to_owned);
     let mut current = None;
@@ -83,7 +112,7 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
     );
     let style = Style {
         dimensions: Dimensions {
-            select_icon_size: 19,
+            icon_size: 19,
             ..Dimensions::default()
         },
         ..Style::default()
@@ -216,8 +245,8 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
     let control = dropdown(
         Style {
             background: Color::WHITE,
-            control_outline: Color::WHITE,
-            drag_handle: Color::BLACK,
+            outline_secondary: Color::WHITE,
+            outline: Color::BLACK,
             radius: 12.0.into(),
             dimensions: Dimensions {
                 select_scrollbar_spacing: 4.0,
@@ -236,11 +265,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
                 option.to_string(),
                 button::raw(space().height(20))
                     .width(Fill)
-                    .padding(Padding::ZERO)
-                    .style(|_, _| button::Style {
-                        background: Some(Color::WHITE.into()),
-                        ..button::Style::default()
-                    }),
+                    .padding(Padding::ZERO),
             )
         },
     );

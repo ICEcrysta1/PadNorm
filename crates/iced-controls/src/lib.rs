@@ -5,6 +5,7 @@ mod fields;
 pub mod graphics;
 pub mod interaction;
 pub mod layout;
+pub mod markdown;
 mod overlays;
 pub mod render;
 pub mod runtime;

@@ -85,7 +85,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                     end)
                 end
                 if host.language == 'en' then
-                    return { blue = 0x919bcc }
+                    return { accent = 0x737fc7 }
                 end
                 if host.language == 'fr' then
                     return { radii = { segment = 3 } }
@@ -95,16 +95,19 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 end
                 assert(host.language == 'ja')
                 if duration == 270 then
-                    return { blue = 0x112233, radii = { control = 9 },
+                    return { accent = 0x112233, radii = { control = 9 },
                              motion = { toggle_duration_ms = duration } }
                 end
-                return { background = 0x14151b, blue = 0x919bcc, active_thumb = 0x123456,
+                return { background = 0x14151b, accent = 0x737fc7,
+                         active_thumb = 0xffffff,
+                         control = 0x232530, control_hover = 0x1f202a,
                          font_family = 'Arial',
                          motion = { toggle_duration_ms = duration, popup_easing = 'ease_in_out',
                                     controller_flow_period_ms = 0 },
                          controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
                          controller_inner_glow = 0x2f81f7,
-                         warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
+                         success_inactive = 0x214d3a, danger_inactive = 0x5c343d,
+                         danger_icon = 0xe4777f, danger_text = 0xf2a4aa,
                          radii = { control = 0, segment = 4.5 } }
             end }
         "#,
@@ -156,17 +159,20 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         Some(padnorm_plugin_api::Easing::EaseInOut)
     );
     assert_eq!(appearance.background, Some(0x14151b));
-    assert_eq!(appearance.blue, Some(0x919bcc));
+    assert_eq!(appearance.accent, Some(0x737fc7));
+    assert_eq!(appearance.active_thumb, Some(0xffffff));
+    assert_eq!(appearance.control, Some(0x232530));
+    assert_eq!(appearance.control_hover, Some(0x1f202a));
     assert_eq!(appearance.controller_glow, Some(0x626eab));
     assert_eq!(appearance.controller_flow, Some(0xb8a6f0));
     assert_eq!(appearance.controller_inner_glow, Some(0x2f81f7));
     assert_eq!(appearance.controller_fill, None);
-    assert_eq!(appearance.active_thumb, Some(0x123456));
-    assert_eq!(appearance.warning, None);
-    assert_eq!(appearance.warning_text, Some(0xf2cf8a));
+    assert_eq!(appearance.success, None);
+    assert_eq!(appearance.success_inactive, Some(0x214d3a));
     assert_eq!(appearance.danger, None);
+    assert_eq!(appearance.danger_inactive, Some(0x5c343d));
+    assert_eq!(appearance.danger_icon, Some(0xe4777f));
     assert_eq!(appearance.danger_text, Some(0xf2a4aa));
-    assert_eq!(appearance.success_foreground, None);
     assert_eq!(appearance.mapping_icon_foreground, None);
     assert_eq!(appearance.controller_foreground, None);
     assert_eq!(
@@ -188,7 +194,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                 .unwrap();
         });
     let updated = session.refresh(Language::Ja).unwrap();
-    assert_eq!(updated.blue, Some(0x112233));
+    assert_eq!(updated.accent, Some(0x112233));
     assert_eq!(updated.radii.control, Some(9.0));
     assert_eq!(updated.motion.toggle_duration_ms, Some(270));
     assert_eq!(updated.motion.popup_easing, None);
@@ -197,6 +203,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert!(session.refresh(Language::De).is_err());
     let defaults = session.refresh(Language::En).unwrap();
     assert_eq!(defaults.active_thumb, None);
+    assert_eq!(defaults.control_hover, None);
     assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
     let segments = session.refresh(Language::Fr).unwrap();
     assert_eq!(segments.radii.control, None);
@@ -1383,6 +1390,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
                 author: String::new(),
                 license: String::new(),
                 description: Default::default(),
+                readme: Default::default(),
                 default_language: None,
                 files: Vec::new(),
                 logo: None,

@@ -45,7 +45,7 @@ fn refresh_results_for_removed_repositories_are_discarded() {
 }
 
 #[test]
-fn online_preview_reads_only_the_verified_manifest_and_its_png() {
+fn online_preview_loads_only_the_verified_manifest_logo_and_requested_readme() {
     use std::io::Read;
     use std::io::Write;
     use std::sync::Mutex;
@@ -55,7 +55,7 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let guid = "75aceb2e-0a46-45f6-8746-9ce73550e27f";
     let index = format!(
-        "- id: preview\n  guid: {guid}\n  name: {{en: Preview}}\n  version: '0.1.0'\n  download_url: {base}/plugin/manifest.yaml\n"
+        "- id: preview\n  guid: {guid}\n  name: {{en: Preview}}\n  version: '0.1.0'\n  readme: {{en: 'docs/README en.md', zh-hans: README_zh-hans.md}}\n  download_url: {base}/plugin/manifest.yaml\n"
     );
     let manifest = format!(
         "id: preview\nguid: {guid}\nname: {{en: Preview}}\nversion: '0.1.0'\nfiles: [main.lua, native.dll, config.yaml, 'images/图标.png']\nconfig_file: config.yaml\nlogo: images/图标.png\nbuttons: [{{id: action, name: {{en: Action}}}}]\nsticks: [{{id: stick, name: {{en: Stick}}}}]\ntriggers: [{{id: trigger, name: {{en: Trigger}}}}]\nthemes: [{{id: theme, name: {{en: Theme}}}}]\n"
@@ -102,6 +102,7 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
         manifest.replace("version: '0.1.0'", "version: '0.2.0'"),
         None,
     );
+    responses.insert(3, ("/plugin/docs/README%20en.md", b"# Preview".to_vec()));
     let server = std::thread::spawn(move || {
         for (path, content) in responses {
             let (mut stream, _) = listener.accept().unwrap();
@@ -150,6 +151,10 @@ fn online_preview_reads_only_the_verified_manifest_and_its_png() {
     let (catalog, logo) = refresh();
     let plugin = &catalog.indexes[0].plugins[0];
     let preview = plugin.manifest().unwrap();
+    let release = plugin.release();
+    let path = plugin.listing().readme.get("fr", "en");
+    assert!(release.fetch_readme("../outside.md").is_err());
+    assert_eq!(release.fetch_readme(path).unwrap(), "# Preview");
     assert_eq!(preview.buttons.len(), 1);
     assert_eq!(preview.sticks.len(), 1);
     assert_eq!(preview.triggers.len(), 1);

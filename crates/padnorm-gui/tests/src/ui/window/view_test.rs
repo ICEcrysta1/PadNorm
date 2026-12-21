@@ -5,6 +5,7 @@ use iced_controls::layout::Fill;
 use iced_controls::layout::Size;
 use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Output;
+use padnorm_core::plugins::repository;
 use padnorm_i18n::display::APP_NAME;
 use padnorm_i18n::message;
 
@@ -92,7 +93,18 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             Some(pages::Page::Setting) => message::settings_title(),
         };
         assert_eq!(heading, expected);
+        // 侧栏、设置和其他配置的折叠标题都由文本行高与共用内距撑开。
+        let dim = iced_controls::style::Style::from(theme::Palette::default()).dimensions;
+        let section_header = |name: &str, margin: f32| {
+            let (_, title) = text.0.iter().find(|(label, _)| label == name).unwrap();
+            let mut bounds = title.expand(dim.section_padding);
+            bounds.width = size.width - 2.0 * margin;
+            assert_eq!(bounds.x, margin);
+            assert!(text.1.contains(&bounds), "{name}: {bounds:?}");
+            bounds
+        };
         if page.is_none() {
+            section_header(message::ui_workspace(), dim.list_padding);
             assert!(
                 (bounds.center_y() - 24.0).abs() < 1.0,
                 "品牌未居中：{bounds:?}"
@@ -108,6 +120,11 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             }
             assert_eq!(viewport.y, 48.0);
             assert_eq!(viewport.height, size.height - 48.0 - 56.0);
+            let settings = Layout::new(&node).child(2).child(0).bounds();
+            assert_eq!(settings.x, 16.0);
+            assert_eq!(settings.width, size.width - 32.0);
+            assert_eq!(settings.height, 32.0);
+            assert_eq!(settings.y + settings.height, size.height - 8.0);
         } else {
             let action = message::ui_reload();
             let (_, action) = text.0.iter().find(|(label, _)| label == action).unwrap();
@@ -142,7 +159,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(name, _)| name == message::ui_save_apply())
                 .unwrap();
             assert!(save.center_x() > reset.x);
-            assert_eq!(bounds.x, 12.0);
+            assert_eq!(bounds.x, 16.0);
             assert_eq!(bounds.center_y(), 24.0);
             let properties = text
                 .2
@@ -158,23 +175,23 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     && area.contains(reset.center())
             }));
             // 重置图标和文字整组居中，图标宽 16，间距 8。
-            assert_eq!(reset.center_x() - (16.0 + 8.0) / 2.0, properties.center_x());
+            let center = reset.center_x() - (16.0 + 8.0) / 2.0;
+            assert!((center - properties.center_x()).abs() < 0.001);
             assert_eq!(reset.center_y(), size.height - 16.0 - 16.0);
             assert_eq!(
                 properties.y + properties.height,
                 size.height - 16.0 - 32.0 - 16.0
             );
-            let mut label_x = 12.0 + 8.0;
+            let mut label_x = 16.0 + 8.0;
             for layer in 0..padnorm_core::mapping::SystemButton::ALL.len() {
                 let label = message::mapping_layer(&layer);
                 let (_, tab) = text.0.iter().find(|(name, _)| name == &label).unwrap();
-                assert_eq!(tab.center_y(), 48.0 + 12.0 + 16.0);
+                assert_eq!(tab.center_y(), 48.0 + 16.0 + 16.0);
                 assert!((tab.x - label_x).abs() < 0.1, "{label}: {tab:?}");
                 label_x += tab.width + 8.0 + 12.0 + 8.0;
             }
         }
-        if matches!(page, Some(pages::Page::Setting | pages::Page::Plugin)) && size.width == 1016.0
-        {
+        if page == Some(pages::Page::Setting) && size.width == 1016.0 {
             assert!(
                 text.1
                     .iter()
@@ -193,30 +210,81 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             };
             let local = find(message::plugin_local_library());
             let online = find(message::plugin_online_library());
-            let all = find(message::ui_all());
-            let sort = find(&message::plugin_sort_label(&message::plugin_sort_time()));
             assert_eq!(local.x, 16.0 + 8.0);
             assert_eq!(local.x, online.x);
-            assert_eq!(all.center_y(), 48.0 + 12.0 + 16.0);
-            assert_eq!(all.center_y(), sort.center_y());
-            assert!(sort.x > all.x);
             let viewport = text
                 .2
                 .iter()
                 .find(|area| area.contains(local.center()))
                 .unwrap();
-            assert_eq!(viewport.y, 48.0 + 56.0);
-            assert_eq!(local.center_y(), viewport.y + 20.0);
-            // 文字、折叠箭头和操作按钮之间各留 8px，外侧保留 8px 内距。
-            for title in [local, online] {
-                let action_x = title.x + title.width + 8.0 + 5.0 + 8.0;
-                assert!(text.1.iter().any(|area| {
-                    (area.x - action_x).abs() < 0.1
-                        && area.center_y() == title.center_y()
-                        && area.width == 24.0 + 8.0
-                        && area.height == 24.0 + 16.0
-                }));
+            assert_eq!(viewport.y, 48.0 + 16.0 + 32.0);
+            assert_eq!(local.center_y(), viewport.y + 4.0 + 16.0);
+            if size.width == 1016.0 {
+                assert_eq!(viewport.width, 296.0);
             }
+            // 搜索框中的筛选和分组操作都在最右侧，点击区 24×24，外侧留 4。
+            for y in [48.0 + 16.0 + 16.0, local.center_y(), online.center_y()] {
+                assert!(
+                    text.1.iter().any(|area| {
+                        area.x == viewport.width - 16.0 - 4.0 - 24.0
+                            && area.center_y() == y
+                            && area.size() == Size::new(24.0, 24.0)
+                    }),
+                    "插件列表操作未对齐 {y} {viewport:?}"
+                );
+            }
+            assert!(text.1.iter().any(|area| {
+                area.x == 16.0 && area.width == viewport.width - 32.0 && area.height == 56.0
+            }));
+            let title = text
+                .0
+                .iter()
+                .find(|(name, line)| name == "GitHub Theme" && line.height == 24.0)
+                .unwrap()
+                .1;
+            assert_eq!(title.x, viewport.width + 16.0 + 108.0 + 16.0);
+            let details = text.2.iter().find(|area| area.x == viewport.width).unwrap();
+            let divider_bottom = 48.0 + 16.0 + 108.0 + 16.0 + 1.0;
+            assert_eq!(details.y, divider_bottom + 6.0);
+            assert_eq!(details.y + details.height, size.height - 6.0);
+            assert!(title.y < details.y);
+            let information = find(message::plugin_information());
+            assert_eq!(information.x, size.width - 264.0);
+            let sidebar = text.2.iter().find(|area| area.x == information.x).unwrap();
+            assert_eq!(sidebar.width, 264.0);
+            assert_eq!(sidebar.y, details.y);
+            assert_eq!(sidebar.height, details.height);
+            assert_eq!(details.x + details.width, sidebar.x);
+            let available = details.width - 32.0;
+            let width = available.min(768.0);
+            let left = details.x + 16.0 + (available - width) / 2.0;
+            assert!(
+                text.1
+                    .iter()
+                    .any(|area| area.x == left && area.width == width && area.y == information.y)
+            );
+            let bullets = text.0.iter().filter(|(label, _)| label == "•").count();
+            assert_eq!(
+                bullets,
+                if padnorm_i18n::language() == padnorm_i18n::Language::ZhHans {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert_eq!(information.y, divider_bottom + 16.0);
+            assert_eq!(find(message::plugin_identifier()).x, information.x + 8.0);
+            assert_eq!(find("example").y, find(message::plugin_identifier()).y);
+            assert_eq!(
+                find(message::plugin_global_configuration()).x,
+                information.x
+            );
+            assert!(find("Toggle").y > find("MIT").y);
+            assert!(text.0.iter().all(|(label, _)| !label.contains("21bb14f0")
+                && !label.contains("c6d92129")
+                && label != "GitHub Dark"));
+            assert_eq!(find(message::plugin_version()).y, find("0.1.0").y);
+            assert!(text.0.iter().all(|(label, _)| label != "v0.1.0"));
             assert!(online.y > local.y && viewport.contains(online.center()));
         }
         let default_output = padnorm_i18n::display::detail(
@@ -236,10 +304,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::mapping_type_plugin(),
             message::ui_mouse(),
             message::ui_system(),
-            message::ui_all(),
-            message::plugin_filter_downloadable(),
-            message::plugin_filter_enabled(),
-            message::plugin_filter_disabled(),
             message::profile_default(),
             message::settings_persistent_mapping(),
             message::settings_restore_mapping(),
@@ -252,24 +316,25 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             "DualSense Edge",
             "Xbox 360",
         ];
-        if let Some((_, mapping)) = text
-            .0
-            .iter()
-            .find(|(label, _)| label == message::settings_persistent_mapping())
-        {
-            let repositories = text
-                .0
-                .iter()
-                .find(|(label, _)| label == message::settings_online_repositories())
-                .unwrap()
-                .1;
-            let other = text
-                .0
-                .iter()
-                .find(|(label, _)| label == message::settings_other())
-                .unwrap()
-                .1;
-            assert!(repositories.y < mapping.y && mapping.y < other.y);
+        let margin = ((size.width - 768.0) / 2.0).max(16.0);
+        // 长译文会撑高整行，按分组边界检查两页的顺序与间距。
+        let check_spacing = |current: Rectangle, next: Rectangle| {
+            assert!(text.1.iter().any(|area| {
+                area.position() == current.position()
+                    && area.y + area.height + theme::SECTION_SPACING == next.y
+            }));
+        };
+        if page == Some(pages::Page::Setting) {
+            let repositories = section_header(message::settings_online_repositories(), margin);
+            let mapping = section_header(message::settings_persistent_mapping(), margin);
+            let other = section_header(message::settings_other(), margin);
+            check_spacing(repositories, mapping);
+            check_spacing(mapping, other);
+            assert!(
+                text.0
+                    .iter()
+                    .any(|(label, _)| label == repository::OFFICIAL_URL)
+            );
             // 官方徽标和添加按钮按译文取宽，共用 16px 图标、8px 图文间距和内距。
             for name in [message::ui_official(), message::ui_add()] {
                 let (_, label) = text.0.iter().find(|(value, _)| value == name).unwrap();
@@ -278,7 +343,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                         area.height == 32.0
                             && area.center_y() == label.center_y()
                             && area.x + 8.0 + 16.0 + 8.0 == label.x
-                            && area.x + area.width == size.width - 16.0
+                            && area.x + area.width == size.width - margin
                     }),
                     "{name}: {label:?}"
                 );
@@ -307,9 +372,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
-            assert_eq!(other.x, 16.0);
-            assert_eq!(other.height, theme::TEXT_LINE_HEIGHT);
-            assert_eq!(language_label.x, other.x + 8.0);
+            assert_eq!(language_label.x, other.x + 16.0);
             assert_eq!(theme_label.y - language_label.y, 32.0 + 16.0);
             assert_eq!(language_label.x, theme_label.x);
             assert_eq!(language_value.x, theme_value.x);
@@ -319,7 +382,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert!(text.1.iter().any(|bounds| {
                     bounds.width == 200.0
                         && bounds.height == 32.0
-                        && bounds.x + bounds.width == size.width - 16.0
+                        && bounds.x + bounds.width == size.width - margin
                         && bounds.contains(value.center())
                 }));
             }
@@ -380,23 +443,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             assert_eq!(hint.x, label.x);
             assert_eq!(hint.y - label.y - label.height, 4.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
-            assert_eq!(select.x + select.width, size.width - 16.0);
+            assert_eq!(select.x + select.width, size.width - margin);
             assert!(text.1.iter().any(|area| {
                 area.contains(label.center())
                     && area.contains(hint.center())
                     && area.x + area.width + 16.0 == select.x
             }));
 
-            let find = |name| {
-                text.0
-                    .iter()
-                    .find(|(label, _)| label == name)
-                    .map(|(_, bounds)| bounds)
-            };
-            let output = find(message::other_configuration_output_model()).unwrap();
-            assert_eq!(output.x, 16.0);
-            assert_eq!(select.y, output.y + output.height + 16.0);
-            assert_eq!(label.x, output.x + 8.0);
+            let output = section_header(message::other_configuration_output_model(), margin);
+            assert_eq!(select.y, output.y + output.height + theme::SECTION_SPACING);
+            assert_eq!(label.x, output.x + 16.0);
             let toggles: Vec<_> = text
                 .0
                 .iter()
@@ -404,22 +460,22 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .map(|(_, bounds)| bounds)
                 .collect();
             assert_eq!(toggles.len(), device.touchpads.len());
-            let mut bottom = select.y + select.height;
+            let mut previous = output;
             for (index, toggle) in toggles.iter().enumerate() {
                 let name = match (toggles.len(), index) {
                     (1, _) => message::gamepad_touchpad(),
                     (_, 0) => message::gamepad_left_touchpad(),
                     _ => message::gamepad_right_touchpad(),
                 };
-                let touchpad = find(name).expect("每块物理板应有独立的触摸板分类");
-                assert_eq!(touchpad.x, output.x);
-                assert_eq!(toggle.x, touchpad.x + 8.0);
-                assert!(bottom < touchpad.y && touchpad.y < toggle.y);
-                bottom = toggle.y + toggle.height;
+                let touchpad = section_header(name, margin);
+                check_spacing(previous, touchpad);
+                assert_eq!(toggle.x, label.x);
+                assert!(toggle.y >= touchpad.y + touchpad.height + theme::SECTION_SPACING);
+                previous = touchpad;
             }
         }
         let mut checked = 0;
-        for (label, bounds) in text.0 {
+        for (label, bounds) in &text.0 {
             if labels.contains(&label.as_str()) {
                 assert!(
                     bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
@@ -442,7 +498,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: theme::Palette::default().secondary,
+                text_color: theme::Palette::default().foreground_secondary,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
@@ -455,6 +511,65 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             1.5,
             theme::Palette::default().background,
         );
+        if page == Some(pages::Page::Plugin) && size.width == 1016.0 {
+            // 初始选中的是停用插件，在图标左侧的内距中检查完整选中底色。
+            let (_, entry) = text
+                .0
+                .iter()
+                .find(|(name, bounds)| name == "GitHub Theme" && bounds.x < 296.0)
+                .unwrap();
+            let x = (20.0 * 1.5) as usize;
+            let y = (entry.center_y() * 1.5) as usize;
+            let offset = (y * physical.width as usize + x) * 4;
+            assert_eq!(
+                &pixels[offset..offset + 4],
+                theme::Palette::default().control.into_rgba8()
+            );
+
+            // 漏斗须能在搜索框上独立打开，菜单同时包含分类与排序。
+            let cursor = mouse::Cursor::Available(Point::new(264.0, 80.0));
+            let mut messages = Vec::new();
+            view.as_widget_mut().update(
+                &mut tree,
+                &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                Layout::new(&node),
+                cursor,
+                renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+                &viewport,
+            );
+            assert!(messages.is_empty());
+            let mut popup = view
+                .as_widget_mut()
+                .overlay(
+                    &mut tree,
+                    Layout::new(&node),
+                    renderer,
+                    &viewport,
+                    iced_controls::layout::Vector::ZERO,
+                )
+                .expect("应弹出插件分类与排序菜单");
+            let menu = popup.as_overlay_mut();
+            let menu_node = menu.layout(renderer, size);
+            let mut items = TextBounds::default();
+            menu.operate(Layout::new(&menu_node), renderer, &mut items);
+            let by_name = message::plugin_sort_label(&message::plugin_sort_name());
+            let by_time = message::plugin_sort_label(&message::plugin_sort_time());
+            let by_recent = message::plugin_sort_label(&message::plugin_sort_recent());
+            for name in [
+                message::ui_all(),
+                message::plugin_filter_downloadable(),
+                message::plugin_filter_enabled(),
+                message::plugin_filter_disabled(),
+                &by_name,
+                &by_time,
+                &by_recent,
+            ] {
+                let line = items.0.iter().find(|(label, _)| label == name).unwrap().1;
+                assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "漏斗菜单换行 {name}");
+            }
+        }
         assert_eq!(
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
@@ -557,14 +672,29 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     for (name, manifest) in [
         (
             "GitHub Theme",
-            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nversion: '0.1.0'\n",
+            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\nlicense: MIT\nthemes: [{id: dark, name: {en: GitHub Dark}}]\nconfig_file: config.yaml\nreadme: {en: README_en.md, zh-hans: README_zh-hans.md}\nfiles: [config.yaml, README_en.md, README_zh-hans.md]\n",
         ),
-        ("RC Filter", "name: {en: RC Filter}\n"),
+        (
+            "c6d92129-568b-4eca-a115-90931b1d6cc0",
+            "name: {en: RC Filter}\n",
+        ),
     ] {
         let plugin = plugins_directory.join("online").join(name);
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("manifest.yaml"), manifest).unwrap();
     }
+    std::fs::write(
+        plugins_directory.join("online/GitHub Theme/config.yaml"),
+        "fields:\n  - {id: enabled, name: {en: Toggle}, description: {en: Example}, type: toggle, value: false}\n  - {id: strength, name: {en: Strength}, type: slider, min: 0, max: 1, step: 0.01, value: 0.12}\n",
+    )
+    .unwrap();
+    let theme_dir = plugins_directory.join("online/GitHub Theme");
+    std::fs::write(theme_dir.join("README_en.md"), "# Themes\n\n- Light").unwrap();
+    std::fs::write(
+        theme_dir.join("README_zh-hans.md"),
+        "# 主题集\n\n- 浅色\n- 深色",
+    )
+    .unwrap();
     let registry = Arc::new(padnorm_core::plugins::Registry::load(&plugins_directory).unwrap());
     let (commands, _) = mpsc::channel();
     let sidebar = sidebar::Sidebar::new(
@@ -624,6 +754,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let view = panels.workspace(
                 palette,
                 Rectangle::with_size(size),
+                pages.active,
                 pages.view(palette).map(|_| ()),
                 |_| (),
             );
@@ -654,6 +785,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             inspect(&pages, merged, device);
         }
         drop(pages.navigate(pages::Page::OtherConfig));
+        inspect(&pages, design_size, device);
         for snapshot in &snapshots {
             pages.select(Some((
                 snapshot.device,
@@ -662,6 +794,15 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             inspect(&pages, merged, snapshot.device);
         }
         drop(pages.navigate(pages::Page::Setting));
+        drop(pages.update(pages::Message::RepositoryUpdated(
+            settings.repositories.clone(),
+            repository::Update::Index(repository::Index {
+                source: settings.repositories.list().remove(0),
+                plugins: Vec::new(),
+                fetched_at: Some(1),
+                error: None,
+            }),
+        )));
         drop(pages.update(pages::Message::Setting(
             pages::setting::Message::MappingsLoaded(
                 Default::default(),
@@ -674,12 +815,19 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         inspect(&pages, merged, device);
         inspect(&pages, design_size, device);
         drop(pages.navigate(pages::Page::Plugin));
+        use iced_controls::runtime::futures::StreamExt;
+        use iced_controls::runtime::futures::stream;
+        let mut documents = iced_controls::runtime::into_recipes(pages.subscription());
+        let mut updates = documents.pop().unwrap().stream(Box::pin(stream::empty()));
+        drop(pages.update(runtime.block_on(updates.next()).unwrap()));
+        assert!(iced_controls::runtime::into_recipes(pages.subscription()).is_empty());
         inspect(&pages, design_size, device);
         for size in [
             merged,
             Size::new(800.0, 800.0),
             Size::new(900.0, 800.0),
             Size::new(1280.0, 800.0),
+            Size::new(1600.0, 672.0),
         ] {
             inspect(&pages, size, device);
         }

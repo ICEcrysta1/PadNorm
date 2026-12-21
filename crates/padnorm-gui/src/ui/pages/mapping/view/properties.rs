@@ -12,6 +12,7 @@ use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::property_row;
 use iced_controls::select;
 use iced_controls::slider;
 use iced_controls::style::Style;
@@ -69,10 +70,8 @@ use crate::assets::keys::touchpad_action_label;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::action_button;
 use crate::ui::workspace::localized_text;
 use crate::ui::workspace::plugin_form;
-use crate::ui::workspace::property_row;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 const TURBO_SLIDER_MAX: f64 = 1000.0;
@@ -212,7 +211,7 @@ fn view<'a>(
             Some(selection),
             Some(Message::Select),
             move |item| item.label(device, capabilities).to_owned(),
-            move |item| item.icon(palette, device).into(),
+            move |item| item.icon(iced_controls::style::Color::WHITE, device).into(),
         )
     });
 
@@ -282,8 +281,9 @@ fn view<'a>(
     }
     if !forms.is_empty() {
         let titles = forms.len() > 1;
-        content =
-            content.push(body(palette, message::plugin_configuration()).color(palette.secondary));
+        content = content.push(
+            body(palette, message::plugin_configuration()).color(palette.foreground_secondary),
+        );
         for (slot, label, target, fields) in forms {
             let default_language = registry
                 .manifests()
@@ -311,7 +311,7 @@ fn view<'a>(
         }
     }
 
-    let footer = action_button(
+    let footer = button::action(
         palette,
         action::ROTATE_CCW,
         reset,
@@ -426,8 +426,9 @@ fn binding_fields<'a>(
     let output_buttons = output.output_buttons();
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior = column![body(palette, message::mapping_behavior()).color(palette.secondary)]
-        .spacing(SECTION_SPACING);
+    let mut behavior =
+        column![body(palette, message::mapping_behavior()).color(palette.foreground_secondary)]
+            .spacing(SECTION_SPACING);
     if !system_target {
         behavior = behavior.push(toggle_row(
             palette,
@@ -488,7 +489,7 @@ fn binding_fields<'a>(
     );
     let icon = move |target| {
         target_icon(
-            palette.mapping_icon_foreground,
+            iced_controls::style::Color::WHITE,
             &target,
             output,
             device,
@@ -642,7 +643,7 @@ fn stick_fields<'a>(
             Message::StickNumber,
         ),
         column![
-            body(palette, message::mapping_stick_advanced()).color(palette.secondary),
+            body(palette, message::mapping_stick_advanced()).color(palette.foreground_secondary),
             toggle_row(
                 palette,
                 message::mapping_invert_y(),
@@ -758,7 +759,7 @@ fn trigger_fields<'a>(
         )
         .into(),
         column![
-            body(palette, message::mapping_trigger_advanced()).color(palette.secondary),
+            body(palette, message::mapping_trigger_advanced()).color(palette.foreground_secondary),
             toggle_row(
                 palette,
                 message::mapping_quick_trigger(),
@@ -934,6 +935,7 @@ fn toggle_row<Message: Clone + 'static>(
 ) -> Element<'static, Message> {
     let description = description.into();
     let row = property_row(
+        palette,
         body(palette, label),
         description.map(|hint| caption(palette, hint)),
         toggle::view(palette, value, Some(message)),

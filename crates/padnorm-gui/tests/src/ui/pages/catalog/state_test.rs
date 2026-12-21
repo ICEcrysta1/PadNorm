@@ -278,9 +278,13 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let entry = |node: &layout::Node, index| {
         let body = layout::Layout::new(node).child(1).child(0);
-        let row = body.child(0).child(index).child(0).bounds();
-        assert_eq!(row.height, 32.0);
-        row.center()
+        let row = body.child(0).child(index);
+        let menu = row.child(0).child(1).bounds();
+        assert_eq!(row.bounds().height, 32.0);
+        assert_eq!(menu.size(), Size::new(24.0, 24.0));
+        assert_eq!(menu.center_y(), row.bounds().center_y());
+        assert_eq!(menu.center_x(), size.width - 16.0);
+        row.bounds().center()
     };
     let default = entry(&node, 0);
     let first = entry(&node, 1);
@@ -334,6 +338,8 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     for (source, target, destination) in [
         (default, second, second),
         (first, Point::new(first.x + 8.0, first.y), first),
+        // 按下配置名称后移到右侧菜单再松开，不能顺带激活配置。
+        (first, first, Point::new(size.width - 16.0, first.y)),
     ] {
         assert!(send(press.clone(), source).0.is_empty());
         assert!(send(moved(target), target).0.is_empty());

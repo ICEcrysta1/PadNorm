@@ -47,7 +47,7 @@ fn localized_text_in<'a>(
     )
 }
 
-/// 声明不可读时用目录名展示。
+/// 声明不可读时仅使用可展示的目录名。
 pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow<'_, str> {
     if let Some(name) = entry
         .manifest
@@ -63,9 +63,9 @@ pub(in crate::ui) fn plugin_name(entry: &PluginEntry, language: Language) -> Cow
     {
         return Cow::Borrowed(name);
     }
-    entry.directory.file_name().map_or_else(
-        || entry.directory.to_string_lossy(),
-        |name| name.to_string_lossy(),
+    entry.directory_label().map_or_else(
+        || Cow::Borrowed(message::ui_unspecified()),
+        std::ffi::OsStr::to_string_lossy,
     )
 }
 
@@ -79,8 +79,9 @@ pub(in crate::ui) fn plugin_form<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let mut content = column![].spacing(SECTION_SPACING).width(Fill);
     if let Some(title) = title {
-        content =
-            content.push(control_text::label(palette, title.to_owned()).color(palette.secondary));
+        content = content.push(
+            control_text::label(palette, title.to_owned()).color(palette.foreground_secondary),
+        );
     }
     let buttons = std::cell::OnceCell::new();
     let editor = |index, field: &ConfigField| -> Element<'a, Message> {
@@ -200,7 +201,7 @@ pub(in crate::ui) fn plugin_form<'a, Message: Clone + 'a>(
                                     return iced_controls::graphics::embedded_svg(action::X).into();
                                 }
                             };
-                            recolor_icon(icon, palette.mapping_icon_foreground).into()
+                            recolor_icon(icon, iced_controls::style::Color::WHITE).into()
                         },
                     ));
                     if selected.is_none() {
@@ -209,7 +210,7 @@ pub(in crate::ui) fn plugin_form<'a, Message: Clone + 'a>(
                                 palette,
                                 message::plugin_config_unsupported_button(),
                             )
-                            .color(palette.warning_text),
+                            .color(palette.warning),
                         );
                     }
                 } else {

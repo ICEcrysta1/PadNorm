@@ -5,15 +5,11 @@ use std::fmt;
 use super::message;
 
 pub const APP_NAME: &str = "PadNorm";
-pub const HERTZ: &str = " Hz";
-pub const MICROSECONDS: &str = " µs";
+pub const HERTZ: &str = "Hz";
+pub const MICROSECONDS: &str = "µs";
 
 pub fn with_unit(value: impl fmt::Display, unit: &str) -> String {
     format!("{value}{unit}")
-}
-
-pub fn version(value: &str) -> String {
-    format!("v{value}")
 }
 
 pub fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
@@ -21,7 +17,7 @@ pub fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
 }
 
 pub fn mapping_time(duration: std::time::Duration) -> String {
-    format!(" {:.0}", duration.as_secs_f64() * 1_000_000.0)
+    format!("{:.0}", duration.as_secs_f64() * 1_000_000.0)
 }
 
 pub fn control_title(plugin: &str, control: &str) -> String {

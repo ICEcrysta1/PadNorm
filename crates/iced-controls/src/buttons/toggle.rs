@@ -61,23 +61,27 @@ pub fn view<'a, Message: Clone + 'a>(
         .height(dimensions.toggle_track_size.height)
         .padding(padding)
         .on_press_maybe(on_press)
-        .style(move |_, status| {
+        .style(move |status| {
             let t = progress.get();
-            let background = if status == button::Status::Disabled {
-                palette.control.scale_alpha(0.45)
-            } else if button::highlighted(status) {
-                mix(palette.outline, palette.blue, t)
-            } else {
-                mix(palette.control, palette.accent_emphasis, t)
-            };
+            let disabled = status == button::Status::Disabled;
+            let opacity = if disabled { 0.45 } else { 1.0 };
             button::Style {
-                background: Some(background.into()),
-                text_color: if status == button::Status::Disabled {
-                    palette.secondary
+                background: Some(palette.accent.scale_alpha(t * opacity).into()),
+                text_color: if disabled {
+                    palette.foreground_secondary
                 } else {
-                    mix(palette.secondary, palette.active_thumb, t)
+                    mix(palette.foreground_secondary, palette.active_thumb, t)
                 },
-                border: Border::default().rounded(palette.radius),
+                border: Border {
+                    color: if status.highlighted() {
+                        palette.outline
+                    } else {
+                        palette.outline_secondary
+                    }
+                    .scale_alpha(opacity),
+                    width: dimensions.outline_width * (1.0 - t),
+                    radius: palette.radius,
+                },
                 ..button::Style::default()
             }
         })

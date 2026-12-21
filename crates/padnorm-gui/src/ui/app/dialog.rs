@@ -1,11 +1,32 @@
-//! 映射配置与插件清单的文件选择对话框。
+//! 文件选择对话框与外部网页打开入口。
 
 use std::io;
 use std::path::PathBuf;
 
+use iced_controls::runtime::Task;
+use padnorm_core::files::background::Background;
+use padnorm_core::integrations::output::Category;
+use padnorm_core::integrations::output::Output;
 use padnorm_i18n::message;
 use padnorm_platform::dialogs::Filter;
 use padnorm_platform::dialogs::select_file;
+
+/// 只在用户点击时交给系统浏览器，插件正文不能启动文件或自定义协议。
+pub(in crate::ui) fn open_link<M: Send + 'static>(url: String, output: Output) -> Task<M> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Task::none();
+    }
+    super::task::background_task(
+        Background::Detached,
+        move |_| padnorm_platform::dialogs::open_url(&url),
+        move |result| {
+            if let Err(error) = result {
+                output.error(Category::App, error);
+            }
+        },
+    )
+    .discard()
+}
 
 /// 选择待导入的 YAML 映射文件。
 pub(crate) fn import_profile() -> io::Result<Option<PathBuf>> {
