@@ -14,6 +14,7 @@ use super::navigation;
 use crate::Element;
 use crate::style::Style;
 use crate::text::Text;
+use crate::text::clip_horizontal;
 use crate::text::label;
 use crate::text::text::Wrapping;
 
@@ -66,7 +67,7 @@ pub fn icon_entry<'a, Message: 'a>(
     let info = column![title, hint.wrapping(Wrapping::None)].spacing(dim.content_spacing);
     let content = row![
         icon.into(),
-        container(info).width(Fill).center_y(40).clip(true),
+        clip_horizontal(container(info).width(Fill).center_y(40)),
         action
     ]
     .spacing(dim.content_spacing)
@@ -85,10 +86,11 @@ pub fn switch_entry<'a, Message: 'a>(
     let dim = palette.dimensions;
     // 设备名使用卡片自身的主前景色，开关只负责自己的交互反馈。
     let heading = row![
-        container(label(palette, name).wrapping(Wrapping::None).width(Fill))
-            .width(Fill)
-            .center_y(Fill)
-            .clip(true),
+        clip_horizontal(
+            container(label(palette, name).wrapping(Wrapping::None).width(Fill))
+                .width(Fill)
+                .center_y(Fill)
+        ),
         switch,
     ]
     .height(dim.toggle_track_size.height)

@@ -1,10 +1,23 @@
 use iced::Color;
+use iced::Event;
+use iced::Rectangle;
+use iced::Size;
+use iced::Theme;
+use iced::advanced::Layout;
 use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
 use iced::advanced::clipboard;
+use iced::advanced::layout;
+use iced::advanced::renderer;
 use iced::advanced::renderer::Headless;
+use iced::advanced::widget::Tree;
+use iced::mouse;
 use iced::widget::column;
+use iced::widget::space;
 
 use super::*;
+use crate::button;
+use crate::layout::collapsible;
 use crate::style::Dimensions;
 use crate::style::Radius;
 use crate::tests::TextInputState;
@@ -68,6 +81,8 @@ fn check_input(renderer: &mut Renderer) {
     let palette = ControlStyle {
         dimensions: Dimensions {
             input_padding: [9, 8].into(),
+            button_padding: 8.into(),
+            section_padding: [9, 8].into(),
             compact_spacing: 4.0,
             ..Dimensions::default()
         },
@@ -101,6 +116,12 @@ fn check_input(renderer: &mut Renderer) {
         let action = with_action.then(|| operation_icon(svg, 24, Color::WHITE).into());
         search(palette, sample, "", svg, |_| (), action)
     };
+    let action = || Some(button::compact(palette, space()).on_press(()).into());
+    let section = |action| {
+        collapsible(palette, "Online plugins", None, (), action, || {
+            space().into()
+        })
+    };
     let mut content: Element<'_, ()> = column![
         reference,
         field("", 300),
@@ -108,10 +129,20 @@ fn check_input(renderer: &mut Renderer) {
         field(sample, 300),
         field(sample, 96),
         search_field(false),
-        search_field(true)
+        search_field(true),
+        section(None),
+        section(action()),
+        button::navigation(
+            palette,
+            false,
+            space().width(0).height(16),
+            "Online plugins",
+            action()
+        ),
+        section(action()).width(96)
     ]
     .into();
-    let viewport = Rectangle::with_size(Size::new(300.0, 32.0 * 7.0));
+    let viewport = Rectangle::with_size(Size::new(300.0, 32.0 * 11.0));
     let mut tree = Tree::new(&content);
     let node = content.as_widget_mut().layout(
         &mut tree,
@@ -163,7 +194,7 @@ fn check_input(renderer: &mut Renderer) {
             (viewport.height * scale) as u32,
         );
         let pixels = renderer.screenshot(size, scale, Color::BLACK);
-        let mut rows = pixels.chunks_exact(pixels.len() / 7);
+        let mut rows = pixels.chunks_exact(pixels.len() / node.children().len());
         let expected = rows.next().unwrap();
         assert!(expected.iter().step_by(4).any(|&red| red != 0));
         for status in ["占位", "输入", "全选"] {
@@ -172,16 +203,36 @@ fn check_input(renderer: &mut Renderer) {
                 "{status}文字被裁剪或偏移，缩放 {scale}"
             );
         }
-        let right = ((96.0 - palette.dimensions.input_padding.right) * scale) as usize;
-        assert!(
-            rows.next()
-                .unwrap()
-                .chunks_exact(size.width as usize * 4)
-                .all(|row| row[right * 4..].iter().step_by(4).all(|&red| red == 0))
+        let check_width = |pixels: &[u8], right: f32| {
+            let right = (right * scale) as usize;
+            assert!(pixels.iter().step_by(4).any(|&red| red != 0));
+            assert!(
+                pixels
+                    .chunks_exact(size.width as usize * 4)
+                    .all(|row| row[right * 4..].iter().step_by(4).all(|&red| red == 0)),
+                "文字越过横向边界 {right}，缩放 {scale}"
+            );
+        };
+        check_width(
+            rows.next().unwrap(),
+            96.0 - palette.dimensions.input_padding.right,
         );
         let center = (16.0 * scale) as usize * (size.width as usize + 1);
         for color in [[255, 255, 255, 255], [255, 0, 0, 255]] {
             assert_eq!(rows.next().unwrap().as_chunks::<4>().0[center], color);
         }
+        let title = rows.next().unwrap();
+        assert!(title.iter().step_by(4).any(|&red| red != 0));
+        for kind in ["折叠标题", "导航"] {
+            assert!(
+                rows.next().unwrap() == title,
+                "{kind}带行尾操作时文字被裁剪或偏移，缩放 {scale}"
+            );
+        }
+        // 窄栏末端预留 24 像素的操作按钮及两侧间距。
+        check_width(
+            rows.next().unwrap(),
+            96.0 - 24.0 - 2.0 * palette.dimensions.compact_spacing,
+        );
     }
 }

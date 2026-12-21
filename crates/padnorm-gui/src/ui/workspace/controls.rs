@@ -70,15 +70,16 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     let dimensions = Style::from(palette).dimensions;
     let field = container(search_field(palette, placeholder, value, on_input, None)).width(384);
     let status = detail.map(|text| {
-        container(
-            control_text::label(palette, text)
-                .color(palette.foreground_secondary)
-                .wrapping(control_text::text::Wrapping::None),
+        control_text::clip_horizontal(
+            container(
+                control_text::label(palette, text)
+                    .color(palette.foreground_secondary)
+                    .wrapping(control_text::text::Wrapping::None),
+            )
+            .width(Fill)
+            .center_y(dimensions.control_height)
+            .padding(Padding::ZERO.left(8)),
         )
-        .width(Fill)
-        .center_y(dimensions.control_height)
-        .padding(Padding::ZERO.left(8))
-        .clip(true)
     });
     let search = row![field, status].width(Fill).align_y(Center);
     toolbar(palette, title, Some(search.into()), actions)
@@ -90,15 +91,16 @@ fn toolbar<'a, M: 'a>(
     search: Option<Element<'a, M>>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
-    let title =
+    let title = control_text::clip_horizontal(
         container(control_text::label(palette, title).wrapping(control_text::text::Wrapping::None))
-            .padding(Padding::new(ITEM_SPACING).left(8))
-            .clip(true);
+            .width(if search.is_some() { Shrink } else { Fill })
+            .padding(Padding::new(ITEM_SPACING).left(8)),
+    );
     let line = Style::from(palette).dimensions.divider_thickness;
     let content = if let Some(search) = search {
         row![title, search, actions].spacing(8)
     } else {
-        row![title.width(Fill), actions].spacing(12)
+        row![title, actions].spacing(12)
     };
     column![
         content

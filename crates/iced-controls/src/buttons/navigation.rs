@@ -15,6 +15,7 @@ use super::button;
 use super::list_entry;
 use crate::Element;
 use crate::style::Style;
+use crate::text::clip_horizontal;
 use crate::text::label;
 
 pub fn navigation<'a, M: 'a>(
@@ -44,7 +45,7 @@ pub(super) fn row_button<'a, M: 'a>(
 ) -> button::Button<'a, M> {
     let (content, padding) = if let Some(action) = action {
         let gap = palette.dimensions.compact_spacing;
-        let row = row![container(content).width(Fill).clip(true), action]
+        let row = row![clip_horizontal(container(content).width(Fill)), action]
             .spacing(gap)
             .align_y(Center);
         (row.into(), Padding::new(gap).left(padding.left))

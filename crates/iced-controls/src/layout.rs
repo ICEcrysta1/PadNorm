@@ -414,15 +414,14 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
         viewport: &Rectangle,
     ) {
         let Some(content) = &self.content else { return };
-        let Some(mut clip) = layout.bounds().intersection(viewport) else {
-            return;
-        };
         let interactive = self.interactive();
-        if interactive {
-            // 完全展开后允许末行笔画越过行框，仍遵守分组宽度与父滚动区边界。
-            clip.y = viewport.y;
-            clip.height = viewport.height;
-        }
+        // 仅在折叠动画期间沿高度裁剪，完全展开后保留末行笔画。
+        let clip = if interactive {
+            crate::render::text::line_viewport(layout.bounds(), *viewport)
+        } else {
+            layout.bounds().intersection(viewport)
+        };
+        let Some(clip) = clip else { return };
         let draw = |renderer: &mut Renderer, cursor| {
             content.as_widget().draw(
                 &tree.children[0],

@@ -415,12 +415,11 @@ impl Sidebar {
             .metrics
             .filter(|metrics| metrics.frequency_hz.is_some() || metrics.mapping_time.is_some());
         if let Some(detail) = detail {
-            info = info.push(
+            info = info.push(control_text::clip_horizontal(
                 container(control_text::caption(palette, detail).wrapping(text::Wrapping::None))
                     .align_right(Fill)
-                    .center_y(Fill)
-                    .clip(true),
-            );
+                    .center_y(Fill),
+            ));
         } else if let Some(metrics) = metrics {
             let mut values = row![].spacing(theme::ITEM_SPACING);
             if let Some(frequency_hz) = metrics.frequency_hz {

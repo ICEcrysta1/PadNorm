@@ -44,6 +44,7 @@ use crate::layout::Column;
 use crate::layout::space;
 use crate::render::Renderer;
 use crate::style::Style;
+use crate::text::clip_horizontal;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
 pub fn view<'a, T, Message>(
@@ -115,7 +116,7 @@ where
     let value = content(selected.as_ref().map(&label).unwrap_or_default());
     let header = move |arrow: Option<Graphic>| {
         button::raw(
-            row![image, value, arrow]
+            row![image, clip_horizontal(value), arrow]
                 .spacing(dim.select_spacing)
                 .height(Fill)
                 .align_y(iced::Center),
@@ -128,10 +129,13 @@ where
     let row = move |option: &T| {
         let label = label(option);
         let row = button::raw(
-            row![leading(option.clone()), content(label.clone()),]
-                .spacing(dim.select_spacing)
-                .height(Fill)
-                .align_y(iced::Center),
+            row![
+                leading(option.clone()),
+                clip_horizontal(content(label.clone()))
+            ]
+            .spacing(dim.select_spacing)
+            .height(Fill)
+            .align_y(iced::Center),
         )
         .width(Fill)
         .height(dim.control_height)

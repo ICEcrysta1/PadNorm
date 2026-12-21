@@ -10,6 +10,7 @@ pub use iced::widget::span;
 pub use iced::widget::text;
 
 use crate::render::Renderer;
+pub use crate::render::text::clip_horizontal;
 use crate::style::Style;
 
 pub type Text<'a> = iced::widget::Text<'a, iced::Theme, Renderer>;
