@@ -6025,10 +6025,9 @@
                                       "type": "frame",
                                       "id": "E5E8O",
                                       "name": "卸载按钮",
-                                      "stroke": "$控件描边",
+                                      "stroke": "$危险色",
                                       "strokeWidth": 1,
                                       "strokeAlignment": "inner",
-                                      "fill": "$控件背景",
                                       "cornerRadius": 12,
                                       "gap": 8,
                                       "padding": 8,
@@ -7761,24 +7760,34 @@
                             },
                             {
                               "type": "frame",
-                              "id": "m6TkiY",
-                              "name": "删除已记忆的手柄",
-                              "fill": "$控件背景",
+                              "id": "uUR7o",
+                              "name": "删除按钮",
+                              "fill": "$危险色",
                               "cornerRadius": 12,
                               "gap": 8,
                               "padding": 8,
-                              "justifyContent": "center",
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "HdrLq",
-                                  "name": "删除图标",
+                                  "id": "h2QVH",
+                                  "name": "trash-2",
                                   "width": 16,
                                   "height": 16,
                                   "library": "lucide",
-                                  "icon": "trash",
+                                  "icon": "trash-2",
                                   "fill": "$标题文字"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "t4Hu7o",
+                                  "name": "卸载",
+                                  "fill": "$标题文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "删除"
                                 }
                               ]
                             }
@@ -7822,26 +7831,36 @@
                             },
                             {
                               "type": "frame",
-                              "id": "b1UNE",
-                              "name": "删除已记忆的手柄",
-                              "stroke": "$控件描边",
+                              "id": "V6FBcu",
+                              "name": "删除按钮",
+                              "stroke": "$危险色",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
                               "cornerRadius": 12,
                               "gap": 8,
                               "padding": 8,
-                              "justifyContent": "center",
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "m9VjTB",
-                                  "name": "删除图标",
+                                  "id": "XDxHq",
+                                  "name": "trash-2",
                                   "width": 16,
                                   "height": 16,
                                   "library": "lucide",
-                                  "icon": "trash",
-                                  "fill": "$次级颜色"
+                                  "icon": "trash-2",
+                                  "fill": "$危险文字"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "C0IOd",
+                                  "name": "删除",
+                                  "fill": "$危险文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "删除"
                                 }
                               ]
                             }
@@ -7885,26 +7904,36 @@
                             },
                             {
                               "type": "frame",
-                              "id": "fkK0b",
-                              "name": "删除已记忆的手柄",
-                              "stroke": "$控件描边",
+                              "id": "j61HXV",
+                              "name": "删除按钮",
+                              "stroke": "$危险色",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
                               "cornerRadius": 12,
                               "gap": 8,
                               "padding": 8,
-                              "justifyContent": "center",
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "KyJwn",
-                                  "name": "删除图标",
+                                  "id": "A0lrrR",
+                                  "name": "trash-2",
                                   "width": 16,
                                   "height": 16,
                                   "library": "lucide",
-                                  "icon": "trash",
-                                  "fill": "$次级颜色"
+                                  "icon": "trash-2",
+                                  "fill": "$危险文字"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "Dq2K9",
+                                  "name": "删除",
+                                  "fill": "$危险文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "删除"
                                 }
                               ]
                             }
