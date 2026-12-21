@@ -4,7 +4,6 @@ use iced::Border;
 use iced::Color;
 use iced::Event;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Theme;
 use iced::Vector;
 use iced::advanced::Layout;
@@ -15,6 +14,8 @@ use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::border::Radius;
 use iced::touch;
+
+use crate::render::Renderer;
 
 /// 滑块在独立轨道内绘制，实际列表布局和滚动交互交给 Iced。
 #[derive(Clone, Copy)]

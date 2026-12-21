@@ -15,8 +15,10 @@ use fs_kit::FileError;
 use fs_kit::checked_target;
 use fs_kit::read_text;
 use fs_kit::replace_directory;
+use fs_kit::watch::Refresh;
 use padnorm_message::Text;
 use padnorm_message::message;
+use padnorm_platform::directory_watch::ChangeWatch;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigForm;
 use padnorm_plugin_api::ConfigScope;
@@ -196,22 +198,64 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
     }
 }
 
-/// 从文件安装，同一插件允许覆盖任意版本。
+/// 本地插件直接放在 offline 的子目录。只发布有效变化，避免日志写入反复重建设备会话。
+pub(crate) fn watch_offline(
+    library: &Path,
+    wake: &Wake,
+    output: &Output,
+    should_stop: impl Fn() -> bool,
+) {
+    let offline = library.join(PluginSource::Offline.folder());
+    let mut failure = None;
+    fs_kit::watch::directory::<ChangeWatch>(&offline, should_stop, || {
+        let refresh = || -> io::Result<()> {
+            // 与启停、保存和卸载串行，在锁内取得最新快照，保留既有 GUID 归属。
+            let _operation = begin_operation()?;
+            let current = registry_for_directory_change(library, wake, output)?;
+            if !offline.try_exists()?
+                && current
+                    .entries()
+                    .iter()
+                    .all(|entry| entry.source != PluginSource::Offline)
+            {
+                return Ok(());
+            }
+            let mut next = current.reload(library, None)?;
+            if current.entries() != next.entries() {
+                next.preferences.clone_from(&current.preferences);
+                super::publish(next, output)?;
+                wake.signal();
+            }
+            Ok(())
+        };
+        match refresh() {
+            Ok(()) => {
+                failure = None;
+                Refresh::Ready
+            }
+            Err(error) => {
+                let error = to_text(&error);
+                if failure.as_ref() != Some(&error) {
+                    output.error(Category::Plugin, error.clone());
+                    failure = Some(error);
+                }
+                Refresh::Retry
+            }
+        }
+    });
+}
+
+/// 从用户选中的插件清单安装本地插件。
 pub fn install(
     manifest_path: &Path,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
-    if manifest_path
-        .file_name()
-        .is_none_or(|name| name != "manifest.yaml")
-    {
-        return Err(io::Error::other(message::err_plugin_select_manifest()));
-    }
     let source = manifest_path
         .parent()
-        .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
+        .filter(|_| manifest_path.ends_with("manifest.yaml"))
+        .ok_or_else(|| io::Error::other(message::err_plugin_select_manifest()))?;
     install_directory(source, PluginSource::Offline, commands, wake, output)
 }
 

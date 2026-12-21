@@ -18,7 +18,7 @@ fn larger_markers_stay_inside_the_curve_and_remain_clickable() {
         on_drag: None::<fn(usize, MarkerEdit)>,
     };
     let bounds = Rectangle::new(Point::new(30.0, 40.0), Size::new(100.0, 100.0));
-    let area = plot_area(bounds, plot.palette.dimensions.curve_marker_size);
+    let area = plot.plot_area(bounds);
     assert_eq!(
         area,
         Rectangle::new(Point::new(40.0, 50.0), Size::new(80.0, 80.0))
@@ -37,6 +37,10 @@ fn software_renderer_draws_the_curve_in_its_widget_bounds() {
 
     let palette = Style {
         curve: Color::WHITE,
+        dimensions: crate::style::Dimensions {
+            curve_line_width: 2.0,
+            ..Default::default()
+        },
         ..Style::default()
     };
     let plot = Plot {
@@ -55,7 +59,7 @@ fn software_renderer_draws_the_curve_in_its_widget_bounds() {
             Some("tiny-skia"),
         ))
         .unwrap();
-    assert!(matches!(renderer, Renderer::Secondary(_)));
+    assert!(renderer.is_software());
     let node = layout::Node::new(Size::new(80.0, 80.0)).move_to(Point::new(12.0, 16.0));
     let viewport = Rectangle::with_size(Size::new(110.0, 110.0));
     renderer.reset(viewport);

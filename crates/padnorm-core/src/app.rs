@@ -128,9 +128,20 @@ pub fn run(
                 return Ok(());
             }
             crate::plugins::publish_current(&worker_output)?;
+            let plugin_directory = crate::plugins::directory()?;
             let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
                 let _stop_on_exit = stop_on_exit;
+                let plugin_output = worker_output.clone();
+                let plugin_shutdown = device_shutdown.clone();
+                scope.spawn(move || {
+                    crate::plugins::manager::watch_offline(
+                        &plugin_directory,
+                        &plugin_shutdown.wake,
+                        &plugin_output,
+                        || plugin_shutdown.should_stop(),
+                    )
+                });
                 let catalog_output = worker_output.clone();
                 let catalog_shutdown = device_shutdown.clone();
                 scope.spawn(move || {

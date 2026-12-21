@@ -4,8 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "破棄して再読み込み" };
     (ui_save_apply) => { "保存して適用" };
-    (ui_defaults) => { "既定値に戻す" };
-    (ui_working) => { "処理しています…" };
     (ui_saving) => { "保存しています…" };
     (ui_unreadable) => { "読み取れません" };
     (ui_local) => { "ローカル" };
@@ -23,9 +21,10 @@ macro_rules! message {
     (ui_reading) => { "読み込んでいます…" };
     (ui_unread) => { "未読み込み" };
     (ui_workspace) => { "ワークスペース" };
+    (ui_github_source) => { "GitHub でソースコードを表示" };
 
     // 导航与页面标题。
-    (mapping_title) => { "ボタンマッピング" };
+    (mapping_title) => { "コントローラー割り当て" };
     (other_configuration_title) => { "その他の設定" };
     (other_configuration_output_model) => { "出力" };
     (other_configuration_output_mode) => { "出力モード" };
@@ -33,13 +32,9 @@ macro_rules! message {
     (other_configuration_default_output) => { "既定" };
     (other_configuration_touchpad_split) => { "タッチパッドの分割を有効にする" };
     (other_configuration_touchpad_split_hint) => { "タッチパッドの左右を個別に割り当てます" };
-    (other_configuration_adaptive_triggers) => { "アダプティブトリガー" };
     (plugin_title) => { "プラグイン管理" };
+    (settings_search) => { "設定名を検索" };
     (settings_title) => { "設定" };
-    (mapping_breadcrumb) => { "ワークスペース   /   {}   /   {}   /   ボタンマッピング" };
-    (plugin_breadcrumb) => { "ワークスペース   /   プラグイン" };
-    (settings_breadcrumb) => { "ワークスペース   /   設定" };
-    (settings_global_configuration) => { "全体設定" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "デバイススレッドが終了したため、コントローラーの制御を切り替えられません" };
@@ -61,7 +56,7 @@ macro_rules! message {
     (profile_add) => { "追加" };
     (profile_import) => { "インポート" };
     (profile_import_title) => { "マッピング設定をインポート" };
-    (profile_import_dialog_error) => { "インポートダイアログを開けません：{error}" };
+    (import_dialog_error) => { "インポートダイアログを開けません：{error}" };
     (profile_export) => { "エクスポート" };
     (profile_export_title) => { "マッピング設定をエクスポート" };
     (profile_yaml_filter) => { "YAML ファイル (*.yaml;*.yml)" };
@@ -73,36 +68,26 @@ macro_rules! message {
     (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
     (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
     (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください" };
-    (profile_list_title) => { "マイプロファイル" };
+    (profile_list_title) => { "プロファイル" };
     (profile_name) => { "プロファイル名" };
     (profile_actions_hint) => { "保存または変更の破棄後、プロファイルの切り替え・作成・削除が可能" };
     (profile_default) => { "既定のプロファイル" };
     (mapping_loading) => { "マッピングを読み込んでいます…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "レイヤー" };
     (mapping_no_plugin) => { "プラグインなし" };
+    (ui_no_results) => { "該当する項目がありません" };
     (ui_stick) => { "スティック" };
     (mapping_reset_stick) => { "スティック設定をリセット" };
     (ui_trigger) => { "トリガー" };
     (mapping_reset_trigger) => { "トリガー設定をリセット" };
-    (ui_button) => { "ボタン" };
     (mapping_reset_button) => { "このボタンをリセット" };
     (mapping_reset_region) => { "この領域をリセット" };
-    (ui_keyboard) => { "キーボード" };
     (ui_mouse) => { "マウス" };
     (ui_system) => { "システム" };
-    (ui_plugin) => { "プラグイン" };
-    (mapping_properties) => { "マッピング" };
     (mapping_press_mapping) => { "押下時のマッピング" };
-    (mapping_region_dirty) => { "この領域に未適用の変更があります" };
-    (mapping_property_dirty) => { "設定に未適用の変更があります" };
-    (mapping_apply_hint) => { "未適用。上部の「保存して適用」で有効化" };
-    (mapping_settings_saved) => { "現在の設定は保存済みです" };
-    (mapping_edit_apply_hint) => { "変更後は上部の「保存して適用」を押してください" };
     (mapping_touch) => { "タッチ" };
     (mapping_press) => { "押し込み" };
-    (mapping_unmapped) => { "割り当てなし" };
     (mapping_mapped) => { "割り当てあり" };
     (mapping_behavior) => { "動作設定" };
     (mapping_turbo) => { "連射" };
@@ -128,7 +113,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "カスタムカーブには {}～{} 個の制御点が必要です。X と Y は 0% 以上 100% 以下とし、X は重複しない昇順にしてください" };
     (mapping_custom_digital_preview) => { "点の付いたカーブは補正後のストローク、階段状の線はデジタル出力を示します" };
     (err_plugin_slider_pair) => { "ペアにするスライダーの直後に、同じスコープの通常のスライダーが必要です：{}" };
-    (mapping_curve_output) => { "出力" };
     (mapping_output_mode) => { "出力モード" };
     (mapping_response_curve) => { "応答曲線" };
     (mapping_stick_advanced) => { "スティックの詳細設定" };
@@ -138,8 +122,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "四角形の範囲を円形に補正する" };
     (mapping_trigger_preview_hint) => { "解放状態から徐々に押し込むときの出力をプレビュー" };
     (mapping_trigger_advanced) => { "トリガーの詳細設定" };
-    (mapping_default_actuation) => { "既定の作動点を使用" };
-    (mapping_native_actuation_hint) => { "実機の押し込み量 > {}/{} で作動。オフで変更可能" };
     (mapping_quick_trigger) => { "ラピッドトリガー" };
     (mapping_quick_trigger_hint) => { "戻すと解除し、押し込むと再作動する" };
     (mapping_curve_linear) => { "リニア" };
@@ -221,28 +203,23 @@ macro_rules! message {
     (gamepad_right_fn) => { "右Fnボタン" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "すべて" };
+    (ui_all) => { "すべて" };
     (plugin_filter_enabled) => { "有効" };
     (plugin_filter_disabled) => { "無効" };
-    (plugin_filter_updates) => { "更新あり" };
+    (plugin_filter_downloadable) => { "入手可能" };
+    (plugin_sort_label) => { "{label}順" };
     (plugin_sort_name) => { "名前" };
     (plugin_sort_time) => { "日時" };
     (plugin_sort_recent) => { "最近" };
-    (plugin_search) => { "IDまたは名前で検索" };
-    (plugin_no_matches) => { "条件に合うプラグインはありません" };
-    (plugin_install_file) => { "ファイルから追加" };
+    (plugin_search) => { "プラグインの ID または名前で検索" };
     (plugin_local_library) => { "ローカルプラグイン" };
-    (plugin_enabled_count) => { "•  有効：{count}件" };
-    (plugin_local_empty) => { "ローカルプラグインはありません。「ファイルから追加」で manifest.yaml を選択してください" };
-    (plugin_enabled_empty) => { "有効なプラグインはありません" };
-    (plugin_disabled_empty) => { "無効なプラグインはありません" };
+    (plugin_local_empty) => { "ローカルプラグインはありません" };
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
     (plugin_configuration) => { "プラグイン設定" };
     (plugin_config_connect_hint) => { "ボタンを設定するにはコントローラーを選択してください" };
     (plugin_config_no_button) => { "未選択" };
     (plugin_config_unsupported_button) => { "このコントローラーは設定済みのボタンに対応していません" };
-    (plugin_details) => { "プラグインの詳細" };
     (plugin_select_hint) => { "プラグインを選択すると詳細を表示します" };
     (plugin_integration) => { "連携情報" };
     (plugin_license) => { "ライセンス" };
@@ -252,26 +229,20 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "追加のコントロールは登録されていません" };
     (plugin_unreadable_capabilities) => { "対応機能を読み取れません" };
     (plugin_integration_status) => { "連携状態" };
-    (plugin_available_in_mapping) => { "ボタンマッピングで選択可能" };
+    (plugin_available_in_mapping) => { "コントローラー割り当てで選択可能" };
     (plugin_available_in_themes) => { "設定でテーマを選択できます" };
     (plugin_identity_hint) => { "設定は GUID とコントロールID で管理" };
     (plugin_disabled) => { "無効" };
     (plugin_running) => { "実行中" };
     (plugin_starting) => { "起動しています…" };
     (plugin_waiting_gamepad) => { "有効 · コントローラーの制御取得待ち" };
-    (plugin_config_save) => { "設定を保存" };
     (plugin_uninstall) => { "アンインストール" };
-    (plugin_uninstall_hint) => { "削除後、このプラグインを使うボタンマッピングの割り当て先を再設定" };
     (plugin_update_version) => { "v{} に更新" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "更新を確認" };
     (plugin_online_library) => { "オンラインプラグイン" };
-    (plugin_checking) => { "確認しています…" };
-    (plugin_unchecked) => { "未確認" };
-    (plugin_last_check) => { "前回の確認 · {age}" };
-    (plugin_online_counts) => { "•  有効：{enabled_count}件 · 更新：{updates}件" };
-    (plugin_online_empty) => { "オンラインプラグインはありません。「更新を確認」で再試行できます" };
+    (plugin_refreshing) => { "更新中…" };
+    (plugin_online_empty) => { "オンラインプラグインはありません" };
     (plugin_install) => { "インストール" };
     (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
     (plugin_fetch_failed) => { "取得に失敗しました" };
@@ -296,13 +267,11 @@ macro_rules! message {
     (settings_follow_theme) => { "テーマに従う" };
     (settings_interface_font_hint) => { "システムフォントを選ぶとテーマのフォントより優先されます" };
     (settings_status_reloading) => { "再読み込み中…" };
-    (settings_status_dirty) => { "未適用の変更あり" };
     (settings_status_loading_sources) => { "リポジトリを読み込み中…" };
-    (settings_status_synced) => { "同期済み · 未適用の変更なし" };
     (settings_online_repositories) => { "オンラインリポジトリ" };
     (settings_add_repository) => { "外部リポジトリを追加" };
     (settings_repository_address_hint) => { "YAML インデックスのURL または GitHub リポジトリのリンクを入力" };
-    (settings_repository_warning) => { "外部プラグインは公式未審査。インストール前に提供元の信頼性を確認。更新確認時にリポジトリも取得" };
+    (settings_repository_warning) => { "外部プラグインは公式未審査です。インストール前に提供元を確認してください。オンラインプラグイン一覧の更新時にリポジトリの索引も取得します" };
     (settings_pending_apply) => { "保存と適用が必要" };
 
     // 键盘键名与媒体按键。
@@ -395,6 +364,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "押下と解除の時間を確保するため、turbo_interval_ms は 2ms 以上にしてください" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms は周期全体が 2ms..=u32::MAX ms に収まる値にしてください" };
     (err_mapping_shift_turbo) => { "Shift レイヤー切り替えに連射は使用できません" };
+    (mapping_layer) => { "レイヤー {index}" };
     (err_mapping_duplicate_axis_plugin) => { "レイヤー {index} の左右の{axis}に同じプラグインコントロールは割り当てられません" };
     (err_mapping_self_shift) => { "レイヤー {index} は自身の {system} に割り当てられません" };
     (err_mapping_missing_button) => { "ボタンの設定がありません：{button:?}" };
@@ -424,9 +394,6 @@ macro_rules! message {
     (err_plugin_no_config) => { "プラグインに設定ファイルの宣言がありません" };
     (err_plugin_config_changed) => { "プラグイン設定が外部で変更されました。アプリを再起動してから編集してください" };
     (err_plugin_save_usage) => { "プラグインの使用日時を保存できません：{error}" };
-    (err_plugin_manifest_filter) => { "プラグイン宣言 (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "プラグインの manifest.yaml を選択" };
-    (err_plugin_open_file) => { "プラグインファイルを開けません：{error}" };
     (err_plugin_source_conflict) => { "同じ GUID のローカルプラグインとオンラインプラグインは相互に上書きできません" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };
     (err_plugin_stop_interrupted) => { "プラグインの停止中に通信が切断されました" };
@@ -462,7 +429,7 @@ macro_rules! message {
     (err_repository_toggle) => { "追加済みの外部リポジトリのみ有効状態を変更できます" };
     (err_repository_duplicate) => { "リポジトリのURL が重複しています：{}" };
     (err_repository_duplicate_guid) => { "リポジトリ内でプラグインの GUID が重複しています：{}" };
-    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンが一覧と異なります。更新を再確認してください" };
+    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンがカタログと異なります。オンラインプラグイン一覧を更新して再試行してください" };
     (err_repository_missing_main) => { "オンラインプラグインは files に main.lua を宣言してください" };
     (err_repository_invalid_url) => { "リポジトリのURL が無効です：{error}" };
     (err_repository_http) => { "リポジトリのURL は HTTP(S) にしてください" };
@@ -535,8 +502,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "ボタンの当たり判定領域を作成できません" };
     (err_ui_outline_transform) => { "ボタンの輪郭の変換が無効です" };
     (err_ui_outline_vector) => { "ボタンの輪郭は SVG ベクターパスにしてください" };
-    (err_ui_native_window) => { "ネイティブのタイトルバーボタンには対応するウィンドウハンドルが必要です" };
-    (err_ui_native_frame) => { "ネイティブのウィンドウ枠を設定できませんでした（{error}）" };
+    (err_ui_native_window) => { "このウィンドウハンドルはサポートされていません" };
     (err_ui_layout_duplicate) => { "内蔵レイアウトのコントロール識別子が重複しています" };
     (err_ui_layout_unsupported) => { "内蔵レイアウトにこのモデルが対応していないコントロールがあります" };
     (err_ui_layout_outline) => { "クリック可能な実機コントロールに SVG 輪郭がありません" };

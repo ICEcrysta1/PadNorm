@@ -1,8 +1,6 @@
-use iced::Element;
 use iced::Event;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Vector;
@@ -16,6 +14,8 @@ use iced::advanced::widget::Tree;
 use iced::mouse;
 use iced::widget::text_input;
 
+use crate::Element;
+use crate::render::Renderer;
 use crate::style::Style;
 
 pub(super) type TextInputState =

@@ -11,6 +11,9 @@ fn corrupt_preferences_salvage_valid_entries() {
     assert!(salvaged[GUID].enabled);
     assert!(!salvaged[SECOND_GUID].enabled);
     assert_eq!(salvaged[GUID].last_used, 5);
+    let missing = format!("{GUID}: {{last_used: 7}}");
+    assert!(!super::parse_preferences(&missing).unwrap()[GUID].enabled);
+    assert!(!repair_preferences(&missing).unwrap()[GUID].enabled);
     assert!(super::parse_preferences("enabled: [").is_err());
     let duplicate = format!(
         "{}: {{enabled: false}}\n{GUID}: {{enabled: true}}",

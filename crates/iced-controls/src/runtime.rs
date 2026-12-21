@@ -2,8 +2,9 @@
 
 pub use iced::Subscription;
 pub use iced::Task;
-pub use iced::advanced::subscription;
 pub use iced::application;
+pub use iced::event;
+#[cfg(any(test, feature = "test-support"))]
 pub use iced::executor;
 pub use iced::exit;
 pub use iced::futures;

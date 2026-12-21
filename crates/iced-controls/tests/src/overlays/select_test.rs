@@ -138,8 +138,6 @@ fn dropdown_follows_horizontal_pane_scroll_but_keeps_vertical_limits() {
         Some(0),
         Some(std::convert::identity),
         ToString::to_string,
-        7,
-        (13.0, 16.0),
     );
     // 外层向右滚动 444，面板内容向下滚动 240，触发器落在 (276, 60)。
     let content = iced::widget::pin(container(control).width(300))
@@ -177,8 +175,6 @@ fn long_menu_fits_the_panel_and_responds_to_window_clipping() {
             Some(0),
             Some(std::convert::identity),
             ToString::to_string,
-            7,
-            (13.0, 16.0),
         );
         let mut root = View::new(
             container(control).width(200).into(),
@@ -222,15 +218,18 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             background: Color::WHITE,
             control_outline: Color::WHITE,
             drag_handle: Color::BLACK,
-            select_trigger_radius: 12.0.into(),
-            scrollbar_radius: 0.0.into(),
-            accent_background: Color::WHITE,
+            radius: 12.0.into(),
+            dimensions: Dimensions {
+                select_scrollbar_spacing: 4.0,
+                ..Dimensions::default()
+            },
+            control: Color::WHITE,
             ..Style::default()
         },
         &[10_u8, 20, 30],
         Some(20),
         Some(std::convert::identity),
-        button::raw(space().width(100).height(30)).padding(Padding::ZERO),
+        |_| button::raw(space().width(100).height(30)).padding(Padding::ZERO),
         |option| {
             builds.set(builds.get() + 1);
             (
@@ -282,11 +281,20 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
         Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
     ];
-    for event in &click {
-        assert!(view.update(&renderer, event.clone(), trigger).0.is_empty());
-    }
+    assert_eq!(
+        view.update(&renderer, click[0].clone(), trigger),
+        (vec![], true)
+    );
+    assert!(
+        view.overlay(&renderer).is_some(),
+        "按下触发器应立即打开下拉"
+    );
+    assert_eq!(
+        view.update(&renderer, click[1].clone(), trigger),
+        (vec![], false)
+    );
     {
-        let mut overlay = view.overlay(&renderer).expect("点击触发器应打开下拉");
+        let mut overlay = view.overlay(&renderer).expect("松开触发器应保持下拉展开");
         let menu = overlay.as_overlay_mut();
         // 给菜单留 55px，三条 20px 的选项会触发滚动条。
         let node = menu.layout(&renderer, Size::new(size.width, 105.0));
@@ -343,7 +351,8 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         let thumb_end = inner_edge - 4;
         let thumb_start = thumb_end - 4;
         assert_eq!(pixel(&pixels, thumb_start + 2, 4), 255);
-        assert_eq!(pixel(&pixels, thumb_start + 2, 5), 0);
+        assert!(pixel(&pixels, thumb_start + 2, 5) < 128);
+        assert_eq!(pixel(&pixels, thumb_start + 2, 7), 0);
         assert_eq!(pixel(&pixels, thumb_start - 1, 14), 255);
         assert_eq!(pixel(&pixels, thumb_start, 14), 0);
         assert_eq!(pixel(&pixels, thumb_end - 1, 14), 0);
@@ -364,7 +373,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
             assert!(messages.is_empty());
             let pixels = snapshot(menu, &mut renderer);
             assert_eq!(
-                pixel(&pixels, thumb_start + 2, 5),
+                pixel(&pixels, thumb_start + 2, 7),
                 if at_bottom { 255 } else { 0 }
             );
         }
@@ -409,21 +418,26 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         }
         let pixels = snapshot(menu, &mut renderer);
         let bottom = corner.height as usize - 5;
-        assert_eq!(pixel(&pixels, thumb_start + 2, bottom - 1), 0);
+        assert_eq!(pixel(&pixels, thumb_start + 2, bottom - 3), 0);
         assert_eq!(pixel(&pixels, thumb_start + 2, bottom), 255);
 
         let last_option = Point::new(row.center().x, viewport.y + viewport.height - 8.0);
+        assert!(messages.is_empty(), "拖动滚动条不应选中菜单项");
         for event in &click {
+            let mut shell = Shell::new(&mut messages);
             menu.update(
                 event,
                 Layout::new(&node),
                 mouse::Cursor::Available(last_option),
                 &renderer,
                 &mut clipboard::Null,
-                &mut Shell::new(&mut messages),
+                &mut shell,
             );
+            if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))) {
+                assert!(shell.is_event_captured());
+            }
+            assert_eq!(messages, [30], "按下选项即提交一次，松开不重复提交");
         }
-        assert_eq!(messages, [30]);
         frame(menu, &renderer, opened + duration);
         frame(menu, &renderer, opened + duration * 2);
     }

@@ -58,9 +58,9 @@ disallowed-methods = [
     { path = "iced_controls::style::Color::from_rgba8", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
     { path = "iced_controls::style::Color::from_linear_rgba", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
     { path = "iced_controls::style::Font::with_name", reason = "界面字体统一经 ui::theme 转为 Iced 字体，控件从 Style 读取。", allow-invalid = true },
-    # 直接依赖 Iced 和使用内部原生构造由 iced-controls 管理。此处约束包公开的构造入口。
-    { path = "iced_controls::button::Button::new", reason = "通过 iced-controls 创建按钮，业务按钮使用 iced_controls::button::view。", allow-invalid = true },
-    { path = "iced_controls::input::TextInput::new", reason = "通过 iced-controls 创建文本框，业务文本框使用 iced_controls::input::view。", allow-invalid = true },
+    # 按钮和文本框是绑定控件渲染器的类型别名，直接匹配原生构造方法的定义。
+    { path = "iced_widget::button::Button::new", reason = "通过 iced-controls 创建按钮，业务按钮使用 iced_controls::button::view。", allow-invalid = true },
+    { path = "iced_widget::text_input::TextInput::new", reason = "通过 iced-controls 创建文本框，业务文本框使用 iced_controls::input::view。", allow-invalid = true },
     # 句柄从公共图像模块创建，保留内置素材、主题换色和解码后的缓存身份。
     { path = "iced_controls::render::svg_renderer::Handle::from_memory", reason = "通过 iced_controls::graphics 的 embedded_svg 或 recolored_svg 复用 SVG 句柄。", allow-invalid = true },
     { path = "iced_controls::render::svg_renderer::Handle::from_path", reason = "界面内嵌的 SVG 通过 iced_controls::graphics::embedded_svg 复用句柄。", allow-invalid = true },

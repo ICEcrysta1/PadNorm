@@ -4,8 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Annuler et recharger" };
     (ui_save_apply) => { "Enregistrer et appliquer" };
-    (ui_defaults) => { "Rétablir les valeurs par défaut" };
-    (ui_working) => { "Traitement en cours…" };
     (ui_saving) => { "Enregistrement…" };
     (ui_unreadable) => { "Illisible" };
     (ui_local) => { "Local" };
@@ -23,9 +21,10 @@ macro_rules! message {
     (ui_reading) => { "Chargement…" };
     (ui_unread) => { "Pas encore chargé" };
     (ui_workspace) => { "Espace de travail" };
+    (ui_github_source) => { "Voir le code source sur GitHub" };
 
     // 导航与页面标题。
-    (mapping_title) => { "Affectation des boutons" };
+    (mapping_title) => { "Mappage manette" };
     (other_configuration_title) => { "Autres paramètres" };
     (other_configuration_output_model) => { "Sortie" };
     (other_configuration_output_mode) => { "Mode de sortie" };
@@ -33,13 +32,9 @@ macro_rules! message {
     (other_configuration_default_output) => { "Par défaut" };
     (other_configuration_touchpad_split) => { "Diviser le pavé tactile en deux" };
     (other_configuration_touchpad_split_hint) => { "Attribuer chaque moitié séparément" };
-    (other_configuration_adaptive_triggers) => { "Gâchettes adaptatives" };
     (plugin_title) => { "Plugins" };
+    (settings_search) => { "Rechercher un réglage" };
     (settings_title) => { "Paramètres" };
-    (mapping_breadcrumb) => { "Espace de travail   /   {}   /   {}   /   Affectation des boutons" };
-    (plugin_breadcrumb) => { "Espace de travail   /   Plugins" };
-    (settings_breadcrumb) => { "Espace de travail   /   Paramètres" };
-    (settings_global_configuration) => { "Paramètres généraux" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "Le thread du périphérique est arrêté. Impossible de prendre ou de libérer le contrôle de la manette" };
@@ -61,7 +56,7 @@ macro_rules! message {
     (profile_add) => { "Ajouter" };
     (profile_import) => { "Importer" };
     (profile_import_title) => { "Importer un profil de mappage" };
-    (profile_import_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'importation : {error}" };
+    (import_dialog_error) => { "Impossible d'ouvrir la boîte de dialogue d'importation : {error}" };
     (profile_export) => { "Exporter" };
     (profile_export_title) => { "Exporter le profil de mappage" };
     (profile_yaml_filter) => { "Fichiers YAML (*.yaml;*.yml)" };
@@ -73,36 +68,26 @@ macro_rules! message {
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
     (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition" };
-    (profile_list_title) => { "Mes profils" };
+    (profile_list_title) => { "Profils" };
     (profile_name) => { "Nom du profil" };
     (profile_actions_hint) => { "Enregistrer ou annuler avant de changer, créer ou supprimer un profil" };
     (profile_default) => { "Profil par défaut" };
     (mapping_loading) => { "Chargement du profil d'affectation…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "Couche" };
     (mapping_no_plugin) => { "Aucun plugin" };
+    (ui_no_results) => { "Aucun résultat" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Réinitialiser le stick" };
     (ui_trigger) => { "Gâchette" };
     (mapping_reset_trigger) => { "Réinitialiser la gâchette" };
-    (ui_button) => { "Bouton" };
     (mapping_reset_button) => { "Réinitialiser ce bouton" };
     (mapping_reset_region) => { "Réinitialiser cette zone" };
-    (ui_keyboard) => { "Clavier" };
     (ui_mouse) => { "Souris" };
     (ui_system) => { "Système" };
-    (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Affectation" };
     (mapping_press_mapping) => { "Affectation de l'appui" };
-    (mapping_region_dirty) => { "Affectation de zone à appliquer" };
-    (mapping_property_dirty) => { "Réglages modifiés à appliquer" };
-    (mapping_apply_hint) => { "Inactif. En haut, « Enregistrer et appliquer » pour activer" };
-    (mapping_settings_saved) => { "Paramètres actuels enregistrés" };
-    (mapping_edit_apply_hint) => { "Après édition, « Enregistrer et appliquer » en haut" };
     (mapping_touch) => { "Effleurement" };
     (mapping_press) => { "Appui" };
-    (mapping_unmapped) => { "Non affecté" };
     (mapping_mapped) => { "Affecté" };
     (mapping_behavior) => { "Comportement" };
     (mapping_turbo) => { "Turbo" };
@@ -128,7 +113,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "Une courbe personnalisée nécessite {} à {} points. X et Y doivent être compris entre 0 % et 100 % inclus, avec X strictement croissant" };
     (mapping_custom_digital_preview) => { "La courbe à points montre la course calibrée. La ligne en escalier montre la sortie numérique" };
     (err_plugin_slider_pair) => { "Un curseur associé doit être suivi d’un curseur ordinaire de même portée : {}" };
-    (mapping_curve_output) => { "Sortie" };
     (mapping_output_mode) => { "Mode de sortie" };
     (mapping_response_curve) => { "Courbe de réponse" };
     (mapping_stick_advanced) => { "Stick · Avancé" };
@@ -138,8 +122,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "Corriger la plage carrée en cercle" };
     (mapping_trigger_preview_hint) => { "Aperçu de la sortie pour un appui progressif depuis le relâchement" };
     (mapping_trigger_advanced) => { "Gâchette · Avancé" };
-    (mapping_default_actuation) => { "Seuil d'activation par défaut" };
-    (mapping_native_actuation_hint) => { "Course brute > {}/{} : appui. Désactiver pour personnaliser" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Relâcher dès le retour, réactiver dès un nouvel appui" };
     (mapping_curve_linear) => { "Linéaire" };
@@ -221,28 +203,23 @@ macro_rules! message {
     (gamepad_right_fn) => { "Touche Fn droite" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "Tous" };
+    (ui_all) => { "Tous" };
     (plugin_filter_enabled) => { "Activés" };
     (plugin_filter_disabled) => { "Désactivés" };
-    (plugin_filter_updates) => { "Mises à jour" };
+    (plugin_filter_downloadable) => { "Disponibles" };
+    (plugin_sort_label) => { "Trier par {label}" };
     (plugin_sort_name) => { "Nom" };
     (plugin_sort_time) => { "Date" };
     (plugin_sort_recent) => { "Récents" };
-    (plugin_search) => { "Rechercher par ID ou nom" };
-    (plugin_no_matches) => { "Aucun plugin correspondant" };
-    (plugin_install_file) => { "Installer depuis un fichier" };
+    (plugin_search) => { "Rechercher par ID ou nom du plugin" };
     (plugin_local_library) => { "Plugins locaux" };
-    (plugin_enabled_count) => { "•  Actifs : {count}" };
-    (plugin_local_empty) => { "Aucun plugin local. « Installer depuis un fichier » : choisir le manifest.yaml du plugin" };
-    (plugin_enabled_empty) => { "Aucun plugin activé" };
-    (plugin_disabled_empty) => { "Aucun plugin désactivé" };
+    (plugin_local_empty) => { "Aucun plugin local" };
     (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
     (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };
     (plugin_configuration) => { "Paramètres du plugin" };
     (plugin_config_connect_hint) => { "Sélectionnez une manette pour configurer les boutons" };
     (plugin_config_no_button) => { "Aucune sélection" };
     (plugin_config_unsupported_button) => { "Cette manette ne prend pas en charge le bouton configuré" };
-    (plugin_details) => { "Détails du plugin" };
     (plugin_select_hint) => { "Choisir un plugin pour ses détails" };
     (plugin_integration) => { "Intégration" };
     (plugin_license) => { "Licence" };
@@ -252,26 +229,20 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "Aucune commande supplémentaire enregistrée" };
     (plugin_unreadable_capabilities) => { "Déclaration des fonctions illisible" };
     (plugin_integration_status) => { "État de l'intégration" };
-    (plugin_available_in_mapping) => { "Disponible dans l'affectation des boutons" };
+    (plugin_available_in_mapping) => { "Disponible dans le mappage manette" };
     (plugin_available_in_themes) => { "Choisissez un thème dans les paramètres" };
     (plugin_identity_hint) => { "Paramètres gérés par GUID et ID de commande" };
     (plugin_disabled) => { "Désactivé" };
     (plugin_running) => { "En cours d'exécution" };
     (plugin_starting) => { "Démarrage…" };
     (plugin_waiting_gamepad) => { "Activé · En attente du contrôle de la manette" };
-    (plugin_config_save) => { "Enregistrer les paramètres" };
     (plugin_uninstall) => { "Désinstaller le plugin" };
-    (plugin_uninstall_hint) => { "Après désinstallation, redéfinir la cible des affectations utilisant ce plugin" };
     (plugin_update_version) => { "Mettre à jour vers v{}" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "Vérifier les mises à jour" };
     (plugin_online_library) => { "Plugins en ligne" };
-    (plugin_checking) => { "Recherche…" };
-    (plugin_unchecked) => { "Pas encore vérifié" };
-    (plugin_last_check) => { "Dernière vérification · {age}" };
-    (plugin_online_counts) => { "•  Actifs : {enabled_count} · Mises à jour : {updates}" };
-    (plugin_online_empty) => { "Aucun plugin en ligne. Réessayer via « Vérifier les mises à jour »" };
+    (plugin_refreshing) => { "Actualisation…" };
+    (plugin_online_empty) => { "Aucun plugin en ligne" };
     (plugin_install) => { "Installer le plugin" };
     (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
     (plugin_fetch_failed) => { "Échec de la récupération" };
@@ -296,13 +267,11 @@ macro_rules! message {
     (settings_follow_theme) => { "Police du thème" };
     (settings_interface_font_hint) => { "Une police système remplace celle du thème" };
     (settings_status_reloading) => { "Rechargement…" };
-    (settings_status_dirty) => { "Modifications en attente" };
     (settings_status_loading_sources) => { "Chargement des dépôts…" };
-    (settings_status_synced) => { "Synchronisé · Aucune modification en attente" };
     (settings_online_repositories) => { "Dépôts en ligne" };
     (settings_add_repository) => { "Ajouter un dépôt tiers" };
     (settings_repository_address_hint) => { "URL d'index YAML ou de dépôt GitHub à saisir" };
-    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifier la fiabilité de la source avant installation. Dépôts rechargés à la recherche de mises à jour" };
+    (settings_repository_warning) => { "Plugins tiers sans validation officielle. Vérifiez la source avant installation. Actualiser les plugins en ligne recharge les index des dépôts" };
     (settings_pending_apply) => { "Enregistrement et application requis" };
 
     // 键盘键名与媒体按键。
@@ -395,6 +364,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms doit être d'au moins 2 ms pour permettre l'appui et le relâchement" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms doit maintenir le cycle complet entre 2 ms et u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Le changement de couche Shift ne prend pas en charge le turbo" };
+    (mapping_layer) => { "Couche {index}" };
     (err_mapping_duplicate_axis_plugin) => { "Dans la couche {index}, les commandes de type {axis} gauche et droite doivent utiliser des contrôles de plugin distincts" };
     (err_mapping_self_shift) => { "La couche {index} ne peut pas cibler son propre {system}" };
     (err_mapping_missing_button) => { "Configuration de bouton manquante : {button:?}" };
@@ -424,9 +394,6 @@ macro_rules! message {
     (err_plugin_no_config) => { "Le plugin ne déclare aucun fichier de configuration" };
     (err_plugin_config_changed) => { "La configuration du plugin a été modifiée en externe. Redémarrez l'application avant de la modifier" };
     (err_plugin_save_usage) => { "Impossible d'enregistrer la date d'utilisation du plugin : {error}" };
-    (err_plugin_manifest_filter) => { "Déclaration de plugin (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "Sélectionner le fichier manifest.yaml du plugin" };
-    (err_plugin_open_file) => { "Impossible d'ouvrir le fichier du plugin : {error}" };
     (err_plugin_source_conflict) => { "Les plugins locaux et en ligne de même GUID ne peuvent pas se remplacer mutuellement" };
     (err_plugin_update_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être mis à jour" };
     (err_plugin_stop_interrupted) => { "Communication interrompue pendant l'arrêt du plugin" };
@@ -462,7 +429,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Seuls les dépôts tiers ajoutés peuvent être activés ou désactivés" };
     (err_repository_duplicate) => { "URL de dépôt en double : {}" };
     (err_repository_duplicate_guid) => { "GUID de plugin en double dans le dépôt : {}" };
-    (err_repository_manifest_mismatch) => { "Le GUID ou la version téléchargée diffère du catalogue. Recherchez à nouveau les mises à jour" };
+    (err_repository_manifest_mismatch) => { "Le GUID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
     (err_repository_missing_main) => { "Les plugins en ligne doivent déclarer main.lua dans files" };
     (err_repository_invalid_url) => { "URL de dépôt invalide : {error}" };
     (err_repository_http) => { "L'URL du dépôt doit utiliser HTTP(S)" };
@@ -535,8 +502,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "Impossible de créer la zone de détection du bouton" };
     (err_ui_outline_transform) => { "Transformation du contour du bouton invalide" };
     (err_ui_outline_vector) => { "Le contour du bouton doit être un tracé vectoriel SVG" };
-    (err_ui_native_window) => { "Les boutons natifs de la barre de titre nécessitent un identifiant de fenêtre compatible" };
-    (err_ui_native_frame) => { "Échec de la configuration du cadre natif de la fenêtre ({error})" };
+    (err_ui_native_window) => { "Identifiant de fenêtre non pris en charge" };
     (err_ui_layout_duplicate) => { "Identifiant de commande en double dans la disposition intégrée" };
     (err_ui_layout_unsupported) => { "La disposition intégrée déclare une commande non prise en charge par ce modèle" };
     (err_ui_layout_outline) => { "Une commande physique cliquable n'a pas de contour SVG" };

@@ -121,7 +121,7 @@ impl PluginSource {
 }
 
 /// 安装目录中的一个插件；声明失败的目录也保留，身份不依赖声明 ID。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PluginEntry {
     pub source: PluginSource,
     pub directory: PathBuf,
@@ -535,7 +535,7 @@ impl Registry {
 
     pub(crate) fn enabled(&self, guid: &str) -> bool {
         self.suspended.as_deref() != Some(guid)
-            && self.preferences.get(guid).is_none_or(|item| item.enabled)
+            && self.preferences.get(guid).is_some_and(|item| item.enabled)
     }
 
     pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {

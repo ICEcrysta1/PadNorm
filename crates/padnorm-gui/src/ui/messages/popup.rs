@@ -1,12 +1,26 @@
 //! 将前端收到的通知及致命错误渲染为原生弹窗。
 
+use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Level;
 use padnorm_core::integrations::output::Notification;
+use padnorm_message::Language;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::notification;
 
-use crate::ui::display::notice_line;
+fn notice_line(language: Language, notification: &Notification) -> String {
+    let category = match notification.category {
+        Category::Mapping => message::message_mapping(),
+        Category::Settings => message::message_settings(),
+        Category::Isolation => message::message_isolation(),
+        Category::Plugin => message::message_plugin(),
+        Category::Device => message::message_device(),
+        Category::App => message::message_app(),
+    };
+    let label = padnorm_i18n::render_in(language, &category);
+    let message = padnorm_i18n::render_in(language, &notification.message);
+    padnorm_i18n::display::notification_line(&label, &message)
+}
 
 pub(super) fn show_batch(batch: &[Notification]) {
     let language = padnorm_i18n::language();

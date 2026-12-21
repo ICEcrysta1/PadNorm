@@ -30,6 +30,7 @@ mod reveal;
 mod svg;
 
 pub use flow::AnimationStatus;
+pub use graphic::Arrow;
 pub use graphic::Graphic;
 pub use graphic::Icon;
 pub use graphic::decode_png;

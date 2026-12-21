@@ -5,12 +5,10 @@ use std::rc::Rc;
 
 use iced::Animation;
 use iced::Border;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::advanced::Clipboard;
@@ -26,7 +24,9 @@ use iced::mouse;
 use iced::theme::palette::mix;
 use iced::window;
 
+use crate::Element;
 use crate::button;
+use crate::render::Renderer;
 use crate::style::Radius;
 use crate::style::Style;
 use crate::style::Transition;
@@ -39,38 +39,45 @@ pub fn view<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let dimensions = palette.dimensions;
-    // 原生按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
+    let padding = dimensions.toggle_padding;
+    // 按钮负责交互和轨道绘制，滑块在重绘时为两者提供同一帧的进度。
     let progress = Rc::new(Cell::new(f32::from(value)));
     let thumb = Thumb {
         value,
         transition: palette.toggle_transition,
         size: dimensions.toggle_thumb_size,
-        radius: palette.toggle_thumb_radius,
+        // 滑块内缩后，圆角也要扣除轨道内距，保持内外圆弧同心。
+        radius: Radius {
+            top_left: (palette.radius.top_left - padding.top).max(0.0),
+            top_right: (palette.radius.top_right - padding.top).max(0.0),
+            bottom_left: (palette.radius.bottom_left - padding.bottom).max(0.0),
+            bottom_right: (palette.radius.bottom_right - padding.bottom).max(0.0),
+        },
         progress: Rc::clone(&progress),
     };
 
     button::raw(Element::new(thumb))
         .width(dimensions.toggle_track_size.width)
         .height(dimensions.toggle_track_size.height)
-        .padding(dimensions.toggle_padding)
+        .padding(padding)
         .on_press_maybe(on_press)
         .style(move |_, status| {
             let t = progress.get();
-            let background = match status {
-                button::Status::Disabled => palette.control_hover.scale_alpha(0.45),
-                button::Status::Hovered => mix(palette.outline, palette.blue, t),
-                button::Status::Active | button::Status::Pressed => {
-                    mix(palette.control_outline, palette.accent_emphasis, t)
-                }
+            let background = if status == button::Status::Disabled {
+                palette.control.scale_alpha(0.45)
+            } else if button::highlighted(status) {
+                mix(palette.outline, palette.blue, t)
+            } else {
+                mix(palette.control, palette.accent_emphasis, t)
             };
             button::Style {
                 background: Some(background.into()),
                 text_color: if status == button::Status::Disabled {
-                    palette.text.scale_alpha(0.45)
+                    palette.secondary
                 } else {
-                    mix(palette.text, palette.active_thumb, t)
+                    mix(palette.secondary, palette.active_thumb, t)
                 },
-                border: Border::default().rounded(palette.toggle_track_radius),
+                border: Border::default().rounded(palette.radius),
                 ..button::Style::default()
             }
         })
@@ -149,13 +156,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Thumb {
             return;
         }
         let width = self.size.width.min(bounds.width);
+        let height = self.size.height.min(bounds.height);
         renderer.fill_quad(
             renderer::Quad {
                 bounds: Rectangle {
                     x: bounds.x + (bounds.width - width) * self.progress.get(),
-                    y: bounds.y,
+                    y: bounds.center_y() - height / 2.0,
                     width,
-                    height: self.size.height.min(bounds.height),
+                    height,
                 },
                 border: Border::default().rounded(self.radius),
                 snap: false,

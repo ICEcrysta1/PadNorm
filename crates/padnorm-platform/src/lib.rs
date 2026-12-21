@@ -56,7 +56,7 @@ pub use backend::virtual_usb::attach;
 #[cfg(padnorm_desktop)]
 pub use backend::wait;
 #[cfg(padnorm_desktop)]
-pub use backend::window;
+pub mod window;
 #[cfg(target_os = "linux")]
 use padnorm_linux_support as backend;
 #[cfg(target_os = "windows")]

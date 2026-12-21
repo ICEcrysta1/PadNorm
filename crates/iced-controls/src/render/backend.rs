@@ -1,0 +1,306 @@
+//! 在 Iced 窗口与无窗口渲染中统一处理矩形与单行文字裁剪。
+
+use std::borrow::Cow;
+
+use iced::Background;
+use iced::Color;
+use iced::Font;
+use iced::Pixels;
+use iced::Point;
+use iced::Rectangle;
+use iced::Renderer as NativeRenderer;
+use iced::Size;
+use iced::Transformation;
+use iced::advanced::graphics;
+use iced::advanced::graphics::compositor;
+use iced::advanced::graphics::geometry;
+use iced::advanced::graphics::mesh;
+use iced::advanced::image;
+use iced::advanced::renderer;
+use iced::advanced::svg;
+use iced::advanced::text;
+
+use super::corners::Corners;
+
+pub struct Renderer {
+    inner: NativeRenderer,
+    corners: Corners,
+    single_line_viewport: Option<Rectangle>,
+}
+
+impl Renderer {
+    fn wrap(inner: NativeRenderer) -> Self {
+        Self {
+            inner,
+            corners: Corners::default(),
+            single_line_viewport: None,
+        }
+    }
+
+    /// 单行输入沿用横向滚动范围，纵向只受父视口限制。Iced 在选中文字时会额外裁剪整个图层。
+    pub(crate) fn with_single_line(&mut self, viewport: Rectangle, draw: impl FnOnce(&mut Self)) {
+        let previous = self.single_line_viewport.replace(viewport);
+        draw(self);
+        self.single_line_viewport = previous;
+    }
+
+    fn text_clip(&self, bounds: Rectangle) -> Rectangle {
+        let Some(viewport) = self.single_line_viewport else {
+            return bounds;
+        };
+        Rectangle {
+            x: bounds.x,
+            width: bounds.width,
+            ..viewport
+        }
+        .intersection(&viewport)
+        .unwrap_or_default()
+    }
+
+    pub fn is_software(&self) -> bool {
+        matches!(self.inner, NativeRenderer::Secondary(_))
+    }
+
+    pub(crate) fn shader(&mut self) -> Option<&mut NativeRenderer> {
+        (!self.is_software()).then(|| self.flush())
+    }
+
+    // 切换裁剪、变换或图元之前，先在当前坐标系提交积累的矩形。
+    fn flush(&mut self) -> &mut NativeRenderer {
+        self.corners.flush(&mut self.inner);
+        &mut self.inner
+    }
+}
+
+impl renderer::Renderer for Renderer {
+    fn fill_quad(&mut self, quad: renderer::Quad, background: impl Into<Background>) {
+        self.corners.fill(&mut self.inner, quad, background.into());
+    }
+
+    fn reset(&mut self, new_bounds: Rectangle) {
+        self.corners.reset();
+        self.inner.reset(new_bounds);
+    }
+
+    fn start_layer(&mut self, bounds: Rectangle) {
+        let bounds = self.text_clip(bounds);
+        self.flush().start_layer(bounds);
+        self.corners.start_layer();
+    }
+
+    fn end_layer(&mut self) {
+        self.flush().end_layer();
+        self.corners.end_layer();
+    }
+
+    fn start_transformation(&mut self, transformation: Transformation) {
+        self.flush().start_transformation(transformation);
+    }
+
+    fn end_transformation(&mut self) {
+        self.flush().end_transformation();
+    }
+
+    fn allocate_image(
+        &mut self,
+        handle: &image::Handle,
+        callback: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
+    ) {
+        self.inner.allocate_image(handle, callback);
+    }
+}
+
+impl text::Renderer for Renderer {
+    type Font = Font;
+    type Paragraph = <NativeRenderer as text::Renderer>::Paragraph;
+    type Editor = <NativeRenderer as text::Renderer>::Editor;
+
+    const ICON_FONT: Font = NativeRenderer::ICON_FONT;
+    const CHECKMARK_ICON: char = NativeRenderer::CHECKMARK_ICON;
+    const ARROW_DOWN_ICON: char = NativeRenderer::ARROW_DOWN_ICON;
+    const SCROLL_UP_ICON: char = NativeRenderer::SCROLL_UP_ICON;
+    const SCROLL_DOWN_ICON: char = NativeRenderer::SCROLL_DOWN_ICON;
+    const SCROLL_LEFT_ICON: char = NativeRenderer::SCROLL_LEFT_ICON;
+    const SCROLL_RIGHT_ICON: char = NativeRenderer::SCROLL_RIGHT_ICON;
+    const ICED_LOGO: char = NativeRenderer::ICED_LOGO;
+
+    fn default_font(&self) -> Font {
+        self.inner.default_font()
+    }
+
+    fn default_size(&self) -> Pixels {
+        self.inner.default_size()
+    }
+
+    fn fill_paragraph(
+        &mut self,
+        text: &Self::Paragraph,
+        position: Point,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        self.inner
+            .fill_paragraph(text, position, color, self.text_clip(clip));
+    }
+
+    fn fill_editor(
+        &mut self,
+        editor: &Self::Editor,
+        position: Point,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        self.inner.fill_editor(editor, position, color, clip);
+    }
+
+    fn fill_text(&mut self, text: text::Text, position: Point, color: Color, clip: Rectangle) {
+        self.inner.fill_text(text, position, color, clip);
+    }
+}
+
+impl graphics::text::Renderer for Renderer {
+    fn fill_raw(&mut self, raw: graphics::text::Raw) {
+        self.inner.fill_raw(raw);
+    }
+}
+
+impl image::Renderer for Renderer {
+    type Handle = image::Handle;
+
+    fn load_image(&self, handle: &Self::Handle) -> Result<image::Allocation, image::Error> {
+        self.inner.load_image(handle)
+    }
+
+    fn measure_image(&self, handle: &Self::Handle) -> Option<Size<u32>> {
+        self.inner.measure_image(handle)
+    }
+
+    fn draw_image(&mut self, image: image::Image, bounds: Rectangle, clip: Rectangle) {
+        self.inner.draw_image(image, bounds, clip);
+    }
+}
+
+impl svg::Renderer for Renderer {
+    fn measure_svg(&self, handle: &svg::Handle) -> Size<u32> {
+        self.inner.measure_svg(handle)
+    }
+
+    fn draw_svg(&mut self, svg: svg::Svg, bounds: Rectangle, clip: Rectangle) {
+        self.inner.draw_svg(svg, bounds, clip);
+    }
+}
+
+impl mesh::Renderer for Renderer {
+    fn draw_mesh(&mut self, mesh: mesh::Mesh) {
+        self.flush().draw_mesh(mesh);
+    }
+
+    fn draw_mesh_cache(&mut self, cache: mesh::Cache) {
+        self.flush().draw_mesh_cache(cache);
+    }
+}
+
+impl geometry::Renderer for Renderer {
+    type Geometry = <NativeRenderer as geometry::Renderer>::Geometry;
+    type Frame = <NativeRenderer as geometry::Renderer>::Frame;
+
+    fn new_frame(&self, bounds: Rectangle) -> Self::Frame {
+        self.inner.new_frame(bounds)
+    }
+
+    fn draw_geometry(&mut self, geometry: Self::Geometry) {
+        self.flush().draw_geometry(geometry);
+    }
+}
+
+impl renderer::Headless for Renderer {
+    async fn new(font: Font, size: Pixels, backend: Option<&str>) -> Option<Self> {
+        NativeRenderer::new(font, size, backend)
+            .await
+            .map(Self::wrap)
+    }
+
+    fn name(&self) -> String {
+        self.inner.name()
+    }
+
+    fn screenshot(&mut self, size: Size<u32>, scale_factor: f32, background: Color) -> Vec<u8> {
+        self.flush().screenshot(size, scale_factor, background)
+    }
+}
+
+type NativeCompositor = <NativeRenderer as compositor::Default>::Compositor;
+
+pub struct Compositor(NativeCompositor);
+
+impl compositor::Default for Renderer {
+    type Compositor = Compositor;
+}
+
+impl graphics::Compositor for Compositor {
+    type Renderer = Renderer;
+    type Surface = <NativeCompositor as graphics::Compositor>::Surface;
+
+    async fn with_backend(
+        settings: graphics::Settings,
+        display: impl compositor::Display + Clone,
+        window: impl compositor::Window + Clone,
+        shell: graphics::Shell,
+        backend: Option<&str>,
+    ) -> Result<Self, graphics::Error> {
+        NativeCompositor::with_backend(settings, display, window, shell, backend)
+            .await
+            .map(Self)
+    }
+
+    fn create_renderer(&self) -> Renderer {
+        Renderer::wrap(self.0.create_renderer())
+    }
+
+    fn create_surface<W: compositor::Window + Clone>(
+        &mut self,
+        window: W,
+        width: u32,
+        height: u32,
+    ) -> Self::Surface {
+        self.0.create_surface(window, width, height)
+    }
+
+    fn configure_surface(&mut self, surface: &mut Self::Surface, width: u32, height: u32) {
+        self.0.configure_surface(surface, width, height);
+    }
+
+    fn information(&self) -> compositor::Information {
+        self.0.information()
+    }
+
+    fn load_font(&mut self, font: Cow<'static, [u8]>) {
+        self.0.load_font(font);
+    }
+
+    fn present(
+        &mut self,
+        renderer: &mut Renderer,
+        surface: &mut Self::Surface,
+        viewport: &graphics::Viewport,
+        background: Color,
+        on_pre_present: impl FnOnce(),
+    ) -> Result<(), compositor::SurfaceError> {
+        self.0.present(
+            renderer.flush(),
+            surface,
+            viewport,
+            background,
+            on_pre_present,
+        )
+    }
+
+    fn screenshot(
+        &mut self,
+        renderer: &mut Renderer,
+        viewport: &graphics::Viewport,
+        background: Color,
+    ) -> Vec<u8> {
+        self.0.screenshot(renderer.flush(), viewport, background)
+    }
+}

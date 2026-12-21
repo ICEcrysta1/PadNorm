@@ -412,6 +412,7 @@ fn dual_pad_shift_and_async_results_do_not_replay_toggle_or_turbo() {
     use GamepadButton::*;
     let mut registry = Registry::default();
     registry.register(serde_saphyr::from_str("id: pad_probe\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Probe}\nbuttons: [{id: action, name: {en: Action}}]").unwrap()).unwrap();
+    registry.enable_registered();
     let registry = Arc::new(registry);
     let plugin = registry.button_targets()[0].clone();
     for (index, system) in [
@@ -622,6 +623,7 @@ fn reload_uses_the_same_registry_and_device_capabilities() {
             "id: reload_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Reload}\nbuttons: [{id: action, name: {en: Action}}]\nsticks: [{id: aim, name: {en: Aim}}]\n",
         ).unwrap())
         .unwrap();
+    registry.enable_registered();
     let plugin = registry.button_targets()[0].clone();
     let stick = registry.stick_targets()[0].clone();
     let capabilities = InputCapabilities::new(
@@ -685,6 +687,7 @@ fn plugins_without_a_session_skip_input_frame_construction() {
         .register(serde_saphyr::from_str("id: skip\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 停用}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: axis, name: {en: 摇杆}}]\ntriggers: [{id: pedal, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
     registry.register(serde_saphyr::from_str("id: colors\nguid: 00000000-0000-4000-8000-000000000099\nname: {en: Colors}\nthemes: [{id: blue, name: {en: Blue}}]").unwrap()).unwrap();
+    registry.enable_registered();
     let guid = registry.manifests()[0].guid.clone();
     let device = padnorm_gamepad::models::DEVICES[0];
     let mut profile = Profile::default();
@@ -757,6 +760,7 @@ fn unavailable_plugin_bindings_leave_other_mappings_and_plugins_running() {
     use crate::plugins::Registry;
     let mut registry = Registry::default();
     registry.register(serde_saphyr::from_str("id: healthy\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 正常插件}\nbuttons: [{id: action, name: {en: 动作}}]\nsticks: [{id: assist, name: {en: 摇杆}}]\ntriggers: [{id: trigger, name: {en: 扳机}}]\n").unwrap()).unwrap();
+    registry.enable_registered();
     let registry = Arc::new(registry);
     let missing: Target = serde_saphyr::from_str(
         "{plugin: {plugin: 00000000-0000-4000-8000-000000000010, id: button}}",
@@ -865,6 +869,7 @@ fn trigger_plugin_preserves_independent_presses_and_remapped_sources() {
     registry
         .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
+    registry.enable_registered();
 
     let left = GamepadButton::LeftTrigger;
     let right = GamepadButton::RightTrigger;
@@ -961,6 +966,7 @@ fn asynchronous_trigger_delta_uses_the_previous_sample_for_quick_trigger() {
     registry
         .register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: fire, name: {en: 扳机}}]\n").unwrap())
         .unwrap();
+    registry.enable_registered();
     let mut profile = Profile::default();
     let trigger = profile.layers[0]
         .edit_axis(crate::mapping::gamepad::Axis::LeftTrigger)
@@ -1083,7 +1089,9 @@ fn registered_contributions_merge_before_native_encoding_for_all_models() {
         "#,
         )
         .unwrap();
-    let registry = Arc::new(Registry::load(&root).unwrap());
+    let mut registry = Registry::load(&root).unwrap();
+    registry.enable_registered();
+    let registry = Arc::new(registry);
     for device in DEVICES {
         let mut profile = Profile::default();
         let source = device.input_buttons[0];
@@ -1231,6 +1239,7 @@ fn plugin_local_values_follow_input_arbitration() {
     registry.register(serde_saphyr::from_str(
         "id: other\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Other}\nsticks: [{id: axis, name: {en: Axis}}]\n",
     ).unwrap()).unwrap();
+    registry.enable_registered();
     let registry = std::sync::Arc::new(registry);
     let action = registry.button_targets()[0].clone();
     let axis = registry.stick_targets()[0].clone();
@@ -1405,6 +1414,7 @@ fn plugin_targets_collect_many_sources_and_preserve_native_input_for_all_models(
                 .unwrap(),
             )
             .unwrap();
+    registry.enable_registered();
     let plugin = registry.button_targets()[0].clone();
     for device in padnorm_gamepad::models::DEVICES {
         let mut profile = Profile::default();
@@ -1457,6 +1467,7 @@ fn plugins_share_raw_touch_regardless_of_active_button_bindings() {
             )
             .unwrap();
     }
+    registry.enable_registered();
     let registry = Arc::new(registry);
     let targets = registry.button_targets();
     let left = Some([0.25, 0.375]);
@@ -1580,6 +1591,7 @@ fn shared_plugin_button_ownership_does_not_limit_raw_contact() {
     registry
         .register(serde_saphyr::from_str("id: shared\nguid: 00000000-0000-4000-8000-00000000000d\nname: {en: Shared}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
         .unwrap();
+    registry.enable_registered();
     let registry = Arc::new(registry);
     let device = padnorm_gamepad::models::DEVICES[0];
     let touch = Some([0.25, 0.5]);
@@ -1879,6 +1891,7 @@ mod shift_tests {
 
         let mut registry = Registry::default();
         registry.register(serde_saphyr::from_str("id: trigger_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 扳机探针}\ntriggers: [{id: captured, name: {en: 系统扳机}}, {id: other, name: {en: 普通扳机}}]\n").unwrap()).unwrap();
+        registry.enable_registered();
         for device in DEVICES {
             for side in 0..2 {
                 let mut profile = profile(false);
@@ -2004,6 +2017,7 @@ mod shift_tests {
         registry
             .register(serde_saphyr::from_str("id: touch_probe\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: Touch}\nbuttons: [{id: action, name: {en: Action}}]").unwrap())
             .unwrap();
+        registry.enable_registered();
         let registry = Arc::new(registry);
         for device in DEVICES.iter().filter(|device| device.touchpads.len() == 1) {
             for (side, pass_through_shift) in [

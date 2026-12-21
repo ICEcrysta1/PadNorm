@@ -8,8 +8,6 @@ macro_rules! catalog {
           {
                 ui_reload,
                 ui_save_apply,
-                ui_defaults,
-                ui_working,
                 ui_saving,
                 ui_unreadable,
                 ui_local,
@@ -24,6 +22,7 @@ macro_rules! catalog {
                 ui_reading,
                 ui_unread,
                 ui_workspace,
+                ui_github_source,
                 mapping_title,
                 other_configuration_title,
                 other_configuration_output_model,
@@ -32,12 +31,9 @@ macro_rules! catalog {
                 other_configuration_default_output,
                 other_configuration_touchpad_split,
                 other_configuration_touchpad_split_hint,
-                other_configuration_adaptive_triggers,
                 plugin_title,
                 settings_title,
-                plugin_breadcrumb,
-                settings_breadcrumb,
-                settings_global_configuration,
+                settings_search,
                 device_thread_stopped,
                 device_gamepad,
                 device_standard_gamepad,
@@ -67,29 +63,20 @@ macro_rules! catalog {
                 profile_actions_hint,
                 profile_default,
                 mapping_loading,
-                mapping_layer,
                 mapping_no_plugin,
+                ui_all,
+                ui_no_results,
                 ui_stick,
                 mapping_reset_stick,
                 ui_trigger,
                 mapping_reset_trigger,
-                ui_button,
                 mapping_reset_button,
                 mapping_reset_region,
-                ui_keyboard,
                 ui_mouse,
                 ui_system,
-                ui_plugin,
-                mapping_properties,
                 mapping_press_mapping,
-                mapping_region_dirty,
-                mapping_property_dirty,
-                mapping_apply_hint,
-                mapping_settings_saved,
-                mapping_edit_apply_hint,
                 mapping_touch,
                 mapping_press,
-                mapping_unmapped,
                 mapping_mapped,
                 mapping_behavior,
                 mapping_turbo,
@@ -109,7 +96,6 @@ macro_rules! catalog {
                 mapping_curve_strength,
                 mapping_curve_point_count,
                 mapping_custom_digital_preview,
-                mapping_curve_output,
                 mapping_output_mode,
                 mapping_response_curve,
                 mapping_stick_advanced,
@@ -119,7 +105,6 @@ macro_rules! catalog {
                 mapping_circular_hint,
                 mapping_trigger_preview_hint,
                 mapping_trigger_advanced,
-                mapping_default_actuation,
                 mapping_quick_trigger,
                 mapping_quick_trigger_hint,
                 mapping_curve_linear,
@@ -191,27 +176,21 @@ macro_rules! catalog {
                 gamepad_button_gr,
                 gamepad_left_fn,
                 gamepad_right_fn,
-                plugin_filter_all,
                 plugin_filter_enabled,
                 plugin_filter_disabled,
-                plugin_filter_updates,
+                plugin_filter_downloadable,
                 plugin_sort_name,
                 plugin_sort_time,
                 plugin_sort_recent,
                 plugin_search,
-                plugin_no_matches,
-                plugin_install_file,
                 plugin_local_library,
                 plugin_local_empty,
-                plugin_enabled_empty,
-                plugin_disabled_empty,
                 plugin_load_failed,
                 plugin_runtime_failed,
                 plugin_configuration,
                 plugin_config_connect_hint,
                 plugin_config_no_button,
                 plugin_config_unsupported_button,
-                plugin_details,
                 plugin_select_hint,
                 plugin_integration,
                 plugin_license,
@@ -228,13 +207,9 @@ macro_rules! catalog {
                 plugin_running,
                 plugin_starting,
                 plugin_waiting_gamepad,
-                plugin_config_save,
                 plugin_uninstall,
-                plugin_uninstall_hint,
-                plugin_check_updates,
                 plugin_online_library,
-                plugin_checking,
-                plugin_unchecked,
+                plugin_refreshing,
                 plugin_online_empty,
                 plugin_install,
                 plugin_fetch_failed,
@@ -255,9 +230,7 @@ macro_rules! catalog {
                 settings_follow_theme,
                 settings_interface_font_hint,
                 settings_status_reloading,
-                settings_status_dirty,
                 settings_status_loading_sources,
-                settings_status_synced,
                 settings_online_repositories,
                 settings_add_repository,
                 settings_repository_address_hint,
@@ -337,8 +310,6 @@ macro_rules! catalog {
                 err_plugin_missing_manifest,
                 err_plugin_no_config,
                 err_plugin_config_changed,
-                err_plugin_manifest_filter,
-                err_plugin_manifest_title,
                 err_plugin_source_conflict,
                 err_plugin_update_directory,
                 err_plugin_stop_interrupted,
@@ -427,21 +398,17 @@ macro_rules! catalog {
                 ui_minutes_ago(minutes: Display) => (minutes);
                 ui_hours_ago(hours: Display) => (hours);
                 ui_days_ago(days: Display) => (days);
-                mapping_breadcrumb(device: Display, profile: Display) => (device, profile);
                 err_device_sdl_load(path: Display, error: Display) => (path, error = error);
-                profile_import_dialog_error(error: Display) => (error = error);
+                import_dialog_error(error: Display) => (error = error);
                 profile_export_dialog_error(error: Display) => (error = error);
                 profile_copy_name(name: Display) => (name = name);
                 err_mapping_rename_rollback(error: Display, rollback: Display) => (error = error, rollback = rollback);
                 mapping_curve_point(number: Display, axis: Display) => (number, axis);
                 err_mapping_curve_strength(minimum: Display, maximum: Display) => (minimum, maximum);
                 err_mapping_curve_points(minimum: Display, maximum: Display) => (minimum, maximum);
-                mapping_native_actuation_hint(threshold: Display, maximum: Display) => (threshold, maximum);
+                plugin_sort_label(label: Display) => (label = label);
                 err_plugin_slider_pair(field: Display) => (field);
-                plugin_enabled_count(count: Display) => (count = count);
                 plugin_update_version(version: Display) => (version);
-                plugin_last_check(age: Display) => (age = age);
-                plugin_online_counts(enabled_count: Display, updates: Display) => (enabled_count = enabled_count, updates = updates);
                 plugin_previous_count(count: Display) => (count);
                 plugin_count(count: Display) => (count);
                 plugin_index_updated(age: Display) => (age);
@@ -463,6 +430,7 @@ macro_rules! catalog {
                 err_plugin_operation_lock(error: Display) => (error = error);
                 err_device_neutral_frame(error: Display) => (error = error);
                 err_mapping_unknown_target(field: Display, expected: Display) => (field = field, expected = expected);
+                mapping_layer(index: Display) => (index = index);
                 err_mapping_duplicate_axis_plugin(index: Display, axis: Display) => (index = index, axis = axis);
                 err_mapping_self_shift(index: Display, system: Display) => (index = index, system = system);
                 err_mapping_missing_button(button: Debug) => (button = button);
@@ -480,7 +448,6 @@ macro_rules! catalog {
                 err_plugin_invalid_guid(guid: Debug) => (guid = guid);
                 err_plugin_invalid_id(id: Debug) => (id = id);
                 err_plugin_save_usage(error: Display) => (error = error);
-                err_plugin_open_file(error: Display) => (error = error);
                 err_plugin_regular_file(file: Display) => (file = file);
                 err_theme_unavailable(id: Display) => (id);
                 err_theme_duplicate(plugin: Display, theme: Display) => (plugin, theme);
@@ -511,7 +478,6 @@ macro_rules! catalog {
                 err_ui_save_layout(error: Display) => (error = error);
                 err_theme_color(field: Display) => (field);
                 err_ui_svg_outline(id: Display) => (id = id);
-                err_ui_native_frame(error: Display) => (error = error);
                 err_isolation_persistence(error: Display) => (error = error);
                 message_context(context: Display, message: Display) => (context = context, message = message);
           }

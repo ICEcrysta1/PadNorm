@@ -158,13 +158,8 @@
 
 --- 主题圆角，单位为逻辑像素。各项可省略，沿用宿主默认值。
 ---@class PadNorm.ThemeRadii
----@field control? number
----@field card? number
----@field panel? number
----@field segment_option? number
----@field select_option? number
----@field toggle? number
----@field track? number
+---@field control? number 控件和面板外框，默认 12。
+---@field segment? number 分段控件内的选项，默认 16。
 
 ---@alias PadNorm.Easing "linear" | "ease_in_out" | "ease_out_cubic"
 
@@ -172,8 +167,8 @@
 ---@class PadNorm.ThemeMotion
 ---@field theme_duration_ms? integer 切换主题时的全窗扩散。
 ---@field theme_easing? PadNorm.Easing
----@field selection_duration_ms? integer 分段按钮和导航选中项滑动。
----@field selection_easing? PadNorm.Easing
+---@field collapse_duration_ms? integer 分组箭头旋转与内容展开、收起共用同一进度，0 时立即切换。
+---@field collapse_easing? PadNorm.Easing
 ---@field toggle_duration_ms? integer 开关切换。
 ---@field toggle_easing? PadNorm.Easing
 ---@field popup_duration_ms? integer 操作菜单和下拉列表展开与收起。
@@ -189,12 +184,10 @@
 ---@field panel? integer
 ---@field outline? integer
 ---@field drag_handle? integer
----@field text? integer
----@field text_tertiary? integer
----@field text_primary? integer
+---@field secondary? integer 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
+---@field text_primary? integer 正文、输入内容、按钮文字和悬停的小按钮图标。
 ---@field text_bright? integer
----@field control? integer
----@field control_hover? integer
+---@field control? integer 控件背景、选中导航与分段选项、小按钮悬停背景和关闭的开关轨道。
 ---@field control_outline? integer
 ---@field mapping_line? integer
 ---@field mapping_icon_foreground? integer
@@ -206,7 +199,6 @@
 ---@field accent_background? integer
 ---@field accent_emphasis? integer
 ---@field active_thumb? integer 开关开启且可操作时的滑块颜色。
----@field navigation_background? integer
 ---@field blue? integer
 ---@field blue_text? integer
 ---@field curve? integer

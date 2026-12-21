@@ -265,6 +265,24 @@ impl Profile {
         self.output.unwrap_or(device.default_output)
     }
 
+    /// 纯数字输出也按处理后的行程判定按下，保留映射和插件可用的连续行程。
+    #[cfg(any(padnorm_desktop, test))]
+    pub(crate) fn for_output(&self, output: OutputKind) -> Self {
+        let mut profile = self.clone();
+        if !output.has_analog_triggers() {
+            for layer in &mut profile.layers {
+                for axis in layer.axes.values_mut() {
+                    if let AxisConfig::Trigger(trigger) = axis {
+                        trigger
+                            .actuation
+                            .get_or_insert(TriggerConfig::DEFAULT_ACTUATION);
+                    }
+                }
+            }
+        }
+        profile
+    }
+
     /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
     /// 配置捡回到默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
     pub(crate) fn repair(content: &str) -> io::Result<Self> {

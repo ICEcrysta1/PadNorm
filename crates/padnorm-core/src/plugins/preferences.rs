@@ -16,7 +16,7 @@ use super::manifest::validate_guid;
 
 pub(super) type Preferences = BTreeMap<String, Preference>;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Preference {
     pub enabled: bool,
@@ -25,21 +25,11 @@ pub(crate) struct Preference {
     pub(super) config: ConfigValues,
 }
 
-impl Default for Preference {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            last_used: 0,
-            config: BTreeMap::new(),
-        }
-    }
-}
-
 pub(super) fn preferences_path() -> io::Result<PathBuf> {
     Ok(crate::files::directory()?.join("plugins.yaml"))
 }
 
-pub(super) fn read_preferences(path: &Path, registry: &Registry) -> io::Result<Preferences> {
+pub(super) fn read_preferences(path: &Path) -> io::Result<Preferences> {
     use fs_kit::read_if_present;
     use fs_kit::repair_file;
 
@@ -49,22 +39,7 @@ pub(super) fn read_preferences(path: &Path, registry: &Registry) -> io::Result<P
     if let Some(preferences) = decode_preferences(&text) {
         return Ok(preferences);
     }
-    // 已有文件完全不可解析时，不能把所有插件当成没有偏好记录的手动安装。
-    let salvaged = repair_preferences(&text).unwrap_or_else(|_| {
-        registry
-            .manifests()
-            .iter()
-            .map(|manifest| {
-                (
-                    manifest.guid.clone(),
-                    Preference {
-                        enabled: false,
-                        ..Default::default()
-                    },
-                )
-            })
-            .collect()
-    });
+    let salvaged = repair_preferences(&text).unwrap_or_default();
     let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
     let current = repair_file(path, Some(&text), &yaml)?;
     parse_preferences(&current)
@@ -105,11 +80,14 @@ fn repair_preferences(content: &str) -> io::Result<Preferences> {
             continue;
         }
         // 条目或启停字段损坏时保持停用。同一 GUID 大小写冲突时，停用优先。
-        let preference = preferences.entry(guid.to_ascii_lowercase()).or_default();
-        preference.enabled &= value.is_object()
-            && value
-                .get("enabled")
-                .is_none_or(|enabled| enabled.as_bool() == Some(true));
+        let enabled = value.get("enabled").and_then(Value::as_bool) == Some(true);
+        let preference = preferences
+            .entry(guid.to_ascii_lowercase())
+            .and_modify(|previous| previous.enabled &= enabled)
+            .or_insert(Preference {
+                enabled,
+                ..Default::default()
+            });
         if let Some(last_used) = value.get("last_used").and_then(Value::as_u64) {
             preference.last_used = last_used;
         }
@@ -121,7 +99,7 @@ fn repair_preferences(content: &str) -> io::Result<Preferences> {
 }
 
 pub(super) fn with_preferences(mut registry: Registry) -> io::Result<Registry> {
-    registry.preferences = read_preferences(&preferences_path()?, &registry)?;
+    registry.preferences = read_preferences(&preferences_path()?)?;
     Ok(registry)
 }
 

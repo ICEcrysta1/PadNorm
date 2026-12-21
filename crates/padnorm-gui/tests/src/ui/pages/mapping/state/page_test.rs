@@ -9,6 +9,55 @@ use super::*;
 use crate::ui::test_helpers::capture_output;
 use crate::ui::test_helpers::default_snapshot;
 
+#[test]
+fn undo_groups_drags_and_tracks_changes_across_layers_and_output() {
+    use padnorm_core::mapping::StickConfig;
+    use padnorm_core::mapping::gamepad::models;
+    use padnorm_core::mapping::gamepad::models::OutputKind;
+
+    let directory = std::env::temp_dir().join(format!("padnorm-history-{}", std::process::id()));
+    let snapshot = default_snapshot(&directory, &models::DUALSENSE);
+    let registry = Registry::default();
+    let mut page = Page::new(&snapshot, Output::new(|_| {}));
+    let send = |page: &mut Page, message| drop(page.update(message, &snapshot, &registry));
+    send(&mut page, Message::Select(Selection::LeftStick));
+    for value in [12.0, 14.0, 17.0] {
+        send(
+            &mut page,
+            Message::StickNumber(StickConfig::INNER_DEADZONE, value),
+        );
+    }
+    let first = page.draft.clone();
+    assert_ne!(first, snapshot.profile);
+    page.history.end_edit();
+    send(
+        &mut page,
+        Message::StickNumber(StickConfig::INNER_DEADZONE, 22.0),
+    );
+    send(&mut page, Message::Undo);
+    assert_eq!(page.draft, first);
+    send(&mut page, Message::Layer(1));
+    send(&mut page, Message::Undo);
+    assert_eq!(page.layer, 1);
+    assert_eq!(page.draft, snapshot.profile);
+    assert!(!page.dirty());
+    assert!(!page.history.can_undo());
+    send(&mut page, Message::Redo);
+    assert_eq!(page.draft, first);
+    assert!(page.dirty());
+    assert!(page.layer_changes().is_empty());
+    send(&mut page, Message::OutputModel(Some(OutputKind::Xbox360)));
+    assert!(!page.history.can_redo());
+    send(&mut page, Message::Undo);
+    assert_eq!(page.draft, first);
+    send(&mut page, Message::Layer(0));
+    assert!(page.layer_changes().contains(&Selection::LeftStick));
+    send(&mut page, Message::Discard);
+    assert!(!page.history.can_redo() && !page.history.can_undo());
+    assert!(!page.dirty());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 冲突回归：草稿脏时外部修改不得覆盖草稿且必须报冲突；未脏则同步草稿。
 #[test]
 fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
@@ -211,10 +260,10 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     let standard = &padnorm_core::mapping::gamepad::models::STANDARD_GAMEPAD;
     let generic = default_snapshot(&directory, standard);
     let mut generic_page = Page::new(&generic, Output::new(|_| {}));
-    generic_page.set_capabilities(Some(device.input_capabilities()));
+    generic_page.set_capabilities(device.input_capabilities());
     drop(generic_page.update(bind(paddle, south), &generic, &registry));
     assert!(!generic_page.dirty());
-    generic_page.set_capabilities(Some(standard.input_capabilities()));
+    generic_page.set_capabilities(standard.input_capabilities());
     drop(generic_page.update(bind(paddle, south), &generic, &registry));
     let saved = generic.save(&directory, &generic_page.draft).unwrap();
     assert_eq!(
@@ -225,7 +274,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     // SDL 实报的布局外按键允许作为来源，不会扩大当前输出协议的目标集合。
     let extra = GamepadButton::Misc6;
     let mut live = Page::new(&saved, Output::new(|_| {}));
-    live.set_capabilities(Some(InputCapabilities::new([south, extra], [], &[])));
+    live.set_capabilities(InputCapabilities::new([south, extra], [], &[]));
     drop(live.update(Message::Select(Selection::Button(extra)), &saved, &registry));
     assert_eq!(live.selected, Selection::Button(extra));
     drop(live.update(bind(south, extra), &saved, &registry));
@@ -238,11 +287,11 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         reloaded.profile.layers[0].binding(extra).unwrap().target,
         south.into()
     );
-    live.set_capabilities(Some(standard.input_capabilities()));
+    live.set_capabilities(standard.input_capabilities());
     assert_ne!(live.selected, Selection::Button(extra));
     drop(live.update(bind(extra, GamepadButton::East), &edited, &registry));
     assert_eq!(live.draft, reloaded.profile);
-    live.set_capabilities(Some(InputCapabilities::new([extra], [], &[])));
+    live.set_capabilities(InputCapabilities::new([extra], [], &[]));
     drop(live.update(Message::ResetSelected, &edited, &registry));
     assert_eq!(live.draft, saved.profile);
     assert_eq!(
@@ -251,11 +300,11 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     );
     // 通用布局没有触摸板，SDL 上报触点后可以选整板和分区。
     let click = GamepadButton::Touchpad;
-    live.set_capabilities(Some(InputCapabilities::new(
+    live.set_capabilities(InputCapabilities::new(
         [south, click],
         [],
         PLAYSTATION_TOUCHPADS,
-    )));
+    ));
     let whole = Selection::Touchpad(TouchpadId::First.region(TouchpadSide::Whole));
     drop(live.update(Message::Select(whole), &saved, &registry));
     assert_eq!(live.selected, whole);
@@ -265,6 +314,10 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         &registry,
     ));
     let left = TouchpadId::First.region(TouchpadSide::Left);
+    assert_eq!(live.selected, Selection::Touchpad(left));
+    drop(live.update(Message::Undo, &saved, &registry));
+    assert_eq!(live.selected, whole);
+    drop(live.update(Message::Redo, &saved, &registry));
     assert_eq!(live.selected, Selection::Touchpad(left));
     for action in TouchpadAction::ALL {
         drop(live.update(
@@ -279,14 +332,14 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         );
     }
     // 仅支持触点时，重置区域仍保留当前不可用的按压映射。
-    live.set_capabilities(Some(InputCapabilities::new(
+    live.set_capabilities(InputCapabilities::new(
         [south],
         [],
         &[padnorm_core::mapping::gamepad::models::TouchpadCapability {
             fingers: 2,
             press: None,
         }],
-    )));
+    ));
     drop(live.update(Message::ResetSelected, &saved, &registry));
     assert!(
         live.draft.layers[0]
@@ -298,7 +351,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
             .binding(PressSource::Touchpad(left, TouchpadAction::Press))
             .is_some()
     );
-    live.set_capabilities(Some(standard.input_capabilities()));
+    live.set_capabilities(standard.input_capabilities());
     drop(live.update(
         Message::TouchpadSplit(TouchpadId::First, false),
         &saved,
@@ -311,14 +364,14 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         &padnorm_core::mapping::gamepad::models::DUALSENSE,
     );
     let mut click_only = Page::new(&touchpad, Output::new(|_| {}));
-    click_only.set_capabilities(Some(InputCapabilities::new([click], [], &[])));
+    click_only.set_capabilities(InputCapabilities::new([click], [], &[]));
     assert_eq!(click_only.selected, Selection::Button(click));
     drop(click_only.update(bind(click, south), &touchpad, &registry));
     assert_eq!(
         click_only.draft.layers[0].binding(click).unwrap().target,
         south.into()
     );
-    click_only.set_capabilities(Some(touchpad.device.input_capabilities()));
+    click_only.set_capabilities(touchpad.device.input_capabilities());
     assert_ne!(click_only.selected, Selection::Button(click));
     for kind in OutputKind::ALL {
         let mut page = Page::new(&touchpad, Output::new(|_| {}));

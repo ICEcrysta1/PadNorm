@@ -3,46 +3,52 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::repository;
 use padnorm_message::Text;
 use padnorm_plugin_api::ConfigControl;
-use padnorm_plugin_api::ConfigForm;
 
-use super::super::images::LocalIcons;
+use super::images::LocalIcons;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum Filter {
     All,
+    Downloadable,
     Enabled,
     Disabled,
-    Updates,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) enum SortOrder {
     Name,
-    Time,
     #[default]
+    Time,
     Recent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Selection {
+    Directory(PathBuf),
+    Online { source: String, guid: String },
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::ui) enum Message {
-    Select(PathBuf),
+    Select(Selection),
     Filter(Filter),
     Sort(SortOrder),
-    Toggle(String, bool),
-    Install,
+    SetEnabled(String, bool),
+    InstallLocal,
+    InstallOnline(Box<repository::Plugin>),
     Uninstall(PathBuf),
     Search(String),
-    LocalSearch(String),
-    OnlineFilter(Filter),
-    OnlineSort(SortOrder),
-    SelectOnline(String, String),
-    Download(Box<repository::Plugin>),
+    ToggleGroup(PluginSource),
     Finished,
     LocalIcons(Arc<Registry>, Result<Box<LocalIcons>, Text>),
     Configure(PathBuf, usize, ConfigControl),
-    SaveConfiguration(PathBuf, ConfigForm, ConfigForm),
+    Undo,
+    Redo,
+    DiscardChanges,
+    Save,
 }

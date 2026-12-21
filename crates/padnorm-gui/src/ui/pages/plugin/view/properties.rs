@@ -1,4 +1,4 @@
-//! 插件属性栏、配置表单与集成信息。
+//! 根据选中项展示已安装插件配置或在线预览，共用集成信息和能力声明。
 
 use iced_controls::Element;
 use iced_controls::button;
@@ -16,34 +16,21 @@ use padnorm_core::plugins::PluginEntry;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::repository;
-use padnorm_i18n::display::plugin_id;
 use padnorm_i18n::message;
 use padnorm_plugin_api::ControlKind;
 
 use super::super::Message;
 use super::super::Page;
-use super::super::configuration;
+use super::super::state::Selection;
 use crate::assets::action;
 use crate::assets::status;
-use crate::ui::display::localized_text;
-use crate::ui::display::plugin_name;
-use crate::ui::pages::main::panel_header;
-use crate::ui::theme::Palette;
-
-pub(super) fn details_header<'a>(
-    palette: Palette,
-    summary: impl Into<Element<'a, Message>>,
-) -> control_layout::Column<'a, Message> {
-    let heading = row![
-        control_text::label(palette, message::plugin_details())
-            .color(palette.text_bright)
-            .width(Fill),
-        operation_icon(status::INFO, 15, palette.text),
-    ]
-    .spacing(8)
-    .align_y(control_layout::Center);
-    panel_header(heading, summary)
-}
+use crate::ui::app::theme::ICON_SIZE;
+use crate::ui::app::theme::Palette;
+use crate::ui::app::theme::SECTION_SPACING;
+use crate::ui::workspace::PROPERTY_INDENT;
+use crate::ui::workspace::action_button;
+use crate::ui::workspace::localized_text;
+use crate::ui::workspace::plugin_form;
 
 impl Page {
     fn configuration_view<'a>(
@@ -57,9 +44,9 @@ impl Page {
             return None;
         }
         let configuration = self.configurations.get(&entry.directory).unwrap_or(&saved);
-        Some(configuration::view(
+        Some(plugin_form(
             palette,
-            Some(message::plugin_configuration()),
+            None,
             &configuration.fields,
             manifest.default_language.as_deref(),
             self.device,
@@ -67,12 +54,12 @@ impl Page {
         ))
     }
 
-    pub(in crate::ui) fn properties<'a>(
+    pub(super) fn properties<'a>(
         &'a self,
         palette: Palette,
         catalog: &'a repository::Catalog,
     ) -> Element<'a, Message> {
-        let online = self.online_selected.as_ref().and_then(|(source, guid)| {
+        let online = if let Some(Selection::Online { source, guid }) = &self.selected {
             catalog
                 .indexes
                 .iter()
@@ -84,49 +71,32 @@ impl Page {
                         .find(|plugin| &plugin.release().guid == guid)
                         .map(|plugin| (&index.source, plugin))
                 })
-        });
-        if let Some((source, plugin)) = online
-            && self.installed(&plugin.release().guid).is_none()
-        {
-            return self.online_properties(palette, source, plugin);
-        }
-        let Some(entry) = (if let Some((_, guid)) = &self.online_selected {
-            self.installed(guid)
         } else {
-            self.registry()
-                .entries()
-                .iter()
-                .find(|entry| self.selected.as_ref() == Some(&entry.directory))
-        }) else {
+            None
+        };
+        let Some(entry) = self.selected_entry() else {
+            if let Some((source, plugin)) = online {
+                return self.online_properties(palette, source, plugin);
+            }
             return control_layout::property_panel(
                 palette,
-                details_header(
-                    palette,
-                    control_text::caption(palette, message::plugin_select_hint()),
-                ),
-                space(),
+                None,
+                control_text::caption(palette, message::plugin_select_hint()),
                 space(),
             );
         };
         let manifest = entry.manifest.as_deref();
         let registered = manifest.filter(|_| entry.is_registered());
-        let summary = control_layout::selection_summary(
-            palette,
-            self.logo(palette, entry, 42),
-            plugin_name(entry, padnorm_i18n::language()).into_owned(),
-            Some(plugin_id(
-                manifest.map_or(message::ui_unreadable(), |item| item.id.as_str()),
-            )),
-        );
         let online_metadata = online.or_else(|| {
             if entry.source != PluginSource::Online {
                 return None;
             }
+            let guid = &registered?.guid;
             catalog.indexes.iter().find_map(|index| {
                 index
                     .plugins
                     .iter()
-                    .find(|plugin| registered.is_some_and(|item| item.guid == plugin.release().guid))
+                    .find(|plugin| &plugin.release().guid == guid)
                     .map(|plugin| (&index.source, plugin))
             })
         });
@@ -150,11 +120,7 @@ impl Page {
             ],
         );
         let capabilities = capabilities(palette, manifest);
-        let mut state = column![
-            control_text::label(palette, message::plugin_integration_status()).color(palette.text)
-        ]
-        .spacing(10)
-        .width(Fill);
+        let mut state = column![].spacing(SECTION_SPACING).width(Fill);
         if let Some(manifest) = registered {
             let available = PluginCapabilities::of(manifest);
             let mut hints = Vec::new();
@@ -168,18 +134,26 @@ impl Page {
             for text in hints {
                 state = state.push(
                     row![
-                        operation_icon(status::CIRCLE_CHECK, 13, palette.success_outline),
-                        control_text::caption(palette, text)
+                        operation_icon(status::CIRCLE_CHECK, ICON_SIZE, palette.success_outline),
+                        control_text::label(palette, text).color(palette.success_text)
                     ]
-                    .spacing(7)
+                    .spacing(8)
                     .align_y(iced_controls::layout::Center),
                 );
             }
             let status = match self.registry().plugin_phase(entry, &self.phases) {
-                Some(PluginPhase::Disabled) => Some((message::plugin_disabled(), palette.text)),
-                Some(PluginPhase::WaitingForGamepad) => Some((message::plugin_waiting_gamepad(), palette.text)),
-                Some(PluginPhase::Running) => Some((message::plugin_running(), palette.success_outline)),
-                Some(PluginPhase::Starting) => Some((message::plugin_starting(), palette.text)),
+                Some(PluginPhase::Disabled) => {
+                    Some((message::plugin_disabled(), palette.secondary))
+                }
+                Some(PluginPhase::WaitingForGamepad) => {
+                    Some((message::plugin_waiting_gamepad(), palette.secondary))
+                }
+                Some(PluginPhase::Running) => {
+                    Some((message::plugin_running(), palette.success_text))
+                }
+                Some(PluginPhase::Starting) => {
+                    Some((message::plugin_starting(), palette.secondary))
+                }
                 // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                 Some(PluginPhase::Failed) | None => None,
             };
@@ -187,7 +161,7 @@ impl Page {
                 state = state.push(control_text::caption(palette, text).color(color));
             }
         }
-        // 插件诊断属右侧栏详情信息，内联分级渲染，不走 messages 弹窗。
+        // 插件诊断在当前属性中分级展示。
         let id = manifest.map(|item| item.guid.as_str());
         let mut diagnostics: Vec<_> = entry
             .diagnostics
@@ -210,12 +184,12 @@ impl Page {
                     .color(palette.warning_text)
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(status::CIRCLE_X, 13, palette.danger),
+                    operation_icon(status::CIRCLE_X, ICON_SIZE, palette.danger),
                     control_text::caption(palette, text)
                         .color(palette.danger_text)
                         .width(Fill),
                 ]
-                .spacing(7)
+                .spacing(8)
                 .align_y(iced_controls::layout::Center)
                 .into(),
             };
@@ -223,121 +197,146 @@ impl Page {
         }
         let mut content = column![
             integration,
-            control_layout::divider(palette),
             capabilities,
-            control_layout::divider(palette),
-            state
+            section(palette, message::plugin_integration_status(), state)
         ]
-        .spacing(14)
+        .spacing(SECTION_SPACING)
         .width(Fill);
         if registered.is_some()
             && let Some(configuration) = self.configuration_view(palette, entry)
         {
-            content = content
-                .push(control_layout::divider(palette))
-                .push(configuration);
+            content = content.push(section(
+                palette,
+                message::plugin_configuration(),
+                configuration,
+            ));
         }
-        let pending = registered.and_then(|manifest| {
-            let configuration = self.configurations.get(&entry.directory)?;
-            let saved = self.registry().global_config(&manifest.guid);
-            (&saved != configuration).then_some((saved, configuration))
-        });
-        let (label, icon, tone, foreground, action) = if let Some((saved, configuration)) = pending
-        {
-            (
-                message::plugin_config_save(),
-                action::CHECK,
-                button::Tone::SuccessOutline,
-                palette.success_text,
-                Message::SaveConfiguration(entry.directory.clone(), saved, configuration.clone()),
-            )
-        } else {
-            (
-                message::plugin_uninstall(),
-                action::TRASH,
-                button::Tone::WarningOutline,
-                palette.warning_text,
-                Message::Uninstall(entry.directory.clone()),
-            )
-        };
-        let action = button::view(
+        let uninstall = action_button(
             palette,
-            container(
-                row![
-                    operation_icon(icon, 14, foreground),
-                    control_text::label(palette, label).color(foreground),
-                ]
-                .spacing(8)
-                .align_y(iced_controls::layout::Center),
-            )
-            .center_x(Fill),
-            tone,
+            action::TRASH,
+            message::plugin_uninstall(),
+            button::Tone::WarningOutline,
+            Fill,
         )
-        .width(Fill)
-        .height(40)
-        .padding([10, 0])
-        .on_press(action);
-        let mut footer = column![
-            control_text::caption(palette, message::plugin_uninstall_hint()).width(Fill),
-            action
-        ]
-        .spacing(16)
-        .width(Fill);
-        if let Some((_, plugin)) = online
+        .on_press(Message::Uninstall(entry.directory.clone()));
+        let mut footer = column![uninstall].spacing(8).width(Fill);
+        if let Some((source, plugin)) = online_metadata
+            && source.enabled
             && Self::has_update(plugin, Some(entry))
         {
             footer = footer.push(
                 button::view(
                     palette,
-                    container(control_text::label(
-                        palette,
-                        message::plugin_update_version(&plugin.release().version),
-                    ))
+                    container(
+                        control_text::label(
+                            palette,
+                            message::plugin_update_version(&plugin.release().version),
+                        )
+                        .color(palette.success_foreground),
+                    )
                     .center_x(Fill),
                     button::Tone::Success,
                 )
                 .width(Fill)
-                .height(40)
-                .on_press_with(move || Message::Download(Box::new(plugin.clone()))),
+                .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone()))),
             );
         }
         let locked = self.operation.running();
         control_layout::property_panel(
             palette,
-            details_header(palette, summary),
+            None,
             iced_controls::interaction::lock_input(locked, content),
             iced_controls::interaction::lock_input(locked, footer),
         )
     }
+
+    fn online_properties<'a>(
+        &'a self,
+        palette: Palette,
+        source: &'a repository::Source,
+        plugin: &'a repository::Plugin,
+    ) -> Element<'a, Message> {
+        let content = column![
+            integration(
+                palette,
+                online_source_name(source),
+                &plugin.release().guid,
+                [&plugin.listing().author, ""],
+                [
+                    &plugin.listing().license,
+                    plugin.manifest().map_or("", |item| item.license.as_str()),
+                ],
+            ),
+            if plugin.is_preview_pending() {
+                section(
+                    palette,
+                    message::plugin_capabilities(),
+                    control_text::caption(palette, message::ui_reading()),
+                )
+            } else {
+                capabilities(palette, plugin.manifest())
+            },
+        ]
+        .spacing(SECTION_SPACING)
+        .width(Fill);
+        // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
+        let footer = action_button(
+            palette,
+            action::DOWNLOAD,
+            message::plugin_install(),
+            button::Tone::Success,
+            Fill,
+        )
+        .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())));
+        control_layout::property_panel(
+            palette,
+            None,
+            content,
+            iced_controls::interaction::lock_input(self.operation.running(), footer),
+        )
+    }
 }
 
-pub(super) fn capabilities(
+fn section<'a>(
+    palette: Palette,
+    title: &'a str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    column![
+        control_text::label(palette, title),
+        container(content).padding(PROPERTY_INDENT).width(Fill)
+    ]
+    .width(Fill)
+    .spacing(SECTION_SPACING)
+    .into()
+}
+
+fn capabilities(
     palette: Palette,
     manifest: Option<&padnorm_plugin_api::Manifest>,
 ) -> Element<'_, Message> {
-    let mut capabilities =
-        column![control_text::label(palette, message::plugin_capabilities()).color(palette.text)]
-            .spacing(10)
-            .width(Fill);
+    let mut capabilities = column![].spacing(12).width(Fill);
     if let Some(manifest) = manifest {
+        let capability = |kind, name| {
+            detail_row(
+                control_text::label(palette, kind).color(palette.text_bright),
+                control_text::label(
+                    palette,
+                    localized_text(name, manifest.default_language.as_deref()),
+                ),
+            )
+        };
         for (kind, item) in manifest.controls() {
             let name = match kind {
                 ControlKind::Button => message::plugin_buttons(),
                 ControlKind::Stick => message::ui_stick(),
                 ControlKind::Trigger => message::ui_trigger(),
             };
-            capabilities = capabilities.push(detail_row(
-                palette,
-                name,
-                localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
-            ));
+            capabilities = capabilities.push(capability(name, &item.name));
         }
         for item in &manifest.themes {
-            capabilities = capabilities.push(detail_row(
-                palette,
-                message::settings_interface_theme(),
-                localized_text(&item.name, manifest.default_language.as_deref()).to_owned(),
-            ));
+            capabilities =
+                capabilities.push(capability(message::settings_interface_theme(), &item.name));
         }
         if PluginCapabilities::of(manifest).is_empty() {
             capabilities = capabilities.push(control_text::caption(
@@ -351,10 +350,10 @@ pub(super) fn capabilities(
             message::plugin_unreadable_capabilities(),
         ));
     }
-    capabilities.into()
+    section(palette, message::plugin_capabilities(), capabilities)
 }
 
-pub(super) fn online_source_name(source: &repository::Source) -> &'static str {
+fn online_source_name(source: &repository::Source) -> &'static str {
     if source.is_official() {
         message::ui_official()
     } else {
@@ -362,7 +361,7 @@ pub(super) fn online_source_name(source: &repository::Source) -> &'static str {
     }
 }
 
-pub(super) fn integration(
+fn integration(
     palette: Palette,
     source: &str,
     guid: &str,
@@ -377,32 +376,35 @@ pub(super) fn integration(
         .into_iter()
         .find(|license| !license.trim().is_empty())
         .unwrap_or(message::plugin_license_reserved());
-    column![
-        control_text::label(palette, message::plugin_integration()).color(palette.text),
-        detail_row(palette, message::ui_source(), source.to_owned()),
-        detail_row(palette, message::ui_author(), author.to_owned()),
-        detail_row(palette, message::plugin_license(), license.to_owned()),
-        guid_row(palette, guid),
-    ]
-    .spacing(10)
-    .width(Fill)
-    .into()
-}
-
-fn guid_row(palette: Palette, guid: &str) -> Element<'static, Message> {
     // 在第三个连字符后固定分行，避免不同字符宽度和断词规则改变 GUID 分组。
-    let value = guid.match_indices('-').nth(2).map_or_else(
+    let guid = guid.match_indices('-').nth(2).map_or_else(
         || guid.to_owned(),
         |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
     );
-    detail_row(palette, "GUID", value)
+    let metadata = |name, value: String| {
+        detail_row(
+            control_text::caption(palette, name).color(palette.text_bright),
+            control_text::caption(palette, value).color(palette.text_primary),
+        )
+    };
+    let details = column![
+        metadata(message::ui_source(), source.to_owned()),
+        metadata(message::ui_author(), author.to_owned()),
+        metadata(message::plugin_license(), license.to_owned()),
+        metadata("GUID", guid),
+    ]
+    .spacing(12)
+    .width(Fill);
+    section(palette, message::plugin_integration(), details)
 }
 
-fn detail_row<'a>(palette: Palette, name: &'a str, value: String) -> Element<'a, Message> {
+fn detail_row<'a>(
+    name: control_text::Text<'a>,
+    value: control_text::Text<'a>,
+) -> Element<'a, Message> {
     row![
-        control_text::caption(palette, name),
-        control_text::caption(palette, value)
-            .color(palette.text_primary)
+        name,
+        value
             .width(Fill)
             .wrapping(iced_controls::text::text::Wrapping::WordOrGlyph)
             .align_x(iced_controls::layout::alignment::Horizontal::Right)

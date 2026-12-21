@@ -2,6 +2,5 @@
 
 mod components;
 mod layout;
-mod local;
-mod online;
+mod list;
 mod properties;

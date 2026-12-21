@@ -1,77 +1,49 @@
-//! 插件页标题、操作入口与栏目布局。
+//! 组合插件管理操作、共享筛选的两个插件分组与选中项属性。
 
-use iced_controls::Element;
-use iced_controls::button;
-use iced_controls::graphics::operation_icon;
-use iced_controls::layout as control_layout;
-use iced_controls::layout::column;
-use iced_controls::layout::row;
-use iced_controls::text as control_text;
-use padnorm_core::plugins::repository;
+use std::collections::BTreeMap;
+
+use iced_controls::render::image;
+use padnorm_core::plugins::repository::Catalog;
+use padnorm_core::plugins::repository::Release;
 use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
-use crate::assets::action;
-use crate::ui::pages::main::page_title;
-use crate::ui::pages::main::panel_header;
-use crate::ui::theme::Palette;
+use crate::ui::app::theme::Palette;
+use crate::ui::workspace::View;
+use crate::ui::workspace::save_actions;
+use crate::ui::workspace::search_header;
 
 impl Page {
-    pub(in crate::ui) fn view<'a>(
+    pub(in crate::ui) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
-        catalog: &'a repository::Catalog,
-        refreshing: bool,
-    ) -> Element<'a, crate::ui::pages::main::Message> {
-        use crate::ui::pages::main::Message as MainMessage;
-        let title = row![
-            page_title(palette, message::ui_plugin()),
-            iced_controls::interaction::lock_input(
-                refreshing,
-                button::view(
-                    palette,
-                    row![
-                        operation_icon(action::REFRESH_CW, 14, palette.text_primary),
-                        control_text::label(palette, message::plugin_check_updates())
-                    ]
-                    .spacing(7)
-                    .align_y(iced_controls::layout::Center),
-                    button::Tone::Standard,
-                )
-                .height(38)
-                .on_press(MainMessage::RefreshRepositories)
-            ),
-            iced_controls::interaction::lock_input(
-                self.operation.running(),
-                button::view(
-                    palette,
-                    row![
-                        operation_icon(action::PLUS, 14, palette.success_foreground),
-                        control_text::label(palette, message::plugin_install_file())
-                            .color_maybe(None::<iced_controls::style::Color>)
-                    ]
-                    .spacing(7)
-                    .align_y(iced_controls::layout::Center),
-                    button::Tone::Success
-                )
-                .height(38)
-                .on_press(MainMessage::Plugin(Message::Install))
-            )
-        ]
-        .spacing(8)
-        .align_y(iced_controls::layout::Center);
-        let header = panel_header(
-            control_text::caption(palette, message::plugin_breadcrumb()),
-            title,
+        catalog: &'a Catalog,
+        logos: &'a BTreeMap<Release, image::Handle>,
+        refresh: Option<M>,
+        on_message: fn(Message) -> M,
+    ) -> View<'a, M> {
+        let library = self.library(catalog, logos);
+        let ready = !self.operation.running();
+        let dirty = ready && !self.configurations.is_empty();
+        let actions = save_actions(
+            palette,
+            (ready && self.history.can_undo()).then_some(Message::Undo),
+            (ready && self.history.can_redo()).then_some(Message::Redo),
+            dirty.then_some(Message::DiscardChanges),
+            dirty.then_some(Message::Save),
         );
-        // 标题与下方内容保持 20px 留白，内容内部仍沿用 16px。
-        let (filters, list) = self.local_view(palette);
-        let content = column![header, filters.map(MainMessage::Plugin)].spacing(20);
-        let entries: Element<'_, Message> =
-            column![list, self.online_view(palette, catalog, refreshing)]
-                .spacing(16)
-                .into();
-        control_layout::list_panel(palette, content, entries.map(MainMessage::Plugin))
+        let header = search_header(
+            palette,
+            message::plugin_title(),
+            message::plugin_search(),
+            &self.search,
+            Message::Search,
+            None,
+            actions,
+        );
+        View::new(move |palette| self.list(palette, &library, refresh.as_ref(), on_message))
+            .header(header.map(on_message))
+            .properties(move |palette| self.properties(palette, catalog).map(on_message))
     }
 }

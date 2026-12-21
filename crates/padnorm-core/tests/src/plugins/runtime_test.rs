@@ -41,6 +41,24 @@ impl Runtime {
     fn input(&mut self, frames: Vec<InputFrame>) -> bool {
         self.submit_input(frames.into_iter().map(PluginInput::from).collect(), true)
     }
+
+    // 禁用心跳重放，等所有插件处理完同一帧。回调计数随输出返回，避免依赖异步告警的到达顺序。
+    fn process_once(&mut self, frames: Vec<PluginInput>) {
+        wait_with_repeats(self, None, |runtime| {
+            runtime
+                .workers
+                .iter()
+                .all(|worker| worker.as_ref().is_some_and(Worker::ready))
+        });
+        self.submit_input(frames, true);
+        wait_with_repeats(self, None, |runtime| {
+            runtime.workers.iter().all(|worker| {
+                worker
+                    .as_ref()
+                    .is_some_and(|worker| worker.pending.is_empty())
+            })
+        });
+    }
 }
 
 fn diagnostic_text(text: &Text) -> std::borrow::Cow<'_, str> {
@@ -70,7 +88,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                     return { blue = 0x919bcc }
                 end
                 if host.language == 'fr' then
-                    return { radii = { select_option = 3 } }
+                    return { radii = { segment = 3 } }
                 end
                 if host.language == 'de' then
                     return { motion = { popup_easing = 'invalid' } }
@@ -87,8 +105,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                          controller_glow = 0x626eab, controller_flow = 0xb8a6f0,
                          controller_inner_glow = 0x2f81f7,
                          warning_text = 0xf2cf8a, danger_text = 0xf2a4aa,
-                         radii = { control = 0, panel = 11.5,
-                                   segment_option = 4.5, select_option = 2 } }
+                         radii = { control = 0, segment = 4.5 } }
             end }
         "#,
     );
@@ -156,10 +173,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         appearance.radii,
         padnorm_plugin_api::ThemeRadii {
             control: Some(0.0),
-            panel: Some(11.5),
-            segment_option: Some(4.5),
-            select_option: Some(2.0),
-            ..Default::default()
+            segment: Some(4.5),
         }
     );
     let mut updates = session.updates();
@@ -184,18 +198,16 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     let defaults = session.refresh(Language::En).unwrap();
     assert_eq!(defaults.active_thumb, None);
     assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
-    let dropdown = session.refresh(Language::Fr).unwrap();
-    assert_eq!(dropdown.radii.segment_option, None);
-    assert_eq!(dropdown.radii.select_option, Some(3.0));
+    let segments = session.refresh(Language::Fr).unwrap();
+    assert_eq!(segments.radii.control, None);
+    assert_eq!(segments.radii.segment, Some(3.0));
     stop_themes(&directory).unwrap();
     assert!(session.refresh(Language::Ja).is_err());
-    registry.preferences.insert(
-        selection.plugin.clone(),
-        crate::plugins::preferences::Preference {
-            enabled: false,
-            ..Default::default()
-        },
-    );
+    registry
+        .preferences
+        .get_mut(&selection.plugin)
+        .unwrap()
+        .enabled = false;
     assert_eq!(registry.themes().count(), 0);
     assert!(start_theme(&registry, &selection, Language::Ja).is_err());
     registry
@@ -395,6 +407,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
     registry
         .register_at((*second_registry.manifests[0]).clone(), &second)
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default(); 2]);
     wait(&mut runtime, |runtime| {
@@ -645,11 +658,16 @@ fn continuous_input_accepts_slow_plugin_results() {
 #[test]
 fn reinit_one_plugin_does_not_reset_another() {
     let script = r#"
-        local init, reset = 0, 0
+        local init, reset, baseline = 0, 0, nil
         return {
-            init = function(_, host) init = init + 1; host.warn('init-call') end,
-            reset = function(_, host) reset = reset + 1; host.warn('reset-call') end,
-            process = function() return { sticks = { aim = { position = { init * 10 + reset, 0 } } } } end,
+            init = function() init = init + 1 end,
+            reset = function(input)
+                reset = reset + 1
+                baseline = input.controls.sticks.aim.position[1]
+            end,
+            process = function()
+                return { sticks = { aim = { position = { init * 10 + reset, baseline } } } }
+            end,
             shutdown = function() end,
         }
     "#;
@@ -659,33 +677,25 @@ fn reinit_one_plugin_does_not_reset_another() {
     manifest.id = "isolate-second".into();
     manifest.guid = "00000000-0000-4000-8000-000000000002".into();
     registry.register_at(manifest, &second).unwrap();
-    let frames = |first: &str, second: &str| {
+    registry.enable_registered();
+    let frames = |first: &str, value| {
         let mut frames = vec![PluginInput::default(); 2];
-        for (frame, source) in frames.iter_mut().zip([first, second]) {
-            frame.sources.insert("aim".into(), source.into());
+        for (input, source) in frames.iter_mut().zip([first, "left_stick"]) {
+            input.sources.insert("aim".into(), source.into());
+            input.frame.controls.sticks.insert(
+                "aim".into(),
+                StickInput {
+                    position: [value, 0.0],
+                },
+            );
         }
         frames
     };
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    runtime.submit_input(frames("left_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs().iter().all(|output| {
-            output
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-        })
-    });
-    let inits = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-        .count();
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
+    runtime.process_once(frames("left_stick", 0.25));
+    for output in runtime.outputs() {
+        assert_eq!(output.sticks["aim"].position, [11.0, 0.25]);
+    }
     registry.configurations.insert(
         registry.manifests[0].guid.clone(),
         ConfigForm {
@@ -699,67 +709,14 @@ fn reinit_one_plugin_does_not_reset_another() {
         },
     );
     runtime.configure(&registry);
-    wait(&mut runtime, |runtime| {
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-            .count()
-            > inits
-    });
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets,
-        "重新 Init 本身不得触发 Reset"
-    );
-    wait(&mut runtime, |runtime| {
-        runtime.workers[0].as_ref().is_some_and(Worker::ready)
-    });
-    runtime.submit_input(frames("left_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 22.0)
-            && runtime.outputs()[1]
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-    });
-    assert_eq!(runtime.outputs()[1].sticks["aim"].position[0], 11.0);
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets + 1,
-        "首次实际输入只应建立一次会话基线"
-    );
-    runtime.submit_input(frames("right_stick", "left_stick"), true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 23.0)
-            && runtime.outputs()[1]
-                .sticks
-                .get("aim")
-                .is_some_and(|stick| stick.position[0] == 11.0)
-    });
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets + 2,
-        "仅来源变化的插件应被 Reset"
-    );
+    // 重新初始化不能用旧帧提前建立基线，第一次实际输入只应触发一次重置。
+    runtime.process_once(frames("left_stick", 0.5));
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [22.0, 0.5]);
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position, [11.0, 0.25]);
+
+    runtime.process_once(frames("right_stick", 0.75));
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [23.0, 0.75]);
+    assert_eq!(runtime.outputs()[1].sticks["aim"].position, [11.0, 0.25]);
     drop(runtime);
     std::fs::remove_dir_all(first).unwrap();
     std::fs::remove_dir_all(second).unwrap();
@@ -768,16 +725,19 @@ fn reinit_one_plugin_does_not_reset_another() {
 #[test]
 fn curve_changes_update_without_reinit_or_reset() {
     let script = r#"
-        local curve
+        local curve, resets = nil, 0
         return {
-            init = function(_, host) curve = host.curves.aim; host.warn('init-call') end,
-            reset = function(input, host)
+            init = function(_, host)
+                assert(curve == nil)
+                curve = host.curves.aim
+            end,
+            reset = function(input)
                 assert(next(input.bindings) == nil)
-                host.warn('reset-call')
+                resets = resets + 1
             end,
             process = function(input)
                 assert(next(input.bindings) == nil)
-                return { sticks = { aim = { position = { curve(0.25), 0 } } } }
+                return { sticks = { aim = { position = { curve(0.25), resets } } } }
             end,
             shutdown = function() end,
         }
@@ -798,49 +758,18 @@ fn curve_changes_update_without_reinit_or_reset() {
         "aim".into(),
         crate::mapping::gamepad::AxisConfig::Stick(deadzone).into(),
     );
-    runtime.submit_input(vec![input.clone()], true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.0)
-    });
-    let inits = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-        .count();
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
+    runtime.process_once(vec![input.clone()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.0, 1.0]);
+    let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     input.curves.insert(
         "aim".into(),
         crate::mapping::gamepad::AxisConfig::Stick(Default::default()).into(),
     );
-    runtime.submit_input(vec![input], true);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.25)
-    });
+    runtime.process_once(vec![input]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.25, 1.0]);
     assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("init-call"))
-            .count(),
-        inits
-    );
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets
+        runtime.workers[0].as_ref().unwrap().thread.thread().id(),
+        thread
     );
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
@@ -849,59 +778,32 @@ fn curve_changes_update_without_reinit_or_reset() {
 #[test]
 fn invalidating_axes_clears_cached_contributions_without_reset() {
     let script = r#"
+        local resets = 0
         return {
             init = function() end,
-            reset = function(_, host) host.warn('reset-call') end,
-            process = function() return { sticks = { aim = { position = { 0.5, 0 } } } } end,
+            reset = function() resets = resets + 1 end,
+            process = function() return { sticks = { aim = { position = { 0.5, resets } } } } end,
             shutdown = function() end,
         }
     "#;
     let (registry, directory) = fixture("invalidate-axes", script);
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
-    runtime.input(vec![InputFrame::default()]);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.5)
-    });
+    runtime.process_once(vec![PluginInput::default()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.5, 1.0]);
     let thread = runtime.workers[0].as_ref().unwrap().thread.thread().id();
     let last_sent = runtime.workers[0].as_ref().unwrap().last_sent;
     let context = runtime.workers[0].as_ref().unwrap().context;
-    let resets = runtime
-        .diagnostics
-        .iter()
-        .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-        .count();
     runtime.invalidate_outputs(&std::collections::BTreeSet::from([0]));
     assert_eq!(runtime.workers[0].as_ref().unwrap().last_sent, last_sent);
     assert_ne!(runtime.workers[0].as_ref().unwrap().context, context);
     assert!(runtime.outputs()[0].sticks.is_empty());
-    runtime.input(vec![InputFrame::default()]);
-    wait(&mut runtime, |runtime| {
-        runtime.outputs()[0]
-            .sticks
-            .get("aim")
-            .is_some_and(|stick| stick.position[0] == 0.5)
-    });
+    runtime.process_once(vec![PluginInput::default()]);
+    assert_eq!(runtime.outputs()[0].sticks["aim"].position, [0.5, 1.0]);
     assert_eq!(
         runtime.workers[0].as_ref().unwrap().thread.thread().id(),
         thread
     );
-    assert_eq!(
-        runtime
-            .diagnostics
-            .iter()
-            .filter(|item| diagnostic_text(&item.message).contains("reset-call"))
-            .count(),
-        resets
-    );
-    assert!(
-        runtime
-            .diagnostics
-            .iter()
-            .all(|item| diagnostic_text(&item.message).contains("reset-call"))
-    );
+    assert!(runtime.diagnostics.is_empty(), "{:?}", runtime.diagnostics);
     drop(runtime);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -919,6 +821,7 @@ fn sdk_example_scales_the_bound_stick_with_declared_defaults() {
             .unwrap();
     let mut registry = Registry::default();
     registry.register_at(manifest, &directory).unwrap();
+    registry.enable_registered();
     let manifest = &registry.manifests()[0];
     for file in ["main.lua", manifest.config_file.as_deref().unwrap()] {
         assert!(
@@ -1024,21 +927,15 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         let mut registry = Registry::load(&library).unwrap();
         let phases = Default::default();
         let entry = &registry.entries()[0];
-        let guid = entry.manifest.as_ref().unwrap().guid.clone();
         assert_eq!(
             registry.plugin_phase(entry, &phases),
-            Some(PluginPhase::WaitingForGamepad)
-        );
-        registry
-            .preferences
-            .entry(guid.clone())
-            .or_default()
-            .enabled = false;
-        assert_eq!(
-            registry.plugin_phase(&registry.entries()[0], &phases),
             Some(PluginPhase::Disabled)
         );
-        registry.preferences.remove(&guid);
+        registry.enable_registered();
+        assert_eq!(
+            registry.plugin_phase(&registry.entries()[0], &phases),
+            Some(PluginPhase::WaitingForGamepad)
+        );
         let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
         runtime.input(vec![InputFrame::default()]);
         wait(&mut runtime, |runtime| {
@@ -1049,7 +946,8 @@ fn duplicate_source_keeps_running_owner_but_cold_start_rejects_both() {
         std::fs::create_dir_all(&duplicate).unwrap();
         std::fs::write(duplicate.join("manifest.yaml"), &manifest).unwrap();
         std::fs::copy(root.join("main.lua"), duplicate.join("main.lua")).unwrap();
-        let refreshed = registry.reload(&library, None).unwrap();
+        let mut refreshed = registry.reload(&library, None).unwrap();
+        refreshed.preferences = registry.preferences;
         assert_eq!(refreshed.manifests().len(), 1);
         assert_eq!(refreshed.directories[0], original);
         assert!(
@@ -1108,6 +1006,7 @@ fn reconfiguration_carries_outputs_to_shifted_plugin_indices() {
         .unwrap();
     next.register_at((*registry.manifests[0]).clone(), &directory)
         .unwrap();
+    next.enable_registered();
     next.manifests[1] = registry.manifests[0].clone();
     runtime.configure(&next);
     assert_eq!(runtime.outputs()[0], OutputFrame::default());
@@ -1336,6 +1235,7 @@ fn worker_owner_entry() {
             &directory,
         )
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     runtime.input(vec![InputFrame::default()]);
     wait(&mut runtime, |runtime| {
@@ -1503,6 +1403,7 @@ fn fixture(name: &str, script: &str) -> (Registry, std::path::PathBuf) {
             &directory,
         )
         .unwrap();
+    registry.enable_registered();
     (registry, directory)
 }
 
@@ -1740,6 +1641,7 @@ fn stalled_plugin_does_not_delay_another_plugins_idle_release() {
     registry
         .register_at((*fast.manifests[0]).clone(), &fast_directory)
         .unwrap();
+    registry.enable_registered();
     let mut runtime = Runtime::new(&registry, Wake::new().unwrap());
     wait(&mut runtime, |runtime| {
         runtime

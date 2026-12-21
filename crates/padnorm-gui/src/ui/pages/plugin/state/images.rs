@@ -1,0 +1,123 @@
+//! 插件 PNG 的解码与本地纹理缓存。
+
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use iced_controls::graphics::decode_png;
+use iced_controls::render::image;
+use padnorm_core::integrations::errors::to_text;
+use padnorm_core::plugins::Diagnostic;
+use padnorm_core::plugins::DiagnosticLevel;
+use padnorm_core::plugins::Registry;
+use padnorm_message::Text;
+use padnorm_message::message;
+use padnorm_plugin_api::DEFAULT_LANGUAGE;
+
+use crate::assets::keys::PluginButtonIcons;
+
+type Stamp = (SystemTime, u64);
+pub(super) type IconCache = BTreeMap<PathBuf, (Option<Stamp>, image::Handle)>;
+
+#[derive(Clone, Debug, Default)]
+pub(in crate::ui) struct LocalIcons {
+    pub(super) cache: IconCache,
+    pub(super) logos: BTreeMap<PathBuf, image::Handle>,
+    pub(super) buttons: PluginButtonIcons,
+    pub(super) diagnostics: BTreeMap<PathBuf, Vec<Diagnostic>>,
+}
+
+impl LocalIcons {
+    pub(super) fn load(registry: &Registry, previous: &IconCache) -> Self {
+        let mut result = Self::default();
+        for entry in registry.entries() {
+            let Some(manifest) = &entry.manifest else {
+                continue;
+            };
+            let paths: BTreeSet<_> = manifest
+                .logo
+                .iter()
+                .chain(
+                    manifest
+                        .controls()
+                        .filter_map(|(_, control)| control.icon.as_ref()),
+                )
+                .collect();
+            for path in paths {
+                let path = Path::new(path);
+                let absolute = entry.directory.join(path);
+                match load_icon(&entry.directory, path, previous.get(&absolute)) {
+                    Ok(icon) => {
+                        result.cache.insert(absolute, icon);
+                    }
+                    Err(error) => {
+                        let name = Text::localized(
+                            manifest.name.0.clone(),
+                            manifest
+                                .default_language
+                                .as_deref()
+                                .unwrap_or(DEFAULT_LANGUAGE),
+                        );
+                        result
+                            .diagnostics
+                            .entry(entry.directory.clone())
+                            .or_default()
+                            .push(Diagnostic {
+                                plugin: Some(manifest.guid.clone()),
+                                level: DiagnosticLevel::Warning,
+                                message: message::err_plugin_icon(
+                                    &name,
+                                    &absolute,
+                                    &to_text(&error),
+                                ),
+                            });
+                    }
+                }
+            }
+            if let Some(path) = &manifest.logo
+                && let Some((_, logo)) = result.cache.get(&entry.directory.join(path))
+            {
+                result.logos.insert(entry.directory.clone(), logo.clone());
+            }
+        }
+        result.buttons = registry
+            .button_targets()
+            .iter()
+            .filter_map(|target| {
+                let path = target.icon_path(registry)?;
+                let (_, icon) = result.cache.get(&path)?;
+                Some((target.clone(), icon.clone()))
+            })
+            .collect();
+        result
+    }
+}
+
+fn load_icon(
+    directory: &Path,
+    relative: &Path,
+    previous: Option<&(Option<Stamp>, image::Handle)>,
+) -> io::Result<(Option<Stamp>, image::Handle)> {
+    // 即使能复用纹理，也要重新检查目录和资源是否被替换成链接。
+    let path = fs_kit::checked_target(Some(directory), relative)?;
+    let metadata = fs::metadata(&path)?;
+    let stamp = metadata
+        .modified()
+        .ok()
+        .map(|modified| (modified, metadata.len()));
+    if let Some((previous_stamp, icon)) = previous
+        && stamp.is_some()
+        && stamp == *previous_stamp
+    {
+        return Ok((stamp, icon.clone()));
+    }
+    Ok((stamp, decode_png(&fs_kit::read_bytes(&path)?)?))
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/ui/pages/plugin/state/images_test.rs"]
+mod tests;

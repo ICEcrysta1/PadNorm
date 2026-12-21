@@ -2,13 +2,11 @@
 
 use iced::Border;
 use iced::Color;
-use iced::Element;
 use iced::Event;
 use iced::Fill;
 use iced::Length;
 use iced::Point;
 use iced::Rectangle;
-use iced::Renderer;
 use iced::Size;
 use iced::Theme;
 use iced::Transformation;
@@ -28,18 +26,16 @@ use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 use iced::advanced::widget::tree;
 use iced::mouse;
-use iced::widget::column;
 use iced::widget::container;
-use iced::widget::row;
 use iced::window;
 
+use crate::Element;
+use crate::render::Renderer;
 use crate::render::strip_outline;
 use crate::style::Style;
-use crate::text::caption;
 
 pub fn preview<Message: 'static>(
     palette: impl Into<Style>,
-    labels: [std::borrow::Cow<'static, str>; 4],
     points: Vec<[f64; 2]>,
     markers: Vec<(usize, [f64; 2])>,
     digital: Vec<[f64; 2]>,
@@ -47,30 +43,14 @@ pub fn preview<Message: 'static>(
     on_drag: Option<impl Fn(usize, MarkerEdit) -> Message + 'static>,
 ) -> Element<'static, Message> {
     let palette = palette.into();
-    let [output, minimum, maximum, output_maximum] = labels;
-    let graph = Element::new(Plot {
+    container(Element::new(Plot {
         palette,
         points,
         markers,
         digital,
         boundaries,
         on_drag,
-    });
-    container(
-        column![
-            row![
-                caption(palette, output).width(Fill),
-                caption(palette, output_maximum)
-            ],
-            graph,
-            row![
-                caption(palette, minimum).width(Fill),
-                caption(palette, maximum)
-            ],
-        ]
-        .spacing(palette.dimensions.curve_spacing)
-        .width(Fill),
-    )
+    }))
     .padding(palette.dimensions.curve_padding)
     .width(Fill)
     .style(move |_| container::Style {
@@ -78,7 +58,7 @@ pub fn preview<Message: 'static>(
         border: Border {
             color: palette.control_outline,
             width: palette.dimensions.outline_width,
-            radius: palette.curve_radius,
+            radius: palette.radius,
         },
         ..container::Style::default()
     })
@@ -109,20 +89,23 @@ struct Drag {
     outside: bool,
 }
 
-fn plot_area(bounds: Rectangle, marker_size: f32) -> Rectangle {
-    let side = (bounds.width - marker_size).max(0.0);
-    let inset = marker_size / 2.0;
-    Rectangle::new(
-        bounds.position() + Vector::new(inset, inset),
-        Size::new(side, side),
-    )
-}
-
 fn project(area: Rectangle, [x, y]: [f64; 2]) -> Point {
     area.position() + Vector::new(x as f32 * area.width, (1.0 - y as f32) * area.height)
 }
 
 impl<F> Plot<F> {
+    fn plot_area(&self, bounds: Rectangle) -> Rectangle {
+        let dim = &self.palette.dimensions;
+        // 四边内距不足以容纳控制点时统一内缩，保持预设与自定义绘图区一致。
+        let padding = dim.curve_padding;
+        let space = padding
+            .left
+            .min(padding.right)
+            .min(padding.top)
+            .min(padding.bottom);
+        bounds.shrink((dim.curve_marker_size / 2.0 - space).max(0.0))
+    }
+
     fn marker_at(&self, area: Rectangle, point: Point) -> Option<(usize, Point)> {
         let hit_radius = MARKER_HIT_RADIUS.max(self.palette.dimensions.curve_marker_size / 2.0);
         self.markers
@@ -179,11 +162,11 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         };
         let drag = tree.state.downcast_mut::<Option<Drag>>();
         let bounds = layout.bounds();
-        let area = plot_area(bounds, self.palette.dimensions.curve_marker_size);
+        let area = self.plot_area(bounds);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 *drag = cursor
-                    .position_over(bounds)
+                    .position_over(area.expand(self.palette.dimensions.curve_marker_size / 2.0))
                     .filter(|point| viewport.contains(*point))
                     .and_then(|point| {
                         let (id, center) = self.marker_at(area, point)?;
@@ -269,11 +252,10 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
     ) {
         let palette = self.palette;
         let bounds = layout.bounds();
-        let marker_size = palette.dimensions.curve_marker_size;
-        if bounds.width <= marker_size || !bounds.intersects(viewport) {
+        let area = self.plot_area(bounds);
+        if area.width <= 0.0 || !bounds.intersects(viewport) {
             return;
         }
-        let area = plot_area(bounds, marker_size);
         let side = area.width;
         let origin = area.position();
         let position = |point| project(area, point);
@@ -292,7 +274,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                 color,
             );
         };
-        let [right, bottom] = [origin.x + side, origin.y + side];
+        let right = origin.x + side;
         rect(
             origin.x,
             origin.y,
@@ -307,14 +289,20 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             side,
             palette.curve.scale_alpha(0.10),
         );
-        for fraction in [0.25, 0.5, 0.75, 1.0] {
-            let grid = palette.control_outline.scale_alpha(0.55);
-            rect(origin.x + fraction * side - 0.5, origin.y, 1.0, side, grid);
-            rect(origin.x, origin.y + fraction * side - 0.5, side, 1.0, grid);
+        for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let grid = if fraction == 0.0 || fraction == 1.0 {
+                palette.control_outline
+            } else {
+                palette.control
+            };
+            let offset = fraction * (side - 1.0).max(0.0);
+            rect(origin.x + offset, origin.y, 1.0, side, grid);
+            rect(origin.x, origin.y + offset, side, 1.0, grid);
         }
-        rect(origin.x - 0.5, origin.y, 1.0, side, palette.axis);
-        rect(origin.x, bottom - 0.5, side, 1.0, palette.axis);
         for (x, color) in [(start, palette.warning), (end, palette.blue_text)] {
+            if x <= origin.x || x >= right {
+                continue;
+            }
             for offset in (0..side.ceil() as u32).step_by(10) {
                 let height = (side - offset as f32).clamp(0.0, 5.0);
                 rect(x - 0.5, origin.y + offset as f32, 1.0, height, color);
@@ -330,12 +318,14 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             &mut buffers,
             self.digital.iter().copied().map(position),
             digital_tint,
+            palette.dimensions.curve_line_width,
         );
         let digital_end = buffers.vertices.len();
         stroke(
             &mut buffers,
             self.points.iter().copied().map(position),
             palette.curve,
+            palette.dimensions.curve_line_width,
         );
         let pending = tree
             .state
@@ -343,6 +333,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             .as_ref()
             .filter(|drag| drag.outside)
             .map(|drag| drag.id);
+        let marker_size = palette.dimensions.curve_marker_size;
         let marker_radius = marker_size / 2.0;
         for &(id, marker) in &self.markers {
             let center = position(marker);
@@ -353,7 +344,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                         Size::new(marker_size, marker_size),
                     ),
                     border: Border {
-                        radius: palette.curve_marker_radius,
+                        radius: palette.radius,
                         ..Border::default()
                     },
                     ..renderer::Quad::default()
@@ -368,7 +359,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         if buffers.indices.is_empty() {
             return;
         }
-        if matches!(renderer, Renderer::Secondary(_)) {
+        if renderer.is_software() {
             let (digital, curve) = buffers.vertices.split_at(digital_end);
             let mut frame = geometry::Frame::with_bounds(renderer, bounds);
             for (vertices, tint) in [(digital, digital_tint), (curve, palette.curve)] {
@@ -392,6 +383,7 @@ fn stroke(
     buffers: &mut mesh::Indexed<mesh::SolidVertex2D>,
     points: impl Iterator<Item = Point>,
     tint: Color,
+    width: f32,
 ) {
     let mut points: Vec<_> = points.collect();
     points.dedup();
@@ -414,6 +406,7 @@ fn stroke(
             let b = normal(point, points[index + 1]);
             (a + b) / (1.0 + a.x * b.x + a.y * b.y).max(0.5)
         };
+        let offset = offset * (width / 2.0);
         for end in [point + offset, point - offset] {
             buffers.vertices.push(mesh::SolidVertex2D {
                 position: [end.x, end.y],

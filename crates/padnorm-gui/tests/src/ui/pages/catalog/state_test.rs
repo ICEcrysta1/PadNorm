@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use iced_controls::runtime::Task;
-
 use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
@@ -58,7 +57,7 @@ impl Catalog {
 
 /// 模拟共享监视器送达已经解析的启动基线。
 fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Snapshot) {
-    drop(catalog.select(Some(device)));
+    catalog.select(Some(device));
     drop(catalog.update(Message::Synced(
         device.id,
         catalog.revision(),
@@ -79,7 +78,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     } else {
         padnorm_core::settings::Language::De
     };
-    let display = crate::ui::display::Display::new();
+    let display = crate::ui::app::Display::new();
     display
         .output
         .emit(Event::Settings(Arc::new(external.clone())));
@@ -101,14 +100,14 @@ fn display_receives_settings_and_profiles_published_before_draining() {
 
 #[test]
 fn selection_uses_baselines_published_per_device() {
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let other = models::find("dualsense").unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     assert!(catalog.snapshot(device.id).is_none());
     assert_eq!(catalog.selected(), None);
 
-    drop(catalog.select(Some(device)));
+    catalog.select(Some(device));
     assert_eq!(catalog.selected(), Some(device.id));
     assert!(catalog.snapshot(device.id).is_none());
     drop(catalog.profiles(palette, device.id, false));
@@ -124,7 +123,7 @@ fn selection_uses_baselines_published_per_device() {
         catalog.snapshot(other.id).unwrap().path,
         other_snapshot.path
     );
-    drop(catalog.select(None));
+    catalog.select(None);
     assert_eq!(catalog.selected(), None);
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -133,7 +132,7 @@ fn selection_uses_baselines_published_per_device() {
 /// 左侧配置列表直接由 Catalog 渲染。
 #[test]
 fn synced_refreshes_baseline_without_mapping_page() {
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let (directory, device, snapshot) = setup();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
@@ -165,8 +164,11 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
 
-    // 新建：空名不触发写入；命名提交后置忙。
+    // 折叠时也能通过加号新建，自动展开名称编辑器。
+    drop(catalog.update(Message::ToggleProfiles));
+    assert!(!catalog.profile_section.is_expanded());
     drop(catalog.update(Message::NewProfile));
+    assert!(catalog.profile_section.is_expanded());
     assert!(catalog.profile_edit_active());
     drop(catalog.update(Message::ProfileName("   ".into())));
     drop(catalog.update(Message::SubmitProfileName));
@@ -188,7 +190,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     assert!(!catalog.busy());
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
-    assert!(catalog.mapping_busy());
+    assert!(catalog.locks_mapping());
     drop(catalog.update(Message::ProfileAction("精准瞄准.yaml".into(), Action::Copy)));
     assert!(catalog.busy());
     let activated = created.activate(&directory, "default.yaml").unwrap();
@@ -259,12 +261,12 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
         .unwrap();
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
-    let palette = crate::ui::theme::Palette::default();
+    let palette = crate::ui::app::theme::Palette::default();
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
     let renderer = runtime
         .block_on(<Renderer as Headless>::new(
-            crate::ui::theme::Palette::default().font(),
-            crate::ui::theme::TEXT_SIZE.into(),
+            crate::ui::app::theme::Palette::default().font(),
+            crate::ui::app::theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -275,18 +277,10 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let mut tree = Tree::new(&view);
     let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
     let entry = |node: &layout::Node, index| {
-        layout::Layout::new(node)
-            .children()
-            .nth(1)
-            .unwrap()
-            .children()
-            .nth(index)
-            .unwrap()
-            .children()
-            .next()
-            .unwrap()
-            .bounds()
-            .center()
+        let body = layout::Layout::new(node).child(1).child(0);
+        let row = body.child(0).child(index).child(0).bounds();
+        assert_eq!(row.height, 32.0);
+        row.center()
     };
     let default = entry(&node, 0);
     let first = entry(&node, 1);
@@ -451,14 +445,14 @@ fn switching_device_cancels_profile_name_edit() {
     loaded(&mut catalog, device, snapshot);
     drop(catalog.update(Message::NewProfile));
     assert!(catalog.profile_edit_active());
-    drop(catalog.select(Some(other)));
+    catalog.select(Some(other));
     assert!(!catalog.profile_edit_active());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
 /// 配置操作在途（Catalog.busy）时映射编辑被禁、草稿保持干净，避免激活/导入被误判外部冲突。
 #[test]
-fn mapping_edits_blocked_while_catalog_busy() {
+fn exclusive_operations_lock_edits_but_reordering_only_blocks_saves() {
     use crate::ui::pages::mapping;
     use crate::ui::pages::mapping::BindingEdit;
     use crate::ui::pages::mapping::workspace;
@@ -466,10 +460,10 @@ fn mapping_edits_blocked_while_catalog_busy() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let mut workspace = workspace::Workspace::new(Output::new(|_| {}));
-    workspace.ensure_page(&snapshot);
+    workspace.select(Some((device, device.input_capabilities())), &mut catalog);
     assert!(!workspace.dirty(device.id));
 
-    let edit = workspace::Message::ButtonMapping(
+    let edit = workspace::Message::ForDevice(
         device.id,
         mapping::Message::Binding(
             padnorm_core::mapping::GamepadButton::South.into(),
@@ -478,35 +472,34 @@ fn mapping_edits_blocked_while_catalog_busy() {
     );
     // 置忙：编辑被禁，草稿不变。
     let registry = padnorm_core::plugins::Registry::default();
-    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Edit);
+    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Exclusive);
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
-    catalog.operation = crate::ui::task::Operation::Running(super::OperationKind::Reorder);
-    assert!(!catalog.mapping_busy());
+    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Reorder);
+    assert!(!catalog.locks_mapping());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
-    assert_eq!(workspace.save(device.id, &mut catalog).units(), 0);
+    let save = workspace::Message::Save(device.id);
+    let blocked = workspace.update(save.clone(), &mut catalog, &registry);
+    assert_eq!(blocked.units(), 0);
     catalog.operation.finish();
 
     // 映射保存也占用同一生命周期，切换型号后仍守住配置操作与监视结果。
     let initial_revision = catalog.revision();
-    assert!(workspace.save(device.id, &mut catalog).units() > 0);
+    assert!(workspace.update(save, &mut catalog, &registry).units() > 0);
     assert!(catalog.busy());
     assert!(catalog.revision() > initial_revision);
-    drop(catalog.select(models::find("dualsense")));
+    catalog.select(models::find("dualsense"));
     drop(catalog.update(Message::Synced(
         device.id,
         catalog.revision(),
         std::time::Instant::now(),
-        Arc::new(snapshot.clone()),
+        Arc::new(snapshot),
     )));
     assert!(catalog.pending.contains(device.id));
     let completion = workspace.update(
-        workspace::Message::ButtonMapping(
-            device.id,
-            mapping::Message::Saved(Err("模拟保存失败".into())),
-        ),
+        workspace::Message::Saved(Err("模拟保存失败".into())),
         &mut catalog,
         &registry,
     );

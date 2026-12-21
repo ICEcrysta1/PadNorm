@@ -8,10 +8,10 @@ pub struct ThemeAppearance {
     pub panel: Option<u32>,
     pub outline: Option<u32>,
     pub drag_handle: Option<u32>,
-    pub text: Option<u32>,
-    pub text_tertiary: Option<u32>,
+    /// 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
+    pub secondary: Option<u32>,
+    /// 控件背景、选中项、小按钮悬停背景和关闭的开关轨道。
     pub control: Option<u32>,
-    pub control_hover: Option<u32>,
     pub control_outline: Option<u32>,
     pub text_primary: Option<u32>,
     pub text_bright: Option<u32>,
@@ -33,7 +33,6 @@ pub struct ThemeAppearance {
     pub accent_emphasis: Option<u32>,
     /// 开关打开且可操作时的滑块颜色。
     pub active_thumb: Option<u32>,
-    pub navigation_background: Option<u32>,
     pub blue: Option<u32>,
     pub blue_text: Option<u32>,
     pub curve: Option<u32>,
@@ -68,8 +67,9 @@ pub enum Easing {
 pub struct ThemeMotion {
     pub theme_duration_ms: Option<u32>,
     pub theme_easing: Option<Easing>,
-    pub selection_duration_ms: Option<u32>,
-    pub selection_easing: Option<Easing>,
+    /// 分组箭头旋转与内容展开、收起共用同一进度，时长为 0 时立即切换。
+    pub collapse_duration_ms: Option<u32>,
+    pub collapse_easing: Option<Easing>,
     pub toggle_duration_ms: Option<u32>,
     pub toggle_easing: Option<Easing>,
     pub popup_duration_ms: Option<u32>,
@@ -84,22 +84,12 @@ pub struct ThemeMotion {
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ThemeRadii {
+    /// 控件和面板外框。
     #[serde(deserialize_with = "deserialize_theme_radius")]
     pub control: Option<f32>,
+    /// 分段控件内的选项。
     #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub card: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub panel: Option<f32>,
-    /// 分段按钮组内的选项。
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub segment_option: Option<f32>,
-    /// 下拉列表中的选项。
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub select_option: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub toggle: Option<f32>,
-    #[serde(deserialize_with = "deserialize_theme_radius")]
-    pub track: Option<f32>,
+    pub segment: Option<f32>,
 }
 
 fn deserialize_theme_radius<'de, D>(deserializer: D) -> Result<Option<f32>, D::Error>

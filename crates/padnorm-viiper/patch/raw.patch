@@ -333,7 +333,21 @@
 +		}
 +	})
  }
-@@ -201,3 +225,3 @@
+@@ -198,6 +222,17 @@
+ 	}
+
++	// 服务端先注册 LED 回调再读取按键。等非空报告到达 USB 端，避免把初始空报告当成就绪。
++	key := keyboard.PressKey(keyboard.KeyA)
++	if !assert.NoError(t, stream.WriteBinary(&key)) {
++		return
++	}
++	want := append([]byte{1}, key.BuildReport()...)
++	got, err := usbipClient.PollInputReport(imp.Conn, want, 750*time.Millisecond)
++	if !assert.NoError(t, err) || !assert.Equal(t, want, got) {
++		return
++	}
++
+ 	for _, tc := range cases {
  		t.Run(tc.name, func(t *testing.T) {
 -			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, tc.outPacket, nil)) {
 +			if !assert.NoError(t, usbipClient.Submit(imp.Conn, usbip.DirOut, 1, append([]byte{1}, tc.outPacket...), nil)) {

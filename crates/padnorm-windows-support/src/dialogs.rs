@@ -1,4 +1,4 @@
-//! Windows 原生文件选择对话框。
+//! Windows 文件选择与系统默认浏览器。
 
 use std::ffi::OsString;
 use std::io;
@@ -14,6 +14,28 @@ use windows_sys::Win32::UI::Controls::Dialogs::OFN_NOCHANGEDIR;
 use windows_sys::Win32::UI::Controls::Dialogs::OFN_OVERWRITEPROMPT;
 use windows_sys::Win32::UI::Controls::Dialogs::OFN_PATHMUSTEXIST;
 use windows_sys::Win32::UI::Controls::Dialogs::OPENFILENAMEW;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+pub fn open_url(url: &str) -> io::Result<()> {
+    let url: Vec<_> = url.encode_utf16().chain([0]).collect();
+    // SAFETY: URL 是在调用期间有效的零结尾 UTF-16 字符串，可选参数传空以使用系统默认操作。
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    } as isize;
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
 
 pub struct Filter<'a> {
     pub label: &'a str,

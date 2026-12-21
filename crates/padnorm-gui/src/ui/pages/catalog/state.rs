@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -9,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use iced_controls::layout::Expansion;
 use iced_controls::runtime::Task;
 use padnorm_core::files::background::Background;
 use padnorm_core::files::catalog::Snapshot;
@@ -19,10 +22,10 @@ use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 use padnorm_message::Text;
 
-use crate::ui::dialog;
-use crate::ui::task::Operation;
-use crate::ui::task::background_task;
-use crate::ui::task::next_retry_delay;
+use crate::ui::app::dialog;
+use crate::ui::app::task::Operation;
+use crate::ui::app::task::background_task;
+use crate::ui::app::task::next_retry_delay;
 
 #[derive(Clone)]
 pub(in crate::ui) struct Catalog {
@@ -34,8 +37,9 @@ pub(in crate::ui) struct Catalog {
     /// 操作完成后对这些设备重新读盘补同步，避免文件对话框等长 busy 窗口丢失外部修改。
     pending: BTreeSet<&'static str>,
     synced_at: BTreeMap<&'static str, Instant>,
+    pub(super) profile_section: Expansion,
     pub(super) profile_edit: Option<ProfileNameEdit>,
-    pub(super) operation: Operation<OperationKind>,
+    operation: Operation<OperationKind>,
     /// 基线代际，与监视线程共享：配置操作发起与完成（Written）各递增一次。
     /// 监视读盘前读取并给 Synced 打标，过期/在途快照据此丢弃，不回退较新基线。
     revision: Arc<AtomicU64>,
@@ -43,8 +47,7 @@ pub(in crate::ui) struct Catalog {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum OperationKind {
-    Activate,
-    Edit,
+    Exclusive,
     Reorder,
 }
 
@@ -72,6 +75,7 @@ pub(in crate::ui) enum Message {
     Activate(String),
     MoveProfile(&'static str, String, String),
     ProfileAction(String, Action),
+    ToggleProfiles,
     NewProfile,
     ImportProfile,
     ProfileName(String),
@@ -91,6 +95,7 @@ impl Catalog {
             snapshots: BTreeMap::new(),
             pending: BTreeSet::new(),
             synced_at: BTreeMap::new(),
+            profile_section: Expansion::default(),
             profile_edit: None,
             operation: Operation::default(),
             revision,
@@ -161,17 +166,17 @@ impl Catalog {
                 self.operation.finish();
                 return self.flush_pending();
             }
+            Message::ToggleProfiles => self.profile_section.toggle(),
             _ if self.busy() => {}
             Message::Activate(name) if !draft_dirty => {
-                let Some((_, saved)) = self.selected_snapshot() else {
+                let Some(saved) = self.selected_snapshot() else {
                     return Task::none();
                 };
-                let saved = saved.clone();
                 if name == saved.settings.devices[saved.device.id].active {
                     return Task::none();
                 }
-                return self.operation(
-                    OperationKind::Activate,
+                return self.run_operation(
+                    OperationKind::Exclusive,
                     None,
                     move |directory| saved.activate(&directory, &name).map(Box::new),
                     Message::Written,
@@ -180,12 +185,13 @@ impl Catalog {
             Message::MoveProfile(id, source, target)
                 if !draft_dirty && self.profile_edit.is_none() =>
             {
-                let Some((_, saved)) = self.selected_snapshot().filter(|(device, _)| *device == id)
+                let Some(saved) = self
+                    .selected_snapshot()
+                    .filter(|saved| saved.device.id == id)
                 else {
                     return Task::none();
                 };
-                let saved = saved.clone();
-                return self.operation(
+                return self.run_operation(
                     OperationKind::Reorder,
                     Some(id),
                     move |directory| {
@@ -197,18 +203,20 @@ impl Catalog {
                 );
             }
             Message::ProfileAction(name, action) if !draft_dirty && self.profile_edit.is_none() => {
-                let Some((_, saved)) = self.selected_snapshot() else {
+                let Some(saved) = self.selected_snapshot() else {
                     return Task::none();
                 };
-                let saved = saved.clone();
                 if !saved.settings.devices[saved.device.id]
                     .profiles
                     .contains(&name)
                 {
                     return Task::none();
                 }
-                if matches!(action, Action::Rename) {
-                    if !is_default_profile(&name) {
+                let apply: fn(&Snapshot, &Path, &str) -> io::Result<Snapshot> = match action {
+                    Action::Rename => {
+                        if is_default_profile(&name) {
+                            return Task::none();
+                        }
                         self.profile_edit = Some(ProfileNameEdit {
                             name: profile_name(&name).to_owned(),
                             original: Some(name),
@@ -218,41 +226,34 @@ impl Catalog {
                                 "profile-name-editor",
                             ));
                     }
-                    return Task::none();
-                }
-                if matches!(action, Action::Export) {
-                    return self.operation(
-                        OperationKind::Edit,
-                        None,
-                        move |directory| {
-                            if let Some(path) = dialog::export_profile(&name)? {
-                                saved.export(&directory, &name, &path)?;
-                            }
-                            Ok(())
-                        },
-                        |_| Message::Exported,
-                    );
-                }
-                return self.operation(
-                    OperationKind::Edit,
-                    None,
-                    move |directory| {
-                        match action {
-                            Action::Copy => {
-                                saved.copy(&directory, &name, message::profile_copy_name)
-                            }
-                            Action::Reset => saved.reset(&directory, &name),
-                            Action::Delete => saved.delete(&directory, &name),
-                            Action::Rename | Action::Export => {
-                                unreachable!()
-                            }
-                        }
-                        .map(Box::new)
+                    Action::Export => {
+                        return self.run_operation(
+                            OperationKind::Exclusive,
+                            None,
+                            move |directory| {
+                                if let Some(path) = dialog::export_profile(&name)? {
+                                    saved.export(&directory, &name, &path)?;
+                                }
+                                Ok(())
+                            },
+                            |_| Message::Exported,
+                        );
+                    }
+                    Action::Reset => Snapshot::reset,
+                    Action::Delete => Snapshot::delete,
+                    Action::Copy => |snapshot, directory, name| {
+                        snapshot.copy(directory, name, message::profile_copy_name)
                     },
+                };
+                return self.run_operation(
+                    OperationKind::Exclusive,
+                    None,
+                    move |directory| apply(&saved, &directory, &name).map(Box::new),
                     Message::Written,
                 );
             }
             Message::NewProfile if !draft_dirty && self.profile_edit.is_none() => {
+                self.profile_section.expand();
                 self.profile_edit = Some(ProfileNameEdit {
                     original: None,
                     name: String::new(),
@@ -260,12 +261,11 @@ impl Catalog {
                 return iced_controls::interaction::operation::focus("profile-name-editor");
             }
             Message::ImportProfile if !draft_dirty && self.profile_edit.is_none() => {
-                let Some((_, saved)) = self.selected_snapshot() else {
+                let Some(saved) = self.selected_snapshot() else {
                     return Task::none();
                 };
-                let saved = saved.clone();
-                return self.operation(
-                    OperationKind::Edit,
+                return self.run_operation(
+                    OperationKind::Exclusive,
                     None,
                     move |directory| {
                         let Some(path) = dialog::import_profile()? else {
@@ -292,12 +292,11 @@ impl Catalog {
                 else {
                     return Task::none();
                 };
-                let Some((_, saved)) = self.selected_snapshot() else {
+                let Some(saved) = self.selected_snapshot() else {
                     return Task::none();
                 };
-                let saved = saved.clone();
-                return self.operation(
-                    OperationKind::Edit,
+                return self.run_operation(
+                    OperationKind::Exclusive,
                     None,
                     move |directory| {
                         match edit.original {
@@ -332,18 +331,13 @@ impl Catalog {
         }
     }
 
-    /// 选中设备并加载其基线；已加载或正在加载则不重复读盘。
-    pub(in crate::ui) fn select(
-        &mut self,
-        device: Option<&'static models::DeviceDefinition>,
-    ) -> Task<Message> {
+    pub(in crate::ui) fn select(&mut self, device: Option<&'static models::DeviceDefinition>) {
         let selected = device.map(|device| device.id);
         if self.selected != selected {
             self.selected = selected;
             // 名称编辑归属旧设备，切换设备即取消，避免提交到错误设备或残留禁用态。
             self.profile_edit = None;
         }
-        Task::none()
     }
 
     pub(in crate::ui) fn snapshot(&self, device: &str) -> Option<&Snapshot> {
@@ -354,23 +348,24 @@ impl Catalog {
         self.selected
     }
 
-    pub(in crate::ui) fn busy(&self) -> bool {
+    pub(super) fn busy(&self) -> bool {
         self.operation.running()
     }
 
     /// 排序只占用写入槽位，仍可编辑映射草稿。
-    pub(in crate::ui) fn mapping_busy(&self) -> bool {
-        matches!(
-            self.operation.active(),
-            Some(OperationKind::Activate | OperationKind::Edit)
-        )
+    pub(in crate::ui) fn reordering(&self) -> bool {
+        self.operation.active() == Some(&OperationKind::Reorder)
     }
 
-    pub(in crate::ui) fn operation<T: Send + 'static, M: Send + 'static>(
+    pub(in crate::ui) fn locks_mapping(&self) -> bool {
+        self.operation.active() == Some(&OperationKind::Exclusive)
+    }
+
+    pub(in crate::ui) fn run_operation<T: Send + 'static, M: Send + 'static>(
         &mut self,
         kind: OperationKind,
         reconcile: Option<&'static str>,
-        work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
+        work: impl FnOnce(PathBuf) -> io::Result<T> + Send + 'static,
         done: impl FnOnce(Result<T, Text>) -> M + Send + 'static,
     ) -> Task<M> {
         self.operation.run(kind, || {
@@ -422,9 +417,8 @@ impl Catalog {
         )
     }
 
-    fn selected_snapshot(&self) -> Option<(&'static str, &Snapshot)> {
-        let id = self.selected?;
-        Some((id, self.snapshot(id)?))
+    fn selected_snapshot(&self) -> Option<Arc<Snapshot>> {
+        self.snapshots.get(self.selected?).cloned()
     }
 }
 

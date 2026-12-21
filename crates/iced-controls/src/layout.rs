@@ -1,39 +1,42 @@
-//! 布局组件、面板、滚动区、字段与提示行。
+//! 布局组件、面板、滚动区、字段。
 
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::rc::Rc;
 
+use iced::Animation;
 use iced::Border;
 pub use iced::Center;
 use iced::Color;
-pub use iced::ContentFit;
-use iced::Element;
+use iced::Event;
 pub use iced::Fill;
-use iced::Font;
 pub use iced::Length;
 pub use iced::Padding;
 pub use iced::Pixels;
 pub use iced::Point;
 use iced::Radians;
 pub use iced::Rectangle;
-use iced::Renderer;
-pub use iced::Right;
 pub use iced::Shrink;
 pub use iced::Size;
 use iced::Theme;
 pub use iced::Transformation;
 pub use iced::Vector;
+use iced::advanced::Clipboard;
 use iced::advanced::Layout;
 use iced::advanced::Renderer as _;
+use iced::advanced::Shell;
 use iced::advanced::Widget;
 use iced::advanced::layout;
+use iced::advanced::overlay;
 use iced::advanced::renderer;
+use iced::advanced::widget;
 use iced::advanced::widget::Tree;
+use iced::advanced::widget::tree;
 pub use iced::alignment;
-use iced::font;
 use iced::gradient;
 use iced::mouse;
-pub use iced::widget::Column;
-pub use iced::widget::Container;
+use iced::time::Instant;
 use iced::widget::Rule;
 pub use iced::widget::column;
 pub use iced::widget::container;
@@ -41,16 +44,23 @@ pub use iced::widget::pane_grid;
 pub use iced::widget::pin;
 pub use iced::widget::responsive;
 pub use iced::widget::row;
-use iced::widget::rule;
+pub use iced::widget::rule;
 pub use iced::widget::scrollable;
 pub use iced::widget::space;
 pub use iced::widget::stack;
+use iced::window;
 
+use crate::Element;
+use crate::graphics::Arrow;
+use crate::render::Renderer;
 use crate::style::Style;
-use crate::text::caption;
+use crate::style::Transition;
 use crate::text::label;
 
-/// 三个区域共用的面板，页面继续设置自身的内边距和内容。
+pub type Column<'a, Message> = iced::widget::Column<'a, Message, Theme, Renderer>;
+pub type Container<'a, Message> = iced::widget::Container<'a, Message, Theme, Renderer>;
+
+/// 面板的背景和内边距由调用方指定。
 pub fn panel<'a, Message: 'a>(
     palette: impl Into<Style>,
     content: impl Into<Element<'a, Message>>,
@@ -65,76 +75,409 @@ pub fn panel<'a, Message: 'a>(
             border: Border {
                 color: palette.outline,
                 width: palette.dimensions.outline_width,
-                radius: palette.panel_radius,
+                radius: palette.radius,
             },
             ..container::Style::default()
         })
 }
 
-/// 映射与插件右栏共用选中项卡片；图标直接等比展示，不添加底色和描边。
-pub fn selection_summary<'a, Message: 'a>(
+/// 分组操作可以紧跟标题，也可以靠行尾对齐。
+pub enum SectionAction<'a, Message> {
+    Inline(Element<'a, Message>),
+    End(Element<'a, Message>),
+}
+
+/// 动画跟随折叠项，切换窗格或搜索重建控件树时仍保持当前进度。
+#[derive(Clone)]
+pub struct Expansion {
+    expanded: bool,
+    animation: RefCell<Animation<bool>>,
+    progress: Cell<f32>,
+}
+
+impl Default for Expansion {
+    fn default() -> Self {
+        Self {
+            expanded: true,
+            animation: RefCell::new(Animation::new(true)),
+            progress: Cell::new(1.0),
+        }
+    }
+}
+
+impl Expansion {
+    pub fn is_expanded(&self) -> bool {
+        self.expanded
+    }
+
+    pub fn toggle(&mut self) {
+        self.expanded = !self.expanded;
+    }
+
+    pub fn expand(&mut self) {
+        self.expanded = true;
+    }
+
+    pub fn progress(&self) -> f32 {
+        self.progress.get()
+    }
+
+    /// 同一帧的箭头和布局共用展开进度，返回是否还需要下一帧。
+    pub fn advance(&self, now: Instant, transition: Transition) -> bool {
+        let mut animation = self.animation.borrow_mut();
+        if transition.duration.is_zero() {
+            *animation = Animation::new(self.expanded);
+        } else if animation.value() != self.expanded {
+            *animation = animation
+                .clone()
+                .go(self.expanded, now)
+                .duration(transition.duration)
+                .easing(transition.easing);
+        }
+        self.progress.set(animation.interpolate(0.0, 1.0, now));
+        animation.is_animating(now)
+    }
+}
+
+/// 未操作的分组默认展开。标题与操作分别接收点击，收起结束后释放子项。
+pub fn collapsible<'a, Message: Clone + 'a>(
     palette: impl Into<Style>,
-    icon: Element<'a, Message>,
     title: impl Into<Cow<'a, str>>,
-    detail: Option<impl Into<Cow<'a, str>>>,
+    expansion: impl Into<Option<&'a Expansion>>,
+    on_toggle: Message,
+    action: Option<SectionAction<'a, Message>>,
+    content: impl FnOnce() -> Element<'a, Message>,
+) -> Column<'a, Message> {
+    let palette = palette.into();
+    let dim = palette.dimensions;
+    let expansion = expansion.into();
+    let title = title.into();
+    let expanded = expansion.is_none_or(Expansion::is_expanded);
+    if let Some(state) = expansion
+        && palette.collapse_transition.duration.is_zero()
+    {
+        state.advance(Instant::now(), palette.collapse_transition);
+    }
+    let arrow_progress = Rc::new(Cell::new(1.0));
+    let heading = crate::button::view(
+        palette,
+        row![
+            label(palette, title.clone()).color_maybe(None::<Color>),
+            Arrow::Section.view(palette, &arrow_progress)
+        ]
+        .spacing(dim.section_arrow_spacing)
+        .align_y(Center),
+        crate::button::Tone::Text,
+    )
+    .padding(dim.section_padding)
+    .on_press(on_toggle);
+    let header = match action {
+        Some(SectionAction::Inline(action)) => row![
+            heading.padding(dim.section_padding.right(dim.section_arrow_spacing)),
+            container(action).padding(dim.section_padding.left(0)),
+        ],
+        Some(SectionAction::End(action)) => row![heading.width(Fill), action],
+        None => row![heading.width(Fill)],
+    };
+    let body = Element::new(SectionBody {
+        title,
+        expansion,
+        arrow_progress,
+        spacing: dim.section_spacing,
+        fade: ScrollFade {
+            background: palette.background,
+            height: dim.panel_scroll_fade,
+        },
+        transition: palette.collapse_transition,
+        content: (expanded || expansion.is_some_and(|s| s.progress() > 0.0)).then(content),
+    });
+    column![header.align_y(Center), body].width(Fill)
+}
+
+struct SectionBody<'a, Message> {
+    title: Cow<'a, str>,
+    expansion: Option<&'a Expansion>,
+    arrow_progress: Rc<Cell<f32>>,
+    spacing: f32,
+    fade: ScrollFade,
+    transition: Transition,
+    content: Option<Element<'a, Message>>,
+}
+
+struct SectionTitle(String);
+
+impl<Message> SectionBody<'_, Message> {
+    fn expanded(&self) -> bool {
+        self.expansion.is_none_or(Expansion::is_expanded)
+    }
+
+    fn progress(&self) -> f32 {
+        self.expansion.map_or(1.0, Expansion::progress)
+    }
+
+    fn interactive(&self) -> bool {
+        self.expanded() && self.progress() == 1.0
+    }
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<SectionTitle>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(SectionTitle(self.title.to_string()))
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.content.iter().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        // 搜索过滤后，同一位置可能是另一个分组，不能继承原分组的动画或输入状态。
+        if tree.state.downcast_ref::<SectionTitle>().0 != self.title {
+            tree.children.clear();
+            tree.state = self.state();
+        }
+        tree.diff_children(self.content.as_slice());
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let progress = self.progress();
+        self.arrow_progress.set(progress);
+        // 展开首帧便挂载内容，允许同一操作为新增配置的名称输入框设置焦点。
+        if !self.expanded() && progress == 0.0 {
+            self.content = None;
+            tree.children.clear();
+        }
+        let Some(content) = &mut self.content else {
+            return layout::Node::new(limits.resolve(Fill, Shrink, Size::ZERO));
+        };
+        // 子项保持原尺寸，下沿跟随下一组移动，整组从标题下方滑入、滑出。
+        let child = content.as_widget_mut().layout(
+            &mut tree.children[0],
+            renderer,
+            &limits.shrink(Padding::ZERO.top(self.spacing)),
+        );
+        let mut size = child.size();
+        size.height = (size.height + self.spacing) * progress;
+        let offset = size.height - child.size().height;
+        layout::Node::with_children(
+            limits.resolve(Fill, Shrink, size),
+            vec![child.move_to((0.0, offset))],
+        )
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let Some(state) = self.expansion
+        {
+            let previous = state.progress();
+            if state.advance(*now, self.transition) {
+                shell.request_redraw();
+            }
+            // 重排后 Iced 会在同一帧再次派发重绘事件。
+            if previous != state.progress() {
+                shell.invalidate_layout();
+            }
+        }
+        let interactive = self.interactive();
+        let forward = match event {
+            Event::Mouse(_) | Event::Touch(_) => interactive,
+            Event::Keyboard(_) | Event::InputMethod(_) => self.expanded(),
+            Event::Window(_) => true,
+        };
+        if forward && let Some(content) = &mut self.content {
+            content.as_widget_mut().update(
+                &mut tree.children[0],
+                event,
+                layout.child(0),
+                if interactive {
+                    cursor
+                } else {
+                    mouse::Cursor::Unavailable
+                },
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+            );
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(content) = &self.content else { return };
+        let Some(mut clip) = layout.bounds().intersection(viewport) else {
+            return;
+        };
+        let interactive = self.interactive();
+        if interactive {
+            // 完全展开后允许末行笔画越过行框，仍遵守分组宽度与父滚动区边界。
+            clip.y = viewport.y;
+            clip.height = viewport.height;
+        }
+        let draw = |renderer: &mut Renderer, cursor| {
+            content.as_widget().draw(
+                &tree.children[0],
+                renderer,
+                theme,
+                style,
+                layout.child(0),
+                cursor,
+                &clip,
+            );
+        };
+        if interactive {
+            draw(renderer, cursor);
+        } else {
+            renderer.with_layer(clip, |renderer| draw(renderer, mouse::Cursor::Unavailable));
+            // Iced 会将同层的文字和图标绘制在色块上方，渐隐必须单独合成。
+            renderer.with_layer(clip, |renderer| {
+                let progress = self.progress();
+                let bounds = layout.bounds();
+                let travel = layout.child(0).bounds().height + self.spacing - bounds.height;
+                // 整组淡出，标题下沿的渐隐带随收起距离增长，避免文字被硬切。
+                let edge = travel.min(self.fade.height).min(bounds.height);
+                let background = self.fade.background;
+                let tint = background.scale_alpha(1.0 - progress);
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        ..renderer::Quad::default()
+                    },
+                    gradient::Linear::new(Radians::PI)
+                        .add_stop(0.0, background)
+                        .add_stop(edge / bounds.height, tint)
+                        .add_stop(1.0, tint),
+                );
+            });
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if self.interactive()
+            && let Some(content) = &self.content
+        {
+            content.as_widget().mouse_interaction(
+                &tree.children[0],
+                layout.child(0),
+                cursor,
+                viewport,
+                renderer,
+            )
+        } else {
+            mouse::Interaction::None
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        if self.expanded()
+            && let Some(content) = &mut self.content
+        {
+            content.as_widget_mut().operate(
+                &mut tree.children[0],
+                layout.child(0),
+                renderer,
+                operation,
+            );
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        if !self.interactive() {
+            return None;
+        }
+        self.content.as_mut()?.as_widget_mut().overlay(
+            &mut tree.children[0],
+            layout.child(0),
+            renderer,
+            viewport,
+            translation,
+        )
+    }
+}
+
+/// 设备与插件列表共用左侧选中标记，标记随内容高度变化。
+pub fn list_entry<'a, Message: 'a>(
+    palette: impl Into<Style>,
+    selected: bool,
+    content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let mut text = column![
-        label(palette, title)
-            .font(Font {
-                weight: font::Weight::Medium,
-                ..palette.font
-            })
-            .color(palette.blue_text),
+    stack![
+        container(content)
+            .width(Fill)
+            .padding(palette.dimensions.entry_padding),
+        rule::vertical(palette.dimensions.entry_marker_width).style(move |_| rule::Style {
+            color: if selected {
+                palette.blue
+            } else {
+                palette.outline
+            },
+            radius: Default::default(),
+            fill_mode: rule::FillMode::Full,
+            snap: false,
+        }),
     ]
-    .spacing(palette.dimensions.summary_text_spacing)
-    .width(Fill);
-    if let Some(detail) = detail {
-        text = text.push(caption(palette, detail));
-    }
-    container(
-        row![icon, text]
-            .spacing(palette.dimensions.summary_spacing)
-            .align_y(alignment::Vertical::Center),
-    )
-    .width(Fill)
-    .padding(palette.dimensions.summary_padding)
-    .style(move |_| container::Style {
-        background: Some(palette.accent_background.into()),
-        border: Border {
-            radius: palette.summary_radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
     .into()
 }
 
-/// 滚动条轨道透明，滑块在所有交互状态下使用统一的主题颜色和圆角。
-pub(super) fn scrollable_style(
-    palette: impl Into<Style>,
-    iced_theme: &iced::Theme,
-    status: scrollable::Status,
-) -> scrollable::Style {
-    let palette = palette.into();
-    let mut style = scrollable::default(iced_theme, status);
-    style.vertical_rail.background = None;
-    style.horizontal_rail.background = None;
-    style.vertical_rail.scroller.background = palette.drag_handle.into();
-    style.vertical_rail.scroller.border.radius = palette.scrollbar_radius;
-    style.horizontal_rail.scroller.background = palette.drag_handle.into();
-    style.horizontal_rail.scroller.border.radius = palette.scrollbar_radius;
-    style
+/// 滑块在右内距中居中。靠面板边缘的轨道端点留出相同距离，其余内距留给内容。
+fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
+    let inset = (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0;
+    (inset, padding - inset)
 }
 
-/// 返回面板外层给滚动区的留白，以及扣除该留白后的内容间距。
-pub fn panel_scroll_insets(palette: impl Into<Style>, padding: f32) -> (f32, f32) {
-    let inset = palette.into().dimensions.panel_scroll_inset;
-    (inset, (padding - inset).max(0.0))
-}
-
-fn panel_scroll_gutter(palette: Style) -> f32 {
-    palette.dimensions.scrollbar_width + 2.0 * palette.dimensions.panel_scroll_inset
+fn panel_scroll_padding(palette: Style, padding: Padding) -> Padding {
+    padding.right(padding.right.max(palette.dimensions.scrollbar_width))
 }
 
 /// 渐变层与内容共用布局，只在视口外还有内容的方向绘制，不占用面板留白。
@@ -196,9 +539,11 @@ pub fn panel_scroll<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     padding: Padding,
     background: Color,
-) -> scrollable::Scrollable<'a, Message> {
+) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     let palette = palette.into();
-    let padding = padding.right(panel_scroll_gutter(palette));
+    let padding = panel_scroll_padding(palette, padding);
+    // 原生滚动条在滑块两侧各留一份 margin，整个命中区正好占满右内边距。
+    let (margin, _) = panel_scroll_insets(palette, padding.right);
     let fade = Element::new(ScrollFade {
         background,
         height: palette.dimensions.panel_scroll_fade,
@@ -209,7 +554,7 @@ pub fn panel_scroll<'a, Message: 'a>(
             container(content).width(Fill).padding(padding),
             container(fade).padding(padding.vertical(0.0)),
         ],
-        scrollable::Scrollbar::default().margin(palette.dimensions.panel_scroll_inset),
+        scrollable::Scrollbar::default().margin(margin),
     )
     .height(Fill)
 }
@@ -218,9 +563,15 @@ pub(super) fn scroll_column<'a, Message: 'a>(
     palette: Style,
     content: impl Into<Element<'a, Message>>,
     scrollbar: scrollable::Scrollbar,
-) -> scrollable::Scrollable<'a, Message> {
+) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     scrollable(content)
-        .style(move |theme, status| scrollable_style(palette, theme, status))
+        .style(move |theme, status| {
+            let mut style = scrollable::default(theme, status);
+            style.vertical_rail.background = None;
+            style.vertical_rail.scroller.background = palette.drag_handle.into();
+            style.vertical_rail.scroller.border.radius = palette.radius;
+            style
+        })
         .direction(scrollable::Direction::Vertical(
             scrollbar
                 .width(palette.dimensions.scrollbar_width)
@@ -228,51 +579,68 @@ pub(super) fn scroll_column<'a, Message: 'a>(
         ))
 }
 
+/// 带可选固定工具条的滚动列表。外框由列表所属工作区绘制。
 pub fn list_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
-    header: impl Into<Element<'a, Message>>,
+    header: Option<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.list_padding;
     let (scroll_inset, content_inset) = panel_scroll_insets(palette, padding);
-    panel(
-        palette,
-        column![
-            container(header).padding([0.0, padding]),
-            panel_scroll(
-                palette,
-                content,
-                Padding::ZERO.bottom(content_inset).left(padding),
-                palette.background,
-            ),
-        ]
-        .spacing(palette.dimensions.list_spacing)
-        .padding(Padding::ZERO.top(padding).bottom(scroll_inset)),
-        palette.background,
-    )
+    // 有固定工具条时由工具条提供自身留白，列表紧接它的下沿。
+    let (top, content_top) = if header.is_some() {
+        (0.0, 0.0)
+    } else {
+        (scroll_inset, content_inset)
+    };
+    column![
+        header,
+        panel_scroll(
+            palette,
+            content,
+            Padding::ZERO
+                .horizontal(padding)
+                .top(content_top)
+                .bottom(content_inset),
+            palette.panel,
+        ),
+    ]
+    .padding(Padding::ZERO.top(top).bottom(scroll_inset))
     .into()
 }
 
-/// 右栏固定标题、选中项和页脚，仅中间的详情滚动并显示渐变。
+/// 可选的固定选区、可滚动的属性和固定底部操作。
 pub fn property_panel<'a, Message: 'a>(
     palette: impl Into<Style>,
-    header: impl Into<Element<'a, Message>>,
+    header: Option<Element<'a, Message>>,
     content: impl Into<Element<'a, Message>>,
     footer: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let palette = palette.into();
     let padding = palette.dimensions.property_padding;
-    let insets = Padding::new(padding).right(panel_scroll_gutter(palette));
+    let insets = panel_scroll_padding(palette, Padding::new(padding));
+    // 固定选区已留出下边距。没有选区时，把滚动条上沿的留白从内容内距中扣除。
+    let (scroll_inset, content_inset) = if header.is_some() {
+        (0.0, 0.0)
+    } else {
+        panel_scroll_insets(palette, padding)
+    };
     column![
-        container(header).padding(insets).width(Fill),
-        panel_scroll(palette, content, Padding::ZERO.left(padding), palette.panel),
+        header.map(|item| container(item).padding(insets).width(Fill)),
+        panel_scroll(
+            palette,
+            content,
+            Padding::ZERO.horizontal(padding).top(content_inset),
+            palette.panel
+        ),
         container(footer)
             .padding(insets.top(palette.dimensions.property_spacing))
             .width(Fill)
     ]
     .width(Fill)
     .height(Fill)
+    .padding(Padding::ZERO.top(scroll_inset))
     .into()
 }
 
@@ -283,42 +651,24 @@ pub fn field<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Column<'a, Message> {
     let palette = palette.into();
-    column![label(palette, title).color(palette.text), content.into(),]
-        .spacing(palette.dimensions.field_spacing)
-        .width(Fill)
+    column![
+        label(palette, title).color(palette.secondary),
+        content.into(),
+    ]
+    .spacing(palette.dimensions.field_spacing)
+    .width(Fill)
 }
 
 pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
     let palette = palette.into();
     rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
-        color: palette.control_hover,
-        radius: palette.divider_radius,
+        color: palette.outline,
+        radius: Default::default(),
         fill_mode: rule::FillMode::Full,
         snap: true,
     })
 }
 
-/// 属性面板反复出现的未保存提示，不自行推断页面是否已修改。
-pub fn notice<'a, Message: 'a>(
-    palette: impl Into<Style>,
-    message: &'a str,
-    detail: &'a str,
-) -> Column<'a, Message> {
-    let palette = palette.into();
-    let size = palette.dimensions.notice_dot_size;
-    let dot = container(space().width(size).height(size)).style(move |_| container::Style {
-        background: Some(palette.warning.into()),
-        border: Border {
-            radius: palette.notice_radius,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    column![
-        row![dot, caption(palette, message).color(palette.warning_text),]
-            .spacing(palette.dimensions.notice_title_spacing)
-            .align_y(alignment::Vertical::Center),
-        caption(palette, detail),
-    ]
-    .spacing(palette.dimensions.notice_detail_spacing)
-}
+#[cfg(test)]
+#[path = "../tests/src/layout_test.rs"]
+mod tests;

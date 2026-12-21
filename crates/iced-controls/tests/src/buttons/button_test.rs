@@ -19,7 +19,7 @@ use crate::tests::headless_renderer;
 fn configured_border_applies_to_outlined_buttons() {
     let radius = Radius::new(6.0).top_right(2.0);
     let palette = ControlStyle {
-        button_radius: radius,
+        radius,
         dimensions: Dimensions {
             outline_width: 2.5,
             ..Dimensions::default()
@@ -34,7 +34,39 @@ fn configured_border_applies_to_outlined_buttons() {
     assert_eq!(disabled.border.width, active.border.width);
     assert_eq!(disabled.border.radius, radius);
     assert_eq!(disabled.border.color, active.border.color.scale_alpha(0.5));
+    assert_eq!(disabled.text_color, palette.secondary);
     assert_eq!(style(palette, Tone::Text, Status::Active).border.width, 0.0);
+}
+
+#[test]
+fn icon_buttons_use_their_own_border_and_hover_colors() {
+    let palette = ControlStyle {
+        secondary: Color::BLACK,
+        text_primary: Color::WHITE,
+        ..ControlStyle::default()
+    };
+    for status in [Status::Active, Status::Disabled] {
+        let style = compact_style(palette, 24.0, status);
+        assert_eq!(style.background, None);
+        assert_eq!(style.border.width, 0.0);
+        assert_eq!(style.text_color, palette.secondary);
+    }
+    let active = style(palette, Tone::Icon, Status::Active);
+    assert_eq!(active.background, None);
+    assert_eq!(active.border.width, palette.dimensions.outline_width);
+    assert_eq!(active.text_color, palette.secondary);
+    for status in [Status::Hovered, Status::Pressed] {
+        let compact = compact_style(palette, 24.0, status);
+        assert_eq!(compact.background, Some(palette.control.into()));
+        assert_eq!(compact.border.width, 0.0);
+        assert_eq!(compact.border.radius, Radius::new(12.0));
+        assert_eq!(compact.text_color, palette.text_primary);
+
+        let icon = style(palette, Tone::Icon, status);
+        assert_eq!(icon.background, Some(palette.control.into()));
+        assert_eq!(icon.border.width, 0.0);
+        assert_eq!(icon.text_color, palette.text_bright);
+    }
 }
 
 #[test]
@@ -60,7 +92,7 @@ fn mapping_icon_uses_instance_size_and_disabled_opacity() {
             &renderer,
             &layout::Limits::new(Size::ZERO, viewport.size()),
         );
-        let icon = &node.children()[0].children()[0].children()[0];
+        let icon = &node.children()[0].children()[0];
         assert_eq!(icon.size(), Size::new(icon_size as f32, icon_size as f32));
         renderer.reset(viewport);
         control.as_widget().draw(

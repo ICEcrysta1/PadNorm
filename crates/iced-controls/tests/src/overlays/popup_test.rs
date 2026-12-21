@@ -20,7 +20,7 @@ use crate::tests::headless_renderer;
 
 #[test]
 #[ignore = "需要 GPU 的弹层定位和关闭回归"]
-fn popup_uses_panel_radius_and_configured_padding_and_gap() {
+fn popup_uses_radius_and_configured_padding_and_gap() {
     let mut renderer = headless_renderer();
     let style = Style {
         popup_transition: crate::style::Transition {
@@ -37,13 +37,13 @@ fn popup_uses_panel_radius_and_configured_padding_and_gap() {
         ..Style::default()
     };
     let viewport = Size::new(320.0, 240.0);
-    for (trigger_y, popup_y, panel_radius, corner_red, inset_red) in [
+    for (trigger_y, popup_y, radius, corner_red, inset_red) in [
         (20.0, 55.0, 0.0, 255, 255),
         (20.0, 55.0, 10.0, 0, 255),
         (200.0, 121.0, 32.0, 0, 0),
     ] {
         let style = Style {
-            panel_radius: panel_radius.into(),
+            radius: radius.into(),
             ..style
         };
         let control: Element<'_, ()> = panel(
@@ -137,7 +137,7 @@ fn popup_uses_panel_radius_and_configured_padding_and_gap() {
         let (closing, faded_out) = frame(&mut view, &mut renderer, 4);
         assert_eq!(closing, middle);
         assert_eq!(faded_out[center * 4], faded[center * 4]);
-        if panel_radius == 10.0 {
+        if radius == 10.0 {
             // 淡出途中再次点击触发器，从当前画面反向展开。
             open(&mut view, &renderer);
             assert_eq!(frame(&mut view, &mut renderer, 4).0, middle);

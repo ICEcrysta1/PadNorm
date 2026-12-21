@@ -1,4 +1,4 @@
-//! Windows 前端的弹窗与通知队列。
+//! 桌面前端的弹窗与通知队列。
 
 mod popup;
 mod queue;

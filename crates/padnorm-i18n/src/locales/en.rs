@@ -4,8 +4,6 @@ macro_rules! message {
     // 界面通用操作与状态。
     (ui_reload) => { "Revert & Reload" };
     (ui_save_apply) => { "Save & Apply" };
-    (ui_defaults) => { "Restore Defaults" };
-    (ui_working) => { "Working…" };
     (ui_saving) => { "Saving…" };
     (ui_unreadable) => { "Cannot read" };
     (ui_local) => { "Local" };
@@ -23,9 +21,10 @@ macro_rules! message {
     (ui_reading) => { "Loading…" };
     (ui_unread) => { "Not loaded yet" };
     (ui_workspace) => { "Workspace" };
+    (ui_github_source) => { "View source code on GitHub" };
 
     // 导航与页面标题。
-    (mapping_title) => { "Button Mapping" };
+    (mapping_title) => { "Controller Mapping" };
     (other_configuration_title) => { "Other Settings" };
     (other_configuration_output_model) => { "Output" };
     (other_configuration_output_mode) => { "Output Mode" };
@@ -33,13 +32,9 @@ macro_rules! message {
     (other_configuration_default_output) => { "Default" };
     (other_configuration_touchpad_split) => { "Split Touchpad into Halves" };
     (other_configuration_touchpad_split_hint) => { "Map the left and right halves separately" };
-    (other_configuration_adaptive_triggers) => { "Adaptive Triggers" };
     (plugin_title) => { "Plugins" };
+    (settings_search) => { "Search settings" };
     (settings_title) => { "Settings" };
-    (mapping_breadcrumb) => { "Workspace   /   {}   /   {}   /   Button Mapping" };
-    (plugin_breadcrumb) => { "Workspace   /   Plugins" };
-    (settings_breadcrumb) => { "Workspace   /   Settings" };
-    (settings_global_configuration) => { "Global Settings" };
 
     // 手柄连接与运行指标。
     (device_thread_stopped) => { "The device thread has stopped. Cannot take or release control of the controller" };
@@ -61,7 +56,7 @@ macro_rules! message {
     (profile_add) => { "Add" };
     (profile_import) => { "Import" };
     (profile_import_title) => { "Import Mapping Profile" };
-    (profile_import_dialog_error) => { "Failed to open the import dialog: {error}" };
+    (import_dialog_error) => { "Failed to open the import dialog: {error}" };
     (profile_export) => { "Export" };
     (profile_export_title) => { "Export Mapping Profile" };
     (profile_yaml_filter) => { "YAML files (*.yaml;*.yml)" };
@@ -73,36 +68,26 @@ macro_rules! message {
     (err_mapping_rename_default) => { "The default profile cannot be renamed" };
     (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
     (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing" };
-    (profile_list_title) => { "My Profiles" };
+    (profile_list_title) => { "Profiles" };
     (profile_name) => { "Profile name" };
     (profile_actions_hint) => { "Save or revert before switching, creating or deleting profiles" };
     (profile_default) => { "Default Profile" };
     (mapping_loading) => { "Loading mapping profile…" };
 
     // 映射类型、编辑与触发行为。
-    (mapping_layer) => { "Layer" };
     (mapping_no_plugin) => { "No plugin" };
+    (ui_no_results) => { "No matches" };
     (ui_stick) => { "Stick" };
     (mapping_reset_stick) => { "Reset Stick" };
     (ui_trigger) => { "Trigger" };
     (mapping_reset_trigger) => { "Reset Trigger" };
-    (ui_button) => { "Button" };
     (mapping_reset_button) => { "Reset This Button" };
     (mapping_reset_region) => { "Reset This Region" };
-    (ui_keyboard) => { "Keyboard" };
     (ui_mouse) => { "Mouse" };
     (ui_system) => { "System" };
-    (ui_plugin) => { "Plugin" };
-    (mapping_properties) => { "Mapping" };
     (mapping_press_mapping) => { "Press Mapping" };
-    (mapping_region_dirty) => { "Region mapping has pending changes" };
-    (mapping_property_dirty) => { "Settings have pending changes" };
-    (mapping_apply_hint) => { "Not yet active. Use Save & Apply above" };
-    (mapping_settings_saved) => { "Current settings saved" };
-    (mapping_edit_apply_hint) => { "After editing, use Save & Apply above" };
     (mapping_touch) => { "Touch" };
     (mapping_press) => { "Press" };
-    (mapping_unmapped) => { "Unmapped" };
     (mapping_mapped) => { "Mapped" };
     (mapping_behavior) => { "Trigger Behavior" };
     (mapping_turbo) => { "Turbo" };
@@ -128,7 +113,6 @@ macro_rules! message {
     (err_mapping_curve_points) => { "Custom curves require {}–{} control points. X and Y must be in the range 0% to 100% inclusive, and X must increase strictly" };
     (mapping_custom_digital_preview) => { "The curve with dots shows calibrated travel. The step line shows digital output" };
     (err_plugin_slider_pair) => { "A paired slider must be followed by a regular slider in the same scope: {}" };
-    (mapping_curve_output) => { "Output" };
     (mapping_output_mode) => { "Output Mode" };
     (mapping_response_curve) => { "Response Curve" };
     (mapping_stick_advanced) => { "Advanced Stick" };
@@ -138,8 +122,6 @@ macro_rules! message {
     (mapping_circular_hint) => { "Correct the square range to a circle" };
     (mapping_trigger_preview_hint) => { "Preview shows output as the trigger is gradually pressed from rest" };
     (mapping_trigger_advanced) => { "Advanced Trigger" };
-    (mapping_default_actuation) => { "Default Actuation" };
-    (mapping_native_actuation_hint) => { "Pressed above {}/{} raw travel. Disable to customize" };
     (mapping_quick_trigger) => { "Rapid Trigger" };
     (mapping_quick_trigger_hint) => { "Release as the trigger moves back; reactivate on renewed press" };
     (mapping_curve_linear) => { "Linear" };
@@ -221,28 +203,23 @@ macro_rules! message {
     (gamepad_right_fn) => { "Right Fn Button" };
 
     // 插件管理、配置与详情。
-    (plugin_filter_all) => { "All" };
+    (ui_all) => { "All" };
     (plugin_filter_enabled) => { "Enabled" };
     (plugin_filter_disabled) => { "Disabled" };
-    (plugin_filter_updates) => { "Updates" };
+    (plugin_filter_downloadable) => { "Available" };
+    (plugin_sort_label) => { "Sort by {label}" };
     (plugin_sort_name) => { "Name" };
     (plugin_sort_time) => { "Time" };
     (plugin_sort_recent) => { "Recent" };
-    (plugin_search) => { "Search plugins by ID or name" };
-    (plugin_no_matches) => { "No matching plugins" };
-    (plugin_install_file) => { "Install from File" };
-    (plugin_local_library) => { "Local Plugins" };
-    (plugin_enabled_count) => { "•  Enabled: {count}" };
-    (plugin_local_empty) => { "No local plugins. Use Install from File to select a plugin's manifest.yaml" };
-    (plugin_enabled_empty) => { "No enabled plugins" };
-    (plugin_disabled_empty) => { "No disabled plugins" };
+    (plugin_search) => { "Search by plugin ID or name" };
+    (plugin_local_library) => { "Local plugins" };
+    (plugin_local_empty) => { "No local plugins" };
     (plugin_load_failed) => { "Load failed. See details" };
     (plugin_runtime_failed) => { "Runtime error. See details" };
     (plugin_configuration) => { "Plugin Settings" };
     (plugin_config_connect_hint) => { "Select a controller to configure buttons" };
     (plugin_config_no_button) => { "None" };
     (plugin_config_unsupported_button) => { "This controller does not support the configured button" };
-    (plugin_details) => { "Plugin Details" };
     (plugin_select_hint) => { "Select a plugin for details" };
     (plugin_integration) => { "Integration" };
     (plugin_license) => { "License" };
@@ -252,26 +229,20 @@ macro_rules! message {
     (plugin_no_extra_controls) => { "No additional controls registered" };
     (plugin_unreadable_capabilities) => { "Cannot read capabilities" };
     (plugin_integration_status) => { "Integration Status" };
-    (plugin_available_in_mapping) => { "Available in button mappings" };
+    (plugin_available_in_mapping) => { "Available in Controller Mapping" };
     (plugin_available_in_themes) => { "Choose a theme in Settings" };
     (plugin_identity_hint) => { "Settings use the GUID and control ID" };
     (plugin_disabled) => { "Disabled" };
     (plugin_running) => { "Running" };
     (plugin_starting) => { "Starting…" };
     (plugin_waiting_gamepad) => { "Enabled · Waiting for controller activation" };
-    (plugin_config_save) => { "Save Settings" };
     (plugin_uninstall) => { "Uninstall Plugin" };
-    (plugin_uninstall_hint) => { "After uninstalling, button mappings using this plugin will need a new target" };
     (plugin_update_version) => { "Update to v{}" };
 
     // 在线插件与仓库状态。
-    (plugin_check_updates) => { "Check for Updates" };
-    (plugin_online_library) => { "Online Plugins" };
-    (plugin_checking) => { "Checking…" };
-    (plugin_unchecked) => { "Not checked yet" };
-    (plugin_last_check) => { "Last checked · {age}" };
-    (plugin_online_counts) => { "•  Enabled: {enabled_count} · Updates: {updates}" };
-    (plugin_online_empty) => { "No online plugins. Use Check for Updates to try again" };
+    (plugin_online_library) => { "Online plugins" };
+    (plugin_refreshing) => { "Refreshing…" };
+    (plugin_online_empty) => { "No online plugins" };
     (plugin_install) => { "Install Plugin" };
     (plugin_previous_count) => { "Plugins: {} · Previous results" };
     (plugin_fetch_failed) => { "Fetch failed" };
@@ -296,13 +267,11 @@ macro_rules! message {
     (settings_follow_theme) => { "Use theme font" };
     (settings_interface_font_hint) => { "Select a system font to override the theme font" };
     (settings_status_reloading) => { "Reloading…" };
-    (settings_status_dirty) => { "Changes pending" };
     (settings_status_loading_sources) => { "Loading repositories…" };
-    (settings_status_synced) => { "Synced · No pending changes" };
     (settings_online_repositories) => { "Online Repositories" };
     (settings_add_repository) => { "Add Third-party Repository" };
     (settings_repository_address_hint) => { "Enter YAML index URL or GitHub repository link" };
-    (settings_repository_warning) => { "Third-party plugins lack official review. Check source trust before installing. Repositories refresh with update checks" };
+    (settings_repository_warning) => { "Third-party plugins are not officially reviewed. Verify the source before installing. Refresh Online plugins to update repository indexes" };
     (settings_pending_apply) => { "Pending Save & Apply" };
 
     // 键盘键名与媒体按键。
@@ -395,6 +364,7 @@ macro_rules! message {
     (err_mapping_turbo_interval) => { "turbo_interval_ms must be at least 2ms to allow both press and release phases" };
     (err_mapping_turbo_jitter) => { "turbo_jitter_ms must keep the full cycle within 2ms..=u32::MAX ms" };
     (err_mapping_shift_turbo) => { "Shift layer switching does not support turbo" };
+    (mapping_layer) => { "Layer {index}" };
     (err_mapping_duplicate_axis_plugin) => { "The left and right {axis} in layer {index} cannot use the same plugin control" };
     (err_mapping_self_shift) => { "Layer {index} cannot map to its own {system}" };
     (err_mapping_missing_button) => { "Missing button configuration: {button:?}" };
@@ -424,9 +394,6 @@ macro_rules! message {
     (err_plugin_no_config) => { "Plugin does not declare a configuration file" };
     (err_plugin_config_changed) => { "Plugin configuration changed externally. Restart the app before editing" };
     (err_plugin_save_usage) => { "Failed to save plugin usage time: {error}" };
-    (err_plugin_manifest_filter) => { "Plugin manifest (manifest.yaml)" };
-    (err_plugin_manifest_title) => { "Select the plugin's manifest.yaml" };
-    (err_plugin_open_file) => { "Failed to open plugin file: {error}" };
     (err_plugin_source_conflict) => { "Local and online plugins with the same GUID cannot replace each other" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };
     (err_plugin_stop_interrupted) => { "Communication interrupted while stopping the plugin" };
@@ -462,7 +429,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Only added third-party repositories can be toggled" };
     (err_repository_duplicate) => { "Duplicate repository URL: {}" };
     (err_repository_duplicate_guid) => { "Duplicate plugin GUID in repository: {}" };
-    (err_repository_manifest_mismatch) => { "Downloaded plugin GUID or version differs from the catalog. Check for updates again" };
+    (err_repository_manifest_mismatch) => { "The downloaded plugin GUID or version differs from the catalog. Refresh the online plugin list and try again" };
     (err_repository_missing_main) => { "Online plugins must declare main.lua in files" };
     (err_repository_invalid_url) => { "Invalid repository URL: {error}" };
     (err_repository_http) => { "Repository URL must use HTTP(S)" };
@@ -535,8 +502,7 @@ macro_rules! message {
     (err_ui_hit_region) => { "Cannot create button hit region" };
     (err_ui_outline_transform) => { "Invalid button outline transform" };
     (err_ui_outline_vector) => { "Button outline must be an SVG vector path" };
-    (err_ui_native_window) => { "Native title bar buttons require a compatible window handle" };
-    (err_ui_native_frame) => { "Native window frame setup failed ({error})" };
+    (err_ui_native_window) => { "Unsupported window handle" };
     (err_ui_layout_duplicate) => { "Duplicate control identity in built-in layout" };
     (err_ui_layout_unsupported) => { "Built-in layout declares a control unsupported by this model" };
     (err_ui_layout_outline) => { "Clickable physical control has no SVG outline" };

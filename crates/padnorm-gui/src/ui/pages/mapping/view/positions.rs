@@ -6,15 +6,16 @@ use iced_controls::graphics::leader::Side;
 use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
-use iced_controls::style::DEFAULT_MAPPING_BUTTON_SIZE;
 use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Selection;
+use crate::ui::app::theme::MAPPING_BUTTON_SIZE;
+use crate::ui::app::theme::PANEL_PADDING;
 
 pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
 pub(super) const BUTTON_PITCH: f32 = 50.0;
-const BUTTON: Size = Size::new(DEFAULT_MAPPING_BUTTON_SIZE, DEFAULT_MAPPING_BUTTON_SIZE);
+const BUTTON: Size = Size::new(MAPPING_BUTTON_SIZE, MAPPING_BUTTON_SIZE);
 pub(super) const BUTTON_ROW_HEIGHT: f32 = BUTTON.height + 2.0;
 
 #[derive(Deserialize)]
@@ -57,8 +58,8 @@ impl Groups {
                 let y = 10.0 + offset;
                 let position = match side {
                     Side::Top => Point::new(x, 0.0),
-                    Side::Left => Point::new(16.0, y),
-                    Side::Right => Point::new(CANVAS.width - BUTTON.width - 16.0, y),
+                    Side::Left => Point::new(PANEL_PADDING, y),
+                    Side::Right => Point::new(CANVAS.width - BUTTON.width - PANEL_PADDING, y),
                     Side::Bottom => Point::new(x, CANVAS.height - BUTTON_ROW_HEIGHT),
                 };
                 if positions[control]

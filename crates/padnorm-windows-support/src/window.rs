@@ -1,8 +1,11 @@
-//! 在窗口线程安装应用图标、DWM 原生标题按钮和边缘命中处理。
+//! 在窗口线程安装应用图标、标题栏贴靠与边缘命中处理。
 
 use std::io;
 use std::mem::size_of;
 use std::ptr;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicIsize;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -17,14 +20,8 @@ use windows_sys::Win32::Foundation::LRESULT;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Foundation::WPARAM;
-use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_BUTTON_BOUNDS;
-use windows_sys::Win32::Graphics::Dwm::DWMWA_CAPTION_COLOR;
 use windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAK;
-use windows_sys::Win32::Graphics::Dwm::DwmDefWindowProc;
-use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
-use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-use windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::Graphics::Gdi::DC_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::FillRect;
@@ -33,11 +30,18 @@ use windows_sys::Win32::Graphics::Gdi::GetStockObject;
 use windows_sys::Win32::Graphics::Gdi::HDC;
 use windows_sys::Win32::Graphics::Gdi::RDW_INTERNALPAINT;
 use windows_sys::Win32::Graphics::Gdi::RedrawWindow;
+use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
 use windows_sys::Win32::Graphics::Gdi::SetDCBrushColor;
-use windows_sys::Win32::UI::Controls::MARGINS;
+use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::TME_LEAVE;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::TME_NONCLIENT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::TRACKMOUSEEVENT;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::TrackMouseEvent;
 use windows_sys::Win32::UI::Shell::DefSubclassProc;
 use windows_sys::Win32::UI::Shell::QUERY_USER_NOTIFICATION_STATE;
 use windows_sys::Win32::UI::Shell::QUNS_BUSY;
@@ -50,26 +54,27 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GWL_STYLE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HINSTANCE;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetMenu;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetPropW;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
-use windows_sys::Win32::UI::WindowsAndMessaging::HTCLOSE;
+use windows_sys::Win32::UI::WindowsAndMessaging::HTCLIENT;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTMAXBUTTON;
-use windows_sys::Win32::UI::WindowsAndMessaging::HTMINBUTTON;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOP;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPLEFT;
 use windows_sys::Win32::UI::WindowsAndMessaging::HTTOPRIGHT;
 use windows_sys::Win32::UI::WindowsAndMessaging::ICON_BIG;
 use windows_sys::Win32::UI::WindowsAndMessaging::ICON_SMALL;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
-use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
 use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
 use windows_sys::Win32::UI::WindowsAndMessaging::KillTimer;
 use windows_sys::Win32::UI::WindowsAndMessaging::LoadIconW;
 use windows_sys::Win32::UI::WindowsAndMessaging::MINMAXINFO;
 use windows_sys::Win32::UI::WindowsAndMessaging::NCCALCSIZE_PARAMS;
 use windows_sys::Win32::UI::WindowsAndMessaging::RemovePropW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SC_MAXIMIZE;
+use windows_sys::Win32::UI::WindowsAndMessaging::SC_RESTORE;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXPADDEDBORDER;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSIZEFRAME;
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CYSIZEFRAME;
@@ -82,37 +87,34 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetPropW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos;
-use windows_sys::Win32::UI::WindowsAndMessaging::TITLEBARINFOEX;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_CAPTURECHANGED;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_DPICHANGED;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_DWMCOMPOSITIONCHANGED;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ENTERSIZEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_ERASEBKGND;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_EXITSIZEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETMINMAXINFO;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_GETTITLEBARINFOEX;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCACTIVATE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_MOUSEMOVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCCALCSIZE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCDESTROY;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCHITTEST;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEHOVER;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONDBLCLK;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONDOWN;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONUP;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSELEAVE;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCMOUSEMOVE;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCPAINT;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_NCXBUTTONDBLCLK;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_SETICON;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_SIZING;
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_SYSCOMMAND;
 use windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER;
 use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
+use windows_sys::Win32::UI::WindowsAndMessaging::WindowFromPoint;
 
-pub const TITLEBAR_HEIGHT: f32 = 32.0;
-pub const CLIENT_TITLEBAR: bool = true;
 pub const DECORATIONS: bool = true;
 
 #[derive(Debug)]
 pub enum Error {
     UnsupportedHandle,
-    Frame(io::Error),
     System(io::Error),
 }
 
@@ -124,6 +126,14 @@ impl From<io::Error> for Error {
 const SUBCLASS_ID: usize = 0x4544_4745;
 const RESIZE_TIMER: usize = 0x504E_525A;
 const BACKGROUND_PROPERTY: windows_sys::core::PCWSTR = windows_sys::w!("PadNorm.BackgroundColor");
+// 界面提供实际按钮尺寸，窗口线程负责最大化按钮的贴靠命中和鼠标捕获。
+static CAPTION_BUTTON: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
+static MAXIMIZE_PRESSED: AtomicBool = AtomicBool::new(false);
+
+pub fn maximize_pressed() -> bool {
+    MAXIMIZE_PRESSED.load(Ordering::Relaxed)
+}
+
 // 安装原生边框时缓存窗口句柄，供后台态轮询跨线程查询最小化状态。
 static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 static MOVE_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -183,7 +193,6 @@ pub fn install(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<bool, Er
     if unsafe { SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, dpi as usize) } == 0 {
         return Err(io::Error::last_os_error().into());
     }
-    extend(hwnd)?;
     apply_theme(color, hwnd)?;
     if unsafe {
         SetWindowPos(
@@ -215,14 +224,19 @@ pub fn reveal(window: &dyn HasWindowHandle) -> Result<(), Error> {
 
 fn set_cloaked(hwnd: HWND, cloaked: bool) -> Result<(), Error> {
     let cloaked = i32::from(cloaked);
-    check(unsafe {
+    // SAFETY: 调用方持有窗口句柄，属性值是本次调用期间有效的 Win32 BOOL。
+    let status = unsafe {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_CLOAK as u32,
             (&cloaked as *const i32).cast(),
             size_of::<i32>() as u32,
         )
-    })
+    };
+    if status < 0 {
+        return Err(io::Error::from_raw_os_error(status).into());
+    }
+    Ok(())
 }
 
 fn install_icon(hwnd: HWND) {
@@ -244,15 +258,6 @@ fn apply_theme([red, green, blue]: [f32; 3], hwnd: HWND) -> io::Result<()> {
     // 用加一编码区分全黑（0）和尚未设置的窗口属性。
     if unsafe { SetPropW(hwnd, BACKGROUND_PROPERTY, (color as usize + 1) as HANDLE) } == 0 {
         return Err(io::Error::last_os_error());
-    }
-    // 仅影响外观；不支持颜色属性的系统仍使用原生默认颜色。
-    unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_CAPTION_COLOR as u32,
-            (&color as *const u32).cast(),
-            4,
-        );
     }
     Ok(())
 }
@@ -283,65 +288,51 @@ fn set_client_height(hwnd: HWND, height: i32) -> io::Result<()> {
     Ok(())
 }
 
-/// 在窗口所属线程更新底色，并读取客户区中原生标题按钮占用的高度和宽度。
-pub fn measure(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<Option<(f32, f32)>, Error> {
-    let hwnd = hwnd(window)?;
-    apply_theme(color, hwnd)?;
-    // DWM 在隐藏或最小化时不保证按钮边界有效，保留上次可见布局。
-    if unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsIconic(hwnd) } != 0 {
-        return Ok(None);
-    }
-    let mut buttons = RECT::default();
-    check(unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CAPTION_BUTTON_BOUNDS as u32,
-            (&mut buttons as *mut RECT).cast(),
-            size_of::<RECT>() as u32,
-        )
-    })?;
-    let mut window = RECT::default();
-    let mut client = RECT::default();
-    let mut origin = POINT::default();
-    if unsafe { GetWindowRect(hwnd, &mut window) } == 0
-        || unsafe { GetClientRect(hwnd, &mut client) } == 0
-        || unsafe { ClientToScreen(hwnd, &mut origin) } == 0
-    {
-        return Err(io::Error::last_os_error().into());
-    }
-    // 遮住画面时 DWM 可能尚未给出有效的原生按钮范围。
-    if buttons.left < 0
-        || buttons.left >= buttons.right
-        || buttons.right > window.right - window.left
-        || buttons.top < 0
-        || buttons.top >= buttons.bottom
-        || buttons.bottom > window.bottom - window.top
-    {
-        return Ok(None);
-    }
-    let scale = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
-    // DWM 返回相对外框的物理坐标，Iced 使用相对客户区的逻辑坐标。
-    Ok(Some((
-        TITLEBAR_HEIGHT.max((window.top + buttons.bottom - origin.y) as f32 / scale),
-        (client.right - (window.left + buttons.left - origin.x)).max(0) as f32 / scale,
-    )))
+pub fn update_theme(window: &dyn HasWindowHandle, color: [f32; 3]) -> Result<(), Error> {
+    Ok(apply_theme(color, hwnd(window)?)?)
 }
 
-fn check(status: i32) -> Result<(), Error> {
-    if status < 0 {
-        Err(Error::Frame(io::Error::from_raw_os_error(status)))
-    } else {
-        Ok(())
+pub fn set_caption_button_size(width: f32, height: f32) {
+    *CAPTION_BUTTON
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = (width, height);
+}
+
+fn mouse_lparam(point: POINT) -> LPARAM {
+    (point.x as u16 as LPARAM) | ((point.y as u16 as LPARAM) << 16)
+}
+
+fn mouse_point(lparam: LPARAM) -> POINT {
+    // 符号扩展坐标，兼容位于主屏左上方的显示器和鼠标捕获时的负坐标。
+    POINT {
+        x: lparam as i16 as i32,
+        y: (lparam >> 16) as i16 as i32,
     }
 }
 
-fn extend(hwnd: HWND) -> Result<(), Error> {
-    let margins = MARGINS {
-        cyTopHeight: (TITLEBAR_HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil()
-            as i32,
-        ..MARGINS::default()
-    };
-    check(unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) })
+// 仅最大化按钮属于非客户区。切换跟踪，避免 winit 将跨过按钮边界判为离开窗口。
+fn track_caption_transition(hwnd: HWND, message: u32) -> bool {
+    let mut point = POINT::default();
+    // SAFETY: 在所属窗口线程上同步查询当前指针位置和命中，跟踪结构仅供本次调用读取。
+    unsafe {
+        if GetCursorPos(&mut point) == 0 || WindowFromPoint(point) != hwnd {
+            return false;
+        }
+        let hit = SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_lparam(point)) as u32;
+        let flags = match (message, hit) {
+            (WM_MOUSELEAVE, HTMAXBUTTON) => TME_LEAVE | TME_NONCLIENT,
+            (WM_NCMOUSELEAVE, HTCLIENT) => TME_LEAVE,
+            // 开始捕获或系统重算命中时，光标可能仍在原区域。
+            (WM_NCMOUSELEAVE, HTMAXBUTTON) | (WM_MOUSELEAVE, HTCLIENT) => return true,
+            _ => return false,
+        };
+        TrackMouseEvent(&mut TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: flags,
+            hwndTrack: hwnd,
+            dwHoverTime: 0,
+        }) != 0
+    }
 }
 
 unsafe extern "system" fn subclass(
@@ -391,26 +382,17 @@ unsafe extern "system" fn subclass(
     if message == WM_ERASEBKGND {
         let mut body = RECT::default();
         unsafe { GetClientRect(hwnd, &mut body) };
-        body.top = ((TITLEBAR_HEIGHT * unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0).ceil()
-            as i32)
-            .min(body.bottom);
-        // 客户区用主题色；玻璃顶栏保留 alpha=0，由 DWM 绘制原生按钮。
-        let title = RECT {
-            top: 0,
-            bottom: body.top,
-            ..body
-        };
         let dc = wparam as HDC;
         return unsafe {
-            let mut filled = FillRect(dc, &title, GetStockObject(BLACK_BRUSH));
             let color = GetPropW(hwnd, BACKGROUND_PROPERTY) as u32;
-            if color != 0 {
-                let previous = SetDCBrushColor(dc, color - 1);
-                filled |= FillRect(dc, &body, GetStockObject(DC_BRUSH));
-                SetDCBrushColor(dc, previous);
+            if color == 0 {
+                return DefSubclassProc(hwnd, message, wparam, lparam);
             }
-            filled
-        } as LRESULT;
+            let previous = SetDCBrushColor(dc, color - 1);
+            let filled = FillRect(dc, &body, GetStockObject(DC_BRUSH));
+            SetDCBrushColor(dc, previous);
+            filled as LRESULT
+        };
     }
     if message == WM_NCCALCSIZE && wparam != 0 {
         let params = unsafe { &mut *(lparam as *mut NCCALCSIZE_PARAMS) };
@@ -429,36 +411,30 @@ unsafe extern "system" fn subclass(
             };
         return 0;
     }
-    let mut result = 0;
     if message == WM_NCHITTEST {
-        if unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) } != 0 {
-            return result;
-        }
-        // 符号扩展屏幕坐标，兼容位于主屏左上方的显示器。
-        let x = lparam as i16 as i32;
-        let y = (lparam >> 16) as i16 as i32;
-        // 部分系统最大化后 DWM 不处理命中，改用系统报告的各按钮矩形。
-        let mut info = TITLEBARINFOEX {
-            cbSize: size_of::<TITLEBARINFOEX>() as u32,
-            ..TITLEBARINFOEX::default()
-        };
-        unsafe {
-            SendMessageW(
-                hwnd,
-                WM_GETTITLEBARINFOEX,
-                0,
-                (&mut info as *mut TITLEBARINFOEX) as LPARAM,
-            )
-        };
-        for (index, hit) in [(2, HTMINBUTTON), (3, HTMAXBUTTON), (5, HTCLOSE)] {
-            let rect = info.rgrect[index];
-            if info.rgstate[index] & (1 | 0x8000 | 0x10000) == 0
-                && x >= rect.left
-                && x < rect.right
-                && y >= rect.top
-                && y < rect.bottom
+        let screen = mouse_point(lparam);
+        let mut point = screen;
+        // SAFETY: 窗口过程持有有效句柄，坐标与矩形均为本次调用的可写局部变量。
+        let mut client = RECT::default();
+        if unsafe { ScreenToClient(hwnd, &mut point) } != 0
+            && unsafe { GetClientRect(hwnd, &mut client) } != 0
+        {
+            let (width, height) = *CAPTION_BUTTON
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let scale = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
+            let right = (client.right - point.x) as f32 / scale;
+            if point.y >= 0
+                && (point.y as f32) < height * scale
+                && right > 0.0
+                && right <= 3.0 * width
             {
-                return hit as LRESULT;
+                // 只有贴靠入口需要非客户区命中。关闭和最小化交给普通按钮接收完整点击。
+                return if right > width && right <= 2.0 * width {
+                    HTMAXBUTTON
+                } else {
+                    HTCLIENT
+                } as LRESULT;
             }
         }
         if unsafe { IsZoomed(hwnd) } == 0 {
@@ -469,10 +445,10 @@ unsafe extern "system" fn subclass(
                 let border_x = unsafe { GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) } + padding;
                 let border_y = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) } + padding;
                 // 顶边已扩进客户区；其余边缘继续使用系统原生命中。
-                if y < rect.top + border_y {
-                    return if x < rect.left + border_x {
+                if screen.y < rect.top + border_y {
+                    return if screen.x < rect.left + border_x {
                         HTTOPLEFT
-                    } else if x >= rect.right - border_x {
+                    } else if screen.x >= rect.right - border_x {
                         HTTOPRIGHT
                     } else {
                         HTTOP
@@ -482,15 +458,55 @@ unsafe extern "system" fn subclass(
         }
         return unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
     }
-    if ((WM_NCMOUSEMOVE..=WM_NCXBUTTONDBLCLK).contains(&message)
-        || matches!(message, WM_NCMOUSEHOVER | WM_NCMOUSELEAVE | WM_NCPAINT))
-        && unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) } != 0
-    {
-        return result;
+    if matches!(message, WM_MOUSELEAVE | WM_NCMOUSELEAVE) {
+        if track_caption_transition(hwnd, message) {
+            return 0;
+        }
+        if message == WM_NCMOUSELEAVE {
+            return unsafe { DefSubclassProc(hwnd, WM_MOUSELEAVE, 0, 0) };
+        }
     }
-    if message == WM_NCACTIVATE {
-        // 让 winit 继续更新焦点，不吞掉激活消息。
-        unsafe { DwmDefWindowProc(hwnd, message, wparam, lparam, &mut result) };
+    // 鼠标按下后，系统会把非客户区的释放改送为 WM_LBUTTONUP。
+    // 用释放坐标判定是否执行系统命令，不依赖悬停消息或渲染器缓存的光标位置。
+    match message {
+        WM_NCMOUSEMOVE if wparam == HTMAXBUTTON as WPARAM => {
+            let mut point = mouse_point(lparam);
+            // 向界面同步悬停位置，原始移动消息仍交给系统触发贴靠布局。
+            if unsafe { ScreenToClient(hwnd, &mut point) } != 0 {
+                unsafe { DefSubclassProc(hwnd, WM_MOUSEMOVE, 0, mouse_lparam(point)) };
+            }
+        }
+        WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if wparam == HTMAXBUTTON as WPARAM => {
+            // SAFETY: 在窗口线程捕获本窗口，释放及取消均由 WM_CAPTURECHANGED 清理。
+            unsafe { SetCapture(hwnd) };
+            MAXIMIZE_PRESSED.store(true, Ordering::Relaxed);
+            unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
+            return 0;
+        }
+        WM_CAPTURECHANGED if MAXIMIZE_PRESSED.swap(false, Ordering::Relaxed) => {
+            unsafe { RedrawWindow(hwnd, ptr::null(), ptr::null_mut(), RDW_INTERNALPAINT) };
+            return 0;
+        }
+        WM_LBUTTONUP | WM_NCLBUTTONUP if maximize_pressed() => {
+            let mut point = mouse_point(lparam);
+            // SAFETY: 在原窗口上同步释放并重做命中，拖出按钮松手会取消操作。
+            unsafe {
+                ReleaseCapture();
+                if (message == WM_NCLBUTTONUP || ClientToScreen(hwnd, &mut point) != 0)
+                    && SendMessageW(hwnd, WM_NCHITTEST, 0, mouse_lparam(point))
+                        == HTMAXBUTTON as LRESULT
+                {
+                    let command = if IsZoomed(hwnd) == 0 {
+                        SC_MAXIMIZE
+                    } else {
+                        SC_RESTORE
+                    };
+                    SendMessageW(hwnd, WM_SYSCOMMAND, command as WPARAM, 0);
+                }
+            }
+            return 0;
+        }
+        _ => {}
     }
     // winit 的尺寸换算仍按完整标题栏计算；在 DPI 变化时保留其目标客户区高度。
     let target_height = if message == WM_DPICHANGED && wparam as u16 as usize != previous_dpi {
@@ -527,13 +543,6 @@ unsafe extern "system" fn subclass(
     }
     if let Some(height) = target_height {
         let _ = set_client_height(hwnd, height);
-    }
-    if matches!(
-        message,
-        WM_ACTIVATE | WM_DPICHANGED | WM_DWMCOMPOSITIONCHANGED
-    ) {
-        // winit 先处理 DPI 和客户区，再更新 DWM 的物理高度。
-        let _ = extend(hwnd);
     }
     result
 }

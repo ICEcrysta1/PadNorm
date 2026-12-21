@@ -19,7 +19,7 @@ sticks: [{id: scale, name: {en: Scale Stick, zh-hans: 缩放摇杆}}]
 在启用了 [Lua Language Server](https://luals.github.io/) 的编辑器里打开 SDK 根目录。编辑器会读取 `.luarc.json`，为 LuaJIT 语法、`host`、输入输出表及插件回调提供类型提示和检查。
 
 1. 用 [example/main.lua](./example/main.lua) 开始开发。示例用局部配置的强度缩放绑定摇杆的行程。
-2. 在 PadNorm 的插件管理页导入 [example/manifest.yaml](./example/manifest.yaml)，启用插件，在映射页的摇杆属性里选中「缩放摇杆」。移动摇杆即可检查效果。
+2. 在「插件管理」中点击「本地插件」旁的安装按钮，选择 [example/manifest.yaml](./example/manifest.yaml)。手动启用示例后，在映射页的摇杆属性里选中「缩放摇杆」。移动摇杆即可检查效果。
 3. 调试时可直接编辑 `PadNorm.exe` 同级 `plugins/offline/` 中已安装的 `main.lua`，再停用并启用插件。用模板发布自己的插件时，修改 `id`、`name`，并生成新的 `guid`。
 
 PadNorm 提供 LuaJIT 运行时。SDK 的 `.luarc.json` 和 `types/` 用于编辑器，插件发布文件由 `manifest.yaml` 的 `files` 声明。已有 Lua 工程可复制 [类型声明](./types/padnorm.lua)，并把 `runtime.version` 设为 `LuaJIT`。
@@ -132,12 +132,10 @@ end
 | `panel` | `0x1a1b23` | 侧栏和标签栏背景 |
 | `outline` | `0x4b4f63` | 面板外框、悬停描边 |
 | `drag_handle` | `0x4b4f63` | 分区拖拽线、滚动条滑块 |
-| `text` | `0xa7aaba` | 常规说明文字和图标 |
-| `text_tertiary` | `0x85899c` | 辅助文字、占位提示 |
-| `text_primary` | `0xd4d6e1` | 正文、输入内容和按钮文字 |
+| `secondary` | `0xa7aaba` | 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标 |
+| `text_primary` | `0xd4d6e1` | 正文、输入内容、按钮文字和悬停的小按钮图标 |
 | `text_bright` | `0xeeeef5` | 标题和重点文字 |
-| `control` | `0x232530` | 控件背景 |
-| `control_hover` | `0x2d303e` | 控件悬停背景 |
+| `control` | `0x232530` | 控件背景、选中导航与分段选项、小按钮悬停背景和关闭的开关轨道 |
 | `control_outline` | `0x373b4c` | 控件默认描边、滑条未填充部分 |
 | `mapping_line` | `0x373b4c` | 未选中的映射连接线 |
 | `mapping_icon_foreground` | `0xffffff` | 映射提示 SVG 的白色与近白色部分 |
@@ -149,9 +147,8 @@ end
 | `accent_background` | `0x292e48` | 强调按钮、选中摘要和文字选择背景 |
 | `accent_emphasis` | `0x626eab` | 开关启用背景 |
 | `active_thumb` | `0xffffff` | 开关开启且可操作时的滑块颜色 |
-| `navigation_background` | `0x252a3e` | 当前导航项、插件列表选中背景 |
 | `blue` | `0x919bcc` | 强调色、选中轮廓和连接线、滑条填充 |
-| `blue_text` | `0xb4bde5` | 强调文字和参数数值 |
+| `blue_text` | `0xb4bde5` | 强调按钮和重点提示文字 |
 | `curve` | `0xa5abdb` | 响应曲线和活动状态提示 |
 | `axis` | `0x777d95` | 未激活的轴和曲线图标 |
 | `success` | `0x287f53` | 确认、保存等按钮背景 |
@@ -172,7 +169,7 @@ return {
     theme = function(id, host)
         return {
             background = 0x14151b,
-            radii = { control = 8, segment_option = 6, select_option = 2 },
+            radii = { control = 8, segment = 6 },
         }
     end,
 }
@@ -180,15 +177,10 @@ return {
 
 | `radii` 字段 | 默认值 | 用途 |
 | --- | --- | --- |
-| `control` | `6` | 普通按钮、输入框、下拉触发框、分段控件外框、曲线预览底框 |
-| `card` | `6` | 设备卡片、插件和设置页卡片、选中项摘要 |
-| `panel` | `10` | 侧栏、工作区、配置加号菜单、配置三点菜单和插件排序菜单的外框 |
-| `segment_option` | `4` | 分段控件内单个选项的圆角 |
-| `select_option` | `4` | 下拉菜单内单条选项的圆角 |
-| `toggle` | `9` | 开关轨道，滑块圆角取轨道圆角减去 `3`，最小为 `0` |
-| `track` | `2` | 滑条轨道和滚动条滑块 |
+| `control` | `12` | 控件、面板、下拉菜单及其选项、开关轨道、滑条和滚动条。开关滑块的圆角扣除轨道内距后最小为 0，最大为滑块短边的一半。 |
+| `segment` | `16` | 分段控件内的选项 |
 
-下拉选择列表的外框跟随触发控件的圆角。状态圆点和曲线控制点沿用自身形状。
+各部件的实际圆角最多为短边的一半。下拉列表外框跟随触发控件的圆角。
 
 ## 主题动效
 
@@ -197,7 +189,7 @@ return {
 | 动效 | 时长或周期字段 | 默认毫秒 | 缓动字段 | 默认缓动 |
 | --- | --- | ---: | --- | --- |
 | 切换主题时的全窗扩散 | `theme_duration_ms` | 460 | `theme_easing` | `ease_in_out` |
-| 分段按钮与导航选中项滑动 | `selection_duration_ms` | 180 | `selection_easing` | `ease_out_cubic` |
+| 分组箭头旋转、内容滑动与渐隐共用同一进度，`0` 时立即切换 | `collapse_duration_ms` | 180 | `collapse_easing` | `ease_in_out` |
 | 开关滑块移动与变色 | `toggle_duration_ms` | 150 | `toggle_easing` | `ease_out_cubic` |
 | 操作菜单和下拉列表展开与收起 | `popup_duration_ms` | 150 | `popup_easing` | `ease_out_cubic` |
 | 配置列表和曲线控制点换位 | `reorder_duration_ms` | 160 | `reorder_easing` | `linear` |
@@ -434,13 +426,13 @@ Shift 切层后，下一帧的 `input.bindings` 和 `host.curves` 按新层求�
 
 | 项目 | 规则 |
 | --- | --- |
-| 管理器安装 | 通过本地文件或在线仓库新装的插件默认停用。 |
-| 本地覆盖 | 选择新包的 `manifest.yaml`。同一 `guid` 的插件必须具有相同的 `id`，无版本号、同版、升级或降级均可。 |
-| 目录替换 | 本地和在线更新均用清单及 `files` 中的文件替换原安装目录，沿用启停状态、使用时间和用户配置。提交前若程序意外退出，下次启动会恢复旧版或撤销未完成的新装。回滚失败时，受影响的插件保持停止，启用偏好不变。重新启用它、安装或卸载插件、重启程序时会先尝试恢复目录。提交后若清理失败，程序会发出警告，新版仍生效。下次启动或同一来源再次安装前会重试清理，清理成功后才能继续安装。安装包顶层的 `.fs-kit-pending` 名称保留给安装流程。 |
-| 手动放入 | 将可信插件放入 EXE 同级 `plugins/offline/<目录>`，重启宿主后按 GUID 读取 `config/plugins.yaml`。没有偏好记录时默认启用。 |
+| 本地安装 | 点击「本地插件」旁的安装按钮，选择可信插件的 `manifest.yaml`。宿主只复制清单和 `files` 声明的文件，`files` 必须包含 `main.lua`。 |
+| 本地发现 | 也可以直接将每个可信插件放在程序同级的 `plugins/offline/<目录>/` 下，目录根部应有 `manifest.yaml`。宿主在启动时和目录变化后自动刷新列表。 |
+| 启停 | 本地和在线新插件默认停用，手动启用后才运行。已有插件按 GUID 读取 `config/plugins.yaml` 中的偏好。 |
+| 本地与在线安装更新 | 用清单及 `files` 中的文件替换原安装目录，沿用启停状态、使用时间和用户配置。提交前若程序意外退出，下次启动会恢复旧版或撤销未完成的新装。回滚失败时，受影响的插件保持停止，启用偏好不变。重新启用它、安装或卸载插件、重启程序时会先尝试恢复目录。提交后若清理失败，程序会发出警告，新版仍生效。下次启动或同一来源再次安装前会重试清理，清理成功后才能继续安装。安装包顶层的 `.fs-kit-pending` 名称保留给安装流程。 |
 | 偏好损坏 | 按字段保留有效配置。启停状态损坏时停用对应插件。加载时若整个偏好文件无法解析，已注册插件均停用，需要重新确认并启用。 |
-| 修改生效 | 手动修改声明后重启宿主，修改输入脚本后停用再启用。映射曲线和局部参数保存后由下一帧 Process 读取。 |
-| 运行时更新 | 其它插件的安装或卸载改变列表顺序时，未替换且声明未变的输入插件保留会话和输出。替换目录后，即使 GUID 和声明内容都相同，也会重新加载该插件。 |
+| 修改生效 | 本地声明变更会自动刷新。替换本地脚本前请停用插件，替换后再启用。映射曲线和局部参数保存后由下一帧 Process 读取。 |
+| 运行时更新 | 其它插件的安装或卸载改变列表顺序时，未替换且声明未变的输入插件保留会话和输出。在线更新替换目录后，即使 GUID 和声明内容都相同，也会重新加载该插件。 |
 | Lua / 模块 | LuaJIT 2.1 / Lua 5.1，支持 `require`、FFI 和本地 C 模块。优先查找插件目录中的 `?.lua`、`?/init.lua` 和本地动态库。 |
 | 本地动态库 | 扩展名取宿主目标平台的 `std::env::consts::DLL_EXTENSION`。Windows x86_64 使用 `?.dll`，需匹配宿主静态集成的 LuaJIT ABI。 |
 | 输入会话 | 每个活动设备为每个已启用的输入插件单独启动进程和 Lua VM。阻塞调用会占用同一会话的执行线程。 |

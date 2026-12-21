@@ -17,10 +17,11 @@ pub use buttons::toggle;
 pub use fields::curve;
 pub use fields::input;
 pub use fields::slider;
-pub use iced::Element;
 pub use interaction::reorder;
 pub use overlays::popup;
 pub use overlays::select;
+
+pub type Element<'a, Message> = iced::Element<'a, Message, iced::Theme, render::Renderer>;
 
 #[cfg(test)]
 #[path = "../tests/src/lib_test.rs"]

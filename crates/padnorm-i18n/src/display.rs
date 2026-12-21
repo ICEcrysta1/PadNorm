@@ -7,7 +7,6 @@ use super::message;
 pub const APP_NAME: &str = "PadNorm";
 pub const HERTZ: &str = " Hz";
 pub const MICROSECONDS: &str = " µs";
-pub const PERCENT_SCALE_LABELS: (&str, &str, &str) = ("0", "100", "100%");
 
 pub fn with_unit(value: impl fmt::Display, unit: &str) -> String {
     format!("{value}{unit}")
@@ -17,16 +16,8 @@ pub fn version(value: &str) -> String {
     format!("v{value}")
 }
 
-pub fn plugin_id(id: &str) -> String {
-    format!("ID · {id}")
-}
-
 pub fn detail(label: impl fmt::Display, value: impl fmt::Display) -> String {
     format!("{label} · {value}")
-}
-
-pub fn status_with_bullet(status: &str) -> String {
-    format!("•  {status}")
 }
 
 pub fn mapping_time(duration: std::time::Duration) -> String {
@@ -49,16 +40,8 @@ pub fn elapsed(age: u64) -> String {
 
 pub const PERCENT_SIGN: &str = "%";
 
-pub fn percent(value: f64) -> String {
-    let number = format!("{value:.2}");
-    format!(
-        "{}{PERCENT_SIGN}",
-        number.trim_end_matches('0').trim_end_matches('.')
-    )
-}
-
-pub fn sensitivity(value: f64) -> String {
-    format!("{value:.2}×")
+pub fn decimal(value: f64) -> String {
+    format!("{value:.2}")
 }
 
 pub fn milliseconds(value: f64) -> String {
@@ -67,14 +50,6 @@ pub fn milliseconds(value: f64) -> String {
 
 pub fn notification_line(category: &str, message: &str) -> String {
     format!("[{category}] {message}\n")
-}
-
-pub fn breadcrumb(parts: &[&str]) -> String {
-    parts.join("   /   ")
-}
-
-pub fn sort_label(label: &str) -> String {
-    format!("· {label}")
 }
 
 struct Shift(usize);

@@ -1,16 +1,19 @@
 //! SVG 与 PNG 共用的图像控件，按显示尺寸缓存栅格结果。
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
+use std::rc::Rc;
 
+use iced::ContentFit;
+use iced::Radians;
 use resvg::tiny_skia;
 use resvg::usvg;
 
 use crate::Element;
 use crate::interaction::mouse;
-use crate::layout::ContentFit;
 use crate::layout::Length;
 use crate::layout::Point;
 use crate::layout::Rectangle;
@@ -25,16 +28,22 @@ use crate::render::svg_renderer as svg;
 use crate::render::widget::Tree;
 use crate::render::widget::tree;
 use crate::style::Color;
+use crate::style::Style;
 use crate::style::Theme;
 
 /// 保留亚像素边缘，并限制最终纹理采样的缩小倍率。
 pub(super) const TEXTURE_SCALE: f32 = 2.0;
 
-/// 以单色显示内嵌 SVG，保留其透明度和抗锯齿边缘。
-pub fn operation_icon(data: &'static [u8], size: u32, color: Color) -> Graphic {
-    Graphic::square(embedded_svg(data), size)
-        .color(color)
-        .opacity(color.a)
+/// 以单色显示内嵌 SVG。传入 None 时跟随父控件当前的文字颜色与透明度。
+pub fn operation_icon(data: &'static [u8], size: u32, color: impl Into<Option<Color>>) -> Graphic {
+    let mut graphic = Graphic::square(embedded_svg(data), size);
+    if let Some(color) = color.into() {
+        graphic.tint = Tint::Fixed(color);
+        graphic.opacity(color.a)
+    } else {
+        graphic.tint = Tint::Text;
+        graphic.inherit_opacity()
+    }
 }
 
 pub fn embedded_svg(data: &'static [u8]) -> svg::Handle {
@@ -137,35 +146,68 @@ impl Icon {
     }
 }
 
+enum Tint {
+    Original,
+    Fixed(Color),
+    Text,
+}
+
+/// 箭头随展开进度旋转，0 朝右，正向展开到 1 朝下，反向展开到 -1 朝上。
+#[derive(Clone, Copy)]
+pub enum Arrow {
+    Section,
+    Dropdown,
+}
+
+impl Arrow {
+    pub fn view(self, palette: impl Into<Style>, progress: &Rc<Cell<f32>>) -> Option<Graphic> {
+        let palette = palette.into();
+        let dim = palette.dimensions;
+        let (svg, size) = match self {
+            Self::Section => (palette.section_arrow?, dim.section_arrow_size),
+            Self::Dropdown => (palette.dropdown_arrow?, dim.select_arrow_size),
+        };
+        let mut icon = operation_icon(svg, size, palette.secondary);
+        icon.arrow_progress = Some(Rc::clone(progress));
+        Some(icon)
+    }
+}
+
 pub struct Graphic {
     source: Icon,
     size: Size,
-    color: Option<[u8; 3]>,
+    tint: Tint,
+    fit_svg_content: bool,
+    arrow_progress: Option<Rc<Cell<f32>>>,
     opacity: Option<f32>,
 }
 
 impl Graphic {
-    pub fn new(source: impl Into<Icon>, size: Size) -> Self {
+    pub fn square(source: impl Into<Icon>, size: u32) -> Self {
         Self {
             source: source.into(),
-            size,
-            color: None,
+            size: Size::new(size as f32, size as f32),
+            tint: Tint::Original,
+            fit_svg_content: false,
+            arrow_progress: None,
             opacity: Some(1.0),
         }
     }
 
-    pub fn square(source: impl Into<Icon>, size: u32) -> Self {
-        Self::new(source, Size::new(size as f32, size as f32))
-    }
-
-    pub fn color(mut self, color: Color) -> Self {
-        let [r, g, b, _] = color.into_rgba8();
-        self.color = Some([r, g, b]);
+    pub fn opacity(mut self, opacity: f32) -> Self {
+        self.opacity = Some(opacity);
         self
     }
 
-    pub fn opacity(mut self, opacity: f32) -> Self {
-        self.opacity = Some(opacity);
+    /// 复用分组箭头的旋转方向，从朝右经过朝下转到朝左。
+    pub fn horizontal_arrow(mut self, progress: f32) -> Self {
+        self.arrow_progress = Some(Rc::new(Cell::new(2.0 * progress)));
+        self
+    }
+
+    /// 按键图标按含描边的可见范围等比缩放，忽略 SVG 画布留白。
+    pub(crate) fn fit_svg_content(mut self) -> Self {
+        self.fit_svg_content = true;
         self
     }
 
@@ -175,7 +217,25 @@ impl Graphic {
         self
     }
 
-    fn rasterize(&self, size: Size) -> Option<(image::Handle, Size)> {
+    fn rasterize(
+        &self,
+        cache: &RasterCache,
+        size: Size,
+        text: Color,
+    ) -> Option<(image::Handle, Size)> {
+        let tint = match self.tint {
+            Tint::Original => None,
+            Tint::Fixed(color) => Some(color),
+            Tint::Text => Some(text),
+        };
+        let color = tint.map(|color| {
+            let [r, g, b, _] = color.into_rgba8();
+            [r, g, b]
+        });
+        self.cached_raster(cache, size, color, || self.render(size, color))
+    }
+
+    fn render(&self, size: Size, color: Option<[u8; 3]>) -> Option<(image::Handle, Size)> {
         if size.width <= 0.0 || size.height <= 0.0 {
             return None;
         }
@@ -194,7 +254,12 @@ impl Graphic {
                         usvg::Tree::from_data(&fs_kit::read_bytes(path).ok()?, &options).ok()?
                     }
                 };
-                let natural = Size::new(tree.size().width(), tree.size().height());
+                let bounds = if self.fit_svg_content {
+                    tree.root().abs_stroke_bounding_box()
+                } else {
+                    tree.size().to_rect(0.0, 0.0)?
+                };
+                let natural = Size::new(bounds.width(), bounds.height());
                 let fitted = ContentFit::Contain.fit(natural, size);
                 let (width, height) = texture_size(fitted);
                 let render = || {
@@ -204,10 +269,11 @@ impl Graphic {
                         tiny_skia::Transform::from_scale(
                             width as f32 / natural.width,
                             height as f32 / natural.height,
-                        ),
+                        )
+                        .pre_translate(-bounds.x(), -bounds.y()),
                         &mut pixmap.as_mut(),
                     );
-                    Some((raster_handle(pixmap, self.color), fitted))
+                    Some((raster_handle(pixmap, color), fitted))
                 };
                 if tree.filters().is_empty() || matches!(handle.data(), svg::Data::Path(_)) {
                     return render();
@@ -216,7 +282,7 @@ impl Graphic {
                 thread_local! {
                     static FILTERED: RasterCache = const { RefCell::new(None) };
                 }
-                FILTERED.with(|cache| self.cached_raster(cache, size, render))
+                FILTERED.with(|cache| self.cached_raster(cache, size, color, render))
             }
             Icon::Png(handle) => {
                 let image::Handle::Rgba {
@@ -247,18 +313,21 @@ impl Graphic {
         &self,
         cache: &RasterCache,
         size: Size,
+        color: Option<[u8; 3]>,
         render: impl FnOnce() -> Option<(image::Handle, Size)>,
     ) -> Option<(image::Handle, Size)> {
         let mut cache = cache.borrow_mut();
         if cache.as_ref().is_none_or(|raster| {
             raster.size != size
-                || raster.color != self.color
+                || raster.color != color
+                || raster.fit_svg_content != self.fit_svg_content
                 || !raster.source.matches(&self.source)
         }) {
             *cache = Some(Raster {
                 source: self.source.clone(),
                 size,
-                color: self.color,
+                color,
+                fit_svg_content: self.fit_svg_content,
                 image: render(),
             });
         }
@@ -270,6 +339,7 @@ struct Raster {
     source: Icon,
     size: Size,
     color: Option<[u8; 3]>,
+    fit_svg_content: bool,
     image: Option<(image::Handle, Size)>,
 }
 
@@ -311,23 +381,36 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
     ) {
         use crate::render::image::Renderer as _;
 
-        let bounds = layout.bounds();
+        let mut bounds = layout.bounds();
+        // 只对齐旋转框的起点，避免奇数宽高的小箭头在半像素处丢掉一行。
+        let rotation = if let Some(progress) = &self.arrow_progress {
+            bounds.x = bounds.x.round();
+            bounds.y = bounds.y.round();
+            Radians((progress.get() - 1.0) * std::f32::consts::FRAC_PI_2)
+        } else {
+            Radians(0.0)
+        };
         if !bounds.intersects(viewport) {
             return;
         }
         let size = bounds.size();
         let cache = tree.state.downcast_ref::<RasterCache>();
-        if let Some((handle, size)) = self.cached_raster(cache, size, || self.rasterize(size)) {
+        if let Some((handle, size)) = self.rasterize(cache, size, style.text_color) {
             let position = Point::new(
                 bounds.center_x() - size.width / 2.0,
                 bounds.center_y() - size.height / 2.0,
             );
             renderer.draw_image(
                 image::Image::new(handle)
+                    .rotation(rotation)
                     .filter_method(image::FilterMethod::Linear)
                     .opacity(self.opacity.unwrap_or(style.text_color.a)),
                 Rectangle::new(position, size),
-                bounds,
+                if rotation.0 == 0.0 {
+                    bounds
+                } else {
+                    bounds.rotate(rotation)
+                },
             );
         }
     }

@@ -1,6 +1,5 @@
 //! 映射页面的编辑事件与后台任务结果。
 
-use padnorm_core::files::catalog::Snapshot;
 use padnorm_core::mapping::ButtonBinding;
 use padnorm_core::mapping::Curve;
 use padnorm_core::mapping::NumberParameter;
@@ -28,6 +27,8 @@ pub(in crate::ui) enum Message {
     DiagramRequested(Box<diagram::Request>),
     DiagramReady(Result<std::sync::Arc<diagram::Prepared>, Text>),
     Select(Selection),
+    Undo,
+    Redo,
     Layer(usize),
     OutputModel(Option<OutputKind>),
     TouchpadSplit(TouchpadId, bool),
@@ -42,13 +43,9 @@ pub(in crate::ui) enum Message {
     TriggerPlugin(Option<padnorm_core::plugins::TriggerTarget>),
     PluginConfig(usize, PluginSlot, PluginItemRef, String, ConfigValue),
     TriggerOutput(TriggerOutput),
-    DefaultActuation(bool),
     QuickTrigger(bool),
     ResetSelected,
     Discard,
-    Save,
-    /// 保存完成结果；配置操作的 Written/Exported/Imported 已迁去 Catalog。
-    Saved(Result<Box<Snapshot>, Text>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -108,11 +105,10 @@ impl BindingEdit {
                     && !matches!(target, Target::System { system } if system.layer() == layer) =>
             {
                 binding.target = target;
-                if !matches!(binding.target, Target::System { .. }) {
-                    binding.pass_through_shift = false;
-                }
                 if matches!(binding.target, Target::System { .. }) {
                     binding.turbo = false;
+                } else {
+                    binding.pass_through_shift = false;
                 }
             }
             Self::Turbo(value) if !matches!(binding.target, Target::System { .. }) => {
