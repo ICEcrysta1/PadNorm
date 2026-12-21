@@ -132,11 +132,12 @@ end
 | `panel` | `0x1a1b23` | 侧栏和内容面板背景 |
 | `outline` | `0x4b4f63` | 面板外框、聚焦描边、分栏拖动线和滚动条滑块 |
 | `outline_secondary` | `0x373b4c` | 控件默认描边、分隔线和滑条未填充部分 |
-| `foreground` | `0xeeeef5` | 主要文字、高亮图标和开启时的开关滑块 |
+| `foreground` | `0xeeeef5` | 主要文字和高亮图标 |
 | `foreground_secondary` | `0xa7aaba` | 辅助文字、占位提示、未选中项的文字和图标 |
 | `control` | `0x232530` | 选中项背景，以及图标按钮和下拉框的悬浮背景 |
 | `control_hover` | `0x1f202a` | 导航、折叠分组、列表项和可选择按钮的悬浮背景 |
 | `accent` | `0x737fc7` | 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线 |
+| `active_thumb` | `0xeeeef5` | 开关打开且可操作时的滑块颜色，独立于文字颜色 |
 | `axis_inactive` | `0x777d95` | 手柄图中不可用的轴图标 |
 | `success` | `0x287f53` | 可用的成功色按钮背景和高电量填充 |
 | `success_inactive` | `0x214d3a` | 成功色按钮的未激活背景 |

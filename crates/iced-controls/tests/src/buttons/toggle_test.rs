@@ -47,7 +47,8 @@ fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
         },
         accent: [1.0, 0.0, 0.0].into(),
         foreground_secondary: [0.0, 1.0, 0.0].into(),
-        foreground: [0.0, 1.0, 1.0].into(),
+        foreground: Color::BLACK,
+        active_thumb: Color::WHITE,
         ..Style::default()
     };
     style.toggle_transition.easing = Easing::Linear;
@@ -102,6 +103,7 @@ fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
         } else if value && step == 6 {
             assert_eq!(pixels, hovered);
             assert_eq!(row[29], [255, 0, 0, 255]);
+            assert_eq!(row[21], [255; 4], "亮色主题的黑色文字不应染黑滑块");
         }
         let left = row.iter().position(|p| p[1] > 200).unwrap();
         (left, row[28][0], row[left + 6][2], shell.redraw_request())
@@ -115,7 +117,7 @@ fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
     assert!(middle.1.abs_diff(128) <= 1);
     assert_eq!(
         middle.2,
-        mix(style.foreground_secondary, style.foreground, 0.5).into_rgba8()[2]
+        mix(style.foreground_secondary, style.active_thumb, 0.5).into_rgba8()[2]
     );
     assert_eq!(frame(false, 1), middle);
     assert_eq!(frame(false, 3), off);

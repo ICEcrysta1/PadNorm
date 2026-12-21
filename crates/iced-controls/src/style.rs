@@ -171,6 +171,8 @@ pub struct Style {
     pub control: Color,
     pub control_hover: Color,
     pub accent: Color,
+    /// 开关打开且可操作时的滑块颜色。
+    pub active_thumb: Color,
     pub success: Color,
     pub success_inactive: Color,
     pub danger: Color,
@@ -218,6 +220,7 @@ impl Default for Style {
             control: palette.background.strong.color,
             control_hover: palette.background.weak.color,
             accent: palette.primary.base.color,
+            active_thumb: Color::WHITE,
             success: palette.success.base.color,
             success_inactive: palette.success.weak.color,
             danger: palette.danger.base.color,

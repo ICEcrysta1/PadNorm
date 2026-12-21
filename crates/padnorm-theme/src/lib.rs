@@ -173,7 +173,7 @@ palette! {
     outline_secondary = 0x373b4c;
 
     // 文字、图标与控件。
-    /// 主要文字、高亮图标和开启时的开关滑块。
+    /// 主要文字和高亮图标。
     foreground = 0xeeeef5;
     /// 辅助文字、占位提示、未选中项的文字和图标。
     foreground_secondary = 0xa7aaba;
@@ -183,6 +183,8 @@ palette! {
     control_hover = 0x1f202a;
     /// 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线。
     accent = 0x737fc7;
+    /// 开关打开且可操作时的滑块颜色。
+    active_thumb = 0xeeeef5;
     /// 手柄图中不可用的轴图标。
     axis_inactive = 0x777d95;
 

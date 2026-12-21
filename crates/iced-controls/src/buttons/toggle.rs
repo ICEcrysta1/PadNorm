@@ -70,7 +70,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 text_color: if disabled {
                     palette.foreground_secondary
                 } else {
-                    mix(palette.foreground_secondary, palette.foreground, t)
+                    mix(palette.foreground_secondary, palette.active_thumb, t)
                 },
                 border: Border {
                     color: if status.highlighted() {

@@ -302,6 +302,7 @@ impl From<Palette> for Style {
             control: palette.control,
             control_hover: palette.control_hover,
             accent: palette.accent,
+            active_thumb: palette.active_thumb,
             success: palette.success,
             success_inactive: palette.success_inactive,
             danger: palette.danger,

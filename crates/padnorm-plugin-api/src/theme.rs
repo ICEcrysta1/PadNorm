@@ -12,7 +12,7 @@ pub struct ThemeAppearance {
     pub outline: Option<u32>,
     /// 控件默认描边、分隔线和滑条未填充部分。
     pub outline_secondary: Option<u32>,
-    /// 主要文字、高亮图标和开启时的开关滑块。
+    /// 主要文字和高亮图标。
     pub foreground: Option<u32>,
     /// 辅助文字、占位提示、未选中项的文字和图标。
     pub foreground_secondary: Option<u32>,
@@ -22,6 +22,8 @@ pub struct ThemeAppearance {
     pub control_hover: Option<u32>,
     /// 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线。
     pub accent: Option<u32>,
+    /// 开关打开且可操作时的滑块颜色。
+    pub active_thumb: Option<u32>,
     /// 手柄图中不可用的轴图标。
     pub axis_inactive: Option<u32>,
     /// 可用的成功色按钮背景和高电量填充。

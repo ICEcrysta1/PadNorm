@@ -99,6 +99,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
                              motion = { toggle_duration_ms = duration } }
                 end
                 return { background = 0x14151b, accent = 0x737fc7,
+                         active_thumb = 0xffffff,
                          control = 0x232530, control_hover = 0x1f202a,
                          font_family = 'Arial',
                          motion = { toggle_duration_ms = duration, popup_easing = 'ease_in_out',
@@ -159,6 +160,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     );
     assert_eq!(appearance.background, Some(0x14151b));
     assert_eq!(appearance.accent, Some(0x737fc7));
+    assert_eq!(appearance.active_thumb, Some(0xffffff));
     assert_eq!(appearance.control, Some(0x232530));
     assert_eq!(appearance.control_hover, Some(0x1f202a));
     assert_eq!(appearance.controller_glow, Some(0x626eab));
@@ -200,6 +202,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     assert!(!updates.has_changed().unwrap());
     assert!(session.refresh(Language::De).is_err());
     let defaults = session.refresh(Language::En).unwrap();
+    assert_eq!(defaults.active_thumb, None);
     assert_eq!(defaults.control_hover, None);
     assert_eq!(defaults.radii, padnorm_plugin_api::ThemeRadii::default());
     let segments = session.refresh(Language::Fr).unwrap();

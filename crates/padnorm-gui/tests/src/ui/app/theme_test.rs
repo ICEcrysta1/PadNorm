@@ -133,25 +133,33 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     );
     assert_eq!(Style::from(palette).foreground, defaults.foreground);
 
-    palette.apply(
-        plugin_palette(ThemeAppearance {
-            foreground: Some(0x123456),
-            foreground_secondary: Some(0xabcd12),
-            ..ThemeAppearance::default()
-        })
-        .unwrap(),
-    );
+    // 亮色主题只覆盖文字色时，开关滑块仍使用独立的默认色。
+    let light = ThemeAppearance {
+        foreground: Some(0x1f2328),
+        foreground_secondary: Some(0x59636e),
+        ..ThemeAppearance::default()
+    };
+    palette.apply(plugin_palette(light.clone()).unwrap());
     let themed_input = input_style(palette);
     assert_eq!(
         themed_input.placeholder.into_rgba8(),
-        [0xab, 0xcd, 0x12, 255]
+        [0x59, 0x63, 0x6e, 255]
     );
     assert_eq!(themed_input.icon, palette.foreground_secondary);
     assert_eq!(themed_input.value, palette.foreground_secondary);
-    assert_eq!(
-        Style::from(palette).foreground.into_rgba8(),
-        [0x12, 0x34, 0x56, 255],
+    let style = Style::from(palette);
+    assert_eq!(style.foreground.into_rgba8(), [0x1f, 0x23, 0x28, 255]);
+    assert_eq!(style.active_thumb.into_rgba8(), [0xee, 0xee, 0xf5, 255]);
+
+    palette.apply(
+        plugin_palette(ThemeAppearance {
+            active_thumb: Some(0xffffff),
+            ..light
+        })
+        .unwrap(),
     );
+    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+    assert_eq!(Style::from(palette).foreground, style.foreground);
 
     palette.apply(defaults);
     assert_eq!(
@@ -159,6 +167,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
         defaults.foreground_secondary
     );
     assert_eq!(Style::from(palette).foreground, defaults.foreground);
+    assert_eq!(Style::from(palette).active_thumb, defaults.active_thumb);
 }
 
 #[test]
