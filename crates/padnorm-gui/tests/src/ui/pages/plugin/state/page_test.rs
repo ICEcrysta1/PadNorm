@@ -164,19 +164,14 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
     std::fs::write(directory.join("manifest.yaml"), manifest).unwrap();
     page.selected = None;
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
-    assert_eq!(page.unlisted_online_entries(BTreeSet::new()).count(), 2);
+    assert_eq!(page.registry.entries().len(), 2);
     assert_eq!(
         page.selected_entry().map(|entry| &entry.directory),
         Some(&directory)
     );
-    let listed = BTreeSet::from([directory.as_path()]);
-    assert!(
-        page.unlisted_online_entries(listed)
-            .map(|item| &item.directory)
-            .eq([&broken])
-    );
     drop(page.update(Message::Select(Selection::Directory(broken.clone()))));
     drop(page.set_registry(Arc::new(Registry::load(&root).unwrap())));
+    assert!(!page.selected_entry().unwrap().is_registered());
     assert_eq!(
         page.selected_entry().map(|entry| &entry.directory),
         Some(&broken)
@@ -197,9 +192,10 @@ fn registry_refresh_discards_drafts_when_configuration_baseline_changes() {
         page.selected_entry().map(|entry| &entry.directory),
         Some(&broken)
     );
-    let listed = BTreeSet::from([broken.as_path()]);
     assert!(
-        page.unlisted_online_entries(listed)
+        page.registry
+            .entries()
+            .iter()
             .any(|item| item.directory == directory && !item.is_registered())
     );
     std::fs::remove_dir_all(&directory).unwrap();

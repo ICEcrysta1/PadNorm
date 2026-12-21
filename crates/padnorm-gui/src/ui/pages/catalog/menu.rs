@@ -2,17 +2,13 @@
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::button::Button;
+use iced_controls::button::MenuTone;
 use iced_controls::graphics;
 use iced_controls::input;
 use iced_controls::layout as control_layout;
-use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::row;
 use iced_controls::popup;
-use iced_controls::style::Color;
-use iced_controls::style::Style;
-use iced_controls::text as control_text;
 use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 
@@ -22,65 +18,31 @@ use crate::assets::action;
 use crate::assets::navigation;
 use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::ITEM_SPACING;
-use crate::ui::app::theme::POPUP_PADDING;
 use crate::ui::app::theme::Palette;
-
-fn item(
-    palette: Palette,
-    title: &'static str,
-    data: &'static [u8],
-    message: Option<Message>,
-    danger: bool,
-) -> Button<'static, Message> {
-    let mut style = Style::from(palette);
-    let danger = danger && message.is_some();
-    if danger {
-        style.text_primary = palette.danger_text;
-    }
-    button::view(
-        style,
-        row![
-            graphics::operation_icon(data, ICON_SIZE, danger.then_some(palette.danger)),
-            control_text::label(palette, title).color_maybe(None::<Color>),
-        ]
-        .spacing(10)
-        .align_y(iced_controls::layout::Center),
-        button::Tone::Menu,
-    )
-    .width(Fill)
-    .padding([8.0, POPUP_PADDING])
-    .on_press_maybe(message)
-}
 
 pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> {
     let items = move |opacity| {
         let palette = palette.scale_alpha(opacity);
         column![
-            item(
+            button::menu_item(
                 palette,
+                Some(action::PLUS),
                 message::profile_add(),
-                action::PLUS,
-                Some(Message::NewProfile),
-                false
-            ),
-            item(
+                MenuTone::Normal
+            )
+            .on_press(Message::NewProfile),
+            button::menu_item(
                 palette,
+                Some(action::DOWNLOAD),
                 message::profile_import(),
-                action::DOWNLOAD,
-                Some(Message::ImportProfile),
-                false
-            ),
+                MenuTone::Normal
+            )
+            .on_press(Message::ImportProfile),
         ]
         .spacing(ITEM_SPACING)
         .width(164)
     };
-    popup::panel(
-        palette,
-        graphics::operation_icon(action::PLUS, ICON_SIZE, None),
-        8,
-        enabled,
-        items,
-    )
+    popup::panel(palette, button::icon(palette, action::PLUS), enabled, items)
 }
 
 pub(super) fn view(
@@ -92,13 +54,14 @@ pub(super) fn view(
     let protected = is_default_profile(name);
     let items = move |opacity| {
         let palette = palette.scale_alpha(opacity);
-        let action_item = |title, data, action, allowed: bool, danger| {
-            item(
-                palette,
-                title,
-                data,
-                allowed.then(|| Message::ProfileAction(name.to_owned(), action)),
-                danger,
+        let action_item = |title, data, action, allowed: bool| {
+            let tone = if matches!(action, Action::Delete) {
+                MenuTone::Danger
+            } else {
+                MenuTone::Normal
+            };
+            button::menu_item(palette, Some(data), title, tone).on_press_maybe(
+                (enabled && allowed).then(|| Message::ProfileAction(name.to_owned(), action)),
             )
         };
         column![
@@ -106,37 +69,27 @@ pub(super) fn view(
                 message::profile_rename(),
                 action::PENCIL,
                 Action::Rename,
-                enabled && !protected,
-                false
+                !protected
             ),
-            action_item(
-                message::profile_copy(),
-                action::COPY,
-                Action::Copy,
-                enabled,
-                false
-            ),
+            action_item(message::profile_copy(), action::COPY, Action::Copy, true),
             action_item(
                 message::profile_export(),
                 action::EXPORT,
                 Action::Export,
-                enabled,
-                false
+                true
             ),
             control_layout::divider(palette),
             action_item(
                 message::profile_reset(),
                 action::ROTATE_CCW,
                 Action::Reset,
-                enabled,
-                false
+                true
             ),
             action_item(
                 message::profile_delete(),
                 action::TRASH,
                 Action::Delete,
-                enabled && !protected && can_delete,
-                true
+                !protected && can_delete
             ),
         ]
         .spacing(ITEM_SPACING)
@@ -144,8 +97,7 @@ pub(super) fn view(
     };
     popup::panel(
         palette,
-        graphics::operation_icon(navigation::ELLIPSIS, ICON_SIZE, None),
-        8,
+        button::icon(palette, navigation::ELLIPSIS),
         enabled,
         items,
     )
@@ -164,18 +116,15 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
         ICON_SIZE,
         can_submit.then_some(palette.success_text),
     );
-    let confirm = button::view(palette, check, button::Tone::Text)
-        .padding(6)
+    let confirm = button::compact(palette, check)
         .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
-    let cancel = button::view(
+    let cancel = button::compact(
         palette,
         graphics::operation_icon(action::X, ICON_SIZE, palette.danger),
-        button::Tone::Text,
     )
-    .padding(6)
     .on_press(Message::CancelProfile);
     row![input, confirm, cancel]
-        .spacing(6)
+        .spacing(ITEM_SPACING)
         .align_y(iced_controls::layout::Center)
         .into()
 }

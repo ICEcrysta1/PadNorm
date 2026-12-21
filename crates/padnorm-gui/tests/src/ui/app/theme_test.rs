@@ -32,7 +32,7 @@ fn theme_radii_apply_to_each_component_group() {
     let mut palette = Palette::default();
     let defaults = Style::from(palette);
     assert_eq!(defaults.radius, Radius::from(12.0));
-    assert_eq!(defaults.segment_radius, Radius::from(16.0));
+    assert_eq!(defaults.segment_radius, Radius::from(12.0));
     palette.apply(
         plugin_palette(ThemeAppearance {
             radii: ThemeRadii {
@@ -144,7 +144,7 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
         [0xab, 0xcd, 0x12, 255]
     );
     assert_eq!(themed_input.icon, palette.secondary);
-    assert_eq!(themed_input.value, defaults.text_primary);
+    assert_eq!(themed_input.value, palette.secondary);
     assert_eq!(
         Style::from(palette).active_thumb.into_rgba8(),
         [0x12, 0x34, 0x56, 255],

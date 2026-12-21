@@ -1,8 +1,6 @@
 //! 插件页状态、注册快照与后台操作。
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -111,16 +109,6 @@ impl Page {
                 .find(|entry| &entry.directory == path),
             Selection::Online { guid, .. } => self.installed_online(guid),
         }
-    }
-
-    /// 只跳过仓库条目已经展示的目录，同 GUID 的其他副本仍可按目录卸载。
-    pub(in crate::ui::pages::plugin) fn unlisted_online_entries(
-        &self,
-        listed: BTreeSet<&Path>,
-    ) -> impl Iterator<Item = &PluginEntry> {
-        self.registry.entries().iter().filter(move |entry| {
-            entry.source == PluginSource::Online && !listed.contains(entry.directory.as_path())
-        })
     }
 
     pub(in crate::ui) fn set_registry(&mut self, registry: Arc<Registry>) -> Task<Message> {

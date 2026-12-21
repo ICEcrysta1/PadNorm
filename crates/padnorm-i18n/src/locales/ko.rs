@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "시간" };
     (plugin_sort_recent) => { "최근" };
     (plugin_search) => { "플러그인 ID 또는 이름 검색" };
-    (plugin_local_library) => { "로컬 플러그인" };
-    (plugin_local_empty) => { "로컬 플러그인 없음" };
+    (plugin_local_library) => { "설치됨" };
+    (plugin_local_empty) => { "설치된 플러그인 없음" };
     (plugin_load_failed) => { "불러오기 실패. 상세 정보를 확인하세요" };
     (plugin_runtime_failed) => { "실행 실패. 상세 정보를 확인하세요" };
     (plugin_configuration) => { "플러그인 설정" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "현재 컨트롤러는 설정된 버튼을 지원하지 않습니다" };
     (plugin_select_hint) => { "상세 정보를 보려면 플러그인을 선택하세요" };
     (plugin_integration) => { "연동 정보" };
+    (plugin_version) => { "버전" };
     (plugin_license) => { "라이선스" };
     (plugin_license_reserved) => { "모든 권리 보유" };
     (plugin_capabilities) => { "지원 기능" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "실행 중" };
     (plugin_starting) => { "시작 중…" };
     (plugin_waiting_gamepad) => { "활성 · 컨트롤러 제어 대기 중" };
-    (plugin_uninstall) => { "플러그인 제거" };
+    (plugin_enable) => { "활성화" };
+    (plugin_disable) => { "비활성화" };
+    (plugin_check_update) => { "업데이트 확인" };
+    (plugin_update) => { "업데이트" };
+    (plugin_uninstall) => { "제거" };
     (plugin_update_version) => { "v{}로 업데이트" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "새로 고치는 중…" };
     (plugin_online_empty) => { "온라인 플러그인 없음" };
     (plugin_install) => { "플러그인 설치" };
-    (plugin_previous_count) => { "플러그인 {}개 · 이전 결과" };
+    (plugin_previous_results) => { "이전 결과" };
     (plugin_fetch_failed) => { "가져오기 실패" };
-    (plugin_count) => { "플러그인 {}개" };
     (plugin_index_updated) => { "색인 업데이트: {}" };
     (plugin_official_repository) => { "공식 플러그인 저장소" };
     (plugin_third_party_repository) => { "타사 저장소" };

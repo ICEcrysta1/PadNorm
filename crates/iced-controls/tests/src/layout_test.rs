@@ -58,6 +58,170 @@ fn panel_scroll_matches_top_and_side_margins() {
 }
 
 #[test]
+#[ignore = "需要 GPU 验证整行与内嵌按钮的悬浮和点击"]
+fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
+    use crate::button;
+    use crate::tests::View;
+
+    let mut renderer = headless_renderer();
+    let mut style = Style {
+        control: Color::WHITE,
+        control_outline: Color::WHITE,
+        ..Style::default()
+    };
+    style.dimensions.compact_spacing = 4.0;
+    style.popup_transition.duration = Duration::ZERO;
+    let viewport = Rectangle::with_size(Size::new(160.0, 64.0));
+    let body = Point::new(80.0, 16.0);
+    let child = Point::new(144.0, 16.0);
+    let edge = Point::new(158.0, 16.0);
+    let outside = Point::new(80.0, 48.0);
+    let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+    let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+    let hover = |position| mouse::Event::CursorMoved { position };
+    let full = [true; 3];
+    let only_child = [false, true, false];
+    type Step = (Point, mouse::Event, Option<bool>, [bool; 3]);
+    let mut check = |mut view: Element<'_, bool>, steps: &[Step]| {
+        let mut tree = Tree::new(&view);
+        let node = view.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, viewport.size()),
+        );
+        let layout = Layout::new(&node);
+        for &(point, event, expected, lights) in steps {
+            let event = Event::Mouse(event);
+            let cursor = mouse::Cursor::Available(point);
+            let mut messages = Vec::new();
+            let mut shell = Shell::new(&mut messages);
+            if let Some(mut overlay) =
+                view.as_widget_mut()
+                    .overlay(&mut tree, layout, &renderer, &viewport, Vector::ZERO)
+            {
+                let menu = overlay.as_overlay_mut();
+                let panel = menu.layout(&renderer, viewport.size());
+                menu.update(
+                    &event,
+                    Layout::new(&panel),
+                    cursor,
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut shell,
+                );
+            }
+            if !shell.is_event_captured() {
+                view.as_widget_mut().update(
+                    &mut tree,
+                    &event,
+                    layout,
+                    cursor,
+                    &renderer,
+                    &mut clipboard::Null,
+                    &mut shell,
+                    &viewport,
+                );
+            }
+            assert_eq!(messages, expected.as_slice(), "{event:?} {point:?}");
+            renderer.reset(viewport);
+            view.as_widget().draw(
+                &tree,
+                &mut renderer,
+                &Theme::Dark,
+                &renderer::Style::default(),
+                layout,
+                cursor,
+                &viewport,
+            );
+            let pixels = renderer.screenshot(Size::new(160, 64), 1.0, Color::BLACK);
+            // 正文、子按钮右边缘和父行最右留白应分别遵循各自的命中状态。
+            let lit = [80, 155, 158].map(|x: usize| pixels[(16 * 160 + x) * 4] > 128);
+            assert_eq!(lit, lights, "{event:?} {point:?}");
+        }
+    };
+    let section =
+        |action| collapsible(style, "A", None, false, Some(action), || space().into()).into();
+    let entry = |action: Element<'static, bool>| {
+        button::list_entry(
+            style,
+            false,
+            row![space().width(Fill), action].height(24).align_y(Center),
+        )
+        .padding(4)
+        .on_press(false)
+        .into()
+    };
+    let icon = || button::compact(style, space());
+    let direct = [
+        (body, press, Some(false), full),
+        (child, press, Some(true), only_child),
+        (edge, press, Some(false), full),
+    ];
+    check(section(icon().on_press(true).into()), &direct);
+    check(entry(icon().on_press_with(|| true).into()), &direct);
+    check(
+        entry(crate::toggle::view(style, false, Some(true))),
+        &direct,
+    );
+    check(entry(icon().into()), &[(child, press, None, [false; 3])]);
+
+    let menu = || {
+        crate::popup::panel(style, button::compact(style, space()), true, |_| {
+            space().width(40).height(20)
+        })
+    };
+    let navigation = |selected| {
+        button::navigation(
+            style,
+            selected,
+            space().width(16).height(16),
+            "A",
+            Some(menu()),
+        )
+    };
+    let menu_steps = |selected| {
+        [
+            (body, hover(body), None, full),
+            (child, hover(child), None, only_child),
+            (child, press, None, only_child),
+            (child, release, None, only_child),
+            // 菜单未关闭时，移回正文仍只亮触发按钮。点菜单外关闭后恢复父行。
+            (outside, hover(outside), None, only_child),
+            (body, hover(body), None, only_child),
+            (body, press, None, full),
+            (outside, hover(outside), None, [selected; 3]),
+        ]
+    };
+    check(section(menu()), &menu_steps(false));
+    check(
+        navigation(false).on_release(false).into(),
+        &menu_steps(false),
+    );
+    check(navigation(true).into(), &menu_steps(true));
+
+    let mut nav = View::new(
+        navigation(false).on_release(false).into(),
+        &renderer,
+        viewport.size(),
+        Point::ORIGIN,
+    );
+    // 从正文按下后移到菜单松开，既不激活导航，也不打开菜单。
+    for (point, event, expected) in [
+        (body, press, None),
+        (child, hover(child), None),
+        (child, release, None),
+        (body, press, None),
+        (body, release, Some(false)),
+    ] {
+        assert_eq!(
+            nav.update(&renderer, Event::Mouse(event), point).0,
+            expected.as_slice()
+        );
+    }
+    assert!(nav.overlay(&renderer).is_none());
+}
+
+#[test]
 #[ignore = "需要 GPU 的折叠分组重排回归"]
 fn collapse_reverses_without_jumping_or_leaving_a_gap() {
     let renderer = headless_renderer();

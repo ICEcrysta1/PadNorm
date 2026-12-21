@@ -293,7 +293,7 @@ impl Window {
             }
             Message::GuiConfig(_) => Task::none(),
             Message::Layout(message) => {
-                self.layout.update(message);
+                self.layout.update(self.pages.active, message);
                 Task::none()
             }
             // 后台态翻转仅触发一次重绘，让流光据新状态停表或续播。

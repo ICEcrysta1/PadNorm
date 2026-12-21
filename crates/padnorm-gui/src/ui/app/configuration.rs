@@ -77,9 +77,18 @@ impl GuiSettings {
         // 无效的插件标识只重置主题，保留字体和窗口布局。
         self.theme = self.theme.take().and_then(|theme| theme.normalized().ok());
         for (name, value) in [
-            ("left_width", self.window.left_width),
-            ("main_width", self.window.main_width),
-            ("right_width", self.window.right_width),
+            ("width", self.window.width),
+            ("sidebar_width", self.window.sidebar_width),
+            ("mapping.main_width", self.window.mapping.main_width),
+            (
+                "mapping.properties_width",
+                self.window.mapping.properties_width,
+            ),
+            ("plugin.main_width", self.window.plugin.main_width),
+            (
+                "plugin.properties_width",
+                self.window.plugin.properties_width,
+            ),
         ] {
             if !value.is_finite() {
                 return Err(io::Error::new(
@@ -124,23 +133,39 @@ fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-/// 分区宽度与客户区高度使用逻辑像素。
+/// 各页面分别记录主内容与属性栏的宽度。
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::ui) struct PageLayout {
+    pub(in crate::ui) main_width: f32,
+    pub(in crate::ui) properties_width: f32,
+}
+
+/// 客户区、全局导航和页面分栏均使用逻辑像素。
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(in crate::ui) struct WindowLayout {
-    pub(in crate::ui) left_width: f32,
-    pub(in crate::ui) main_width: f32,
-    pub(in crate::ui) right_width: f32,
+    pub(in crate::ui) width: f32,
     pub(in crate::ui) height: f32,
+    pub(in crate::ui) sidebar_width: f32,
+    pub(in crate::ui) mapping: PageLayout,
+    pub(in crate::ui) plugin: PageLayout,
 }
 
 impl Default for WindowLayout {
     fn default() -> Self {
         Self {
-            left_width: 256.0,
-            main_width: 700.0,
-            right_width: 316.0,
+            width: 1280.0,
             height: 720.0,
+            sidebar_width: 256.0,
+            mapping: PageLayout {
+                main_width: 700.0,
+                properties_width: 316.0,
+            },
+            plugin: PageLayout {
+                main_width: 296.0,
+                properties_width: 720.0,
+            },
         }
     }
 }

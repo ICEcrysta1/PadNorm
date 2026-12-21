@@ -5,6 +5,7 @@ use iced_controls::layout::Fill;
 use iced_controls::layout::Size;
 use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Output;
+use padnorm_core::plugins::repository;
 use padnorm_i18n::display::APP_NAME;
 use padnorm_i18n::message;
 
@@ -142,7 +143,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(name, _)| name == message::ui_save_apply())
                 .unwrap();
             assert!(save.center_x() > reset.x);
-            assert_eq!(bounds.x, 12.0);
+            assert_eq!(bounds.x, 16.0);
             assert_eq!(bounds.center_y(), 24.0);
             let properties = text
                 .2
@@ -158,23 +159,23 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                     && area.contains(reset.center())
             }));
             // 重置图标和文字整组居中，图标宽 16，间距 8。
-            assert_eq!(reset.center_x() - (16.0 + 8.0) / 2.0, properties.center_x());
+            let center = reset.center_x() - (16.0 + 8.0) / 2.0;
+            assert!((center - properties.center_x()).abs() < 0.001);
             assert_eq!(reset.center_y(), size.height - 16.0 - 16.0);
             assert_eq!(
                 properties.y + properties.height,
                 size.height - 16.0 - 32.0 - 16.0
             );
-            let mut label_x = 12.0 + 8.0;
+            let mut label_x = 16.0 + 8.0;
             for layer in 0..padnorm_core::mapping::SystemButton::ALL.len() {
                 let label = message::mapping_layer(&layer);
                 let (_, tab) = text.0.iter().find(|(name, _)| name == &label).unwrap();
-                assert_eq!(tab.center_y(), 48.0 + 12.0 + 16.0);
+                assert_eq!(tab.center_y(), 48.0 + 16.0 + 16.0);
                 assert!((tab.x - label_x).abs() < 0.1, "{label}: {tab:?}");
                 label_x += tab.width + 8.0 + 12.0 + 8.0;
             }
         }
-        if matches!(page, Some(pages::Page::Setting | pages::Page::Plugin)) && size.width == 1016.0
-        {
+        if page == Some(pages::Page::Setting) && size.width == 1016.0 {
             assert!(
                 text.1
                     .iter()
@@ -193,30 +194,45 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             };
             let local = find(message::plugin_local_library());
             let online = find(message::plugin_online_library());
-            let all = find(message::ui_all());
-            let sort = find(&message::plugin_sort_label(&message::plugin_sort_time()));
             assert_eq!(local.x, 16.0 + 8.0);
             assert_eq!(local.x, online.x);
-            assert_eq!(all.center_y(), 48.0 + 12.0 + 16.0);
-            assert_eq!(all.center_y(), sort.center_y());
-            assert!(sort.x > all.x);
             let viewport = text
                 .2
                 .iter()
                 .find(|area| area.contains(local.center()))
                 .unwrap();
-            assert_eq!(viewport.y, 48.0 + 56.0);
-            assert_eq!(local.center_y(), viewport.y + 20.0);
-            // 文字、折叠箭头和操作按钮之间各留 8px，外侧保留 8px 内距。
-            for title in [local, online] {
-                let action_x = title.x + title.width + 8.0 + 5.0 + 8.0;
-                assert!(text.1.iter().any(|area| {
-                    (area.x - action_x).abs() < 0.1
-                        && area.center_y() == title.center_y()
-                        && area.width == 24.0 + 8.0
-                        && area.height == 24.0 + 16.0
-                }));
+            assert_eq!(viewport.y, 48.0 + 16.0 + 32.0);
+            assert_eq!(local.center_y(), viewport.y + 4.0 + 16.0);
+            if size.width == 1016.0 {
+                assert_eq!(viewport.width, 296.0);
             }
+            // 搜索框中的筛选和分组操作都在最右侧，点击区 24×24，外侧留 4。
+            for y in [48.0 + 16.0 + 16.0, local.center_y(), online.center_y()] {
+                assert!(
+                    text.1.iter().any(|area| {
+                        area.x == viewport.width - 16.0 - 4.0 - 24.0
+                            && area.center_y() == y
+                            && area.size() == Size::new(24.0, 24.0)
+                    }),
+                    "插件列表操作未对齐 {y} {viewport:?}"
+                );
+            }
+            assert!(text.1.iter().any(|area| {
+                area.x == 16.0 && area.width == viewport.width - 32.0 && area.height == 56.0
+            }));
+            let title = text
+                .0
+                .iter()
+                .find(|(name, line)| name == "GitHub Theme" && line.height == 24.0)
+                .unwrap()
+                .1;
+            assert_eq!(title.x, viewport.width + 16.0 + 108.0 + 16.0);
+            let details = text.2.iter().find(|area| area.x == viewport.width).unwrap();
+            assert_eq!(details.y, 48.0 + 16.0 + 108.0 + 16.0 + 1.0);
+            assert!(title.y < details.y);
+            assert!(find("0.1.0").y >= details.y);
+            assert_eq!(find(message::plugin_version()).y, find("0.1.0").y);
+            assert!(text.0.iter().all(|(label, _)| label != "v0.1.0"));
             assert!(online.y > local.y && viewport.contains(online.center()));
         }
         let default_output = padnorm_i18n::display::detail(
@@ -236,10 +252,6 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             message::mapping_type_plugin(),
             message::ui_mouse(),
             message::ui_system(),
-            message::ui_all(),
-            message::plugin_filter_downloadable(),
-            message::plugin_filter_enabled(),
-            message::plugin_filter_disabled(),
             message::profile_default(),
             message::settings_persistent_mapping(),
             message::settings_restore_mapping(),
@@ -270,6 +282,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .unwrap()
                 .1;
             assert!(repositories.y < mapping.y && mapping.y < other.y);
+            assert!(
+                text.0
+                    .iter()
+                    .any(|(label, _)| label == repository::OFFICIAL_URL)
+            );
+            let margin = (size.width - 625.0) / 2.0;
             // 官方徽标和添加按钮按译文取宽，共用 16px 图标、8px 图文间距和内距。
             for name in [message::ui_official(), message::ui_add()] {
                 let (_, label) = text.0.iter().find(|(value, _)| value == name).unwrap();
@@ -278,7 +296,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                         area.height == 32.0
                             && area.center_y() == label.center_y()
                             && area.x + 8.0 + 16.0 + 8.0 == label.x
-                            && area.x + area.width == size.width - 16.0
+                            && area.x + area.width == size.width - margin
                     }),
                     "{name}: {label:?}"
                 );
@@ -307,7 +325,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
-            assert_eq!(other.x, 16.0);
+            assert_eq!(other.x, margin);
             assert_eq!(other.height, theme::TEXT_LINE_HEIGHT);
             assert_eq!(language_label.x, other.x + 8.0);
             assert_eq!(theme_label.y - language_label.y, 32.0 + 16.0);
@@ -319,7 +337,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 assert!(text.1.iter().any(|bounds| {
                     bounds.width == 200.0
                         && bounds.height == 32.0
-                        && bounds.x + bounds.width == size.width - 16.0
+                        && bounds.x + bounds.width == size.width - margin
                         && bounds.contains(value.center())
                 }));
             }
@@ -455,6 +473,51 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             1.5,
             theme::Palette::default().background,
         );
+        if page == Some(pages::Page::Plugin) && size.width == 1016.0 {
+            // 漏斗须能在搜索框上独立打开，菜单同时包含分类与排序。
+            let cursor = mouse::Cursor::Available(Point::new(264.0, 80.0));
+            let mut messages = Vec::new();
+            view.as_widget_mut().update(
+                &mut tree,
+                &Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                Layout::new(&node),
+                cursor,
+                renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+                &viewport,
+            );
+            assert!(messages.is_empty());
+            let mut popup = view
+                .as_widget_mut()
+                .overlay(
+                    &mut tree,
+                    Layout::new(&node),
+                    renderer,
+                    &viewport,
+                    iced_controls::layout::Vector::ZERO,
+                )
+                .expect("应弹出插件分类与排序菜单");
+            let menu = popup.as_overlay_mut();
+            let menu_node = menu.layout(renderer, size);
+            let mut items = TextBounds::default();
+            menu.operate(Layout::new(&menu_node), renderer, &mut items);
+            let by_name = message::plugin_sort_label(&message::plugin_sort_name());
+            let by_time = message::plugin_sort_label(&message::plugin_sort_time());
+            let by_recent = message::plugin_sort_label(&message::plugin_sort_recent());
+            for name in [
+                message::ui_all(),
+                message::plugin_filter_downloadable(),
+                message::plugin_filter_enabled(),
+                message::plugin_filter_disabled(),
+                &by_name,
+                &by_time,
+                &by_recent,
+            ] {
+                let line = items.0.iter().find(|(label, _)| label == name).unwrap().1;
+                assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "漏斗菜单换行 {name}");
+            }
+        }
         assert_eq!(
             pixels.len(),
             physical.width as usize * physical.height as usize * 4
@@ -557,7 +620,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     for (name, manifest) in [
         (
             "GitHub Theme",
-            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nversion: '0.1.0'\n",
+            "id: example\nguid: 21bb14f0-e1fd-4ad6-b150-142cc0591ed0\nname: {en: GitHub Theme}\nauthor: Example\ndescription: {en: GitHub theme for PadNorm}\nversion: '0.1.0'\n",
         ),
         ("RC Filter", "name: {en: RC Filter}\n"),
     ] {
@@ -624,6 +687,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             let view = panels.workspace(
                 palette,
                 Rectangle::with_size(size),
+                pages.active,
                 pages.view(palette).map(|_| ()),
                 |_| (),
             );
@@ -662,6 +726,15 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             inspect(&pages, merged, snapshot.device);
         }
         drop(pages.navigate(pages::Page::Setting));
+        drop(pages.update(pages::Message::RepositoryUpdated(
+            settings.repositories.clone(),
+            repository::Update::Index(repository::Index {
+                source: settings.repositories.list().remove(0),
+                plugins: Vec::new(),
+                fetched_at: Some(1),
+                error: None,
+            }),
+        )));
         drop(pages.update(pages::Message::Setting(
             pages::setting::Message::MappingsLoaded(
                 Default::default(),

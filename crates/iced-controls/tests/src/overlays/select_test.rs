@@ -83,7 +83,7 @@ fn closed_icon_selector_builds_only_the_selected_label_and_icon() {
     );
     let style = Style {
         dimensions: Dimensions {
-            select_icon_size: 19,
+            icon_size: 19,
             ..Dimensions::default()
         },
         ..Style::default()

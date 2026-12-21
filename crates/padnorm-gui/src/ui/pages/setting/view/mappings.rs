@@ -2,6 +2,8 @@
 
 use iced_controls::Element;
 use iced_controls::layout::container;
+use iced_controls::layout::property_row;
+use iced_controls::layout::setting_row;
 use iced_controls::text::caption;
 use iced_controls::text::label;
 use iced_controls::toggle;
@@ -14,8 +16,6 @@ use super::layout::remove_button;
 use super::layout::rows;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::property_row;
-use crate::ui::workspace::setting_row;
 
 pub(super) fn view<'a>(
     palette: Palette,
@@ -42,6 +42,7 @@ pub(super) fn view<'a>(
         };
         if matches(query, &[name]) {
             items.push(property_row(
+                palette,
                 label(palette, name).color(palette.text_bright),
                 None,
                 remove_button(palette, page, Message::RemoveMapping(id.clone())),

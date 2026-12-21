@@ -1,5 +1,4 @@
 //! 左侧导航撑起标题栏，平台提供的窗口按钮填满行高。
-use std::time::Instant;
 
 use iced_controls::Element;
 use iced_controls::button;
@@ -9,15 +8,11 @@ use iced_controls::interaction::sensor;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
 use iced_controls::layout::Padding;
-use iced_controls::layout::Pixels;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::layout::stack;
-use iced_controls::style::Color;
-use iced_controls::style::Style;
-use iced_controls::text::text;
 use padnorm_platform::window::CaptionAction;
 
 use super::Message;
@@ -36,27 +31,19 @@ impl Titlebar {
         close: M,
         on_window: impl Fn(Message) -> M + Copy + 'a,
     ) -> Element<'a, M> {
-        let navigation_style = Style {
-            text_primary: palette.text_bright,
-            ..palette.into()
-        };
-        let control = |icon: Element<'a, M>, action| {
-            button::compact(navigation_style, icon, 24.0).on_press_maybe(action)
-        };
-        let icon = |data| operation_icon(data, theme::ICON_SIZE, None);
         let arrow = operation_icon(navigation::PANEL_LEFT_ARROW, 6, None)
             .horizontal_arrow(sidebar_progress);
         let sidebar = stack![
-            icon(navigation::PANEL_LEFT),
+            operation_icon(navigation::PANEL_LEFT, theme::ICON_SIZE, None),
             container(arrow).center(Fill).padding(Padding::ZERO.left(4)),
         ];
         let drag = mouse_area(space().width(Fill).height(Fill))
             .on_press(on_window(Message::Drag))
             .on_double_click(on_window(Message::Maximize));
         let navigation = row![
-            control(sidebar.into(), Some(toggle)),
-            control(icon(navigation::ARROW_LEFT).into(), back),
-            control(icon(navigation::ARROW_RIGHT).into(), forward),
+            button::compact(palette, sidebar).on_press(toggle),
+            button::icon(palette, navigation::ARROW_LEFT).on_press_maybe(back),
+            button::icon(palette, navigation::ARROW_RIGHT).on_press_maybe(forward),
         ]
         .spacing(8)
         .padding(Padding::new(8.0).right(0));
@@ -65,14 +52,6 @@ impl Titlebar {
         if let Some(caption) = &self.caption {
             let buttons = &caption.buttons;
             let font = theme::font(buttons.font);
-            let contrast = |color: Color| {
-                if color.relative_luminance() > 0.179 {
-                    Color::BLACK
-                } else {
-                    Color::WHITE
-                }
-            };
-            let ink = contrast(palette.background);
             for (index, control) in buttons.controls.iter().enumerate() {
                 let (glyph, action) = match control.action {
                     CaptionAction::Minimize => (control.glyph, on_window(Message::Minimize)),
@@ -86,49 +65,24 @@ impl Titlebar {
                     ),
                     CaptionAction::Close => (control.glyph, close.clone()),
                 };
-                let highlight = control.highlight.map(theme::color);
-                let button = button::view(
-                    palette,
-                    container(
-                        text(glyph)
-                            .font(font)
-                            .size(buttons.icon_size)
-                            .line_height(Pixels(buttons.icon_size)),
-                    )
-                    .center(Fill),
-                    button::Tone::Text,
-                )
-                .width(buttons.width)
-                .height(Fill)
-                .padding(0)
-                .style(move |_, status| {
-                    let hover = caption.hover[index].interpolate(0.0_f32, 1.0, Instant::now());
-                    let pressed = status == button::Status::Pressed
-                        || (status == button::Status::Hovered && control.action.is_pressed());
-                    let background = highlight.unwrap_or(ink).scale_alpha(if pressed {
-                        control.pressed_alpha
-                    } else {
-                        control.hover_alpha * hover
-                    });
-                    let foreground = if pressed || hover > 0.5 {
-                        highlight.map_or(ink, contrast)
-                    } else {
-                        ink
-                    };
-                    button::Style {
-                        background: Some(background.into()),
-                        text_color: foreground.scale_alpha(if self.focused || pressed {
-                            1.0
-                        } else {
-                            buttons.inactive_alpha + (1.0 - buttons.inactive_alpha) * hover
-                        }),
-                        ..button::Style::default()
-                    }
-                })
-                .on_release(action);
-                let area = mouse_area(button)
-                    .on_enter(on_window(Message::Hover(index, true)))
-                    .on_exit(on_window(Message::Hover(index, false)));
+                let area = button::caption(
+                    glyph,
+                    button::Caption {
+                        font,
+                        icon_size: buttons.icon_size,
+                        width: buttons.width,
+                        background: palette.background,
+                        highlight: control.highlight.map(theme::color),
+                        hover_alpha: control.hover_alpha,
+                        pressed_alpha: control.pressed_alpha,
+                        inactive_alpha: buttons.inactive_alpha,
+                        focused: self.focused,
+                    },
+                    &caption.hover[index],
+                    move || control.action.is_pressed(),
+                    action,
+                    |entered| on_window(Message::Hover(index, entered)),
+                );
                 bar = if matches!(control.action, CaptionAction::Maximize { .. }) {
                     // 将最大化按钮的实际布局交给系统处理贴靠命中。
                     bar.push(

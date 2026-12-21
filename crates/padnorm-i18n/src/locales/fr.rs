@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "Date" };
     (plugin_sort_recent) => { "Récents" };
     (plugin_search) => { "Rechercher par ID ou nom du plugin" };
-    (plugin_local_library) => { "Plugins locaux" };
-    (plugin_local_empty) => { "Aucun plugin local" };
+    (plugin_local_library) => { "Installés" };
+    (plugin_local_empty) => { "Aucun plugin installé" };
     (plugin_load_failed) => { "Échec du chargement. Voir les détails" };
     (plugin_runtime_failed) => { "Erreur d'exécution. Voir les détails" };
     (plugin_configuration) => { "Paramètres du plugin" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "Cette manette ne prend pas en charge le bouton configuré" };
     (plugin_select_hint) => { "Choisir un plugin pour ses détails" };
     (plugin_integration) => { "Intégration" };
+    (plugin_version) => { "Version" };
     (plugin_license) => { "Licence" };
     (plugin_license_reserved) => { "Tous droits réservés" };
     (plugin_capabilities) => { "Fonctions déclarées" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "En cours d'exécution" };
     (plugin_starting) => { "Démarrage…" };
     (plugin_waiting_gamepad) => { "Activé · En attente du contrôle de la manette" };
-    (plugin_uninstall) => { "Désinstaller le plugin" };
+    (plugin_enable) => { "Activer" };
+    (plugin_disable) => { "Désactiver" };
+    (plugin_check_update) => { "Rechercher des mises à jour" };
+    (plugin_update) => { "Mettre à jour" };
+    (plugin_uninstall) => { "Désinstaller" };
     (plugin_update_version) => { "Mettre à jour vers v{}" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "Actualisation…" };
     (plugin_online_empty) => { "Aucun plugin en ligne" };
     (plugin_install) => { "Installer le plugin" };
-    (plugin_previous_count) => { "Plugins : {} · Résultats précédents" };
+    (plugin_previous_results) => { "Résultats précédents" };
     (plugin_fetch_failed) => { "Échec de la récupération" };
-    (plugin_count) => { "Plugins : {}" };
     (plugin_index_updated) => { "Index mis à jour : {}" };
     (plugin_official_repository) => { "Dépôt officiel de plugins" };
     (plugin_third_party_repository) => { "Dépôt tiers" };

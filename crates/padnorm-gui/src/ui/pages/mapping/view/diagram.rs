@@ -3,7 +3,6 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
-use std::ops::Range;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -16,41 +15,22 @@ use iced_controls::graphics::SvgImage;
 use iced_controls::graphics::SvgRegion;
 use iced_controls::graphics::SvgShape;
 use iced_controls::graphics::leader;
+use iced_controls::graphics::leader::HALF_WIDTH as LEADER_HALF_WIDTH;
 use iced_controls::graphics::leader::Obstacle;
 use iced_controls::graphics::leader::Side;
-use iced_controls::interaction::Clipboard;
-use iced_controls::interaction::Event;
-use iced_controls::interaction::Shell;
-use iced_controls::interaction::mouse;
 use iced_controls::interaction::sensor;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Length;
 use iced_controls::layout::Point;
 use iced_controls::layout::Rectangle;
 use iced_controls::layout::Size;
-use iced_controls::layout::Transformation;
 use iced_controls::layout::Vector;
+use iced_controls::layout::control_layer;
 use iced_controls::layout::pin;
 use iced_controls::layout::responsive;
 use iced_controls::layout::space;
 use iced_controls::layout::stack;
-use iced_controls::render::CoreRenderer as _;
-use iced_controls::render::Layout as WidgetLayout;
-use iced_controls::render::Renderer;
-use iced_controls::render::Widget;
-use iced_controls::render::color;
-use iced_controls::render::geometry;
-use iced_controls::render::geometry::Renderer as _;
-use iced_controls::render::layout;
-use iced_controls::render::mesh;
-use iced_controls::render::mesh::Renderer as _;
-use iced_controls::render::renderer;
-use iced_controls::render::strip_outline;
-use iced_controls::render::widget::Tree;
-use iced_controls::render::widget::tree;
 use iced_controls::runtime::Task;
 use iced_controls::style::Color;
-use iced_controls::style::Theme;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
@@ -735,13 +715,8 @@ impl Diagram {
             );
             let image_position = image.position() + offset;
             let padding = frame.controller.display_padding(image.width);
-            let draw_links = |layer| -> Element<'a, Message> {
-                pin(Element::new(Links {
-                    size: presented.size,
-                    layer,
-                }))
-                .position(Point::ORIGIN + offset)
-                .into()
+            let draw_links = |layer: leader::Layer| -> Element<'a, Message> {
+                pin(layer.view()).position(Point::ORIGIN + offset).into()
             };
             let content = vec![
                 pin(frame
@@ -813,7 +788,7 @@ impl Diagram {
             let underlay = links.underlay.map_or_else(|| space().into(), draw_links);
             stack(content)
                 .push_under(underlay)
-                .push(Element::new(Controls(controls)))
+                .push(control_layer(controls))
                 .width(size.width)
                 .height(size.height)
                 .into()
@@ -822,107 +797,6 @@ impl Diagram {
         .into()
     }
 }
-
-// 命中区不绘制，外围按钮互不重叠。共用一层，避免每个控件都清空整窗裁剪蒙版。
-struct Controls<'a>(Vec<Element<'a, Message>>);
-
-impl Widget<Message, Theme, Renderer> for Controls<'_> {
-    fn children(&self) -> Vec<Tree> {
-        self.0.iter().map(Tree::new).collect()
-    }
-
-    fn diff(&self, tree: &mut Tree) {
-        tree.diff_children(&self.0);
-    }
-
-    fn size(&self) -> Size<Length> {
-        Size::new(Fill, Fill)
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut Tree,
-        renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        let children = self
-            .0
-            .iter_mut()
-            .zip(&mut tree.children)
-            .map(|(child, state)| child.as_widget_mut().layout(state, renderer, limits))
-            .collect();
-        layout::Node::with_children(limits.max(), children)
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: &Event,
-        layout: WidgetLayout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        // 按钮优先，其次是面积从小到大的 SVG 命中区。
-        for ((child, state), bounds) in self
-            .0
-            .iter_mut()
-            .rev()
-            .zip(tree.children.iter_mut().rev())
-            .zip(layout.children().rev())
-        {
-            child.as_widget_mut().update(
-                state, event, bounds, cursor, renderer, clipboard, shell, viewport,
-            );
-            if shell.is_event_captured() {
-                break;
-            }
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &Tree,
-        layout: WidgetLayout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.0
-            .iter()
-            .rev()
-            .zip(tree.children.iter().rev())
-            .zip(layout.children().rev())
-            .map(|((child, state), bounds)| {
-                child
-                    .as_widget()
-                    .mouse_interaction(state, bounds, cursor, viewport, renderer)
-            })
-            .find(|&interaction| interaction != mouse::Interaction::None)
-            .unwrap_or_default()
-    }
-
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: WidgetLayout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        for ((child, state), bounds) in self.0.iter().zip(&tree.children).zip(layout.children()) {
-            child
-                .as_widget()
-                .draw(state, renderer, theme, style, bounds, cursor, viewport);
-        }
-    }
-}
-
-const LEADER_HALF_WIDTH: f32 = 0.5;
 
 fn face_center_hull(targets: &[Target]) -> Option<Obstacle> {
     let mut centers = targets
@@ -1033,14 +907,8 @@ fn route_layout(builtin: &Builtin) -> Layout {
 
 #[derive(Clone)]
 struct LinkMeshes {
-    underlay: Option<LinkLayer>,
-    overlay: LinkLayer,
-}
-
-#[derive(Clone)]
-struct LinkLayer {
-    mesh: mesh::Cache,
-    strips: Arc<[(Range<usize>, Color)]>,
+    underlay: Option<leader::Layer>,
+    overlay: leader::Layer,
 }
 
 /// 引线直接绘制少量三角形；尺寸或选择变化时更新，状态刷新复用 GPU 缓存。
@@ -1050,15 +918,8 @@ fn link_meshes(
     [accent, line]: [Color; 2],
     raster_width: f32,
 ) -> LinkMeshes {
-    let [mut underlay, mut overlay] = std::array::from_fn(|_| {
-        (
-            mesh::Indexed {
-                vertices: Vec::new(),
-                indices: Vec::new(),
-            },
-            Vec::new(),
-        )
-    });
+    let mut underlay = Vec::new();
+    let mut overlay = Vec::new();
     // 按压外圈必须盖住同心摇杆轴的普通引线，避免描边被横穿。
     let underlaid_axis = match selected {
         Selection::Button(GamepadButton::LeftStick) => Some(Selection::LeftStick),
@@ -1088,77 +949,16 @@ fn link_meshes(
         } else {
             (None, route.as_slice())
         };
-        let first = cap.map_or(route[0], |[a, b]| a + (b - a) * 0.5);
-        let (mesh::Indexed { vertices, indices }, strips) =
-            if underlaid_axis == Some(target.selection) {
-                &mut underlay
-            } else {
-                &mut overlay
-            };
-        let base = vertices.len();
-        let normal = |a: Point, b: Point| {
-            let delta = b - a;
-            Vector::new(-delta.y, delta.x) / delta.x.hypot(delta.y)
-        };
-        let mut before = first;
-        for (index, point) in std::iter::once(first)
-            .chain(route[1..].iter().copied())
-            .enumerate()
-        {
-            let offset = if index == 0 {
-                normal(point, route[1])
-            } else if index + 1 == route.len() {
-                normal(before, point)
-            } else {
-                let a = normal(before, point);
-                let b = normal(point, route[index + 1]);
-                (a + b) / (1.0 + a.x * b.x + a.y * b.y)
-            };
-            // 斜线的平端向按钮底下延长半个线宽，避免边缘露出三角形缝隙。
-            let point = if index + 1 == route.len() && offset.x != 0.0 && offset.y != 0.0 {
-                point + Vector::new(offset.y, -offset.x) * LEADER_HALF_WIDTH
-            } else {
-                point
-            };
-            // 实际线宽由网格定义，边缘覆盖率交给窗口的 MSAA。
-            let ends = match cap {
-                Some(ends) if index == 0 => ends,
-                _ => [LEADER_HALF_WIDTH, -LEADER_HALF_WIDTH]
-                    .map(|distance| point + offset * distance),
-            };
-            for position in ends {
-                vertices.push(mesh::SolidVertex2D {
-                    position: [position.x, position.y],
-                    color: color::pack(tint),
-                });
-            }
-            if index > 0 {
-                let next = (base + index * 2) as u32;
-                indices.extend([next - 2, next - 1, next, next, next - 1, next + 1]);
-            }
-            before = point;
-        }
-        strips.push((base..vertices.len(), tint));
-    }
-    let cached = |(buffers, strips): (mesh::Indexed<_>, Vec<_>)| {
-        // 无可行引线时不生成空网格，GPU 上传要求顶点和索引缓冲非空。
-        let mesh = if buffers.indices.is_empty() {
-            mesh::Cache::new(Arc::from([]))
+        let layer = if underlaid_axis == Some(target.selection) {
+            &mut underlay
         } else {
-            mesh::Cache::new(Arc::from([mesh::Mesh::Solid {
-                buffers,
-                transformation: Transformation::IDENTITY,
-                clip_bounds: Rectangle::with_size(layout.size),
-            }]))
+            &mut overlay
         };
-        LinkLayer {
-            mesh,
-            strips: strips.into(),
-        }
-    };
+        layer.push(leader::Line { route, cap, tint });
+    }
     LinkMeshes {
-        underlay: (!underlay.0.indices.is_empty()).then(|| cached(underlay)),
-        overlay: cached(overlay),
+        underlay: (!underlay.is_empty()).then(|| leader::Layer::new(layout.size, &underlay)),
+        overlay: leader::Layer::new(layout.size, &overlay),
     }
 }
 
@@ -1233,70 +1033,6 @@ fn clip_source(route: &mut Vec<Point>, shape: &SvgShape, image: Rectangle, viewp
             }
             outside = point;
         }
-    }
-}
-
-struct Links {
-    size: Size,
-    layer: LinkLayer,
-}
-
-impl Widget<Message, Theme, Renderer> for Links {
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<geometry::Cache<Renderer>>()
-    }
-
-    fn state(&self) -> tree::State {
-        tree::State::new((self.layer.mesh.id(), geometry::Cache::<Renderer>::new()))
-    }
-
-    fn diff(&self, tree: &mut Tree) {
-        let (id, cache) = tree
-            .state
-            .downcast_mut::<(mesh::Id, geometry::Cache<Renderer>)>();
-        if *id != self.layer.mesh.id() {
-            *id = self.layer.mesh.id();
-            cache.clear();
-        }
-    }
-
-    fn size(&self) -> Size<Length> {
-        Size::new(self.size.width.into(), self.size.height.into())
-    }
-
-    fn layout(&mut self, _: &mut Tree, _: &Renderer, _: &layout::Limits) -> layout::Node {
-        layout::Node::new(self.size)
-    }
-
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut Renderer,
-        _: &Theme,
-        _: &renderer::Style,
-        layout: WidgetLayout<'_>,
-        _: mouse::Cursor,
-        _: &Rectangle,
-    ) {
-        renderer.with_translation(layout.position() - Point::ORIGIN, |renderer| {
-            if renderer.is_software() {
-                let [mesh::Mesh::Solid { buffers, .. }] = self.layer.mesh.batch() else {
-                    return;
-                };
-                // 复用同一批引线，避免软件渲染器把静止的线条也算进每帧的重绘区域。
-                let (_, cache) = tree
-                    .state
-                    .downcast_ref::<(mesh::Id, geometry::Cache<Renderer>)>();
-                let geometry = cache.draw(renderer, self.size, |frame| {
-                    for (range, tint) in self.layer.strips.iter() {
-                        frame.fill(&strip_outline(&buffers.vertices[range.clone()]), *tint);
-                    }
-                });
-                renderer.draw_geometry(geometry);
-            } else {
-                renderer.draw_mesh_cache(self.layer.mesh.clone());
-            }
-        });
     }
 }
 

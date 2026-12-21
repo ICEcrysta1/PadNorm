@@ -99,7 +99,7 @@ where
 {
     let dim = palette.dimensions;
     let leading = move |value| {
-        icon(value).map(|image| Graphic::square(image, dim.select_icon_size).fit_svg_content())
+        icon(value).map(|image| Graphic::square(image, dim.icon_size).fit_svg_content())
     };
     let content = move |value: String| {
         crate::text::label(palette, value)
@@ -120,34 +120,6 @@ where
         .height(dim.control_height)
         .padding(dim.select_padding)
         .clip(true)
-        .style(move |_, status| {
-            let disabled = status == button::Status::Disabled;
-            button::Style {
-                background: Some(
-                    if disabled {
-                        palette.background
-                    } else {
-                        palette.control
-                    }
-                    .into(),
-                ),
-                text_color: if disabled {
-                    palette.secondary
-                } else {
-                    palette.text_bright
-                },
-                border: Border {
-                    color: if button::highlighted(status) {
-                        palette.outline
-                    } else {
-                        palette.control_outline
-                    },
-                    width: dim.outline_width,
-                    radius: palette.radius,
-                },
-                ..button::Style::default()
-            }
-        })
     };
     let row = move |option: &T| {
         let label = label(option);
@@ -235,7 +207,7 @@ impl Dropdown {
         }
     }
 
-    /// 触发器和列表分层绘制同一外框，连接处只保留触发器自己的圆角描边。
+    /// 触发器和列表分层绘制同一外框，连接处保留触发器的圆角描边。
     pub(super) fn frame(&self, renderer: &mut Renderer, bounds: Rectangle, clip: Rectangle) {
         let opacity = self.opacity.get();
         renderer.with_layer(clip, |renderer| {
@@ -333,10 +305,23 @@ where
 {
     let enabled = on_select.is_some() && !options.is_empty();
     let arrow_progress = Rc::new(Cell::new(0.0));
-    let header = header(if enabled {
+    let arrow = if enabled {
         Arrow::Dropdown.view(palette, &arrow_progress)
     } else {
         None
+    };
+    let progress = Rc::clone(&arrow_progress);
+    let header = header(arrow).style(move |_, status| {
+        if status == button::Status::Disabled {
+            button::Style {
+                background: Some(palette.background.into()),
+                text_color: palette.secondary,
+                border: Border::default().rounded(palette.radius),
+                ..button::Style::default()
+            }
+        } else {
+            button::outlined_style(palette, progress.get() != 0.0, status)
+        }
     });
     let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
     let selected = selected

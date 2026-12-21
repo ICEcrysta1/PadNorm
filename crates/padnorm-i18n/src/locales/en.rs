@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "Time" };
     (plugin_sort_recent) => { "Recent" };
     (plugin_search) => { "Search by plugin ID or name" };
-    (plugin_local_library) => { "Local plugins" };
-    (plugin_local_empty) => { "No local plugins" };
+    (plugin_local_library) => { "Installed" };
+    (plugin_local_empty) => { "No plugins installed" };
     (plugin_load_failed) => { "Load failed. See details" };
     (plugin_runtime_failed) => { "Runtime error. See details" };
     (plugin_configuration) => { "Plugin Settings" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "This controller does not support the configured button" };
     (plugin_select_hint) => { "Select a plugin for details" };
     (plugin_integration) => { "Integration" };
+    (plugin_version) => { "Version" };
     (plugin_license) => { "License" };
     (plugin_license_reserved) => { "All rights reserved" };
     (plugin_capabilities) => { "Capabilities" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "Running" };
     (plugin_starting) => { "Starting…" };
     (plugin_waiting_gamepad) => { "Enabled · Waiting for controller activation" };
-    (plugin_uninstall) => { "Uninstall Plugin" };
+    (plugin_enable) => { "Enable" };
+    (plugin_disable) => { "Disable" };
+    (plugin_check_update) => { "Check for updates" };
+    (plugin_update) => { "Update" };
+    (plugin_uninstall) => { "Uninstall" };
     (plugin_update_version) => { "Update to v{}" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "Refreshing…" };
     (plugin_online_empty) => { "No online plugins" };
     (plugin_install) => { "Install Plugin" };
-    (plugin_previous_count) => { "Plugins: {} · Previous results" };
+    (plugin_previous_results) => { "Previous results" };
     (plugin_fetch_failed) => { "Fetch failed" };
-    (plugin_count) => { "Plugins: {}" };
     (plugin_index_updated) => { "Index updated {}" };
     (plugin_official_repository) => { "Official Plugin Repository" };
     (plugin_third_party_repository) => { "Third-party Repository" };

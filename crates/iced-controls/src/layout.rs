@@ -51,14 +51,118 @@ pub use iced::widget::stack;
 use iced::window;
 
 use crate::Element;
-use crate::graphics::Arrow;
 use crate::render::Renderer;
+use crate::select;
 use crate::style::Style;
 use crate::style::Transition;
+use crate::text::Text;
+use crate::text::caption;
 use crate::text::label;
 
 pub type Column<'a, Message> = iced::widget::Column<'a, Message, Theme, Renderer>;
 pub type Container<'a, Message> = iced::widget::Container<'a, Message, Theme, Renderer>;
+
+/// 在同一绘图层放置定位控件，后放入的控件优先命中。避免为每个控件清空整窗裁剪蒙版。
+pub fn control_layer<'a, Message: 'a>(controls: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    Element::new(ControlLayer(controls))
+}
+
+struct ControlLayer<'a, Message>(Vec<Element<'a, Message>>);
+
+impl<Message> Widget<Message, Theme, Renderer> for ControlLayer<'_, Message> {
+    fn children(&self) -> Vec<Tree> {
+        self.0.iter().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&self.0);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Fill, Fill)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let children = self
+            .0
+            .iter_mut()
+            .zip(&mut tree.children)
+            .map(|(child, state)| child.as_widget_mut().layout(state, renderer, limits))
+            .collect();
+        layout::Node::with_children(limits.max(), children)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        for ((child, state), bounds) in self
+            .0
+            .iter_mut()
+            .rev()
+            .zip(tree.children.iter_mut().rev())
+            .zip(layout.children().rev())
+        {
+            child.as_widget_mut().update(
+                state, event, bounds, cursor, renderer, clipboard, shell, viewport,
+            );
+            if shell.is_event_captured() {
+                break;
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.0
+            .iter()
+            .rev()
+            .zip(tree.children.iter().rev())
+            .zip(layout.children().rev())
+            .map(|((child, state), bounds)| {
+                child
+                    .as_widget()
+                    .mouse_interaction(state, bounds, cursor, viewport, renderer)
+            })
+            .find(|&interaction| interaction != mouse::Interaction::None)
+            .unwrap_or_default()
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        for ((child, state), bounds) in self.0.iter().zip(&tree.children).zip(layout.children()) {
+            child
+                .as_widget()
+                .draw(state, renderer, theme, style, bounds, cursor, viewport);
+        }
+    }
+}
 
 /// 面板的背景和内边距由调用方指定。
 pub fn panel<'a, Message: 'a>(
@@ -79,12 +183,6 @@ pub fn panel<'a, Message: 'a>(
             },
             ..container::Style::default()
         })
-}
-
-/// 分组操作可以紧跟标题，也可以靠行尾对齐。
-pub enum SectionAction<'a, Message> {
-    Inline(Element<'a, Message>),
-    End(Element<'a, Message>),
 }
 
 /// 动画跟随折叠项，切换窗格或搜索重建控件树时仍保持当前进度。
@@ -145,7 +243,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
     title: impl Into<Cow<'a, str>>,
     expansion: impl Into<Option<&'a Expansion>>,
     on_toggle: Message,
-    action: Option<SectionAction<'a, Message>>,
+    action: Option<Element<'a, Message>>,
     content: impl FnOnce() -> Element<'a, Message>,
 ) -> Column<'a, Message> {
     let palette = palette.into();
@@ -159,26 +257,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
         state.advance(Instant::now(), palette.collapse_transition);
     }
     let arrow_progress = Rc::new(Cell::new(1.0));
-    let heading = crate::button::view(
-        palette,
-        row![
-            label(palette, title.clone()).color_maybe(None::<Color>),
-            Arrow::Section.view(palette, &arrow_progress)
-        ]
-        .spacing(dim.section_arrow_spacing)
-        .align_y(Center),
-        crate::button::Tone::Text,
-    )
-    .padding(dim.section_padding)
-    .on_press(on_toggle);
-    let header = match action {
-        Some(SectionAction::Inline(action)) => row![
-            heading.padding(dim.section_padding.right(dim.section_arrow_spacing)),
-            container(action).padding(dim.section_padding.left(0)),
-        ],
-        Some(SectionAction::End(action)) => row![heading.width(Fill), action],
-        None => row![heading.width(Fill)],
-    };
+    let header = crate::button::section(palette, title.clone(), &arrow_progress, on_toggle, action);
     let body = Element::new(SectionBody {
         title,
         expansion,
@@ -191,7 +270,7 @@ pub fn collapsible<'a, Message: Clone + 'a>(
         transition: palette.collapse_transition,
         content: (expanded || expansion.is_some_and(|s| s.progress() > 0.0)).then(content),
     });
-    column![header.align_y(Center), body].width(Fill)
+    column![header, body].width(Fill)
 }
 
 struct SectionBody<'a, Message> {
@@ -445,31 +524,6 @@ impl<Message> Widget<Message, Theme, Renderer> for SectionBody<'_, Message> {
     }
 }
 
-/// 设备与插件列表共用左侧选中标记，标记随内容高度变化。
-pub fn list_entry<'a, Message: 'a>(
-    palette: impl Into<Style>,
-    selected: bool,
-    content: impl Into<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    let palette = palette.into();
-    stack![
-        container(content)
-            .width(Fill)
-            .padding(palette.dimensions.entry_padding),
-        rule::vertical(palette.dimensions.entry_marker_width).style(move |_| rule::Style {
-            color: if selected {
-                palette.blue
-            } else {
-                palette.outline
-            },
-            radius: Default::default(),
-            fill_mode: rule::FillMode::Full,
-            snap: false,
-        }),
-    ]
-    .into()
-}
-
 /// 滑块在右内距中居中。靠面板边缘的轨道端点留出相同距离，其余内距留给内容。
 fn panel_scroll_insets(palette: Style, padding: f32) -> (f32, f32) {
     let inset = (padding - palette.dimensions.scrollbar_width).max(0.0) / 2.0;
@@ -642,6 +696,57 @@ pub fn property_panel<'a, Message: 'a>(
     .height(Fill)
     .padding(Padding::ZERO.top(scroll_inset))
     .into()
+}
+
+/// 左侧标题与可选提示保留各自的文字样式，右侧控件垂直居中。
+pub fn property_row<'a, Message: 'a>(
+    palette: impl Into<Style>,
+    title: Text<'a>,
+    hint: Option<Text<'a>>,
+    control: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let dim = palette.into().dimensions;
+    let info = column![title, hint]
+        .spacing(dim.compact_spacing)
+        .width(Fill);
+    row![info, control.into()]
+        .spacing(dim.property_spacing)
+        .padding(Padding::ZERO.left(dim.button_padding.left))
+        .align_y(Center)
+        .into()
+}
+
+pub fn setting_row<'a, Message: 'a>(
+    palette: impl Into<Style>,
+    title: impl Into<Cow<'a, str>>,
+    hint: impl Into<Cow<'a, str>>,
+    control: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let palette = palette.into();
+    property_row(
+        palette,
+        label(palette, title).color(palette.text_bright),
+        Some(caption(palette, hint)),
+        control,
+    )
+}
+
+pub fn select_row<'a, T, Message>(
+    palette: impl Into<Style>,
+    title: impl Into<Cow<'a, str>>,
+    hint: impl Into<Cow<'a, str>>,
+    options: &[T],
+    selected: Option<T>,
+    on_select: Option<impl Fn(T) -> Message + 'a>,
+    label: impl Fn(&T) -> String + 'a,
+) -> Element<'a, Message>
+where
+    T: Clone + PartialEq + 'static,
+    Message: Clone + 'a,
+{
+    let palette = palette.into();
+    let control = select::view(palette, options, selected, on_select, label);
+    setting_row(palette, title, hint, container(control).width(200))
 }
 
 /// 上方标签、下方控件，沿用属性面板的字段间距。

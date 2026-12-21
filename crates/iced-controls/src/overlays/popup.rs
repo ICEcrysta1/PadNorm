@@ -1,7 +1,6 @@
 //! 操作菜单的面板样式与定位，交互生命周期由公共锚定弹层负责。
 
 use iced::Length;
-use iced::Padding;
 use iced::Point;
 use iced::Size;
 use iced::Theme;
@@ -20,13 +19,11 @@ use crate::style::Style;
 /// 菜单内容按当前不透明度配色，外框沿用面板圆角。
 pub fn panel<'a, Message: 'a, T: Into<Element<'a, Message>>>(
     palette: impl Into<Style>,
-    trigger: impl Into<Element<'a, ()>>,
-    trigger_padding: impl Into<Padding>,
+    trigger: button::Button<'a, ()>,
     enabled: bool,
     content: impl Fn(f32) -> T + 'a,
 ) -> Element<'a, Message> {
     let palette = palette.into();
-    let trigger = button::view(palette, trigger, button::Tone::Text).padding(trigger_padding);
     let padding = palette.dimensions.popup_padding;
     let gap = palette.dimensions.popup_gap;
     Element::new(Anchored::new(

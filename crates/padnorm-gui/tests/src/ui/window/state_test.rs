@@ -11,6 +11,7 @@ use super::layout::MIN_LEFT_WIDTH;
 use super::layout::MIN_MAIN_WIDTH;
 use super::layout::MIN_RIGHT_WIDTH;
 use super::*;
+use crate::ui::app::configuration::PageLayout;
 use crate::ui::app::theme;
 use crate::ui::test_helpers::capture_output;
 
@@ -299,6 +300,13 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
     assert_eq!(gui.theme, None);
     assert_eq!(gui.font.as_deref(), Some("Example"));
     assert_eq!(gui.window.height, 900.0);
+    assert!(
+        GuiSettings::parse_at(
+            &gui_path,
+            "window: {plugin: {main_width: .nan, properties_width: 720}}\n",
+        )
+        .is_err()
+    );
 
     let invalid = "window:\n  height: -1\n";
     std::fs::write(&gui_path, invalid).unwrap();
@@ -328,9 +336,16 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     })
     .unwrap();
     let narrow = WindowLayout {
-        left_width: -1.0,
-        main_width: 0.0,
-        right_width: MIN_RIGHT_WIDTH - 1.0,
+        width: 0.0,
+        sidebar_width: -1.0,
+        mapping: PageLayout {
+            main_width: 0.0,
+            properties_width: MIN_RIGHT_WIDTH - 1.0,
+        },
+        plugin: PageLayout {
+            main_width: 304.0,
+            properties_width: 480.0,
+        },
         height: 880.0,
     };
     let save = || runtime.block_on(save_window_layout(gui_path.clone(), narrow, output.clone()));
@@ -343,9 +358,13 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     assert_eq!(
         saved.window,
         WindowLayout {
-            left_width: MIN_LEFT_WIDTH,
-            main_width: MIN_MAIN_WIDTH,
-            right_width: MIN_RIGHT_WIDTH,
+            width: MIN_WINDOW_SIZE.width,
+            sidebar_width: MIN_LEFT_WIDTH,
+            mapping: PageLayout {
+                main_width: MIN_MAIN_WIDTH,
+                properties_width: MIN_RIGHT_WIDTH,
+            },
+            plugin: narrow.plugin,
             height: narrow.height,
         }
     );

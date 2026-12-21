@@ -11,8 +11,8 @@ use super::super::Message;
 use super::super::Page;
 use crate::ui::app::theme::Palette;
 use crate::ui::workspace::View;
+use crate::ui::workspace::header;
 use crate::ui::workspace::save_actions;
-use crate::ui::workspace::search_header;
 
 impl Page {
     pub(in crate::ui) fn view<'a, M: Clone + 'a>(
@@ -23,7 +23,7 @@ impl Page {
         refresh: Option<M>,
         on_message: fn(Message) -> M,
     ) -> View<'a, M> {
-        let library = self.library(catalog, logos);
+        let (library, selected) = self.library(catalog, logos);
         let ready = !self.operation.running();
         let dirty = ready && !self.configurations.is_empty();
         let actions = save_actions(
@@ -33,17 +33,16 @@ impl Page {
             dirty.then_some(Message::DiscardChanges),
             dirty.then_some(Message::Save),
         );
-        let header = search_header(
-            palette,
-            message::plugin_title(),
-            message::plugin_search(),
-            &self.search,
-            Message::Search,
-            None,
-            actions,
-        );
+        let check_update = refresh.clone();
         View::new(move |palette| self.list(palette, &library, refresh.as_ref(), on_message))
-            .header(header.map(on_message))
-            .properties(move |palette| self.properties(palette, catalog).map(on_message))
+            .header(header(palette, message::plugin_title(), actions).map(on_message))
+            .properties(move |palette| {
+                self.properties(
+                    palette,
+                    selected.as_ref(),
+                    check_update.as_ref(),
+                    on_message,
+                )
+            })
     }
 }

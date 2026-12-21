@@ -4,3 +4,4 @@ mod components;
 mod layout;
 mod list;
 mod properties;
+mod title;

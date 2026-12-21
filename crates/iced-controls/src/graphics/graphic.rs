@@ -152,7 +152,7 @@ enum Tint {
     Text,
 }
 
-/// 箭头随展开进度旋转，0 朝右，正向展开到 1 朝下，反向展开到 -1 朝上。
+/// 分组收起时朝右，下拉框默认朝下，仅在菜单向上展开时翻转。
 #[derive(Clone, Copy)]
 pub enum Arrow {
     Section,
@@ -167,8 +167,12 @@ impl Arrow {
             Self::Section => (palette.section_arrow?, dim.section_arrow_size),
             Self::Dropdown => (palette.dropdown_arrow?, dim.select_arrow_size),
         };
-        let mut icon = operation_icon(svg, size, palette.secondary);
-        icon.arrow_progress = Some(Rc::clone(progress));
+        let mut icon = operation_icon(
+            svg,
+            size,
+            matches!(self, Self::Dropdown).then_some(palette.secondary),
+        );
+        icon.arrow_progress = Some((self, Rc::clone(progress)));
         Some(icon)
     }
 }
@@ -178,7 +182,7 @@ pub struct Graphic {
     size: Size,
     tint: Tint,
     fit_svg_content: bool,
-    arrow_progress: Option<Rc<Cell<f32>>>,
+    arrow_progress: Option<(Arrow, Rc<Cell<f32>>)>,
     opacity: Option<f32>,
 }
 
@@ -201,7 +205,7 @@ impl Graphic {
 
     /// 复用分组箭头的旋转方向，从朝右经过朝下转到朝左。
     pub fn horizontal_arrow(mut self, progress: f32) -> Self {
-        self.arrow_progress = Some(Rc::new(Cell::new(2.0 * progress)));
+        self.arrow_progress = Some((Arrow::Section, Rc::new(Cell::new(2.0 * progress))));
         self
     }
 
@@ -383,10 +387,13 @@ impl<Message> Widget<Message, Theme, Renderer> for Graphic {
 
         let mut bounds = layout.bounds();
         // 只对齐旋转框的起点，避免奇数宽高的小箭头在半像素处丢掉一行。
-        let rotation = if let Some(progress) = &self.arrow_progress {
+        let rotation = if let Some((arrow, progress)) = &self.arrow_progress {
             bounds.x = bounds.x.round();
             bounds.y = bounds.y.round();
-            Radians((progress.get() - 1.0) * std::f32::consts::FRAC_PI_2)
+            Radians(match arrow {
+                Arrow::Section => (progress.get() - 1.0) * std::f32::consts::FRAC_PI_2,
+                Arrow::Dropdown => progress.get().min(0.0) * std::f32::consts::PI,
+            })
         } else {
             Radians(0.0)
         };

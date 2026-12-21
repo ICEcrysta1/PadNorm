@@ -1,15 +1,20 @@
 //! 根据选中项展示已安装插件配置或在线预览，共用集成信息和能力声明。
 
+use std::borrow::Cow;
+
 use iced_controls::Element;
-use iced_controls::button;
 use iced_controls::graphics::operation_icon;
+use iced_controls::interaction::lock_input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Fill;
+use iced_controls::layout::Padding;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::list_panel;
 use iced_controls::layout::row;
-use iced_controls::layout::space;
+use iced_controls::style::Style;
 use iced_controls::text as control_text;
+use iced_controls::text::text::Wrapping;
 use padnorm_core::plugins::DiagnosticLevel;
 use padnorm_core::plugins::PluginCapabilities;
 use padnorm_core::plugins::PluginEntry;
@@ -21,14 +26,15 @@ use padnorm_plugin_api::ControlKind;
 
 use super::super::Message;
 use super::super::Page;
-use super::super::state::Selection;
-use crate::assets::action;
+use super::list::Entry;
+use super::list::Origin;
+use super::title;
 use crate::assets::status;
 use crate::ui::app::theme::ICON_SIZE;
+use crate::ui::app::theme::PANEL_PADDING;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::action_button;
 use crate::ui::workspace::localized_text;
 use crate::ui::workspace::plugin_form;
 
@@ -54,72 +60,72 @@ impl Page {
         ))
     }
 
-    pub(super) fn properties<'a>(
+    pub(super) fn properties<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
-        catalog: &'a repository::Catalog,
-    ) -> Element<'a, Message> {
-        let online = if let Some(Selection::Online { source, guid }) = &self.selected {
-            catalog
-                .indexes
-                .iter()
-                .find(|index| index.source.enabled && &index.source.url == source)
-                .and_then(|index| {
-                    index
-                        .plugins
-                        .iter()
-                        .find(|plugin| &plugin.release().guid == guid)
-                        .map(|plugin| (&index.source, plugin))
-                })
-        } else {
-            None
-        };
-        let Some(entry) = self.selected_entry() else {
-            if let Some((source, plugin)) = online {
-                return self.online_properties(palette, source, plugin);
-            }
-            return control_layout::property_panel(
+        item: Option<&Entry<'a>>,
+        refresh: Option<&M>,
+        on_message: fn(Message) -> M,
+    ) -> Element<'a, M> {
+        let Some(item) = item else {
+            return list_panel(
                 palette,
                 None,
                 control_text::caption(palette, message::plugin_select_hint()),
-                space(),
             );
         };
+        let installed = item.origin.installed();
+        let (manifest, pending) = match item.origin {
+            Origin::Online(_, plugin, None) => (plugin.manifest(), plugin.is_preview_pending()),
+            _ => (installed.and_then(|entry| entry.manifest.as_deref()), false),
+        };
+        let capabilities = if pending {
+            section(
+                palette,
+                message::plugin_capabilities(),
+                control_text::caption(palette, message::ui_reading()),
+            )
+        } else {
+            capabilities(palette, manifest)
+        };
+        let configuration = installed
+            .filter(|entry| entry.is_registered())
+            .and_then(|entry| self.configuration_view(palette, entry))
+            .map(|form| section(palette, message::plugin_configuration(), form));
+        let details: Element<'_, Message> = column![
+            integration(palette, item, manifest),
+            capabilities,
+            installed.map(|entry| self.integration_status(palette, entry)),
+            configuration,
+        ]
+        .spacing(SECTION_SPACING)
+        .padding(Padding::ZERO.top(SECTION_SPACING))
+        .width(Fill)
+        .into();
+        let header = column![
+            title::view(palette, item, refresh, on_message),
+            control_layout::divider(Style {
+                outline: palette.control_outline,
+                ..palette.into()
+            }),
+        ]
+        .spacing(SECTION_SPACING)
+        .padding(Padding::new(PANEL_PADDING).bottom(0));
+        let locked = self.operation.running();
+        list_panel(
+            palette,
+            Some(lock_input(locked, header)),
+            lock_input(locked, details.map(on_message)),
+        )
+    }
+
+    fn integration_status<'a>(
+        &'a self,
+        palette: Palette,
+        entry: &'a PluginEntry,
+    ) -> Element<'a, Message> {
         let manifest = entry.manifest.as_deref();
         let registered = manifest.filter(|_| entry.is_registered());
-        let online_metadata = online.or_else(|| {
-            if entry.source != PluginSource::Online {
-                return None;
-            }
-            let guid = &registered?.guid;
-            catalog.indexes.iter().find_map(|index| {
-                index
-                    .plugins
-                    .iter()
-                    .find(|plugin| &plugin.release().guid == guid)
-                    .map(|plugin| (&index.source, plugin))
-            })
-        });
-        let source = match entry.source {
-            PluginSource::Offline => message::ui_local(),
-            PluginSource::Online => online_metadata.map_or(message::ui_online(), |(source, _)| {
-                online_source_name(source)
-            }),
-        };
-        let integration = integration(
-            palette,
-            source,
-            manifest.map_or(message::ui_unreadable(), |item| item.guid.as_str()),
-            [
-                manifest.map_or("", |item| item.author.as_str()),
-                online_metadata.map_or("", |(_, plugin)| plugin.listing().author.as_str()),
-            ],
-            [
-                manifest.map_or("", |item| item.license.as_str()),
-                online_metadata.map_or("", |(_, plugin)| plugin.listing().license.as_str()),
-            ],
-        );
-        let capabilities = capabilities(palette, manifest);
         let mut state = column![].spacing(SECTION_SPACING).width(Fill);
         if let Some(manifest) = registered {
             let available = PluginCapabilities::of(manifest);
@@ -195,105 +201,7 @@ impl Page {
             };
             state = state.push(message);
         }
-        let mut content = column![
-            integration,
-            capabilities,
-            section(palette, message::plugin_integration_status(), state)
-        ]
-        .spacing(SECTION_SPACING)
-        .width(Fill);
-        if registered.is_some()
-            && let Some(configuration) = self.configuration_view(palette, entry)
-        {
-            content = content.push(section(
-                palette,
-                message::plugin_configuration(),
-                configuration,
-            ));
-        }
-        let uninstall = action_button(
-            palette,
-            action::TRASH,
-            message::plugin_uninstall(),
-            button::Tone::WarningOutline,
-            Fill,
-        )
-        .on_press(Message::Uninstall(entry.directory.clone()));
-        let mut footer = column![uninstall].spacing(8).width(Fill);
-        if let Some((source, plugin)) = online_metadata
-            && source.enabled
-            && Self::has_update(plugin, Some(entry))
-        {
-            footer = footer.push(
-                button::view(
-                    palette,
-                    container(
-                        control_text::label(
-                            palette,
-                            message::plugin_update_version(&plugin.release().version),
-                        )
-                        .color(palette.success_foreground),
-                    )
-                    .center_x(Fill),
-                    button::Tone::Success,
-                )
-                .width(Fill)
-                .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone()))),
-            );
-        }
-        let locked = self.operation.running();
-        control_layout::property_panel(
-            palette,
-            None,
-            iced_controls::interaction::lock_input(locked, content),
-            iced_controls::interaction::lock_input(locked, footer),
-        )
-    }
-
-    fn online_properties<'a>(
-        &'a self,
-        palette: Palette,
-        source: &'a repository::Source,
-        plugin: &'a repository::Plugin,
-    ) -> Element<'a, Message> {
-        let content = column![
-            integration(
-                palette,
-                online_source_name(source),
-                &plugin.release().guid,
-                [&plugin.listing().author, ""],
-                [
-                    &plugin.listing().license,
-                    plugin.manifest().map_or("", |item| item.license.as_str()),
-                ],
-            ),
-            if plugin.is_preview_pending() {
-                section(
-                    palette,
-                    message::plugin_capabilities(),
-                    control_text::caption(palette, message::ui_reading()),
-                )
-            } else {
-                capabilities(palette, plugin.manifest())
-            },
-        ]
-        .spacing(SECTION_SPACING)
-        .width(Fill);
-        // 预览抓取错误经 messages 原生弹窗投递，详情不再内联错误文本。
-        let footer = action_button(
-            palette,
-            action::DOWNLOAD,
-            message::plugin_install(),
-            button::Tone::Success,
-            Fill,
-        )
-        .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())));
-        control_layout::property_panel(
-            palette,
-            None,
-            content,
-            iced_controls::interaction::lock_input(self.operation.running(), footer),
-        )
+        section(palette, message::plugin_integration_status(), state)
     }
 }
 
@@ -319,11 +227,10 @@ fn capabilities(
     if let Some(manifest) = manifest {
         let capability = |kind, name| {
             detail_row(
-                control_text::label(palette, kind).color(palette.text_bright),
-                control_text::label(
-                    palette,
-                    localized_text(name, manifest.default_language.as_deref()),
-                ),
+                palette,
+                kind,
+                localized_text(name, manifest.default_language.as_deref()),
+                Wrapping::WordOrGlyph,
             )
         };
         for (kind, item) in manifest.controls() {
@@ -361,17 +268,31 @@ fn online_source_name(source: &repository::Source) -> &'static str {
     }
 }
 
-fn integration(
+fn integration<'a>(
     palette: Palette,
-    source: &str,
-    guid: &str,
-    authors: [&str; 2],
-    licenses: [&str; 2],
-) -> Element<'static, Message> {
-    let author = authors
-        .into_iter()
-        .find(|author| !author.is_empty())
-        .unwrap_or(message::ui_unspecified());
+    item: &Entry<'a>,
+    manifest: Option<&'a padnorm_plugin_api::Manifest>,
+) -> Element<'a, Message> {
+    let license = manifest.map_or("", |item| item.license.as_str());
+    let (source, licenses) = match item.origin {
+        Origin::Directory(entry) => (
+            match entry.source {
+                PluginSource::Offline => message::ui_local(),
+                PluginSource::Online => message::ui_online(),
+            },
+            [license, ""],
+        ),
+        Origin::Online(source, plugin, installed) => {
+            let listing = plugin.listing().license.as_str();
+            let licenses = if installed.is_some() {
+                [license, listing]
+            } else {
+                [listing, license]
+            };
+            (online_source_name(source), licenses)
+        }
+    };
+    let guid = item.guid.unwrap_or(message::ui_unreadable());
     let license = licenses
         .into_iter()
         .find(|license| !license.trim().is_empty())
@@ -381,17 +302,20 @@ fn integration(
         || guid.to_owned(),
         |(index, _)| format!("{}\n{}", &guid[..=index], &guid[index + 1..]),
     );
-    let metadata = |name, value: String| {
-        detail_row(
-            control_text::caption(palette, name).color(palette.text_bright),
-            control_text::caption(palette, value).color(palette.text_primary),
-        )
-    };
+    let version = item
+        .version
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| detail_row(palette, message::plugin_version(), value, Wrapping::None));
     let details = column![
-        metadata(message::ui_source(), source.to_owned()),
-        metadata(message::ui_author(), author.to_owned()),
-        metadata(message::plugin_license(), license.to_owned()),
-        metadata("GUID", guid),
+        version,
+        detail_row(palette, message::ui_source(), source, Wrapping::WordOrGlyph),
+        detail_row(
+            palette,
+            message::plugin_license(),
+            license,
+            Wrapping::WordOrGlyph
+        ),
+        detail_row(palette, "GUID", guid, Wrapping::WordOrGlyph),
     ]
     .spacing(12)
     .width(Fill);
@@ -399,14 +323,16 @@ fn integration(
 }
 
 fn detail_row<'a>(
-    name: control_text::Text<'a>,
-    value: control_text::Text<'a>,
+    palette: Palette,
+    name: &'a str,
+    value: impl Into<Cow<'a, str>>,
+    wrapping: Wrapping,
 ) -> Element<'a, Message> {
     row![
-        name,
-        value
+        control_text::label(palette, name).color(palette.text_bright),
+        control_text::label(palette, value)
             .width(Fill)
-            .wrapping(iced_controls::text::text::Wrapping::WordOrGlyph)
+            .wrapping(wrapping)
             .align_x(iced_controls::layout::alignment::Horizontal::Right)
     ]
     .spacing(8)

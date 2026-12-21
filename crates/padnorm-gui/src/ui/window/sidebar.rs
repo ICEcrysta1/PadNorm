@@ -8,7 +8,6 @@ use std::time::Duration;
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
-use iced_controls::interaction::mouse_area;
 use iced_controls::interaction::tooltip;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::Expansion;
@@ -21,10 +20,7 @@ use iced_controls::layout::container;
 use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::render::svg_renderer as svg;
-use iced_controls::segmented;
 use iced_controls::style::Color;
-use iced_controls::style::Font;
-use iced_controls::style::font;
 use iced_controls::text as control_text;
 use iced_controls::text::rich_text;
 use iced_controls::text::span;
@@ -51,7 +47,7 @@ use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 use crate::ui::pages::Page;
 
-const BATTERY_ICON_SIZE: u32 = 17;
+const BATTERY_ICON_SIZE: u32 = theme::ICON_SIZE;
 static APP_VERSION: LazyLock<String> =
     LazyLock::new(|| padnorm_i18n::display::version(env!("CARGO_PKG_VERSION")));
 
@@ -143,7 +139,7 @@ impl Sidebar {
                     Err(_) => Phase::Failed(padnorm_message::message::device_thread_stopped()),
                 };
                 self.wake.signal();
-                Selection::device(device)
+                return false;
             }
             Message::Select(Selection::Device(id)) => {
                 let Some(index) = self.device_index(&id) else {
@@ -280,34 +276,9 @@ impl Sidebar {
         navigate: impl Fn(Page) -> M,
         open_repository: M,
     ) -> Element<'a, M> {
-        let navigation = || {
-            segmented::navigation(
-                palette,
-                [
-                    (Page::Mapping, message::mapping_title()),
-                    (Page::Plugin, message::plugin_title()),
-                    (Page::OtherConfig, message::other_configuration_title()),
-                ]
-                .map(|(page, title)| {
-                    let selected = active == page;
-                    (
-                        selected,
-                        row![
-                            navigation_icon(page),
-                            text(title)
-                                .size(theme::TEXT_SIZE)
-                                .font(palette.font())
-                                .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                        ]
-                        .spacing(8)
-                        .align_y(alignment::Vertical::Center)
-                        .into(),
-                        navigate(page),
-                    )
-                }),
-                SIDEBAR_NAV_PADDING,
-                theme::ITEM_SPACING,
-            )
+        let navigation = |page, title| {
+            button::navigation(palette, active == page, navigation_icon(page), title, None)
+                .on_press(navigate(page))
         };
 
         let devices: Element<'_, Message> = control_layout::collapsible(
@@ -347,7 +318,15 @@ impl Sidebar {
             &self.workspace_section,
             on_message(Message::ToggleWorkspace),
             None,
-            navigation,
+            || {
+                column![
+                    navigation(Page::Mapping, message::mapping_title()),
+                    navigation(Page::Plugin, message::plugin_title()),
+                    navigation(Page::OtherConfig, message::other_configuration_title()),
+                ]
+                .spacing(theme::ITEM_SPACING)
+                .into()
+            },
         );
         let dimensions = iced_controls::style::Style::from(palette).dimensions;
         let groups =
@@ -355,6 +334,7 @@ impl Sidebar {
 
         let brand_color = palette.text_bright;
         let source = tooltip(
+            palette,
             button::view(
                 palette,
                 graphics::operation_icon(navigation::GITHUB, 20, brand_color),
@@ -362,50 +342,22 @@ impl Sidebar {
             )
             .padding(0)
             .on_press(open_repository),
-            control_text::caption(palette, message::ui_github_source()),
-            tooltip::Position::Bottom,
-        )
-        .padding(8)
-        .gap(6)
-        .style(move |_| container::Style {
-            background: Some(palette.control.into()),
-            border: iced_controls::style::Border::default().rounded(palette.radii.control),
-            ..Default::default()
-        });
+            message::ui_github_source(),
+        );
         let brand = row![
             graphics::operation_icon(logo::PADNORM, 20, brand_color),
-            text(padnorm_i18n::display::APP_NAME)
-                .size(19)
-                .font(Font {
-                    weight: font::Weight::Semibold,
-                    ..palette.font()
-                })
-                .color(brand_color)
-                .width(Fill),
+            control_text::heading(palette, padnorm_i18n::display::APP_NAME, 19.0).width(Fill),
             source,
         ]
         .height(48)
         .padding([8.0, dimensions.list_padding + SIDEBAR_NAV_PADDING])
         .spacing(12)
         .align_y(alignment::Vertical::Center);
-        let settings = button::view(
-            palette,
-            row![
-                navigation_icon(Page::Setting),
-                text(message::settings_title())
-                    .size(theme::TEXT_SIZE)
-                    .font(palette.font())
-                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT)),
-                control_text::caption(palette, APP_VERSION.as_str()),
-            ]
-            .spacing(8)
-            .align_y(alignment::Vertical::Center),
-            button::Tone::Text,
-        )
-        .width(Fill)
-        .height(dimensions.control_height)
-        .padding(SIDEBAR_NAV_PADDING)
-        .on_press(navigate(Page::Setting));
+        let settings = row![
+            navigation(Page::Setting, message::settings_title()).width(control_layout::Shrink),
+            control_text::caption(palette, APP_VERSION.as_str()),
+        ]
+        .align_y(alignment::Vertical::Center);
         let content = control_layout::panel_scroll(
             palette,
             groups,
@@ -470,12 +422,14 @@ impl Sidebar {
                     .clip(true),
             );
         } else if let Some(metrics) = metrics {
-            let mut spans = Vec::new();
+            let mut values = row![].spacing(theme::ITEM_SPACING);
             if let Some(frequency_hz) = metrics.frequency_hz {
-                spans.extend([
-                    span(frequency_hz.to_string()).color(palette.success_text),
-                    span(padnorm_i18n::display::HERTZ),
-                ]);
+                values = values
+                    .push(
+                        control_text::caption(palette, frequency_hz.to_string())
+                            .color(palette.success_text),
+                    )
+                    .push(control_text::caption(palette, padnorm_i18n::display::HERTZ));
             }
             if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
@@ -483,18 +437,20 @@ impl Sidebar {
                 } else {
                     palette.success_text
                 };
-                spans.extend([
-                    span(padnorm_i18n::display::mapping_time(duration)).color(color),
-                    span(padnorm_i18n::display::MICROSECONDS),
-                ]);
+                values = values
+                    .push(
+                        control_text::caption(
+                            palette,
+                            padnorm_i18n::display::mapping_time(duration),
+                        )
+                        .color(color),
+                    )
+                    .push(control_text::caption(
+                        palette,
+                        padnorm_i18n::display::MICROSECONDS,
+                    ));
             }
-            info = info.push(space().width(Fill)).push(
-                rich_text::<(), _, _, _>(spans)
-                    .font(palette.font())
-                    .size(theme::CAPTION_SIZE)
-                    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-                    .color(palette.secondary),
-            );
+            info = info.push(space().width(Fill)).push(values);
         }
         self.device_card(
             palette,
@@ -530,35 +486,9 @@ impl Sidebar {
         let highlighted = selection
             .as_ref()
             .is_none_or(|selection| self.selected.as_ref() == Some(selection));
-        let heading = row![
-            container(
-                text(name)
-                    .size(theme::TEXT_SIZE)
-                    .line_height(Pixels(theme::TEXT_LINE_HEIGHT))
-                    .font(Font {
-                        weight: font::Weight::Medium,
-                        ..palette.font()
-                    })
-                    .color(palette.text_bright)
-                    .wrapping(text::Wrapping::None)
-                    .width(Fill),
-            )
-            .width(Fill)
-            .center_y(Fill)
-            .clip(true),
-            switch,
-        ]
-        .align_y(alignment::Vertical::Center);
-        let card = control_layout::list_entry(
-            palette,
-            highlighted,
-            column![heading.height(20), info].spacing(8),
-        );
-        if let Some(selection) = selection {
-            mouse_area(card).on_press(Message::Select(selection)).into()
-        } else {
-            card
-        }
+        button::switch_entry(palette, highlighted, name, info, switch)
+            .on_press_maybe(selection.map(Message::Select))
+            .into()
     }
 }
 

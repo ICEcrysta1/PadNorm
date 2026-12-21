@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "時間" };
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "搜尋外掛 ID 或名稱" };
-    (plugin_local_library) => { "本機外掛" };
-    (plugin_local_empty) => { "暫無本機外掛" };
+    (plugin_local_library) => { "已安裝" };
+    (plugin_local_empty) => { "尚未安裝外掛" };
     (plugin_load_failed) => { "載入失敗，查看詳情" };
     (plugin_runtime_failed) => { "執行失敗，查看詳情" };
     (plugin_configuration) => { "外掛設定" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "目前控制器不支援已設定的按鈕" };
     (plugin_select_hint) => { "選擇一個外掛查看詳情" };
     (plugin_integration) => { "整合方式" };
+    (plugin_version) => { "版本" };
     (plugin_license) => { "授權條款" };
     (plugin_license_reserved) => { "保留所有權利" };
     (plugin_capabilities) => { "能力聲明" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "執行中" };
     (plugin_starting) => { "正在啟動…" };
     (plugin_waiting_gamepad) => { "已啟用，等待控制器接管" };
-    (plugin_uninstall) => { "解除安裝外掛" };
+    (plugin_enable) => { "啟用" };
+    (plugin_disable) => { "停用" };
+    (plugin_check_update) => { "檢查更新" };
+    (plugin_update) => { "更新" };
+    (plugin_uninstall) => { "解除安裝" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "正在重新整理…" };
     (plugin_online_empty) => { "暫無線上外掛" };
     (plugin_install) => { "安裝外掛" };
-    (plugin_previous_count) => { "{} 個外掛 · 上次結果" };
+    (plugin_previous_results) => { "上次結果" };
     (plugin_fetch_failed) => { "取得失敗" };
-    (plugin_count) => { "{} 個外掛" };
     (plugin_index_updated) => { "索引更新於 {}" };
     (plugin_official_repository) => { "官方外掛儲存庫" };
     (plugin_third_party_repository) => { "第三方儲存庫" };

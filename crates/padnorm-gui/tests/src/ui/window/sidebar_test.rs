@@ -158,8 +158,8 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
                         &layout::Limits::new(Size::ZERO, Size::new(240.0, 200.0)),
                     );
                     let size = node.size();
-                    // 上下各 8，标题 20，间隔 8，状态行按电池图标保留 17。
-                    assert_eq!(size.height, 61.0);
+                    // 上下各 8，标题与开关等高 22，间隔 8，状态行按电池图标保留 16。
+                    assert_eq!(size.height, 62.0);
                     assert_eq!(size, *expected.get_or_insert(size));
                 }
             }
@@ -211,6 +211,8 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         )
     );
     assert_eq!(sidebar.selected_device().unwrap().battery, Battery::Unknown);
+    assert!(!sidebar.update(Message::SetEnabled("2".into(), true)));
+    assert_eq!(sidebar.selected_device().unwrap().info.id, "1");
     sidebar.update(Message::Select(Selection::Device("2".into())));
     assert_eq!(sidebar.selected_device().unwrap().info.id, "2");
     assert_eq!(sidebar.selected_name(), Some("Edge One SE"));
@@ -219,7 +221,6 @@ fn selection_keeps_same_model_instances_distinct_and_lists_generic_devices() {
         Battery::Percent(65)
     );
     assert_eq!(sidebar.selected_model(), Some(edge));
-    sidebar.update(Message::SetEnabled("2".into(), true));
     assert!(
         matches!(received.try_recv().unwrap(), Command::SetEnabled { id, enabled: true } if id == "2")
     );

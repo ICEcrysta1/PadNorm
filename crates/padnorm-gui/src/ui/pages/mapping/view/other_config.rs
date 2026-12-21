@@ -3,10 +3,10 @@
 use iced_controls::Element;
 use iced_controls::interaction::lock_input;
 use iced_controls::layout::column;
-use iced_controls::layout::container;
 use iced_controls::layout::field;
 use iced_controls::layout::list_panel;
-use iced_controls::select;
+use iced_controls::layout::select_row;
+use iced_controls::layout::setting_row;
 use iced_controls::toggle;
 use padnorm_core::mapping::TouchpadSide;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -22,7 +22,6 @@ use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::pages::catalog::Catalog;
 use crate::ui::workspace::View;
-use crate::ui::workspace::setting_row;
 
 impl Workspace {
     pub(in crate::ui::pages) fn other_config<'a>(
@@ -51,22 +50,18 @@ fn categories(palette: Palette, selected: Option<&Page>) -> Element<'_, Workspac
     });
     let default_label = message::other_configuration_default_output();
     let default_output = selected.map(|page| page.device.default_output.name());
-    let output = setting_row(
+    let output = select_row(
         palette,
         message::other_configuration_output_mode(),
         message::other_configuration_output_mode_hint(),
-        container(select::view(
-            palette,
-            &output_models,
-            output_model,
-            set_output,
-            move |model| match (model, default_output) {
-                (Some(kind), _) => kind.name().to_owned(),
-                (None, Some(name)) => padnorm_i18n::display::detail(default_label, name),
-                (None, None) => default_label.to_owned(),
-            },
-        ))
-        .width(200),
+        &output_models,
+        output_model,
+        set_output,
+        move |model| match (model, default_output) {
+            (Some(kind), _) => kind.name().to_owned(),
+            (None, Some(name)) => padnorm_i18n::display::detail(default_label, name),
+            (None, None) => default_label.to_owned(),
+        },
     );
     let mut categories = column![field(
         palette,

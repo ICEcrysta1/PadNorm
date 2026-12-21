@@ -1,4 +1,4 @@
-//! 左栏和工作区共享一处分隔，页面可在工作区标题下再分出属性。
+//! 全局导航与工作区共用一处分隔，各页独立调整主区和属性栏。
 
 use std::time::Instant;
 
@@ -23,9 +23,11 @@ use iced_controls::layout::stack;
 use iced_controls::style::Style;
 use iced_controls::style::Transition;
 
+use crate::ui::app::configuration::PageLayout;
 use crate::ui::app::configuration::WindowLayout;
 use crate::ui::app::theme::PANEL_PADDING;
 use crate::ui::app::theme::Palette;
+use crate::ui::pages::Page;
 use crate::ui::workspace::View;
 
 const BODY_PADDING: f32 = 8.0;
@@ -33,20 +35,52 @@ const BODY_PADDING: f32 = 8.0;
 pub(super) const MIN_LEFT_WIDTH: f32 = 196.0 + 2.0 * PANEL_PADDING;
 pub(super) const MIN_MAIN_WIDTH: f32 = 468.0;
 pub(super) const MIN_RIGHT_WIDTH: f32 = 316.0;
-const MIN_BODY_WIDTH: f32 = MIN_LEFT_WIDTH + MIN_MAIN_WIDTH + MIN_RIGHT_WIDTH;
+const MIN_MAPPING: PageLayout = PageLayout {
+    main_width: MIN_MAIN_WIDTH,
+    properties_width: MIN_RIGHT_WIDTH,
+};
+const MIN_PLUGIN: PageLayout = PageLayout {
+    main_width: 296.0,
+    properties_width: 468.0,
+};
+const MIN_WORKSPACE_WIDTH: f32 = MIN_MAPPING.width().max(MIN_PLUGIN.width());
+const MIN_BODY_WIDTH: f32 = MIN_LEFT_WIDTH + MIN_WORKSPACE_WIDTH;
 pub(super) const MIN_WINDOW_SIZE: Size = Size::new(MIN_BODY_WIDTH + BODY_PADDING, 720.0);
 
-pub(super) fn clamp_widths(mut window: WindowLayout) -> WindowLayout {
-    for (width, minimum) in [
-        (&mut window.left_width, MIN_LEFT_WIDTH),
-        (&mut window.main_width, MIN_MAIN_WIDTH),
-        (&mut window.right_width, MIN_RIGHT_WIDTH),
-    ] {
-        if width.is_finite() {
-            *width = width.max(minimum);
-        }
+impl PageLayout {
+    const fn width(self) -> f32 {
+        self.main_width + self.properties_width
     }
-    window
+}
+
+impl WindowLayout {
+    // 映射页让手柄图伸缩，插件页让详情伸缩。仅约束副本，保留拖动后的目标宽度。
+    fn fitted(mut self, width: f32) -> Self {
+        self.mapping.properties_width = self
+            .mapping
+            .properties_width
+            .clamp(MIN_MAPPING.properties_width, width - MIN_MAPPING.main_width);
+        self.mapping.main_width = width - self.mapping.properties_width;
+        self.plugin.main_width = self
+            .plugin
+            .main_width
+            .clamp(MIN_PLUGIN.main_width, width - MIN_PLUGIN.properties_width);
+        self.plugin.properties_width = width - self.plugin.main_width;
+        self
+    }
+}
+
+fn sidebar_width(width: f32, requested: f32) -> f32 {
+    requested.round().clamp(
+        MIN_LEFT_WIDTH,
+        (width - BODY_PADDING - MIN_WORKSPACE_WIDTH).floor(),
+    )
+}
+
+pub(super) fn clamp_widths(mut window: WindowLayout) -> WindowLayout {
+    window.width = window.width.max(MIN_WINDOW_SIZE.width);
+    window.sidebar_width = sidebar_width(window.width, window.sidebar_width);
+    window.fitted(window.width - BODY_PADDING - window.sidebar_width)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -75,6 +109,10 @@ impl Split {
             second,
             split,
         }
+    }
+
+    fn resize(&mut self, ratio: f32) {
+        self.state.resize(self.split, ratio);
     }
 
     fn view<'a, M: Clone + 'a>(
@@ -114,7 +152,8 @@ impl Split {
 #[derive(Clone)]
 pub(super) struct Layout {
     outer: Split,
-    inner: Split,
+    mapping: Split,
+    plugin: Split,
     sidebar: Expansion,
     window: WindowLayout,
 }
@@ -123,10 +162,10 @@ impl Layout {
     pub(super) fn new(window: WindowLayout) -> Self {
         let mut window = clamp_widths(window);
         window.height = window.height.max(MIN_WINDOW_SIZE.height);
-        window.left_width = window.left_width.round();
         let mut layout = Self {
             outer: Split::new(),
-            inner: Split::new(),
+            mapping: Split::new(),
+            plugin: Split::new(),
             sidebar: Expansion::default(),
             window,
         };
@@ -135,15 +174,12 @@ impl Layout {
     }
 
     pub(super) fn size(&self) -> Size {
-        let w = self.window;
-        Size::new(
-            w.left_width + w.main_width + w.right_width + BODY_PADDING,
-            w.height,
-        )
+        Size::new(self.window.width, self.window.height)
     }
 
     pub(super) fn saved(&self) -> WindowLayout {
         self.window
+            .fitted(self.window.width - BODY_PADDING - self.window.sidebar_width)
     }
 
     pub(super) fn sidebar_visible(&self) -> bool {
@@ -170,7 +206,8 @@ impl Layout {
 
     // 只改变分隔线的显示位置，收起后留下与右侧相同的窗口留白。
     fn sidebar_width(&self) -> f32 {
-        BODY_PADDING + ((self.window.left_width - BODY_PADDING) * self.sidebar_progress()).round()
+        BODY_PADDING
+            + ((self.window.sidebar_width - BODY_PADDING) * self.sidebar_progress()).round()
     }
 
     fn workspace_width(&self) -> f32 {
@@ -178,55 +215,77 @@ impl Layout {
     }
 
     fn sync_splits(&mut self) {
-        let width = self.size().width - BODY_PADDING;
+        let width = self.workspace_width();
+        let visible = self.window.fitted(width);
         self.outer
-            .state
-            .resize(self.outer.split, self.sidebar_width() / width);
-        self.inner.state.resize(
-            self.inner.split,
-            1.0 - self.window.right_width / self.workspace_width(),
-        );
+            .resize(self.sidebar_width() / (self.window.width - BODY_PADDING));
+        self.mapping.resize(visible.mapping.main_width / width);
+        self.plugin.resize(visible.plugin.main_width / width);
     }
 
-    pub(super) fn update(&mut self, message: Message) {
-        let mut width = self.size().width - BODY_PADDING;
-        let mut left = self.window.left_width;
-        let mut right = self.window.right_width;
+    pub(super) fn update(&mut self, active: Page, message: Message) {
+        let visible = self.workspace_width();
+        let expanded = self.sidebar_progress() == 1.0;
+        let window = &mut self.window;
+        let split = match active {
+            Page::Mapping => Some((
+                &mut window.mapping.properties_width,
+                MIN_MAPPING.properties_width,
+                MIN_MAPPING.main_width,
+            )),
+            Page::Plugin => Some((
+                &mut window.plugin.main_width,
+                MIN_PLUGIN.main_width,
+                MIN_PLUGIN.properties_width,
+            )),
+            Page::Setting | Page::OtherConfig => None,
+        };
         match message {
             Message::Resized(size) => {
-                self.window.height = size.height;
-                width = (size.width - BODY_PADDING).max(MIN_BODY_WIDTH);
-                // 先让正文伸缩，到达下限后才按两侧余量的比例收缩。
-                let available = width - MIN_MAIN_WIDTH;
-                if left + right > available {
-                    let scale = (available - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH)
-                        / (left + right - MIN_LEFT_WIDTH - MIN_RIGHT_WIDTH);
-                    left = (MIN_LEFT_WIDTH + (left - MIN_LEFT_WIDTH) * scale)
-                        .round()
-                        .clamp(MIN_LEFT_WIDTH, (available - MIN_RIGHT_WIDTH).floor());
-                    right = available - left;
+                window.height = size.height;
+                window.width = size.width.max(MIN_WINDOW_SIZE.width);
+                let left = window.sidebar_width;
+                window.sidebar_width = sidebar_width(window.width, left);
+                if expanded && let Some((fixed, min_fixed, min_flex)) = split {
+                    let body = window.width - BODY_PADDING;
+                    let required = visible.min(*fixed + min_flex);
+                    // 共享工作区已能容纳固定栏时，只需约束导航宽度。
+                    if required >= MIN_WORKSPACE_WIDTH && left + required > body {
+                        // 伸缩区达到下限后，导航和固定栏按各自余量收缩。
+                        let minimum = MIN_LEFT_WIDTH + min_fixed + min_flex;
+                        let scale = (body - minimum) / (left + required - minimum);
+                        window.sidebar_width = sidebar_width(
+                            window.width,
+                            MIN_LEFT_WIDTH + (left - MIN_LEFT_WIDTH) * scale,
+                        );
+                        *fixed = body - window.sidebar_width - min_flex;
+                    }
                 }
             }
             Message::Sidebar(ratio) => {
-                left = (width * ratio)
-                    .round()
-                    .clamp(MIN_LEFT_WIDTH, (width - right - MIN_MAIN_WIDTH).floor());
+                window.sidebar_width =
+                    sidebar_width(window.width, (window.width - BODY_PADDING) * ratio);
             }
             Message::Properties(ratio) => {
-                right = (self.workspace_width() * (1.0 - ratio))
-                    .round()
-                    .clamp(MIN_RIGHT_WIDTH, width - left - MIN_MAIN_WIDTH);
+                if let Some((fixed, min_fixed, min_flex)) = split {
+                    let fraction = if active == Page::Plugin {
+                        ratio
+                    } else {
+                        1.0 - ratio
+                    };
+                    *fixed = (visible * fraction)
+                        .round()
+                        .clamp(min_fixed, visible - min_flex);
+                }
             }
         }
-        self.window.left_width = left;
-        self.window.right_width = right;
-        self.window.main_width = width - left - right;
         self.sync_splits();
     }
 
     pub(super) fn view<'a, M: Clone + 'a>(
         &'a self,
         palette: Palette,
+        active: Page,
         sidebar: impl Fn(Palette) -> Element<'a, M> + 'a,
         page: impl Fn(Palette) -> View<'a, M> + 'a,
         on_message: impl Fn(Message) -> M + Copy + 'a,
@@ -249,15 +308,15 @@ impl Layout {
                 move |ratio| on_message(Message::Sidebar(ratio)),
                 |workspace, region| {
                     if workspace {
-                        return self.workspace(palette, region, page(palette), on_message);
+                        return self.workspace(palette, region, active, page(palette), on_message);
                     }
                     if progress == 0.0 {
                         return space().into();
                     }
                     // 内容保持展开宽度，右沿跟随分隔线，避免文字随动画换行。
                     let bounds = Rectangle {
-                        x: region.width - self.window.left_width,
-                        width: self.window.left_width,
+                        x: region.width - self.window.sidebar_width,
+                        width: self.window.sidebar_width,
                         ..region
                     };
                     let content = sidebar(bounded(
@@ -294,6 +353,7 @@ impl Layout {
         &'a self,
         palette: Palette,
         bounds: Rectangle,
+        active: Page,
         View {
             header,
             body,
@@ -312,10 +372,15 @@ impl Layout {
             let Some(properties) = &properties else {
                 return body(bounded(palette, area, dimensions.list_padding));
             };
-            self.inner.view(
+            let (split, minimum) = if active == Page::Plugin {
+                (&self.plugin, MIN_PLUGIN)
+            } else {
+                (&self.mapping, MIN_MAPPING)
+            };
+            split.view(
                 palette,
                 area,
-                Some(MIN_RIGHT_WIDTH),
+                Some(minimum.main_width.min(minimum.properties_width)),
                 move |ratio| on_message(Message::Properties(ratio)),
                 |property, region| {
                     if !property {

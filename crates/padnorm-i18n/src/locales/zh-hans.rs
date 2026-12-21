@@ -211,9 +211,9 @@ macro_rules! message {
     (plugin_sort_name) => { "名称" };
     (plugin_sort_time) => { "时间" };
     (plugin_sort_recent) => { "最近" };
-    (plugin_search) => { "搜索插件 id 或 名称" };
-    (plugin_local_library) => { "本地插件" };
-    (plugin_local_empty) => { "暂无本地插件" };
+    (plugin_search) => { "搜索插件 ID 或名称" };
+    (plugin_local_library) => { "已安装" };
+    (plugin_local_empty) => { "暂无已安装的插件" };
     (plugin_load_failed) => { "加载失败，查看详情" };
     (plugin_runtime_failed) => { "运行失败，查看详情" };
     (plugin_configuration) => { "插件配置" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "当前手柄不支持已配置按钮" };
     (plugin_select_hint) => { "选择一个插件查看详情" };
     (plugin_integration) => { "集成方式" };
+    (plugin_version) => { "版本" };
     (plugin_license) => { "许可证" };
     (plugin_license_reserved) => { "保留所有权利" };
     (plugin_capabilities) => { "能力声明" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "正在运行" };
     (plugin_starting) => { "正在启动…" };
     (plugin_waiting_gamepad) => { "已启用，等待手柄接管" };
-    (plugin_uninstall) => { "卸载插件" };
+    (plugin_enable) => { "启用" };
+    (plugin_disable) => { "禁用" };
+    (plugin_check_update) => { "检查更新" };
+    (plugin_update) => { "更新" };
+    (plugin_uninstall) => { "卸载" };
     (plugin_update_version) => { "更新至 v{}" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "正在刷新…" };
     (plugin_online_empty) => { "暂无在线插件" };
     (plugin_install) => { "安装插件" };
-    (plugin_previous_count) => { "{} 个插件 · 上次结果" };
+    (plugin_previous_results) => { "上次结果" };
     (plugin_fetch_failed) => { "获取失败" };
-    (plugin_count) => { "{} 个插件" };
     (plugin_index_updated) => { "索引更新于 {}" };
     (plugin_official_repository) => { "官方插件仓库" };
     (plugin_third_party_repository) => { "第三方仓库" };

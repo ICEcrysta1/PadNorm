@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "日時" };
     (plugin_sort_recent) => { "最近" };
     (plugin_search) => { "プラグインの ID または名前で検索" };
-    (plugin_local_library) => { "ローカルプラグイン" };
-    (plugin_local_empty) => { "ローカルプラグインはありません" };
+    (plugin_local_library) => { "インストール済み" };
+    (plugin_local_empty) => { "インストール済みのプラグインはありません" };
     (plugin_load_failed) => { "読み込み失敗。詳細を確認してください" };
     (plugin_runtime_failed) => { "実行失敗。詳細を確認してください" };
     (plugin_configuration) => { "プラグイン設定" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "このコントローラーは設定済みのボタンに対応していません" };
     (plugin_select_hint) => { "プラグインを選択すると詳細を表示します" };
     (plugin_integration) => { "連携情報" };
+    (plugin_version) => { "バージョン" };
     (plugin_license) => { "ライセンス" };
     (plugin_license_reserved) => { "すべての権利を留保" };
     (plugin_capabilities) => { "対応機能" };
@@ -236,6 +237,10 @@ macro_rules! message {
     (plugin_running) => { "実行中" };
     (plugin_starting) => { "起動しています…" };
     (plugin_waiting_gamepad) => { "有効 · コントローラーの制御取得待ち" };
+    (plugin_enable) => { "有効化" };
+    (plugin_disable) => { "無効化" };
+    (plugin_check_update) => { "更新を確認" };
+    (plugin_update) => { "更新" };
     (plugin_uninstall) => { "アンインストール" };
     (plugin_update_version) => { "v{} に更新" };
 
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "更新中…" };
     (plugin_online_empty) => { "オンラインプラグインはありません" };
     (plugin_install) => { "インストール" };
-    (plugin_previous_count) => { "{}件のプラグイン · 前回の結果" };
+    (plugin_previous_results) => { "前回の結果" };
     (plugin_fetch_failed) => { "取得に失敗しました" };
-    (plugin_count) => { "{}件のプラグイン" };
     (plugin_index_updated) => { "インデックス更新：{}" };
     (plugin_official_repository) => { "公式プラグインリポジトリ" };
     (plugin_third_party_repository) => { "外部リポジトリ" };

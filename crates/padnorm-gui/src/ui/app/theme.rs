@@ -9,6 +9,7 @@ use std::time::Duration;
 use iced_controls::graphics::SvgStyle;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Rectangle;
+use iced_controls::layout::Size;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::futures::stream;
 use iced_controls::style::Color;
@@ -17,6 +18,7 @@ use iced_controls::style::Easing;
 use iced_controls::style::Font;
 use iced_controls::style::Style;
 use iced_controls::style::Transition;
+use iced_controls::style::font::Weight;
 use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::ThemeSession;
@@ -253,10 +255,14 @@ impl From<Palette> for Style {
         let number_input_padding = Padding::new(8.0);
         Self {
             dimensions: Dimensions {
-                button_padding: 9.into(),
+                button_padding: 8.into(),
+                icon_size: ICON_SIZE,
+                content_spacing: 8.0,
+                compact_spacing: ITEM_SPACING,
                 input_padding: [9, 8].into(),
-                toggle_padding: 3.into(),
-                tab_padding: 8.into(),
+                toggle_track_size: Size::new(40.0, 22.0),
+                toggle_thumb_size: Size::new(14.0, 14.0),
+                toggle_padding: ITEM_SPACING.into(),
                 segmented_spacing: 12.0,
                 select_spacing: 8.0,
                 select_option_spacing: ITEM_SPACING,
@@ -274,10 +280,7 @@ impl From<Palette> for Style {
                 popup_gap: 6.0,
                 section_padding: 8.into(),
                 section_arrow_size: 5,
-                section_arrow_spacing: 8.0,
                 section_spacing: ITEM_SPACING,
-                entry_marker_width: 1.25,
-                entry_padding: 8.into(),
                 list_padding: PANEL_PADDING,
                 list_spacing: 12.0,
                 property_padding: PANEL_PADDING,
@@ -311,8 +314,11 @@ impl From<Palette> for Style {
             text_bright: palette.text_bright,
             text_primary: palette.text_primary,
             warning: palette.warning,
-            warning_text: palette.warning_text,
-            font: palette.font(),
+            danger_text: palette.danger_text,
+            font: Font {
+                weight: Weight::Medium,
+                ..palette.font()
+            },
             text_size: TEXT_SIZE,
             text_line_height: TEXT_LINE_HEIGHT,
             caption_size: CAPTION_SIZE,

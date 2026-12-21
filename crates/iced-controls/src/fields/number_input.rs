@@ -68,13 +68,6 @@ fn number_editor(palette: Style, value: &str) -> Element<'static, NumberEdit> {
             .align_x(iced::alignment::Horizontal::Center)
             .on_input(NumberEdit::Input)
             .on_submit(NumberEdit::Submit)
-            .style(move |theme, status| {
-                let mut style = input::style(palette, theme, status);
-                if !matches!(status, text_input::Status::Focused { .. }) {
-                    style.value = palette.secondary;
-                }
-                style
-            })
     })
 }
 

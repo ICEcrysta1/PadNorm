@@ -193,6 +193,7 @@ macro_rules! catalog {
                 plugin_config_unsupported_button,
                 plugin_select_hint,
                 plugin_integration,
+                plugin_version,
                 plugin_license,
                 plugin_license_reserved,
                 plugin_capabilities,
@@ -207,11 +208,16 @@ macro_rules! catalog {
                 plugin_running,
                 plugin_starting,
                 plugin_waiting_gamepad,
+                plugin_enable,
+                plugin_disable,
+                plugin_check_update,
+                plugin_update,
                 plugin_uninstall,
                 plugin_online_library,
                 plugin_refreshing,
                 plugin_online_empty,
                 plugin_install,
+                plugin_previous_results,
                 plugin_fetch_failed,
                 plugin_official_repository,
                 plugin_third_party_repository,
@@ -409,8 +415,6 @@ macro_rules! catalog {
                 plugin_sort_label(label: Display) => (label = label);
                 err_plugin_slider_pair(field: Display) => (field);
                 plugin_update_version(version: Display) => (version);
-                plugin_previous_count(count: Display) => (count);
-                plugin_count(count: Display) => (count);
                 plugin_index_updated(age: Display) => (age);
                 app_error(error: Display) => (error = error);
                 err_settings_finite_width(name: Display) => (name = name);

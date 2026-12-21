@@ -9,8 +9,6 @@ pub(crate) const GITHUB: &[u8] = include_bytes!("Vector/GitHub_Invertocat.svg");
 pub(crate) const PANEL_LEFT: &[u8] = include_bytes!("Vector/panel-left.svg");
 pub(crate) const PANEL_LEFT_ARROW: &[u8] = include_bytes!("Vector/panel-left-arrow.svg");
 pub(crate) const TRIANGLE_DOWN: &[u8] = include_bytes!("Vector/triangle-down.svg");
-pub(crate) const ARROW_DOWN_WIDE_NARROW: &[u8] =
-    include_bytes!("Vector/arrow-down-wide-narrow.svg");
 pub(crate) const ELLIPSIS: &[u8] = include_bytes!("Vector/ellipsis.svg");
 pub(crate) const FILE: &[u8] = include_bytes!("Vector/file.svg");
 // 手柄和插件图标也用于映射目标，需要以文本形式按主题改色。

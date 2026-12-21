@@ -1,30 +1,25 @@
-//! 共用的页头、保存操作与属性行。
+//! 共用的页头、搜索框与保存操作。
 
 use std::borrow::Cow;
 
 use iced_controls::Element;
 use iced_controls::button;
-use iced_controls::graphics::operation_icon;
 use iced_controls::input;
 use iced_controls::layout::Center;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Length;
 use iced_controls::layout::Padding;
 use iced_controls::layout::Shrink;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::divider;
 use iced_controls::layout::row;
-use iced_controls::layout::stack;
-use iced_controls::style::Color;
 use iced_controls::style::Style;
 use iced_controls::text as control_text;
 use padnorm_i18n::message;
 
 use crate::assets::action;
-use crate::ui::app::theme::ICON_SIZE;
+use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
-use crate::ui::app::theme::SECTION_SPACING;
 
 pub(in crate::ui) const PROPERTY_INDENT: Padding = Padding {
     left: 8.0,
@@ -46,6 +41,23 @@ pub(in crate::ui) fn header<'a, M: 'a>(
     toolbar(palette, title, None, actions.into())
 }
 
+pub(in crate::ui) fn search_field<'a, M: Clone + 'a>(
+    palette: Palette,
+    placeholder: &str,
+    value: &str,
+    on_input: impl Fn(String) -> M + 'a,
+    action: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    input::search(
+        palette,
+        placeholder,
+        value,
+        action::SEARCH,
+        on_input,
+        action,
+    )
+}
+
 pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     palette: Palette,
     title: &'a str,
@@ -56,16 +68,7 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
     let dimensions = Style::from(palette).dimensions;
-    let padding = dimensions.input_padding;
-    let input = input::view(palette, placeholder, value, |input| {
-        input
-            .on_input(on_input)
-            .padding(padding.left(padding.left * 2.0 + ICON_SIZE as f32))
-    });
-    let icon = container(operation_icon(action::SEARCH, ICON_SIZE, palette.secondary))
-        .padding(padding.left);
-    // 图标层只覆盖输入框，避免 Iced 合并图层时沿用侧栏滚动区的裁剪范围。
-    let field = container(stack![input, icon].clip(true)).width(384);
+    let field = container(search_field(palette, placeholder, value, on_input, None)).width(384);
     let status = detail.map(|text| {
         container(
             control_text::label(palette, text)
@@ -92,7 +95,7 @@ fn toolbar<'a, M: 'a>(
             .color(palette.text_bright)
             .wrapping(control_text::text::Wrapping::None),
     )
-    .padding(4)
+    .padding(Padding::new(ITEM_SPACING).left(8))
     .clip(true);
     let line = Style::from(palette).dimensions.divider_thickness;
     let content = if let Some(search) = search {
@@ -109,16 +112,6 @@ fn toolbar<'a, M: 'a>(
     .into()
 }
 
-pub(in crate::ui) fn compact_action<'a, M: Clone + 'a>(
-    palette: Palette,
-    icon: &'static [u8],
-    message: Option<M>,
-) -> Element<'a, M> {
-    button::compact(palette, operation_icon(icon, ICON_SIZE, None), 24.0)
-        .on_press_maybe(message)
-        .into()
-}
-
 pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     palette: Palette,
     undo: Option<M>,
@@ -127,17 +120,17 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     save: Option<M>,
 ) -> Element<'a, M> {
     row![
-        compact_action(palette, action::UNDO, undo),
-        compact_action(palette, action::REDO, redo),
-        action_button(
+        button::icon(palette, action::UNDO).on_press_maybe(undo),
+        button::icon(palette, action::REDO).on_press_maybe(redo),
+        button::action(
             palette,
             action::ROTATE_CCW,
             message::ui_reload(),
-            button::Tone::Standard,
+            button::Tone::Outline,
             Shrink
         )
         .on_press_maybe(reload),
-        action_button(
+        button::action(
             palette,
             action::CHECK,
             message::ui_save_apply(),
@@ -149,64 +142,4 @@ pub(in crate::ui) fn save_actions<'a, M: Clone + 'a>(
     .spacing(8)
     .align_y(Center)
     .into()
-}
-
-pub(in crate::ui) fn setting_row<'a, M: 'a>(
-    palette: Palette,
-    title: impl Into<Cow<'a, str>>,
-    hint: impl Into<Cow<'a, str>>,
-    control: impl Into<Element<'a, M>>,
-) -> Element<'a, M> {
-    property_row(
-        control_text::label(palette, title).color(palette.text_bright),
-        Some(control_text::caption(palette, hint)),
-        control,
-    )
-}
-
-pub(in crate::ui) fn property_row<'a, M: 'a>(
-    title: control_text::Text<'a>,
-    hint: Option<control_text::Text<'a>>,
-    control: impl Into<Element<'a, M>>,
-) -> Element<'a, M> {
-    row![column![title, hint].spacing(4).width(Fill), control.into()]
-        .spacing(SECTION_SPACING)
-        .padding(PROPERTY_INDENT)
-        .align_y(Center)
-        .into()
-}
-
-pub(in crate::ui) fn action_button<'a, M: 'a>(
-    palette: Palette,
-    icon: &'static [u8],
-    title: &'a str,
-    tone: button::Tone,
-    width: Length,
-) -> button::Button<'a, M> {
-    button::view(
-        palette,
-        container(
-            row![
-                operation_icon(icon, ICON_SIZE, None),
-                control_text::label(palette, title).color_maybe(None::<Color>),
-            ]
-            .spacing(8)
-            .align_y(Center),
-        )
-        .center_x(width),
-        tone,
-    )
-    .width(width)
-    .padding(8)
-}
-
-pub(in crate::ui) fn icon_action<'a, M: 'a>(
-    palette: Palette,
-    icon: &'static [u8],
-) -> button::Button<'a, M> {
-    button::view(
-        palette,
-        operation_icon(icon, ICON_SIZE, None),
-        button::Tone::Icon,
-    )
 }

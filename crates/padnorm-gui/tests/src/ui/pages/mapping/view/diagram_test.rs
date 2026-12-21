@@ -1,4 +1,14 @@
 use iced_controls::graphics::HorizontalHalf;
+use iced_controls::interaction::mouse;
+use iced_controls::render::CoreRenderer as _;
+use iced_controls::render::Layout as WidgetLayout;
+use iced_controls::render::Renderer;
+use iced_controls::render::color;
+use iced_controls::render::layout;
+use iced_controls::render::mesh;
+use iced_controls::render::renderer;
+use iced_controls::render::widget::Tree;
+use iced_controls::style::Theme;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
@@ -796,14 +806,13 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             Size::ZERO,
         ] {
             let layout = builtin.routed_layout(size);
-            let cache = link_meshes(
+            let links = link_meshes(
                 &layout,
                 builtin.controls[0].selection,
                 [palette.blue, palette.mapping_line],
                 layout.image.width.max(1.0),
-            )
-            .overlay
-            .mesh;
+            );
+            let cache = links.overlay.mesh();
             empty |= cache.is_empty();
             for mesh in cache.batch() {
                 assert!(!mesh.indices().is_empty(), "{} at {size:?}", device.id);
@@ -992,7 +1001,7 @@ fn stick_and_press_leaders_overlap_as_they_leave_the_outline() {
                         mesh.underlay.is_some(),
                         selected == Selection::Button(button)
                     );
-                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.overlay.mesh.batch() else {
+                    let [mesh::Mesh::Solid { buffers, .. }] = mesh.overlay.mesh().batch() else {
                         panic!("前景引线应共用一份网格");
                     };
                     let highlight = (route.len() - 1) * 6;
@@ -1375,7 +1384,8 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             (size.width - layout.size.width) / 2.0,
             (size.height - layout.size.height) / 2.0,
         );
-        let vertices: Vec<_> = highlighted_mesh_points(&links.overlay.mesh, palette.blue).collect();
+        let vertices: Vec<_> =
+            highlighted_mesh_points(links.overlay.mesh(), palette.blue).collect();
         let along = |mut distance: f32| {
             for &[[a, b], [c, d]] in vertices.as_chunks::<2>().0.array_windows::<2>() {
                 let start = a + (b - a) * 0.5;
@@ -1485,7 +1495,7 @@ fn highlighted_face_button_caps_stay_in_the_outer_half_of_the_outline() {
                     [Color::WHITE, Color::BLACK],
                     raster_width,
                 );
-                let mut cap = highlighted_mesh_points(&links.overlay.mesh, Color::WHITE);
+                let mut cap = highlighted_mesh_points(links.overlay.mesh(), Color::WHITE);
                 let first = cap.next().unwrap();
                 let second = cap.next().unwrap();
                 assert!(

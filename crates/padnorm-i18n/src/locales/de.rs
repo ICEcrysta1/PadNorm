@@ -212,8 +212,8 @@ macro_rules! message {
     (plugin_sort_time) => { "Zeit" };
     (plugin_sort_recent) => { "Zuletzt" };
     (plugin_search) => { "Plugin-ID oder Name suchen" };
-    (plugin_local_library) => { "Lokale Plugins" };
-    (plugin_local_empty) => { "Keine lokalen Plugins" };
+    (plugin_local_library) => { "Installiert" };
+    (plugin_local_empty) => { "Keine Plugins installiert" };
     (plugin_load_failed) => { "Laden fehlgeschlagen. Details ansehen" };
     (plugin_runtime_failed) => { "Laufzeitfehler. Details ansehen" };
     (plugin_configuration) => { "Plugin-Einstellungen" };
@@ -222,6 +222,7 @@ macro_rules! message {
     (plugin_config_unsupported_button) => { "Dieser Controller unterstützt die konfigurierte Taste nicht" };
     (plugin_select_hint) => { "Plugin für Details auswählen" };
     (plugin_integration) => { "Einbindung" };
+    (plugin_version) => { "Version" };
     (plugin_license) => { "Lizenz" };
     (plugin_license_reserved) => { "Alle Rechte vorbehalten" };
     (plugin_capabilities) => { "Deklarierte Funktionen" };
@@ -236,7 +237,11 @@ macro_rules! message {
     (plugin_running) => { "Wird ausgeführt" };
     (plugin_starting) => { "Wird gestartet…" };
     (plugin_waiting_gamepad) => { "Aktiviert · Wartet auf Controller-Übernahme" };
-    (plugin_uninstall) => { "Plugin deinstallieren" };
+    (plugin_enable) => { "Aktivieren" };
+    (plugin_disable) => { "Deaktivieren" };
+    (plugin_check_update) => { "Nach Updates suchen" };
+    (plugin_update) => { "Aktualisieren" };
+    (plugin_uninstall) => { "Deinstallieren" };
     (plugin_update_version) => { "Auf v{} aktualisieren" };
 
     // 在线插件与仓库状态。
@@ -244,9 +249,8 @@ macro_rules! message {
     (plugin_refreshing) => { "Wird aktualisiert…" };
     (plugin_online_empty) => { "Keine Online-Plugins" };
     (plugin_install) => { "Plugin installieren" };
-    (plugin_previous_count) => { "Plugins: {} · Vorherige Ergebnisse" };
+    (plugin_previous_results) => { "Vorherige Ergebnisse" };
     (plugin_fetch_failed) => { "Abruf fehlgeschlagen" };
-    (plugin_count) => { "Plugins: {}" };
     (plugin_index_updated) => { "Index aktualisiert: {}" };
     (plugin_official_repository) => { "Offizielles Plugin-Repository" };
     (plugin_third_party_repository) => { "Drittanbieter-Repository" };

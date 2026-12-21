@@ -12,6 +12,7 @@ use iced_controls::layout::Column;
 use iced_controls::layout::Fill;
 use iced_controls::layout::column;
 use iced_controls::layout::container;
+use iced_controls::layout::property_row;
 use iced_controls::select;
 use iced_controls::slider;
 use iced_controls::style::Style;
@@ -69,10 +70,8 @@ use crate::assets::keys::touchpad_action_label;
 use crate::ui::app::theme::Palette;
 use crate::ui::app::theme::SECTION_SPACING;
 use crate::ui::workspace::PROPERTY_INDENT;
-use crate::ui::workspace::action_button;
 use crate::ui::workspace::localized_text;
 use crate::ui::workspace::plugin_form;
-use crate::ui::workspace::property_row;
 
 const CURVES: [Curve; 4] = [Curve::Linear, Curve::EaseIn, Curve::EaseOut, Curve::Custom];
 const TURBO_SLIDER_MAX: f64 = 1000.0;
@@ -311,7 +310,7 @@ fn view<'a>(
         }
     }
 
-    let footer = action_button(
+    let footer = button::action(
         palette,
         action::ROTATE_CCW,
         reset,
@@ -934,6 +933,7 @@ fn toggle_row<Message: Clone + 'static>(
 ) -> Element<'static, Message> {
     let description = description.into();
     let row = property_row(
+        palette,
         body(palette, label),
         description.map(|hint| caption(palette, hint)),
         toggle::view(palette, value, Some(message)),

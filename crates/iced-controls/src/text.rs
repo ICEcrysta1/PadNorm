@@ -2,7 +2,9 @@
 
 use std::borrow::Cow;
 
+use iced::Font;
 use iced::Pixels;
+use iced::font::Weight;
 pub use iced::widget::rich_text;
 pub use iced::widget::span;
 pub use iced::widget::text;
@@ -11,6 +13,22 @@ use crate::render::Renderer;
 use crate::style::Style;
 
 pub type Text<'a> = iced::widget::Text<'a, iced::Theme, Renderer>;
+
+pub fn heading<'a>(
+    palette: impl Into<Style>,
+    value: impl Into<Cow<'a, str>>,
+    size: f32,
+) -> Text<'a> {
+    let palette = palette.into();
+    text(value.into())
+        .font(Font {
+            weight: Weight::Semibold,
+            ..palette.font
+        })
+        .size(size)
+        .line_height(Pixels(size))
+        .color(palette.text_bright)
+}
 
 pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     let palette = palette.into();
@@ -24,7 +42,10 @@ pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> T
 pub fn caption<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     let palette = palette.into();
     text(value.into())
-        .font(palette.font)
+        .font(Font {
+            weight: Weight::Normal,
+            ..palette.font
+        })
         .size(palette.caption_size)
         .line_height(Pixels(palette.caption_line_height))
         .color(palette.secondary)

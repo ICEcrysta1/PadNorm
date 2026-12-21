@@ -4,15 +4,10 @@ use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::graphics;
 use iced_controls::layout::Fill;
-use iced_controls::layout::Padding;
-use iced_controls::layout::SectionAction;
 use iced_controls::layout::collapsible;
 use iced_controls::layout::column;
-use iced_controls::layout::container;
-use iced_controls::layout::row;
 use iced_controls::layout::space;
 use iced_controls::text::caption;
-use iced_controls::text::label;
 use padnorm_core::settings::is_default_profile;
 use padnorm_i18n::message;
 
@@ -23,8 +18,8 @@ use super::profile_name;
 use crate::assets::navigation;
 use crate::assets::status;
 use crate::ui::app::theme::ICON_SIZE;
+use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
-use crate::ui::app::theme::SIDEBAR_NAV_PADDING;
 
 impl Catalog {
     /// 配置列表保留输入控件，后台目录操作只锁定输入。
@@ -46,9 +41,6 @@ impl Catalog {
                 .first()
                 .is_some_and(|name| is_default_profile(name)),
         );
-        let row_height = iced_controls::style::Style::from(palette)
-            .dimensions
-            .control_height;
         let reordering = self.reordering();
         let enabled = !dirty && self.profile_edit.is_none();
         let sortable = enabled && !self.busy() && catalog.profiles.len() > pinned + 1;
@@ -57,7 +49,7 @@ impl Catalog {
             message::profile_list_title(),
             &self.profile_section,
             Message::ToggleProfiles,
-            Some(SectionAction::End(menu::add(palette, enabled))),
+            Some(menu::add(palette, enabled)),
             || {
                 let entries = catalog.profiles.iter().map(|name| {
                     let key = (device, name.clone());
@@ -67,45 +59,27 @@ impl Catalog {
                         return (key, menu::editor(palette, &edit.name, !dirty));
                     }
                     let active = name == &catalog.active;
-                    let entry = button::view(
-                        palette,
-                        row![
-                            profile_icon(palette, active),
-                            label(palette, profile_name(name))
-                                .color(if active {
-                                    palette.text_bright
-                                } else {
-                                    palette.secondary
-                                })
-                                .wrapping(iced_controls::text::text::Wrapping::None)
-                                .width(Fill),
-                        ]
-                        .spacing(8)
-                        .align_y(iced_controls::layout::Center),
-                        button::Tone::Text,
-                    )
-                    .width(Fill)
-                    .height(row_height)
-                    .padding(Padding::new(SIDEBAR_NAV_PADDING).right(0));
-                    // 可排序的名称区域需要等松手才能区分单击与拖动。
-                    let entry: Element<'_, Message> = match (enabled && !active, sortable) {
-                        (false, _) => entry.into(),
-                        (true, true) => entry.on_release(Message::Activate(name.clone())).into(),
-                        (true, false) => entry.on_press(Message::Activate(name.clone())).into(),
+                    let icon = if active {
+                        status::CIRCLE_DOT
+                    } else {
+                        navigation::FILE
                     };
-                    let item = row![
-                        entry,
-                        menu::view(palette, name, enabled, catalog.profiles.len() > 1)
-                    ]
-                    .spacing(8)
-                    .align_y(iced_controls::layout::Center);
-                    let item = container(item).style(move |_| container::Style {
-                        background: active.then(|| palette.control.into()),
-                        border: iced_controls::style::Border::default()
-                            .rounded(palette.radii.control),
-                        ..Default::default()
-                    });
-                    (key, item.into())
+                    let menu = menu::view(palette, name, enabled, catalog.profiles.len() > 1);
+                    let entry = button::navigation(
+                        palette,
+                        active,
+                        graphics::operation_icon(icon, ICON_SIZE, None),
+                        profile_name(name),
+                        Some(menu),
+                    );
+                    let entry = if sortable {
+                        entry.on_release(Message::Activate(name.clone()))
+                    } else {
+                        entry.on_press_maybe(
+                            (enabled && !active).then(|| Message::Activate(name.clone())),
+                        )
+                    };
+                    (key, entry.into())
                 });
                 let drag = if reordering {
                     iced_controls::reorder::ReorderDrag::Saving
@@ -120,9 +94,12 @@ impl Catalog {
                     iced_controls::reorder::ReorderDrag::Disabled
                 };
                 let mut content = column![iced_controls::reorder::reorder_column(
-                    palette, entries, 14.0, drag
+                    palette,
+                    entries,
+                    ITEM_SPACING,
+                    drag
                 )]
-                .spacing(14)
+                .spacing(ITEM_SPACING)
                 .width(Fill);
                 if let Some(edit) = &self.profile_edit
                     && edit.original.is_none()
@@ -138,13 +115,4 @@ impl Catalog {
         );
         iced_controls::interaction::lock_input(self.busy(), content)
     }
-}
-
-fn profile_icon(palette: Palette, active: bool) -> graphics::Graphic {
-    let (icon, color) = if active {
-        (status::CIRCLE_DOT, palette.text_bright)
-    } else {
-        (navigation::FILE, palette.secondary)
-    };
-    graphics::operation_icon(icon, ICON_SIZE, color)
 }

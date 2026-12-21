@@ -1,6 +1,5 @@
 use iced::Color;
 use iced::Event;
-use iced::Padding;
 use iced::Rectangle;
 use iced::advanced::Layout;
 use iced::advanced::Renderer as _;
@@ -48,8 +47,7 @@ fn popup_uses_radius_and_configured_padding_and_gap() {
         };
         let control: Element<'_, ()> = panel(
             style,
-            space().width(60).height(24),
-            Padding::ZERO,
+            button::view(style, space().width(60).height(24), button::Tone::Text),
             true,
             |_| space().width(70).height(36),
         );
