@@ -373,24 +373,27 @@
                                         {
                                           "type": "frame",
                                           "id": "FkMkK",
-                                          "name": "设备开关 · 开启",
-                                          "width": 34,
-                                          "height": 18,
+                                          "name": "设备开关 · 开",
                                           "fill": "$开关启用背景",
-                                          "cornerRadius": 9,
-                                          "padding": [
-                                            0,
-                                            3
-                                          ],
+                                          "cornerRadius": 12,
+                                          "gap": 4,
+                                          "padding": 4,
                                           "justifyContent": "end",
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
+                                              "id": "MBiHp",
+                                              "name": "滑块 · 关",
+                                              "width": 14,
+                                              "height": 14
+                                            },
+                                            {
+                                              "type": "ellipse",
                                               "id": "vNnhO",
-                                              "name": "开关滑块",
-                                              "width": 12,
-                                              "height": 12,
+                                              "name": "滑块 · 开",
+                                              "width": 14,
+                                              "height": 14,
                                               "fill": "$开关启用滑块"
                                             }
                                           ]
@@ -595,24 +598,27 @@
                                         {
                                           "type": "frame",
                                           "id": "gSS0h",
-                                          "name": "设备开关 · 开启",
-                                          "width": 34,
-                                          "height": 18,
+                                          "name": "设备开关 · 关",
                                           "fill": "$控件背景",
-                                          "cornerRadius": 9,
-                                          "padding": [
-                                            0,
-                                            3
-                                          ],
+                                          "cornerRadius": 12,
+                                          "gap": 4,
+                                          "padding": 4,
                                           "alignItems": "center",
                                           "children": [
                                             {
                                               "type": "ellipse",
                                               "id": "aPbFe",
-                                              "name": "开关滑块",
-                                              "width": 12,
-                                              "height": 12,
+                                              "name": "滑块 · 关",
+                                              "width": 14,
+                                              "height": 14,
                                               "fill": "$次级颜色"
+                                            },
+                                            {
+                                              "type": "ellipse",
+                                              "id": "IMDiZ",
+                                              "name": "滑块 · 开",
+                                              "width": 14,
+                                              "height": 14
                                             }
                                           ]
                                         }
@@ -1819,7 +1825,6 @@
                                           "id": "nccC2",
                                           "name": "连发",
                                           "width": "fill_container",
-                                          "gap": 10,
                                           "alignItems": "center",
                                           "children": [
                                             {
@@ -1860,20 +1865,26 @@
                                               "type": "frame",
                                               "id": "DyRvr",
                                               "name": "开关 · 关",
-                                              "width": 34,
-                                              "height": 18,
                                               "fill": "$控件背景",
-                                              "cornerRadius": 9,
-                                              "padding": 3,
+                                              "cornerRadius": 12,
+                                              "gap": 4,
+                                              "padding": 4,
                                               "alignItems": "center",
                                               "children": [
                                                 {
                                                   "type": "ellipse",
                                                   "id": "nn6KB",
-                                                  "name": "滑块",
-                                                  "width": 12,
-                                                  "height": 12,
+                                                  "name": "滑块 · 关",
+                                                  "width": 14,
+                                                  "height": 14,
                                                   "fill": "$次级颜色"
+                                                },
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "wQTB4",
+                                                  "name": "滑块 · 开",
+                                                  "width": 14,
+                                                  "height": 14
                                                 }
                                               ]
                                             }
@@ -1884,7 +1895,6 @@
                                           "id": "VYWne",
                                           "name": "切换模式",
                                           "width": "fill_container",
-                                          "gap": 10,
                                           "alignItems": "center",
                                           "children": [
                                             {
@@ -1925,20 +1935,26 @@
                                               "type": "frame",
                                               "id": "nylZA",
                                               "name": "开关 · 关",
-                                              "width": 34,
-                                              "height": 18,
                                               "fill": "$控件背景",
-                                              "cornerRadius": 9,
-                                              "padding": 3,
+                                              "cornerRadius": 12,
+                                              "gap": 4,
+                                              "padding": 4,
                                               "alignItems": "center",
                                               "children": [
                                                 {
                                                   "type": "ellipse",
                                                   "id": "ENNGp",
-                                                  "name": "滑块",
-                                                  "width": 12,
-                                                  "height": 12,
+                                                  "name": "滑块 · 关",
+                                                  "width": 14,
+                                                  "height": 14,
                                                   "fill": "$次级颜色"
+                                                },
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "u3EKDN",
+                                                  "name": "滑块 · 开",
+                                                  "width": 14,
+                                                  "height": 14
                                                 }
                                               ]
                                             }
@@ -1956,7 +1972,6 @@
                               "name": "保存状态与重置",
                               "width": "fill_container",
                               "layout": "vertical",
-                              "gap": 10,
                               "children": [
                                 {
                                   "type": "frame",
@@ -2105,7 +2120,6 @@
                           "name": "映射开关",
                           "width": "fill_container",
                           "height": 32,
-                          "gap": 10,
                           "justifyContent": "space_between",
                           "alignItems": "center",
                           "children": [
@@ -2124,20 +2138,26 @@
                               "type": "frame",
                               "id": "rUwpJ",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "nQPLQ",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "bhVSK",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -2195,7 +2215,6 @@
                               "name": "映射开关",
                               "width": "fill_container",
                               "height": 32,
-                              "gap": 10,
                               "justifyContent": "space_between",
                               "alignItems": "center",
                               "children": [
@@ -2214,21 +2233,26 @@
                                   "type": "frame",
                                   "id": "YzFIo",
                                   "name": "开关 · 开",
-                                  "width": 34,
-                                  "height": 18,
                                   "fill": "$开关启用背景",
-                                  "cornerRadius": 9,
-                                  "gap": 8,
-                                  "padding": 3,
+                                  "cornerRadius": 12,
+                                  "gap": 4,
+                                  "padding": 4,
                                   "justifyContent": "end",
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "ellipse",
+                                      "id": "M79N4k",
+                                      "name": "滑块 · 关",
+                                      "width": 14,
+                                      "height": 14
+                                    },
+                                    {
+                                      "type": "ellipse",
                                       "id": "Y4iBY",
-                                      "name": "滑块",
-                                      "width": 12,
-                                      "height": 12,
+                                      "name": "滑块 · 开",
+                                      "width": 14,
+                                      "height": 14,
                                       "fill": "$开关启用滑块"
                                     }
                                   ]
@@ -2381,7 +2405,6 @@
                               "id": "OuGjH",
                               "name": "连发",
                               "width": "fill_container",
-                              "gap": 10,
                               "alignItems": "center",
                               "children": [
                                 {
@@ -2422,20 +2445,26 @@
                                   "type": "frame",
                                   "id": "QPFBA",
                                   "name": "开关 · 关",
-                                  "width": 34,
-                                  "height": 18,
                                   "fill": "$控件背景",
-                                  "cornerRadius": 9,
-                                  "padding": 3,
+                                  "cornerRadius": 12,
+                                  "gap": 4,
+                                  "padding": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "ellipse",
                                       "id": "UUDyy",
-                                      "name": "滑块",
-                                      "width": 12,
-                                      "height": 12,
+                                      "name": "滑块 · 关",
+                                      "width": 14,
+                                      "height": 14,
                                       "fill": "$次级颜色"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "xdS3y",
+                                      "name": "滑块 · 开",
+                                      "width": 14,
+                                      "height": 14
                                     }
                                   ]
                                 }
@@ -2446,7 +2475,6 @@
                               "id": "vFYV5",
                               "name": "切换模式",
                               "width": "fill_container",
-                              "gap": 10,
                               "alignItems": "center",
                               "children": [
                                 {
@@ -2487,20 +2515,26 @@
                                   "type": "frame",
                                   "id": "i2zxK",
                                   "name": "开关 · 关",
-                                  "width": 34,
-                                  "height": 18,
                                   "fill": "$控件背景",
-                                  "cornerRadius": 9,
-                                  "padding": 3,
+                                  "cornerRadius": 12,
+                                  "gap": 4,
+                                  "padding": 4,
                                   "alignItems": "center",
                                   "children": [
                                     {
                                       "type": "ellipse",
                                       "id": "R1Vj4",
-                                      "name": "滑块",
-                                      "width": 12,
-                                      "height": 12,
+                                      "name": "滑块 · 关",
+                                      "width": 14,
+                                      "height": 14,
                                       "fill": "$次级颜色"
+                                    },
+                                    {
+                                      "type": "ellipse",
+                                      "id": "sPXg1",
+                                      "name": "滑块 · 开",
+                                      "width": 14,
+                                      "height": 14
                                     }
                                   ]
                                 }
@@ -2520,7 +2554,6 @@
               "name": "保存状态与重置",
               "width": "fill_container",
               "layout": "vertical",
-              "gap": 10,
               "children": [
                 {
                   "type": "frame",
@@ -2685,7 +2718,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -2988,7 +3020,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -3057,7 +3088,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -3137,7 +3167,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -3217,7 +3246,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -3277,7 +3305,6 @@
                           "id": "VApmj",
                           "name": "反转 Y 轴",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -3318,20 +3345,26 @@
                               "type": "frame",
                               "id": "PuR0P",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "A1JkZ",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "pfV0o",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -3342,7 +3375,6 @@
                           "id": "GjJAn",
                           "name": "圆形范围修正",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -3383,20 +3415,26 @@
                               "type": "frame",
                               "id": "J2EuF",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "B4RkNg",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "xI4hw",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -3414,7 +3452,6 @@
               "name": "保存状态与重置",
               "width": "fill_container",
               "layout": "vertical",
-              "gap": 10,
               "children": [
                 {
                   "type": "frame",
@@ -3892,7 +3929,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -3961,7 +3997,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -4041,7 +4076,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -4121,7 +4155,6 @@
                           "strokeAlignment": "inner",
                           "fill": "$基础背景",
                           "cornerRadius": 12,
-                          "gap": 10,
                           "padding": 8,
                           "alignItems": "center",
                           "children": [
@@ -4181,7 +4214,6 @@
                           "id": "QMDIp",
                           "name": "使用默认触发行程",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4222,20 +4254,26 @@
                               "type": "frame",
                               "id": "BN2LG",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "pQ0OM",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "t1V64V",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -4246,7 +4284,6 @@
                           "id": "qrlH4",
                           "name": "快速触发",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4287,20 +4324,26 @@
                               "type": "frame",
                               "id": "JF341",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "ZjC4c",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "XptMv",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -4494,7 +4537,6 @@
                           "id": "sVMCM",
                           "name": "切换模式",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4535,20 +4577,26 @@
                               "type": "frame",
                               "id": "L1a9T",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "zxXNF",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "wIDUY",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -4559,7 +4607,6 @@
                           "id": "llSxA",
                           "name": "连发",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4600,20 +4647,26 @@
                               "type": "frame",
                               "id": "xRAj8",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "AVOvV",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "sMExr",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -4631,7 +4684,6 @@
               "name": "保存状态与重置",
               "width": "fill_container",
               "layout": "vertical",
-              "gap": 10,
               "children": [
                 {
                   "type": "frame",
@@ -4882,7 +4934,6 @@
                           "id": "dxQ4s",
                           "name": "连发",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4923,20 +4974,26 @@
                               "type": "frame",
                               "id": "Q05g6l",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "bEEyl",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "NULej",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -4947,7 +5004,6 @@
                           "id": "GdroI",
                           "name": "切换模式",
                           "width": "fill_container",
-                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
@@ -4988,20 +5044,26 @@
                               "type": "frame",
                               "id": "PyaQ5",
                               "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
                                   "id": "hWHbd",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$次级颜色"
+                                },
+                                {
+                                  "type": "ellipse",
+                                  "id": "pPAwK",
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14
                                 }
                               ]
                             }
@@ -5019,7 +5081,6 @@
               "name": "保存状态与重置",
               "width": "fill_container",
               "layout": "vertical",
-              "gap": 10,
               "children": [
                 {
                   "type": "frame",
@@ -6114,7 +6175,6 @@
                                           "name": "GitHub Dark Default",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6150,7 +6210,6 @@
                                           "name": "GitHub Dark High Contrast",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6186,7 +6245,6 @@
                                           "name": "GitHub Dark Colorblind",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6222,7 +6280,6 @@
                                           "name": "GitHub Dark Dimmed",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6258,7 +6315,6 @@
                                           "name": "GitHub Light Default",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6294,7 +6350,6 @@
                                           "name": "GitHub Light High Contrast",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6330,7 +6385,6 @@
                                           "name": "GitHub Light Colorblind",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6366,7 +6420,6 @@
                                           "name": "GitHub Light（经典）",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6402,7 +6455,6 @@
                                           "name": "GitHub Dark（经典）",
                                           "width": "fill_container",
                                           "height": 20,
-                                          "gap": 10,
                                           "padding": [
                                             0,
                                             8
@@ -6863,7 +6915,6 @@
                                           "id": "DfigW",
                                           "name": "示例",
                                           "width": "fill_container",
-                                          "gap": 10,
                                           "alignItems": "center",
                                           "children": [
                                             {
@@ -6904,20 +6955,26 @@
                                               "type": "frame",
                                               "id": "L4SFlg",
                                               "name": "开关 · 关",
-                                              "width": 34,
-                                              "height": 18,
                                               "fill": "$控件背景",
-                                              "cornerRadius": 9,
-                                              "padding": 3,
+                                              "cornerRadius": 12,
+                                              "gap": 4,
+                                              "padding": 4,
                                               "alignItems": "center",
                                               "children": [
                                                 {
                                                   "type": "ellipse",
                                                   "id": "ieXvj",
-                                                  "name": "滑块",
-                                                  "width": 12,
-                                                  "height": 12,
+                                                  "name": "滑块 · 关",
+                                                  "width": 14,
+                                                  "height": 14,
                                                   "fill": "$次级颜色"
+                                                },
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "bnW6N",
+                                                  "name": "滑块 · 开",
+                                                  "width": 14,
+                                                  "height": 14
                                                 }
                                               ]
                                             }
@@ -6984,7 +7041,6 @@
                                               "strokeAlignment": "inner",
                                               "fill": "$基础背景",
                                               "cornerRadius": 12,
-                                              "gap": 10,
                                               "padding": 8,
                                               "alignItems": "center",
                                               "children": [
@@ -7593,7 +7649,6 @@
                           "id": "iN7hI",
                           "name": "记住手柄映射状态",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -7642,21 +7697,26 @@
                               "type": "frame",
                               "id": "uTJH3",
                               "name": "记住手柄映射状态 · 开",
-                              "width": 34,
-                              "height": 18,
                               "fill": "$开关启用背景",
-                              "cornerRadius": 9,
-                              "gap": 8,
-                              "padding": 3,
+                              "cornerRadius": 12,
+                              "gap": 4,
+                              "padding": 4,
                               "justifyContent": "end",
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "ellipse",
+                                  "id": "u8LNq3",
+                                  "name": "滑块 · 关",
+                                  "width": 14,
+                                  "height": 14
+                                },
+                                {
+                                  "type": "ellipse",
                                   "id": "FtvVU",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
+                                  "name": "滑块 · 开",
+                                  "width": 14,
+                                  "height": 14,
                                   "fill": "$开关启用滑块"
                                 }
                               ]
@@ -7668,7 +7728,6 @@
                           "id": "KemVy",
                           "name": "DualSense Wireless Controller",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -7732,7 +7791,6 @@
                           "id": "Sf5H1",
                           "name": "DualSense Edge Wireless Controller",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -7798,7 +7856,6 @@
                           "id": "WKBJ9",
                           "name": "DualSense Edge Wireless Controller",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -7911,7 +7968,6 @@
                           "id": "qG4gp",
                           "name": "界面语言",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -8002,7 +8058,6 @@
                           "id": "sO9rf",
                           "name": "界面主题",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
@@ -8093,7 +8148,6 @@
                           "id": "RUJBV",
                           "name": "界面字体",
                           "width": "fill_container",
-                          "gap": 10,
                           "padding": [
                             0,
                             0,
