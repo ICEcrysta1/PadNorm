@@ -5336,7 +5336,7 @@
                                   "fontSize": 14,
                                   "fontWeight": "500",
                                   "lineHeight": 1,
-                                  "content": "本地插件"
+                                  "content": "已安装"
                                 },
                                 {
                                   "id": "s18abY",
@@ -5436,6 +5436,7 @@
                                   "type": "frame",
                                   "id": "OuxaZ",
                                   "name": "插件名称和描述",
+                                  "width": "fill_container",
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -5465,15 +5466,6 @@
                                       "content": "缩放摇杆"
                                     }
                                   ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "O03IY",
-                                  "name": "填充",
-                                  "width": "fill_container",
-                                  "height": "fill_container",
-                                  "layout": "none",
-                                  "clip": true
                                 }
                               ]
                             },
@@ -5504,6 +5496,7 @@
                                   "type": "frame",
                                   "id": "d4mHTx",
                                   "name": "插件名称和描述",
+                                  "width": "fill_container",
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -5666,6 +5659,7 @@
                                   "type": "frame",
                                   "id": "EUIRp",
                                   "name": "插件名称和描述",
+                                  "width": "fill_container",
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -5695,15 +5689,6 @@
                                       "content": "缩放摇杆"
                                     }
                                   ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "XwR4f",
-                                  "name": "填充",
-                                  "width": "fill_container",
-                                  "height": "fill_container",
-                                  "layout": "none",
-                                  "clip": true
                                 }
                               ]
                             },
@@ -5733,6 +5718,7 @@
                                   "type": "frame",
                                   "id": "PtEMB",
                                   "name": "插件名称和描述",
+                                  "width": "fill_container",
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 4,
@@ -5762,15 +5748,6 @@
                                       "content": "GitHub theme for PadNorm"
                                     }
                                   ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "D9ccx",
-                                  "name": "填充",
-                                  "width": "fill_container",
-                                  "height": "fill_container",
-                                  "layout": "none",
-                                  "clip": true
                                 }
                               ]
                             }
@@ -5812,7 +5789,18 @@
                           "id": "WXLt6",
                           "name": "插件概览",
                           "width": "fill_container",
+                          "stroke": "$控件描边",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "strokeAlignment": "inner",
                           "gap": 16,
+                          "padding": [
+                            0,
+                            0,
+                            16,
+                            0
+                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -5860,7 +5848,7 @@
                                       "name": "v0.1.11",
                                       "fill": "$次级颜色",
                                       "fontFamily": "Noto Sans SC",
-                                      "fontSize": 13,
+                                      "fontSize": 14,
                                       "fontWeight": "500",
                                       "lineHeight": 1.35,
                                       "content": "v0.1.11"
@@ -5880,20 +5868,20 @@
                                       "name": "作者",
                                       "fill": "$次级颜色",
                                       "fontFamily": "Noto Sans SC",
-                                      "fontSize": 13,
+                                      "fontSize": 14,
                                       "fontWeight": "500",
-                                      "lineHeight": 1.0769230769230769,
+                                      "lineHeight": 1,
                                       "content": "作者"
                                     },
                                     {
                                       "type": "text",
                                       "id": "cwI5c",
                                       "name": "ICE_crystal",
-                                      "fill": "$强调文字",
+                                      "fill": "$标题文字",
                                       "fontFamily": "Noto Sans SC",
-                                      "fontSize": 13,
+                                      "fontSize": 14,
                                       "fontWeight": "500",
-                                      "lineHeight": 1.0769230769230769,
+                                      "lineHeight": 1,
                                       "content": "ICE_crystal"
                                     }
                                   ]
@@ -6032,11 +6020,6 @@
                           "id": "DaaxX",
                           "name": "详情导航",
                           "width": "fill_container",
-                          "stroke": "$控件描边",
-                          "strokeWidth": {
-                            "bottom": 1
-                          },
-                          "strokeAlignment": "inner",
                           "gap": 16,
                           "alignItems": "center",
                           "children": [
@@ -6044,22 +6027,16 @@
                               "type": "frame",
                               "id": "c4cjaB",
                               "name": "详情",
-                              "stroke": "$通用强调色",
-                              "strokeWidth": {
-                                "bottom": 2
-                              },
-                              "strokeAlignment": "inner",
-                              "padding": [
-                                8,
-                                0
-                              ],
+                              "fill": "$控件背景",
+                              "cornerRadius": 16,
+                              "padding": 8,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "text",
                                   "id": "AF6iy",
                                   "name": "详情",
-                                  "fill": "$强调文字",
+                                  "fill": "$标题文字",
                                   "fontFamily": "Noto Sans SC",
                                   "fontSize": 14,
                                   "fontWeight": "500",
@@ -6072,12 +6049,11 @@
                               "type": "frame",
                               "id": "p0YERv",
                               "name": "更新日志",
-                              "stroke": "$通用强调色",
+                              "stroke": "$控件描边",
+                              "strokeWidth": 1,
                               "strokeAlignment": "inner",
-                              "padding": [
-                                8,
-                                0
-                              ],
+                              "cornerRadius": 16,
+                              "padding": 8,
                               "alignItems": "center",
                               "children": [
                                 {
@@ -6507,12 +6483,12 @@
                                       "type": "text",
                                       "id": "M6tIgq",
                                       "name": "安装信息",
-                                      "fill": "$标题文字",
+                                      "fill": "$次级颜色",
                                       "fontFamily": "Noto Sans SC",
                                       "fontSize": 14,
                                       "fontWeight": "500",
                                       "lineHeight": 1,
-                                      "content": "安装信息"
+                                      "content": "信息"
                                     },
                                     {
                                       "type": "frame",
@@ -6541,7 +6517,7 @@
                                               "type": "text",
                                               "id": "vtYKA",
                                               "name": "标识符",
-                                              "fill": "$次级颜色",
+                                              "fill": "$标题文字",
                                               "fontFamily": "Noto Sans SC",
                                               "fontSize": 14,
                                               "fontWeight": "500",
@@ -6574,7 +6550,7 @@
                                               "type": "text",
                                               "id": "pV2vk",
                                               "name": "版本",
-                                              "fill": "$次级颜色",
+                                              "fill": "$标题文字",
                                               "fontFamily": "Noto Sans SC",
                                               "fontSize": 14,
                                               "fontWeight": "500",
@@ -6596,6 +6572,72 @@
                                         },
                                         {
                                           "type": "frame",
+                                          "id": "NGR7f",
+                                          "name": "来源",
+                                          "width": "fill_container",
+                                          "gap": 4,
+                                          "justifyContent": "space_between",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "wGMok",
+                                              "name": "来源",
+                                              "fill": "$标题文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "来源"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "xyNdQ",
+                                              "name": "0.1.11",
+                                              "fill": "$正文文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "在线安装"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "t1OYg",
+                                          "name": "大小",
+                                          "width": "fill_container",
+                                          "gap": 4,
+                                          "justifyContent": "space_between",
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "text",
+                                              "id": "fMpDr",
+                                              "name": "大小",
+                                              "fill": "$标题文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "大小"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "DrIZJ",
+                                              "name": "59.80 KiB",
+                                              "fill": "$正文文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "59.80 KiB"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
                                           "id": "hmzvx",
                                           "name": "大小",
                                           "width": "fill_container",
@@ -6607,7 +6649,7 @@
                                               "type": "text",
                                               "id": "NuuRZ",
                                               "name": "主题",
-                                              "fill": "$次级颜色",
+                                              "fill": "$标题文字",
                                               "fontFamily": "Noto Sans SC",
                                               "fontSize": 14,
                                               "fontWeight": "500",
@@ -6640,7 +6682,7 @@
                                               "type": "text",
                                               "id": "d2378F",
                                               "name": "许可证",
-                                              "fill": "$次级颜色",
+                                              "fill": "$标题文字",
                                               "fontFamily": "Noto Sans SC",
                                               "fontSize": 14,
                                               "fontWeight": "500",
@@ -6676,7 +6718,7 @@
                                       "type": "text",
                                       "id": "skYwz",
                                       "name": "资源",
-                                      "fill": "$标题文字",
+                                      "fill": "$次级颜色",
                                       "fontFamily": "Noto Sans SC",
                                       "fontSize": 14,
                                       "fontWeight": "500",
@@ -6700,6 +6742,36 @@
                                       "children": [
                                         {
                                           "type": "frame",
+                                          "id": "UgUwz",
+                                          "name": "反馈问题",
+                                          "gap": 8,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "icon",
+                                              "id": "wVlv5",
+                                              "name": "代码仓库",
+                                              "width": 16,
+                                              "height": 16,
+                                              "library": "lucide",
+                                              "icon": "book-marked",
+                                              "fill": "$标题文字"
+                                            },
+                                            {
+                                              "type": "text",
+                                              "id": "MuEwh",
+                                              "name": "LICENSE",
+                                              "fill": "$标题文字",
+                                              "fontFamily": "Noto Sans SC",
+                                              "fontSize": 14,
+                                              "fontWeight": "500",
+                                              "lineHeight": 1,
+                                              "content": "仓库"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
                                           "id": "DyM7t",
                                           "name": "反馈问题",
                                           "gap": 8,
@@ -6713,78 +6785,18 @@
                                               "height": 16,
                                               "library": "lucide",
                                               "icon": "scale",
-                                              "fill": "$强调文字"
+                                              "fill": "$标题文字"
                                             },
                                             {
                                               "type": "text",
                                               "id": "FpIJe",
                                               "name": "LICENSE",
-                                              "fill": "$强调文字",
+                                              "fill": "$标题文字",
                                               "fontFamily": "Noto Sans SC",
                                               "fontSize": 14,
                                               "fontWeight": "500",
                                               "lineHeight": 1,
                                               "content": "LICENSE"
-                                            }
-                                          ]
-                                        },
-                                        {
-                                          "type": "frame",
-                                          "id": "K4xVy",
-                                          "name": "源代码",
-                                          "gap": 8,
-                                          "alignItems": "center",
-                                          "children": [
-                                            {
-                                              "type": "icon",
-                                              "id": "RnoE6",
-                                              "name": "git-branch",
-                                              "width": 16,
-                                              "height": 16,
-                                              "library": "lucide",
-                                              "icon": "file-code",
-                                              "fill": "$强调文字"
-                                            },
-                                            {
-                                              "type": "text",
-                                              "id": "xFAVq",
-                                              "name": "main.lua",
-                                              "fill": "$强调文字",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 14,
-                                              "fontWeight": "500",
-                                              "lineHeight": 1,
-                                              "content": "main.lua"
-                                            }
-                                          ]
-                                        },
-                                        {
-                                          "type": "frame",
-                                          "id": "dCBqZ",
-                                          "name": "使用文档",
-                                          "gap": 8,
-                                          "alignItems": "center",
-                                          "children": [
-                                            {
-                                              "type": "icon",
-                                              "id": "z3ZhPC",
-                                              "name": "book-open",
-                                              "width": 16,
-                                              "height": 16,
-                                              "library": "lucide",
-                                              "icon": "book-open",
-                                              "fill": "$强调文字"
-                                            },
-                                            {
-                                              "type": "text",
-                                              "id": "xqjd9",
-                                              "name": "README.md",
-                                              "fill": "$强调文字",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 14,
-                                              "fontWeight": "500",
-                                              "lineHeight": 1,
-                                              "content": "README.md"
                                             }
                                           ]
                                         }
