@@ -1801,141 +1801,146 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "nccC2",
-                                      "name": "连发",
+                                      "id": "oUB1i",
+                                      "name": "缩进",
                                       "width": "fill_container",
-                                      "gap": 10,
+                                      "layout": "vertical",
+                                      "gap": 16,
                                       "padding": [
                                         0,
                                         0,
                                         0,
                                         8
                                       ],
-                                      "alignItems": "center",
+                                      "clip": true,
                                       "children": [
                                         {
                                           "type": "frame",
-                                          "id": "AIHiW",
-                                          "name": "说明",
+                                          "id": "nccC2",
+                                          "name": "连发",
                                           "width": "fill_container",
-                                          "layout": "vertical",
-                                          "gap": 4,
+                                          "gap": 10,
+                                          "alignItems": "center",
                                           "children": [
                                             {
-                                              "type": "text",
-                                              "id": "Opk6i",
-                                              "name": "连发",
-                                              "fill": "$正文文字",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 14,
-                                              "fontWeight": "500",
-                                              "lineHeight": 1,
-                                              "content": "连发"
+                                              "type": "frame",
+                                              "id": "AIHiW",
+                                              "name": "说明",
+                                              "width": "fill_container",
+                                              "layout": "vertical",
+                                              "gap": 4,
+                                              "children": [
+                                                {
+                                                  "type": "text",
+                                                  "id": "Opk6i",
+                                                  "name": "连发",
+                                                  "fill": "$正文文字",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "500",
+                                                  "lineHeight": 1,
+                                                  "content": "连发"
+                                                },
+                                                {
+                                                  "type": "text",
+                                                  "id": "h32fu6",
+                                                  "name": "按住时重复触发",
+                                                  "width": "fill_container",
+                                                  "fill": "$次级颜色",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 12,
+                                                  "fontWeight": "normal",
+                                                  "lineHeight": 1,
+                                                  "content": "按住时重复触发",
+                                                  "textGrowth": "fixed-width"
+                                                }
+                                              ]
                                             },
                                             {
-                                              "type": "text",
-                                              "id": "h32fu6",
-                                              "name": "按住时重复触发",
-                                              "width": "fill_container",
-                                              "fill": "$次级颜色",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 12,
-                                              "fontWeight": "normal",
-                                              "lineHeight": 1,
-                                              "content": "按住时重复触发",
-                                              "textGrowth": "fixed-width"
+                                              "type": "frame",
+                                              "id": "DyRvr",
+                                              "name": "开关 · 关",
+                                              "width": 34,
+                                              "height": 18,
+                                              "fill": "$控件背景",
+                                              "cornerRadius": 9,
+                                              "padding": 3,
+                                              "alignItems": "center",
+                                              "children": [
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "nn6KB",
+                                                  "name": "滑块",
+                                                  "width": 12,
+                                                  "height": 12,
+                                                  "fill": "$次级颜色"
+                                                }
+                                              ]
                                             }
                                           ]
                                         },
                                         {
                                           "type": "frame",
-                                          "id": "DyRvr",
-                                          "name": "开关 · 关",
-                                          "width": 34,
-                                          "height": 18,
-                                          "fill": "$控件背景",
-                                          "cornerRadius": 9,
-                                          "padding": 3,
+                                          "id": "VYWne",
+                                          "name": "切换模式",
+                                          "width": "fill_container",
+                                          "gap": 10,
                                           "alignItems": "center",
                                           "children": [
                                             {
-                                              "type": "ellipse",
-                                              "id": "nn6KB",
-                                              "name": "滑块",
-                                              "width": 12,
-                                              "height": 12,
-                                              "fill": "$次级颜色"
-                                            }
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "type": "frame",
-                                      "id": "VYWne",
-                                      "name": "切换模式",
-                                      "width": "fill_container",
-                                      "gap": 10,
-                                      "padding": [
-                                        0,
-                                        0,
-                                        0,
-                                        8
-                                      ],
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "frame",
-                                          "id": "EHSaW",
-                                          "name": "说明",
-                                          "width": "fill_container",
-                                          "layout": "vertical",
-                                          "gap": 4,
-                                          "children": [
-                                            {
-                                              "type": "text",
-                                              "id": "K8WpEI",
-                                              "name": "切换模式",
-                                              "fill": "$正文文字",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 14,
-                                              "fontWeight": "500",
-                                              "lineHeight": 1,
-                                              "content": "切换模式"
+                                              "type": "frame",
+                                              "id": "EHSaW",
+                                              "name": "说明",
+                                              "width": "fill_container",
+                                              "layout": "vertical",
+                                              "gap": 4,
+                                              "children": [
+                                                {
+                                                  "type": "text",
+                                                  "id": "K8WpEI",
+                                                  "name": "切换模式",
+                                                  "fill": "$正文文字",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "500",
+                                                  "lineHeight": 1,
+                                                  "content": "切换模式"
+                                                },
+                                                {
+                                                  "type": "text",
+                                                  "id": "bAdVZ",
+                                                  "name": "再次按下时释放",
+                                                  "width": "fill_container",
+                                                  "fill": "$次级颜色",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 12,
+                                                  "fontWeight": "normal",
+                                                  "lineHeight": 1,
+                                                  "content": "再次按下时释放",
+                                                  "textGrowth": "fixed-width"
+                                                }
+                                              ]
                                             },
                                             {
-                                              "type": "text",
-                                              "id": "bAdVZ",
-                                              "name": "再次按下时释放",
-                                              "width": "fill_container",
-                                              "fill": "$次级颜色",
-                                              "fontFamily": "Noto Sans SC",
-                                              "fontSize": 12,
-                                              "fontWeight": "normal",
-                                              "lineHeight": 1,
-                                              "content": "再次按下时释放",
-                                              "textGrowth": "fixed-width"
-                                            }
-                                          ]
-                                        },
-                                        {
-                                          "type": "frame",
-                                          "id": "nylZA",
-                                          "name": "开关 · 关",
-                                          "width": 34,
-                                          "height": 18,
-                                          "fill": "$控件背景",
-                                          "cornerRadius": 9,
-                                          "padding": 3,
-                                          "alignItems": "center",
-                                          "children": [
-                                            {
-                                              "type": "ellipse",
-                                              "id": "ENNGp",
-                                              "name": "滑块",
-                                              "width": 12,
-                                              "height": 12,
-                                              "fill": "$次级颜色"
+                                              "type": "frame",
+                                              "id": "nylZA",
+                                              "name": "开关 · 关",
+                                              "width": 34,
+                                              "height": 18,
+                                              "fill": "$控件背景",
+                                              "cornerRadius": 9,
+                                              "padding": 3,
+                                              "alignItems": "center",
+                                              "children": [
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "ENNGp",
+                                                  "name": "滑块",
+                                                  "width": 12,
+                                                  "height": 12,
+                                                  "fill": "$次级颜色"
+                                                }
+                                              ]
                                             }
                                           ]
                                         }
@@ -2081,49 +2086,60 @@
                     },
                     {
                       "type": "frame",
-                      "id": "ZdrLg",
-                      "name": "映射开关",
+                      "id": "deek3",
+                      "name": "缩进",
                       "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
+                      "layout": "vertical",
+                      "gap": 16,
                       "padding": [
                         0,
                         0,
                         0,
                         8
                       ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
+                      "clip": true,
                       "children": [
                         {
-                          "type": "text",
-                          "id": "NOrzR",
-                          "name": "映射标签",
-                          "fill": "$正文文字",
-                          "fontFamily": "Noto Sans SC",
-                          "fontSize": 14,
-                          "fontWeight": "500",
-                          "lineHeight": 1,
-                          "content": "映射"
-                        },
-                        {
                           "type": "frame",
-                          "id": "rUwpJ",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
+                          "id": "ZdrLg",
+                          "name": "映射开关",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 10,
+                          "justifyContent": "space_between",
                           "alignItems": "center",
                           "children": [
                             {
-                              "type": "ellipse",
-                              "id": "nQPLQ",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
+                              "type": "text",
+                              "id": "NOrzR",
+                              "name": "映射标签",
+                              "fill": "$正文文字",
+                              "fontFamily": "Noto Sans SC",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1,
+                              "content": "映射"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rUwpJ",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "nQPLQ",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -2160,51 +2176,62 @@
                         },
                         {
                           "type": "frame",
-                          "id": "hSnPo",
-                          "name": "映射开关",
+                          "id": "tFga6",
+                          "name": "缩进",
                           "width": "fill_container",
-                          "height": 32,
-                          "gap": 10,
+                          "layout": "vertical",
+                          "gap": 16,
                           "padding": [
                             0,
                             0,
                             0,
                             8
                           ],
-                          "justifyContent": "space_between",
-                          "alignItems": "center",
+                          "clip": true,
                           "children": [
                             {
-                              "type": "text",
-                              "id": "fOwOG",
-                              "name": "映射标签",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "映射"
-                            },
-                            {
                               "type": "frame",
-                              "id": "YzFIo",
-                              "name": "开关 · 开",
-                              "width": 34,
-                              "height": 18,
-                              "fill": "$开关启用背景",
-                              "cornerRadius": 9,
-                              "gap": 8,
-                              "padding": 3,
-                              "justifyContent": "end",
+                              "id": "hSnPo",
+                              "name": "映射开关",
+                              "width": "fill_container",
+                              "height": 32,
+                              "gap": 10,
+                              "justifyContent": "space_between",
                               "alignItems": "center",
                               "children": [
                                 {
-                                  "type": "ellipse",
-                                  "id": "Y4iBY",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
-                                  "fill": "$开关启用滑块"
+                                  "type": "text",
+                                  "id": "fOwOG",
+                                  "name": "映射标签",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "映射"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "YzFIo",
+                                  "name": "开关 · 开",
+                                  "width": 34,
+                                  "height": 18,
+                                  "fill": "$开关启用背景",
+                                  "cornerRadius": 9,
+                                  "gap": 8,
+                                  "padding": 3,
+                                  "justifyContent": "end",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "ellipse",
+                                      "id": "Y4iBY",
+                                      "name": "滑块",
+                                      "width": 12,
+                                      "height": 12,
+                                      "fill": "$开关启用滑块"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -2336,141 +2363,146 @@
                         },
                         {
                           "type": "frame",
-                          "id": "OuGjH",
-                          "name": "连发",
+                          "id": "dp9cx",
+                          "name": "缩进",
                           "width": "fill_container",
-                          "gap": 10,
+                          "layout": "vertical",
+                          "gap": 16,
                           "padding": [
                             0,
                             0,
                             0,
                             8
                           ],
-                          "alignItems": "center",
+                          "clip": true,
                           "children": [
                             {
                               "type": "frame",
-                              "id": "iPVz5",
-                              "name": "说明",
+                              "id": "OuGjH",
+                              "name": "连发",
                               "width": "fill_container",
-                              "layout": "vertical",
-                              "gap": 4,
+                              "gap": 10,
+                              "alignItems": "center",
                               "children": [
                                 {
-                                  "type": "text",
-                                  "id": "BrmUm",
-                                  "name": "连发",
-                                  "fill": "$正文文字",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 14,
-                                  "fontWeight": "500",
-                                  "lineHeight": 1,
-                                  "content": "连发"
+                                  "type": "frame",
+                                  "id": "iPVz5",
+                                  "name": "说明",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BrmUm",
+                                      "name": "连发",
+                                      "fill": "$正文文字",
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "lineHeight": 1,
+                                      "content": "连发"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qULCy",
+                                      "name": "按住时重复触发",
+                                      "width": "fill_container",
+                                      "fill": "$次级颜色",
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "lineHeight": 1,
+                                      "content": "按住时重复触发",
+                                      "textGrowth": "fixed-width"
+                                    }
+                                  ]
                                 },
                                 {
-                                  "type": "text",
-                                  "id": "qULCy",
-                                  "name": "按住时重复触发",
-                                  "width": "fill_container",
-                                  "fill": "$次级颜色",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal",
-                                  "lineHeight": 1,
-                                  "content": "按住时重复触发",
-                                  "textGrowth": "fixed-width"
+                                  "type": "frame",
+                                  "id": "QPFBA",
+                                  "name": "开关 · 关",
+                                  "width": 34,
+                                  "height": 18,
+                                  "fill": "$控件背景",
+                                  "cornerRadius": 9,
+                                  "padding": 3,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "ellipse",
+                                      "id": "UUDyy",
+                                      "name": "滑块",
+                                      "width": 12,
+                                      "height": 12,
+                                      "fill": "$次级颜色"
+                                    }
+                                  ]
                                 }
                               ]
                             },
                             {
                               "type": "frame",
-                              "id": "QPFBA",
-                              "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
-                              "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
+                              "id": "vFYV5",
+                              "name": "切换模式",
+                              "width": "fill_container",
+                              "gap": 10,
                               "alignItems": "center",
                               "children": [
                                 {
-                                  "type": "ellipse",
-                                  "id": "UUDyy",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
-                                  "fill": "$次级颜色"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "vFYV5",
-                          "name": "切换模式",
-                          "width": "fill_container",
-                          "gap": 10,
-                          "padding": [
-                            0,
-                            0,
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "dDZCb",
-                              "name": "说明",
-                              "width": "fill_container",
-                              "layout": "vertical",
-                              "gap": 4,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "L6L7P",
-                                  "name": "切换模式",
-                                  "fill": "$正文文字",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 14,
-                                  "fontWeight": "500",
-                                  "lineHeight": 1,
-                                  "content": "切换模式"
+                                  "type": "frame",
+                                  "id": "dDZCb",
+                                  "name": "说明",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 4,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "L6L7P",
+                                      "name": "切换模式",
+                                      "fill": "$正文文字",
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "lineHeight": 1,
+                                      "content": "切换模式"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "b8fry",
+                                      "name": "再次按下时释放",
+                                      "width": "fill_container",
+                                      "fill": "$次级颜色",
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "lineHeight": 1,
+                                      "content": "再次按下时释放",
+                                      "textGrowth": "fixed-width"
+                                    }
+                                  ]
                                 },
                                 {
-                                  "type": "text",
-                                  "id": "b8fry",
-                                  "name": "再次按下时释放",
-                                  "width": "fill_container",
-                                  "fill": "$次级颜色",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 12,
-                                  "fontWeight": "normal",
-                                  "lineHeight": 1,
-                                  "content": "再次按下时释放",
-                                  "textGrowth": "fixed-width"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "i2zxK",
-                              "name": "开关 · 关",
-                              "width": 34,
-                              "height": 18,
-                              "fill": "$控件背景",
-                              "cornerRadius": 9,
-                              "padding": 3,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "ellipse",
-                                  "id": "R1Vj4",
-                                  "name": "滑块",
-                                  "width": 12,
-                                  "height": 12,
-                                  "fill": "$次级颜色"
+                                  "type": "frame",
+                                  "id": "i2zxK",
+                                  "name": "开关 · 关",
+                                  "width": 34,
+                                  "height": 18,
+                                  "fill": "$控件背景",
+                                  "cornerRadius": 9,
+                                  "padding": 3,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "ellipse",
+                                      "id": "R1Vj4",
+                                      "name": "滑块",
+                                      "width": 12,
+                                      "height": 12,
+                                      "fill": "$次级颜色"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -3227,141 +3259,146 @@
                     },
                     {
                       "type": "frame",
-                      "id": "VApmj",
-                      "name": "反转 Y 轴",
+                      "id": "S3GDb",
+                      "name": "缩进",
                       "width": "fill_container",
-                      "gap": 10,
+                      "layout": "vertical",
+                      "gap": 16,
                       "padding": [
                         0,
                         0,
                         0,
                         8
                       ],
-                      "alignItems": "center",
+                      "clip": true,
                       "children": [
                         {
                           "type": "frame",
-                          "id": "Z9mvYK",
-                          "name": "说明",
+                          "id": "VApmj",
+                          "name": "反转 Y 轴",
                           "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
+                          "gap": 10,
+                          "alignItems": "center",
                           "children": [
                             {
-                              "type": "text",
-                              "id": "Fi0vi",
-                              "name": "反转 Y 轴",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "反转 Y 轴"
+                              "type": "frame",
+                              "id": "Z9mvYK",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Fi0vi",
+                                  "name": "反转 Y 轴",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "反转 Y 轴"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "CYBIY",
+                                  "name": "上下方向互换",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "上下方向互换",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "CYBIY",
-                              "name": "上下方向互换",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "上下方向互换",
-                              "textGrowth": "fixed-width"
+                              "type": "frame",
+                              "id": "PuR0P",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "A1JkZ",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         },
                         {
                           "type": "frame",
-                          "id": "PuR0P",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
+                          "id": "GjJAn",
+                          "name": "圆形范围修正",
+                          "width": "fill_container",
+                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
-                              "type": "ellipse",
-                              "id": "A1JkZ",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "GjJAn",
-                      "name": "圆形范围修正",
-                      "width": "fill_container",
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        0,
-                        0,
-                        8
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "NXx1W",
-                          "name": "说明",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "R02mpx",
-                              "name": "圆形范围修正",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "圆形范围修正"
+                              "type": "frame",
+                              "id": "NXx1W",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "R02mpx",
+                                  "name": "圆形范围修正",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "圆形范围修正"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "mGMIF",
+                                  "name": "把方形范围修正为圆形",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "把方形范围修正为圆形",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "mGMIF",
-                              "name": "把方形范围修正为圆形",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "把方形范围修正为圆形",
-                              "textGrowth": "fixed-width"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "J2EuF",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "ellipse",
-                              "id": "B4RkNg",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
+                              "type": "frame",
+                              "id": "J2EuF",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "B4RkNg",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -4126,141 +4163,146 @@
                     },
                     {
                       "type": "frame",
-                      "id": "QMDIp",
-                      "name": "使用默认触发行程",
+                      "id": "Mj3Q7",
+                      "name": "缩进",
                       "width": "fill_container",
-                      "gap": 10,
+                      "layout": "vertical",
+                      "gap": 16,
                       "padding": [
                         0,
                         0,
                         0,
                         8
                       ],
-                      "alignItems": "center",
+                      "clip": true,
                       "children": [
                         {
                           "type": "frame",
-                          "id": "Cacbx",
-                          "name": "说明",
+                          "id": "QMDIp",
+                          "name": "使用默认触发行程",
                           "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
+                          "gap": 10,
+                          "alignItems": "center",
                           "children": [
                             {
-                              "type": "text",
-                              "id": "tivCM",
-                              "name": "使用默认触发行程",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "使用默认触发行程"
+                              "type": "frame",
+                              "id": "Cacbx",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "tivCM",
+                                  "name": "使用默认触发行程",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "使用默认触发行程"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "G3pGCU",
+                                  "name": "原始行程超过 30/255 时按下，关闭后可自定义",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "关闭后可自定义",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "G3pGCU",
-                              "name": "原始行程超过 30/255 时按下，关闭后可自定义",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "关闭后可自定义",
-                              "textGrowth": "fixed-width"
+                              "type": "frame",
+                              "id": "BN2LG",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "pQ0OM",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         },
                         {
                           "type": "frame",
-                          "id": "BN2LG",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
+                          "id": "qrlH4",
+                          "name": "快速触发",
+                          "width": "fill_container",
+                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
-                              "type": "ellipse",
-                              "id": "pQ0OM",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "qrlH4",
-                      "name": "快速触发",
-                      "width": "fill_container",
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        0,
-                        0,
-                        8
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "h22Yt",
-                          "name": "说明",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "bsUdy",
-                              "name": "快速触发",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "快速触发"
+                              "type": "frame",
+                              "id": "h22Yt",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "bsUdy",
+                                  "name": "快速触发",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "快速触发"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rc2S7",
+                                  "name": "回松即释放，再压下即触发",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "回松即释放，再压下即触发",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "rc2S7",
-                              "name": "回松即释放，再压下即触发",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "回松即释放，再压下即触发",
-                              "textGrowth": "fixed-width"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "JF341",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "ellipse",
-                              "id": "ZjC4c",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
+                              "type": "frame",
+                              "id": "JF341",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "ZjC4c",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -4434,141 +4476,146 @@
                     },
                     {
                       "type": "frame",
-                      "id": "llSxA",
-                      "name": "连发",
+                      "id": "YWMYp",
+                      "name": "缩进",
                       "width": "fill_container",
-                      "gap": 10,
+                      "layout": "vertical",
+                      "gap": 16,
                       "padding": [
                         0,
                         0,
                         0,
                         8
                       ],
-                      "alignItems": "center",
+                      "clip": true,
                       "children": [
                         {
                           "type": "frame",
-                          "id": "tJECr",
-                          "name": "说明",
+                          "id": "sVMCM",
+                          "name": "切换模式",
                           "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
+                          "gap": 10,
+                          "alignItems": "center",
                           "children": [
                             {
-                              "type": "text",
-                              "id": "WgI15",
-                              "name": "连发",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "连发"
+                              "type": "frame",
+                              "id": "HYRzh",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "QXsMw",
+                                  "name": "切换模式",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "切换模式"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "JVO4y",
+                                  "name": "再次按下时释放",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "再次按下时释放",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "fgZo8",
-                              "name": "按住时重复触发",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "按住时重复触发",
-                              "textGrowth": "fixed-width"
+                              "type": "frame",
+                              "id": "L1a9T",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "zxXNF",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         },
                         {
                           "type": "frame",
-                          "id": "xRAj8",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
+                          "id": "llSxA",
+                          "name": "连发",
+                          "width": "fill_container",
+                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
-                              "type": "ellipse",
-                              "id": "AVOvV",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "sVMCM",
-                      "name": "切换模式",
-                      "width": "fill_container",
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        0,
-                        0,
-                        8
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "HYRzh",
-                          "name": "说明",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "QXsMw",
-                              "name": "切换模式",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "切换模式"
+                              "type": "frame",
+                              "id": "tJECr",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "WgI15",
+                                  "name": "连发",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "连发"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "fgZo8",
+                                  "name": "按住时重复触发",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "按住时重复触发",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "JVO4y",
-                              "name": "再次按下时释放",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "再次按下时释放",
-                              "textGrowth": "fixed-width"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "L1a9T",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "ellipse",
-                              "id": "zxXNF",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
+                              "type": "frame",
+                              "id": "xRAj8",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "AVOvV",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -4817,141 +4864,146 @@
                     },
                     {
                       "type": "frame",
-                      "id": "dxQ4s",
-                      "name": "连发",
+                      "id": "reQYE",
+                      "name": "缩进",
                       "width": "fill_container",
-                      "gap": 10,
+                      "layout": "vertical",
+                      "gap": 16,
                       "padding": [
                         0,
                         0,
                         0,
                         8
                       ],
-                      "alignItems": "center",
+                      "clip": true,
                       "children": [
                         {
                           "type": "frame",
-                          "id": "RfATv",
-                          "name": "说明",
+                          "id": "dxQ4s",
+                          "name": "连发",
                           "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
+                          "gap": 10,
+                          "alignItems": "center",
                           "children": [
                             {
-                              "type": "text",
-                              "id": "A09Vr",
-                              "name": "连发",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "连发"
+                              "type": "frame",
+                              "id": "RfATv",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "A09Vr",
+                                  "name": "连发",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "连发"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "r84h9",
+                                  "name": "按住时重复触发",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "按住时重复触发",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "r84h9",
-                              "name": "按住时重复触发",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "按住时重复触发",
-                              "textGrowth": "fixed-width"
+                              "type": "frame",
+                              "id": "Q05g6l",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "bEEyl",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         },
                         {
                           "type": "frame",
-                          "id": "Q05g6l",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
+                          "id": "GdroI",
+                          "name": "切换模式",
+                          "width": "fill_container",
+                          "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
-                              "type": "ellipse",
-                              "id": "bEEyl",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "GdroI",
-                      "name": "切换模式",
-                      "width": "fill_container",
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        0,
-                        0,
-                        8
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "avL5u",
-                          "name": "说明",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 4,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "ympky",
-                              "name": "切换模式",
-                              "fill": "$正文文字",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 14,
-                              "fontWeight": "500",
-                              "lineHeight": 1,
-                              "content": "切换模式"
+                              "type": "frame",
+                              "id": "avL5u",
+                              "name": "说明",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ympky",
+                                  "name": "切换模式",
+                                  "fill": "$正文文字",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 14,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1,
+                                  "content": "切换模式"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "zvFtT",
+                                  "name": "再次按下时释放",
+                                  "width": "fill_container",
+                                  "fill": "$次级颜色",
+                                  "fontFamily": "Noto Sans SC",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1,
+                                  "content": "再次按下时释放",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             },
                             {
-                              "type": "text",
-                              "id": "zvFtT",
-                              "name": "再次按下时释放",
-                              "width": "fill_container",
-                              "fill": "$次级颜色",
-                              "fontFamily": "Noto Sans SC",
-                              "fontSize": 12,
-                              "fontWeight": "normal",
-                              "lineHeight": 1,
-                              "content": "再次按下时释放",
-                              "textGrowth": "fixed-width"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "PyaQ5",
-                          "name": "开关 · 关",
-                          "width": 34,
-                          "height": 18,
-                          "fill": "$控件背景",
-                          "cornerRadius": 9,
-                          "padding": 3,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "ellipse",
-                              "id": "hWHbd",
-                              "name": "滑块",
-                              "width": 12,
-                              "height": 12,
-                              "fill": "$次级颜色"
+                              "type": "frame",
+                              "id": "PyaQ5",
+                              "name": "开关 · 关",
+                              "width": 34,
+                              "height": 18,
+                              "fill": "$控件背景",
+                              "cornerRadius": 9,
+                              "padding": 3,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ellipse",
+                                  "id": "hWHbd",
+                                  "name": "滑块",
+                                  "width": 12,
+                                  "height": 12,
+                                  "fill": "$次级颜色"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -5239,7 +5291,7 @@
                           "type": "frame",
                           "id": "h8diju",
                           "name": "搜索插件",
-                          "width": 256,
+                          "width": 270,
                           "stroke": "$控件描边",
                           "strokeWidth": 1,
                           "strokeAlignment": "inner",
@@ -5351,121 +5403,8 @@
                                   "width": 16,
                                   "height": 16,
                                   "library": "lucide",
-                                  "icon": "download",
+                                  "icon": "hard-drive-download",
                                   "fill": "$次级颜色"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "i2bEA",
-                              "name": "摇杆缩放插件",
-                              "width": "fill_container",
-                              "cornerRadius": 12,
-                              "gap": 8,
-                              "padding": 8,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "BBDaD",
-                                  "name": "插件通用logo",
-                                  "width": 40,
-                                  "height": 40,
-                                  "layout": "none",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "F60pJo",
-                                      "x": 5,
-                                      "y": 5,
-                                      "name": "插件网格",
-                                      "width": 11.6667,
-                                      "height": 11.6667,
-                                      "stroke": "$标题文字",
-                                      "strokeWidth": 2.8333,
-                                      "cornerRadius": 2.5
-                                    },
-                                    {
-                                      "type": "rectangle",
-                                      "id": "l1fR6",
-                                      "x": 5,
-                                      "y": 23.3333,
-                                      "name": "插件网格",
-                                      "width": 11.6667,
-                                      "height": 11.6667,
-                                      "stroke": "$标题文字",
-                                      "strokeWidth": 2.8333,
-                                      "cornerRadius": 2.5
-                                    },
-                                    {
-                                      "type": "rectangle",
-                                      "id": "paWw7",
-                                      "x": 23.3333,
-                                      "y": 23.3333,
-                                      "name": "插件网格",
-                                      "width": 11.6667,
-                                      "height": 11.6667,
-                                      "stroke": "$标题文字",
-                                      "strokeWidth": 2.8333,
-                                      "cornerRadius": 2.5
-                                    },
-                                    {
-                                      "type": "path",
-                                      "id": "dg1FO",
-                                      "x": 0,
-                                      "y": 0,
-                                      "name": "插件加号",
-                                      "width": 40,
-                                      "height": 40,
-                                      "stroke": "$标题文字",
-                                      "strokeWidth": 2.8333,
-                                      "strokeLinecap": "round",
-                                      "strokeLinejoin": "round",
-                                      "geometry": "M14 6.5h7m-3.5-3.5v7",
-                                      "viewBox": [
-                                        0,
-                                        0,
-                                        24,
-                                        24
-                                      ]
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "OuxaZ",
-                                  "name": "插件名称和描述",
-                                  "width": "fill_container",
-                                  "height": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 4,
-                                  "justifyContent": "center",
-                                  "clip": true,
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "FW0Xk",
-                                      "name": "摇杆缩放",
-                                      "fill": "$标题文字",
-                                      "fontFamily": "Noto Sans SC",
-                                      "fontSize": 14,
-                                      "fontWeight": "500",
-                                      "lineHeight": 1,
-                                      "content": "摇杆缩放"
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "o2lEx",
-                                      "name": "缩放摇杆",
-                                      "fill": "$次级颜色",
-                                      "fontFamily": "Noto Sans SC",
-                                      "fontSize": 12,
-                                      "fontWeight": "normal",
-                                      "lineHeight": 1,
-                                      "content": "缩放摇杆"
-                                    }
-                                  ]
                                 }
                               ]
                             },
@@ -5477,7 +5416,12 @@
                               "fill": "$控件背景",
                               "cornerRadius": 12,
                               "gap": 8,
-                              "padding": 8,
+                              "padding": [
+                                8,
+                                16,
+                                8,
+                                8
+                              ],
                               "alignItems": "center",
                               "children": [
                                 {
@@ -5586,7 +5530,12 @@
                               "width": "fill_container",
                               "cornerRadius": 12,
                               "gap": 8,
-                              "padding": 8,
+                              "padding": [
+                                8,
+                                16,
+                                8,
+                                8
+                              ],
                               "alignItems": "center",
                               "children": [
                                 {
@@ -5689,6 +5638,30 @@
                                       "content": "缩放摇杆"
                                     }
                                   ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Gv5nL",
+                                  "name": "检查更新",
+                                  "width": 24,
+                                  "height": 24,
+                                  "cornerRadius": 12,
+                                  "gap": 8,
+                                  "padding": 8,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "jhLdv",
+                                      "name": "下载图标",
+                                      "width": 16,
+                                      "height": 16,
+                                      "library": "lucide",
+                                      "icon": "download",
+                                      "fill": "$次级颜色"
+                                    }
+                                  ]
                                 }
                               ]
                             },
@@ -5699,7 +5672,12 @@
                               "width": "fill_container",
                               "cornerRadius": 12,
                               "gap": 8,
-                              "padding": 8,
+                              "padding": [
+                                8,
+                                16,
+                                8,
+                                8
+                              ],
                               "alignItems": "center",
                               "children": [
                                 {
@@ -5781,7 +5759,6 @@
                       "width": "fill_container",
                       "height": "fill_container",
                       "layout": "vertical",
-                      "gap": 16,
                       "clip": true,
                       "children": [
                         {
@@ -6017,67 +5994,10 @@
                         },
                         {
                           "type": "frame",
-                          "id": "DaaxX",
-                          "name": "详情导航",
-                          "width": "fill_container",
-                          "gap": 16,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "c4cjaB",
-                              "name": "详情",
-                              "fill": "$控件背景",
-                              "cornerRadius": 16,
-                              "padding": 8,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "AF6iy",
-                                  "name": "详情",
-                                  "fill": "$标题文字",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 14,
-                                  "fontWeight": "500",
-                                  "lineHeight": 1,
-                                  "content": "详情"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "p0YERv",
-                              "name": "更新日志",
-                              "stroke": "$控件描边",
-                              "strokeWidth": 1,
-                              "strokeAlignment": "inner",
-                              "cornerRadius": 16,
-                              "padding": 8,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "mhyBk",
-                                  "name": "更新日志",
-                                  "fill": "$次级颜色",
-                                  "fontFamily": "Noto Sans SC",
-                                  "fontSize": 14,
-                                  "fontWeight": "500",
-                                  "lineHeight": 1,
-                                  "content": "更新日志"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
                           "id": "Lgh3V",
                           "name": "文档与安装信息",
                           "width": "fill_container",
                           "height": "fill_container",
-                          "gap": 16,
                           "children": [
                             {
                               "type": "frame",
@@ -6089,6 +6009,66 @@
                               "alignItems": "center",
                               "clip": true,
                               "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "DaaxX",
+                                  "name": "详情导航",
+                                  "width": "fill_container",
+                                  "gap": 16,
+                                  "padding": [
+                                    16,
+                                    0
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "c4cjaB",
+                                      "name": "详情",
+                                      "fill": "$控件背景",
+                                      "cornerRadius": 16,
+                                      "padding": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "AF6iy",
+                                          "name": "详情",
+                                          "fill": "$标题文字",
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 14,
+                                          "fontWeight": "500",
+                                          "lineHeight": 1,
+                                          "content": "详情"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "p0YERv",
+                                      "name": "更新日志",
+                                      "stroke": "$控件描边",
+                                      "strokeWidth": 1,
+                                      "strokeAlignment": "inner",
+                                      "cornerRadius": 16,
+                                      "padding": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "mhyBk",
+                                          "name": "更新日志",
+                                          "fill": "$次级颜色",
+                                          "fontFamily": "Noto Sans SC",
+                                          "fontSize": 14,
+                                          "fontWeight": "500",
+                                          "lineHeight": 1,
+                                          "content": "更新日志"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
                                 {
                                   "type": "frame",
                                   "id": "X6XhK",
@@ -6797,6 +6777,189 @@
                                               "fontWeight": "500",
                                               "lineHeight": 1,
                                               "content": "LICENSE"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "uUk91",
+                                  "name": "全局配置",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 12,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "AEy3U",
+                                      "name": "全局配置",
+                                      "fill": "$次级颜色",
+                                      "fontFamily": "Noto Sans SC",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "lineHeight": 1,
+                                      "content": "全局配置"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "eGhht",
+                                      "name": "缩进",
+                                      "width": "fill_container",
+                                      "layout": "vertical",
+                                      "gap": 16,
+                                      "padding": [
+                                        0,
+                                        0,
+                                        0,
+                                        8
+                                      ],
+                                      "clip": true,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "DfigW",
+                                          "name": "示例",
+                                          "width": "fill_container",
+                                          "gap": 10,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "frame",
+                                              "id": "b3a1u",
+                                              "name": "说明",
+                                              "width": "fill_container",
+                                              "layout": "vertical",
+                                              "gap": 4,
+                                              "children": [
+                                                {
+                                                  "type": "text",
+                                                  "id": "mWgAU",
+                                                  "name": "示例",
+                                                  "fill": "$正文文字",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "500",
+                                                  "lineHeight": 1,
+                                                  "content": "示例"
+                                                },
+                                                {
+                                                  "type": "text",
+                                                  "id": "zuUg1",
+                                                  "name": "示例",
+                                                  "width": "fill_container",
+                                                  "fill": "$次级颜色",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 12,
+                                                  "fontWeight": "normal",
+                                                  "lineHeight": 1,
+                                                  "content": "示例",
+                                                  "textGrowth": "fixed-width"
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "L4SFlg",
+                                              "name": "开关 · 关",
+                                              "width": 34,
+                                              "height": 18,
+                                              "fill": "$控件背景",
+                                              "cornerRadius": 9,
+                                              "padding": 3,
+                                              "alignItems": "center",
+                                              "children": [
+                                                {
+                                                  "type": "ellipse",
+                                                  "id": "ieXvj",
+                                                  "name": "滑块",
+                                                  "width": 12,
+                                                  "height": 12,
+                                                  "fill": "$次级颜色"
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "vufjU",
+                                          "name": "示例",
+                                          "width": "fill_container",
+                                          "gap": 16,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "type": "frame",
+                                              "id": "MZOaB",
+                                              "name": "滑动轨道",
+                                              "width": "fill_container",
+                                              "height": "fill_container",
+                                              "layout": "vertical",
+                                              "gap": 12,
+                                              "children": [
+                                                {
+                                                  "type": "text",
+                                                  "id": "OOdd9",
+                                                  "name": "示例",
+                                                  "fill": "$正文文字",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "500",
+                                                  "lineHeight": 1,
+                                                  "content": "示例"
+                                                },
+                                                {
+                                                  "type": "frame",
+                                                  "id": "NWvaL",
+                                                  "name": "范围",
+                                                  "width": "fill_container",
+                                                  "height": 4,
+                                                  "fill": "$控件描边",
+                                                  "cornerRadius": 2,
+                                                  "alignItems": "center",
+                                                  "clip": true,
+                                                  "children": [
+                                                    {
+                                                      "type": "rectangle",
+                                                      "id": "p9iQ1",
+                                                      "name": "已选行程",
+                                                      "width": 26,
+                                                      "height": 4,
+                                                      "fill": "$通用强调色",
+                                                      "cornerRadius": 2
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "yNtsd",
+                                              "name": "可编辑数值",
+                                              "stroke": "$控件描边",
+                                              "strokeWidth": 1,
+                                              "strokeAlignment": "inner",
+                                              "fill": "$基础背景",
+                                              "cornerRadius": 12,
+                                              "gap": 10,
+                                              "padding": 8,
+                                              "alignItems": "center",
+                                              "children": [
+                                                {
+                                                  "type": "text",
+                                                  "id": "Zww3f",
+                                                  "name": "0.12",
+                                                  "fill": "$次级颜色",
+                                                  "fontFamily": "Noto Sans SC",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "500",
+                                                  "lineHeight": 1,
+                                                  "content": "0.12"
+                                                }
+                                              ]
                                             }
                                           ]
                                         }
