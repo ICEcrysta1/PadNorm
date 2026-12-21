@@ -162,79 +162,65 @@ motion! {
 }
 
 palette! {
-    // 窗口、面板与分区。
-    /// 窗口、工作区、输入框及下拉菜单的基础背景。
+    // 窗口与描边。
+    /// 窗口、工作区、输入框和菜单背景。
     background = 0x14151b;
-    /// 侧栏面板、标签栏及部分按钮的背景。
+    /// 侧栏和内容面板背景。
     panel = 0x1a1b23;
-    /// 面板外框及控件悬停时的描边。
+    /// 面板外框、聚焦描边、分栏拖动线和滚动条滑块。
     outline = 0x4b4f63;
-    /// 分区拖拽线与滚动条滑块共用的颜色，可独立于面板描边调整。
-    drag_handle = 0x4b4f63;
+    /// 控件默认描边、分隔线和滑条未填充部分。
+    outline_secondary = 0x373b4c;
 
-    // 文字与图标。
-    /// 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
-    secondary = 0xa7aaba;
-    /// 正文与菜单项文字。
-    text_primary = 0xd4d6e1;
-    /// 标题、重点文字、聚焦输入内容与悬停按钮图标。
-    text_bright = 0xeeeef5;
-
-    // 公共控件。
-    /// 控件背景、选中导航与分段选项、小按钮悬停背景。
+    // 文字、图标与控件。
+    /// 主要文字、高亮图标和开启时的开关滑块。
+    foreground = 0xeeeef5;
+    /// 辅助文字、占位提示、未选中项的文字和图标。
+    foreground_secondary = 0xa7aaba;
+    /// 选中项背景，以及图标按钮和下拉框的悬浮背景。
     control = 0x232530;
-    /// 控件默认描边、关闭的开关轨道内描边及滑条未填充部分。
-    control_outline = 0x373b4c;
+    /// 导航、折叠分组、列表项和可选择按钮的悬浮背景。
+    control_hover = 0x1f202a;
+    /// 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线。
+    accent = 0x737fc7;
+    /// 手柄图中不可用的轴图标。
+    axis_inactive = 0x777d95;
 
-    // 映射图、手柄与光晕。
-    /// 未选中的映射连接线；默认与控件描边同色，主题可独立覆盖。
-    mapping_line = 0x373b4c;
-    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的白色与近白色部分，保留彩色部分。
-    mapping_icon_foreground = 0xffffff;
-    /// 主手柄 SVG 底图的轮廓、填充与符号，独立于标题文字。
-    controller_foreground = 0xffffff;
-    /// 主手柄基础外发光，独立于动态流光、开关和选中高亮。
-    controller_glow = 0x626eab;
-    /// 主手柄内发光，独立于基础外发光。
-    controller_inner_glow = 0x626eab;
-    /// 选区静态填充色，透明度由绘制层控制。
-    controller_fill = 0x626eab;
-    /// 主手柄动态流光，独立于基础外发光。
-    controller_flow = 0xb8a6f0;
-
-    // 强调、选中状态与曲线。
-    /// 强调按钮、选中项摘要及输入框文字选择区域的背景。
-    accent_background = 0x292e48;
-    /// 开关启用状态的背景。
-    accent_emphasis = 0x626eab;
-    /// 开关打开且可操作时的滑块颜色。
-    active_thumb = 0xffffff;
-    /// 通用强调色，用于选中高亮、焦点描边、选中的映射连接线及滑条已填充部分。
-    blue = 0x919bcc;
-    /// 强调按钮和重点提示文字。
-    blue_text = 0xb4bde5;
-    /// 响应曲线、活动状态提示及部分功能图标。
-    curve = 0xa5abdb;
-    /// 未激活的轴与曲线图标。
-    axis = 0x777d95;
-
-    // 操作结果与状态提示。
-    /// 确认、保存等成功色按钮的背景。
+    // 操作与状态提示。
+    /// 可用的成功色按钮背景和高电量填充。
     success = 0x287f53;
-    /// 成功状态图标与描边，以及成功色按钮悬停时的背景。
-    success_outline = 0x4bb77d;
-    /// 安装、确认与保存等实心按钮的文字和图标。
-    success_foreground = 0xffffff;
-    /// 保存完成等成功提示文字与确认图标。
+    /// 成功色按钮的未激活背景。
+    success_inactive = 0x214d3a;
+    /// 成功状态图标的描边。
+    success_icon = 0x4bb77d;
+    /// 成功状态文字、电量与性能读数。
     success_text = 0x9adeb8;
-    /// 警告图标与描边、未保存标记及曲线死区提示。
-    warning = 0xe0ac4f;
-    /// 警告提示文字。
-    warning_text = 0xf2cf8a;
-    /// 危险提示图标、描边与状态标记。
-    danger = 0xe4777f;
-    /// 错误提示与危险操作的文字。
+    /// 危险操作按钮高亮描边、低电量填充和待删除曲线点。
+    danger = 0xb8424a;
+    /// 危险操作按钮的默认描边。
+    danger_inactive = 0x5c343d;
+    /// 错误状态图标的描边。
+    danger_icon = 0xe4777f;
+    /// 错误提示文字和危险菜单项文字。
     danger_text = 0xf2a4aa;
+    /// 警告文字与图标、未保存标记和曲线死区提示。
+    warning = 0xe0b365;
+
+    // 映射与手柄。
+    /// 未选中的映射连接线。
+    mapping_line = 0x373b4c;
+    /// 手柄图中映射图标的中性前景，下拉列表中的中性前景跟随文字。
+    mapping_icon_foreground = 0xffffff;
+    /// 主手柄 SVG 底图的轮廓、填充与符号。
+    controller_foreground = 0xffffff;
+    /// 主手柄基础外发光。
+    controller_glow = 0x626eab;
+    /// 主手柄内发光。
+    controller_inner_glow = 0x626eab;
+    /// 手柄选区静态填充，透明度由绘制层控制。
+    controller_fill = 0x626eab;
+    /// 主手柄动态流光。
+    controller_flow = 0xb8a6f0;
 }
 
 fn rgb(value: u32) -> [u8; 3] {

@@ -56,7 +56,7 @@ pub fn preview<Message: 'static>(
     .style(move |_| container::Style {
         background: Some(palette.background.into()),
         border: Border {
-            color: palette.control_outline,
+            color: palette.outline_secondary,
             width: palette.dimensions.outline_width,
             radius: palette.radius,
         },
@@ -287,11 +287,11 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             origin.y,
             right - end,
             side,
-            palette.curve.scale_alpha(0.10),
+            palette.accent.scale_alpha(0.10),
         );
         for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let grid = if fraction == 0.0 || fraction == 1.0 {
-                palette.control_outline
+                palette.outline_secondary
             } else {
                 palette.control
             };
@@ -299,7 +299,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             rect(origin.x + offset, origin.y, 1.0, side, grid);
             rect(origin.x, origin.y + offset, side, 1.0, grid);
         }
-        for (x, color) in [(start, palette.warning), (end, palette.blue_text)] {
+        for (x, color) in [(start, palette.warning), (end, palette.accent)] {
             if x <= origin.x || x >= right {
                 continue;
             }
@@ -309,7 +309,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             }
         }
 
-        let digital_tint = palette.blue_text.scale_alpha(0.55);
+        let digital_tint = palette.accent.scale_alpha(0.55);
         let mut buffers = mesh::Indexed {
             vertices: Vec::new(),
             indices: Vec::new(),
@@ -324,7 +324,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         stroke(
             &mut buffers,
             self.points.iter().copied().map(position),
-            palette.curve,
+            palette.accent,
             palette.dimensions.curve_line_width,
         );
         let pending = tree
@@ -352,7 +352,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
                 if pending == Some(id) {
                     palette.danger
                 } else {
-                    palette.curve
+                    palette.accent
                 },
             );
         }
@@ -362,7 +362,7 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         if renderer.is_software() {
             let (digital, curve) = buffers.vertices.split_at(digital_end);
             let mut frame = geometry::Frame::with_bounds(renderer, bounds);
-            for (vertices, tint) in [(digital, digital_tint), (curve, palette.curve)] {
+            for (vertices, tint) in [(digital, digital_tint), (curve, palette.accent)] {
                 if !vertices.is_empty() {
                     frame.fill(&strip_outline(vertices), tint);
                 }

@@ -99,7 +99,11 @@ where
 {
     let dim = palette.dimensions;
     let leading = move |value| {
-        icon(value).map(|image| Graphic::square(image, dim.icon_size).fit_svg_content())
+        icon(value).map(|image| {
+            Graphic::square(image, dim.icon_size)
+                .fit_svg_content()
+                .inherit_foreground()
+        })
     };
     let content = move |value: String| {
         crate::text::label(palette, value)
@@ -124,13 +128,10 @@ where
     let row = move |option: &T| {
         let label = label(option);
         let row = button::raw(
-            row![
-                leading(option.clone()).map(Graphic::inherit_opacity),
-                content(label.clone()),
-            ]
-            .spacing(dim.select_spacing)
-            .height(Fill)
-            .align_y(iced::Center),
+            row![leading(option.clone()), content(label.clone()),]
+                .spacing(dim.select_spacing)
+                .height(Fill)
+                .align_y(iced::Center),
         )
         .width(Fill)
         .height(dim.control_height)
@@ -141,31 +142,27 @@ where
     dropdown(palette, options, selected, on_select, header, row)
 }
 
-fn option_style(
-    palette: Style,
-    status: button::Status,
-    is_selected: bool,
-    opacity: f32,
-) -> button::Style {
+fn trigger_style(palette: Style, status: button::Status) -> button::Style {
+    use button::Status;
+
+    let (background, outline) = match status {
+        Status::Disabled => (Some(palette.background), None),
+        Status::Idle | Status::Child { .. } => (None, Some(palette.outline_secondary)),
+        Status::Hovered => (Some(palette.control), Some(palette.outline_secondary)),
+        Status::Pressed | Status::Selected => (Some(palette.control), Some(palette.outline)),
+    };
+    let mut border = Border::default().rounded(palette.radius);
+    if let Some(color) = outline {
+        border.color = color;
+        border.width = palette.dimensions.outline_width;
+    }
     button::Style {
-        background: Some(
-            if is_selected || button::highlighted(status) {
-                palette.control
-            } else {
-                Color::TRANSPARENT
-            }
-            .scale_alpha(opacity)
-            .into(),
-        ),
-        text_color: if is_selected {
-            palette.text_bright
+        background: background.map(Into::into),
+        border,
+        text_color: if status.highlighted() {
+            palette.foreground
         } else {
-            palette.text_primary
-        }
-        .scale_alpha(opacity),
-        border: Border {
-            radius: palette.radius,
-            ..Border::default()
+            palette.foreground_secondary
         },
         ..button::Style::default()
     }
@@ -245,15 +242,13 @@ fn menu<'a, Message: 'a>(
         .max(bottom);
     let margin = edge_inset - right;
     let scroll = crate::layout::scroll_column(
-        // 原生滚动区负责交互，滑块由下拉菜单按当前展开范围绘制。
-        Style {
-            drag_handle: Color::TRANSPARENT,
-            ..palette
-        },
+        palette,
         rows,
         scrollable::Scrollbar::default()
             .spacing(right - outline)
             .margin(margin),
+        // 原生滚动区负责交互，滑块由下拉菜单按当前展开范围绘制。
+        Color::TRANSPARENT,
     )
     .width(Fill);
     let element = container(scroll)
@@ -273,7 +268,7 @@ fn menu<'a, Message: 'a>(
             down: true,
             background: palette.background,
             border: Border {
-                color: palette.control_outline,
+                color: palette.outline,
                 width: outline,
                 radius,
             },
@@ -282,7 +277,7 @@ fn menu<'a, Message: 'a>(
                 bottom: edge_inset - bottom,
                 margin,
                 width: palette.dimensions.scrollbar_width,
-                color: palette.drag_handle,
+                color: palette.outline,
                 radius: palette.radius,
             },
         }),
@@ -310,19 +305,7 @@ where
     } else {
         None
     };
-    let progress = Rc::clone(&arrow_progress);
-    let header = header(arrow).style(move |_, status| {
-        if status == button::Status::Disabled {
-            button::Style {
-                background: Some(palette.background.into()),
-                text_color: palette.secondary,
-                border: Border::default().rounded(palette.radius),
-                ..button::Style::default()
-            }
-        } else {
-            button::outlined_style(palette, progress.get() != 0.0, status)
-        }
-    });
+    let header = header(arrow).style(move |status| trigger_style(palette, status));
     let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
     let selected = selected
         .as_ref()
@@ -348,13 +331,17 @@ where
             let focused = Rc::clone(&focus);
             let opacity = Rc::clone(&opacity);
             row.on_press_with(move || select(options[index].clone()))
-                .style(move |_, status| {
-                    option_style(
-                        palette,
-                        status,
-                        focused.get().or(selected) == Some(index),
-                        opacity.get(),
-                    )
+                .style(move |status| {
+                    let status = if focused.get().or(selected) == Some(index) {
+                        button::Status::Selected
+                    } else {
+                        status
+                    };
+                    let mut style = button::navigation_style(palette, status);
+                    let opacity = opacity.get();
+                    style.background = style.background.map(|color| color.scale_alpha(opacity));
+                    style.text_color = style.text_color.scale_alpha(opacity);
+                    style
                 })
                 .into()
         });

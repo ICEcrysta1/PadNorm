@@ -609,6 +609,7 @@ pub fn panel_scroll<'a, Message: 'a>(
             container(fade).padding(padding.vertical(0.0)),
         ],
         scrollable::Scrollbar::default().margin(margin),
+        palette.outline,
     )
     .height(Fill)
 }
@@ -617,12 +618,13 @@ pub(super) fn scroll_column<'a, Message: 'a>(
     palette: Style,
     content: impl Into<Element<'a, Message>>,
     scrollbar: scrollable::Scrollbar,
+    thumb: Color,
 ) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
     scrollable(content)
         .style(move |theme, status| {
             let mut style = scrollable::default(theme, status);
             style.vertical_rail.background = None;
-            style.vertical_rail.scroller.background = palette.drag_handle.into();
+            style.vertical_rail.scroller.background = thumb.into();
             style.vertical_rail.scroller.border.radius = palette.radius;
             style
         })
@@ -725,7 +727,7 @@ pub fn setting_row<'a, Message: 'a>(
     let palette = palette.into();
     property_row(
         palette,
-        label(palette, title).color(palette.text_bright),
+        label(palette, title),
         Some(caption(palette, hint)),
         control,
     )
@@ -757,17 +759,17 @@ pub fn field<'a, Message: 'a>(
 ) -> Column<'a, Message> {
     let palette = palette.into();
     column![
-        label(palette, title).color(palette.secondary),
+        label(palette, title).color(palette.foreground_secondary),
         content.into(),
     ]
     .spacing(palette.dimensions.field_spacing)
     .width(Fill)
 }
 
-pub fn divider<'a>(palette: impl Into<Style>) -> Rule<'a> {
+pub fn divider<'a>(palette: impl Into<Style>, color: Color) -> Rule<'a> {
     let palette = palette.into();
     rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
-        color: palette.outline,
+        color,
         radius: Default::default(),
         fill_mode: rule::FillMode::Full,
         snap: true,

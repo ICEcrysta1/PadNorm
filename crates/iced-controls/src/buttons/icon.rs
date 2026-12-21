@@ -37,7 +37,13 @@ pub fn compact<'a, Message: 'a>(
         .width(24)
         .height(24)
         .padding(palette.dimensions.compact_spacing)
-        .style(move |_, status| navigation::style(palette, false, status))
+        .style(move |status| style(palette, status))
+}
+
+pub(super) fn style(palette: Style, status: button::Status) -> button::Style {
+    let mut style = navigation::style(palette, status);
+    style.background = status.highlighted().then_some(palette.control.into());
+    style
 }
 
 /// 窗口按钮的字形尺寸与状态配色由调用方提供。
@@ -79,7 +85,7 @@ pub fn caption<'a, Message: Clone + 'a>(
     let button = button::raw(container(icon).center(Fill))
         .width(appearance.width)
         .height(Fill)
-        .style(move |_, status| {
+        .style(move |status| {
             let progress = hover.interpolate(0.0_f32, 1.0, Instant::now());
             let pressed = status == button::Status::Pressed
                 || (status == button::Status::Hovered && is_pressed());

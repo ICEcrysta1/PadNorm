@@ -24,9 +24,10 @@ pub fn view<'a, Message: Clone + 'a>(
         )
         .padding(dimensions.button_padding)
         .clip(true)
+        .selected(selected)
         .on_press(message)
-        .style(move |_, status| {
-            let mut style = button::selectable_style(palette, selected, status);
+        .style(move |status| {
+            let mut style = button::selectable_style(palette, status);
             style.border.radius = palette.segment_radius;
             style
         })

@@ -53,7 +53,7 @@ pub fn badge<'a, M: 'a>(
         palette,
         Some(icon),
         title,
-        Some(palette.text_bright),
+        Some(palette.foreground),
     ))
     .padding(palette.dimensions.button_padding)
     .style(move |_| container::Style {
@@ -82,14 +82,11 @@ pub fn menu_item<'a, M: 'a>(
     button::raw(content)
         .width(Fill)
         .padding(palette.dimensions.popup_padding)
-        .style(move |_, status| {
-            let mut style = super::navigation::style(palette, false, status);
-            if status != button::Status::Disabled {
-                style.text_color = match tone {
-                    MenuTone::Normal => palette.text_primary,
-                    MenuTone::Selected => palette.blue_text,
-                    MenuTone::Danger => palette.danger_text,
-                };
+        .selected(matches!(tone, MenuTone::Selected))
+        .style(move |status| {
+            let mut style = super::navigation::style(palette, status);
+            if matches!(tone, MenuTone::Danger) && status != button::Status::Disabled {
+                style.text_color = palette.danger_text;
             }
             style
         })

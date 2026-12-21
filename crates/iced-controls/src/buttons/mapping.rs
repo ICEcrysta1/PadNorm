@@ -7,7 +7,6 @@ use iced::widget::stack;
 
 use super::button::Status;
 use super::button::Style;
-use super::button::highlighted;
 use super::button::raw;
 use crate::Element;
 use crate::graphics::Icon;
@@ -30,30 +29,20 @@ pub fn mapping<'a, Message: Clone + 'a>(
     let button = raw(icon)
         .width(size)
         .height(size)
+        .selected(selected && on_press.is_some())
         .on_press_maybe(on_press)
-        .style(move |_, status| {
-            let disabled = status == Status::Disabled;
-            let (background, outline, text_color) = if disabled {
-                (
-                    palette.panel.scale_alpha(opacity),
-                    palette.control_outline.scale_alpha(opacity),
-                    palette.secondary,
-                )
-            } else if selected {
-                (palette.accent_background, palette.blue, palette.blue_text)
-            } else {
-                let outline = if highlighted(status) {
-                    palette.outline
-                } else {
-                    palette.control_outline
-                };
-                (palette.control, outline, palette.text_primary)
+        .style(move |status| {
+            let (background, outline) = match status {
+                Status::Disabled | Status::Idle | Status::Child { .. } => {
+                    (palette.panel, palette.outline_secondary)
+                }
+                Status::Hovered | Status::Pressed => (palette.control_hover, palette.outline),
+                Status::Selected => (palette.control, palette.accent),
             };
             Style {
-                background: Some(background.into()),
-                text_color,
+                background: Some(background.scale_alpha(opacity).into()),
                 border: Border {
-                    color: outline,
+                    color: outline.scale_alpha(opacity),
                     width: dimensions.outline_width,
                     radius: palette.radius,
                 },

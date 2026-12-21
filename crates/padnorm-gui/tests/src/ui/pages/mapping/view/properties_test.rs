@@ -320,12 +320,12 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
             (x, plot.y + plot.height - 1.0),
         ] {
             assert!(
-                matches_pixel(x, y, palette.control_outline),
+                matches_pixel(x, y, palette.outline_secondary),
                 "第 {i} 帧网格边界偏移"
             );
         }
         let y = plot.y + (1.0 - y as f32) * plot.height;
-        let is_curve_color = |row| matches_pixel(plot.center_x(), row, palette.curve);
+        let is_curve_color = |row| matches_pixel(plot.center_x(), row, palette.accent);
         assert!(is_curve_color(y), "第 {i} 帧曲线未立即绘制");
         assert_eq!(
             is_curve_color(y + 1.75),
@@ -881,20 +881,45 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     assert_eq!(arrow.center_y(), selector_node.size().height / 2.0);
     assert_eq!(content.child(0).bounds().x, 8.0);
     assert_eq!(content.child(1).bounds().x, 32.0);
-    // 叉键原素材四周有留白，实际圆形轮廓应占满 16px 图标槽。
-    renderer.reset(selector_viewport);
-    selector.as_widget().draw(
-        &selector_tree,
-        &mut renderer,
-        &Theme::Dark,
-        &renderer::Style::default(),
-        Layout::new(&selector_node),
-        mouse::Cursor::Unavailable,
-        &selector_viewport,
-    );
-    let pixels = Headless::screenshot(&mut renderer, Size::new(200, 400), 1.0, palette.background);
-    for x in [8, 23] {
-        assert!(pixels[(16 * 200 + x) * 4] > 180);
+    // 叉键应占满 16px 图标槽，跟随文字提亮，右侧箭头保持次级色。
+    for (cursor, ink, fill) in [
+        (
+            mouse::Cursor::Unavailable,
+            palette.foreground_secondary,
+            palette.panel,
+        ),
+        (
+            mouse::Cursor::Available(Point::new(50.0, 15.0)),
+            palette.foreground,
+            palette.control,
+        ),
+    ] {
+        renderer.reset(selector_viewport);
+        selector.as_widget().draw(
+            &selector_tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            Layout::new(&selector_node),
+            cursor,
+            &selector_viewport,
+        );
+        let pixels = Headless::screenshot(&mut renderer, Size::new(200, 400), 1.0, palette.panel);
+        let pixels = pixels.as_chunks::<4>().0;
+        assert_eq!(pixels[16 * 200 + 100], fill.into_rgba8());
+        for x in [8, 23] {
+            let actual = pixels[16 * 200 + x];
+            assert!(
+                actual[0].abs_diff(ink.into_rgba8()[0]) < 12,
+                "{actual:?} {ink:?}"
+            );
+        }
+        assert!(
+            pixels[8 * 200..24 * 200]
+                .chunks(200)
+                .flat_map(|row| &row[176..192])
+                .all(|pixel| pixel[0] <= palette.foreground_secondary.into_rgba8()[0] + 1)
+        );
     }
     let mut selected = Vec::new();
     for event in [

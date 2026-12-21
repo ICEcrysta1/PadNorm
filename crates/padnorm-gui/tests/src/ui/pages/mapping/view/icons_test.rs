@@ -7,6 +7,7 @@ use padnorm_core::mapping::gamepad::models::OutputKind;
 use super::*;
 use crate::assets::keys::button_model;
 use crate::assets::keys::target_icon;
+use crate::ui::app::theme::Palette;
 
 #[test]
 fn common_button_names_and_family_keycaps() {
@@ -303,7 +304,9 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
         ),
     ] {
         assert_eq!(
-            selection.icon(palette, output.model()).id(),
+            selection
+                .icon(palette.mapping_icon_foreground, output.model())
+                .id(),
             expected_id(expected),
             "{output:?} {selection:?}"
         );

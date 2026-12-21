@@ -11,10 +11,12 @@ use crate::tests::TextInputState;
 use crate::tests::headless_renderer;
 
 #[test]
-fn focus_and_hover_styles_preserve_the_instance_border() {
+fn hover_brightens_input_content_and_focus_also_brightens_the_border() {
     let radius = Radius::new(9.0).bottom_left(3.0);
     let palette = ControlStyle {
         radius,
+        foreground: Color::WHITE,
+        foreground_secondary: Color::BLACK,
         dimensions: Dimensions {
             outline_width: 2.0,
             ..Dimensions::default()
@@ -23,16 +25,19 @@ fn focus_and_hover_styles_preserve_the_instance_border() {
     };
     let theme = iced::Theme::Dark;
 
-    for (status, color) in [
-        (Status::Active, palette.secondary),
-        (Status::Hovered, palette.secondary),
-        (Status::Disabled, palette.secondary),
-        (Status::Focused { is_hovered: true }, palette.text_bright),
-        (Status::Focused { is_hovered: false }, palette.text_bright),
+    let normal = palette.outline_secondary;
+    let focused = palette.outline;
+    let bright = palette.foreground;
+    for (status, color, border) in [
+        (Status::Active, palette.foreground_secondary, normal),
+        (Status::Hovered, bright, normal),
+        (Status::Disabled, palette.foreground_secondary, normal),
+        (Status::Focused { is_hovered: true }, bright, focused),
+        (Status::Focused { is_hovered: false }, bright, focused),
     ] {
         let state = style(palette, &theme, status);
         assert_eq!(state.background, palette.background.into());
-        assert_eq!(state.border.color, palette.control_outline);
+        assert_eq!(state.border.color, border);
         assert_eq!(state.border.width, 2.0);
         assert_eq!(state.border.radius, radius);
         assert_eq!([state.icon, state.placeholder, state.value], [color; 3]);
@@ -71,11 +76,11 @@ fn check_input(renderer: &mut Renderer) {
             ..iced::Font::DEFAULT
         },
         background: Color::BLACK,
-        control_outline: Color::BLACK,
-        accent_background: Color::BLACK,
-        text_primary: Color::WHITE,
-        text_bright: Color::WHITE,
-        secondary: Color::WHITE,
+        outline: Color::BLACK,
+        outline_secondary: Color::BLACK,
+        accent: Color::BLACK,
+        foreground: Color::WHITE,
+        foreground_secondary: Color::WHITE,
         ..ControlStyle::default()
     };
     // 同屏逐像素对比普通文字、占位、输入值、全选、横向裁剪和搜索图标。
@@ -90,7 +95,7 @@ fn check_input(renderer: &mut Renderer) {
     let search_field = |with_action: bool| {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1H0z"/></svg>"#;
         let palette = ControlStyle {
-            text_bright: [1.0, 0.0, 0.0].into(),
+            foreground: [1.0, 0.0, 0.0].into(),
             ..palette
         };
         let action = with_action.then(|| operation_icon(svg, 24, Color::WHITE).into());

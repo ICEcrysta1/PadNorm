@@ -15,10 +15,33 @@ fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
     let different = recolored_svg(source, &["#EEF2F6"], Color::BLACK);
 
     assert_eq!(first.id(), reused.id());
+    assert_eq!(
+        first.id(),
+        recolored_svg(source, &["#FFFFFF"], Color::BLACK).id()
+    );
     assert_ne!(first.id(), changed.id());
     assert_ne!(first.id(), different.id());
     assert_ne!(first.id(), original.id());
     assert_eq!(embedded_svg(source.as_bytes()).id(), original.id());
+}
+
+#[test]
+fn selector_foreground_follows_text_without_recoloring_gamepad_symbols() {
+    let source = br##"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"><rect width="1" height="1" fill="#fff"/><rect x="1" width="1" height="1" fill="#e73246"/></svg>"##;
+    let icon = Graphic::square(embedded_svg(source), 2).inherit_foreground();
+    let cache = RasterCache::default();
+    for color in [
+        Color::from_rgb8(167, 170, 186),
+        Color::from_rgb8(238, 238, 245),
+    ] {
+        let (image::Handle::Rgba { pixels, .. }, _) =
+            icon.rasterize(&cache, icon.size, color).unwrap()
+        else {
+            panic!("下拉图标应输出 RGBA 纹理");
+        };
+        assert_eq!(pixels[..4], color.into_rgba8());
+        assert_eq!(pixels[12..16], [231, 50, 70, 255]);
+    }
 }
 
 #[test]

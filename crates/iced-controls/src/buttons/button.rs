@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 
+use iced::Background;
 use iced::Event;
 use iced::Length;
 use iced::Padding;
@@ -19,8 +20,8 @@ use iced::advanced::renderer;
 use iced::advanced::widget;
 use iced::advanced::widget::Tree;
 use iced::mouse;
+use iced::theme::palette::mix;
 use iced::touch;
-pub use iced::widget::button::Status;
 pub use iced::widget::button::Style;
 use iced::widget::container;
 
@@ -38,8 +39,8 @@ pub use super::list_entry::list_entry;
 pub use super::list_entry::switch_entry;
 pub use super::mapping::mapping;
 pub use super::navigation::navigation;
+pub(crate) use super::navigation::style as navigation_style;
 pub(crate) use super::section::section;
-pub(crate) use super::selectable::outlined_style;
 pub(crate) use super::selectable::selectable_style;
 use super::success;
 use crate::Element;
@@ -52,9 +53,9 @@ pub struct Button<'a, Message> {
     size: Size<Length>,
     padding: Padding,
     clip: bool,
-    style: iced::widget::button::StyleFn<'a, Theme>,
+    style: Box<dyn Fn(Status) -> Style + 'a>,
     action: Option<Action<'a, Message>>,
-    hovered: bool,
+    last_status: Cell<Status>,
     pub(crate) selected: Cell<bool>,
 }
 
@@ -81,7 +82,7 @@ pub enum Tone {
     Outline,
     Success,
     Danger,
-    Text,
+    Icon,
 }
 
 pub fn view<'a, Message: 'a>(
@@ -93,19 +94,35 @@ pub fn view<'a, Message: 'a>(
     raw(content)
         .width(Length::Shrink)
         .padding(palette.dimensions.button_padding)
-        .style(move |_, status| style(palette, tone, status))
+        .style(move |status| style(palette, tone, status))
 }
 
-pub(crate) fn highlighted(status: Status) -> bool {
-    matches!(status, Status::Hovered | Status::Pressed)
+/// 按下仅在持有指针时有效，选中由控件的值或菜单展开状态决定。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Disabled,
+    Idle,
+    Hovered,
+    Pressed,
+    Selected,
+    /// 行尾操作持有指针或菜单。行仍保留自己的底色，正文让出前景高亮。
+    Child {
+        selected: bool,
+    },
+}
+
+impl Status {
+    pub(crate) fn highlighted(self) -> bool {
+        matches!(self, Self::Hovered | Self::Pressed | Self::Selected)
+    }
 }
 
 fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
     match tone {
-        Tone::Outline => selectable_style(palette, false, status),
+        Tone::Outline => selectable_style(palette, status),
         Tone::Success => success::style(palette, status),
         Tone::Danger => danger::style(palette, status),
-        Tone::Text => super::navigation::style(palette, false, status),
+        Tone::Icon => super::icon::style(palette, status),
     }
 }
 
@@ -119,9 +136,9 @@ pub(crate) fn raw<'a, Message: 'a>(
         size: Size::new(size.width.fluid(), size.height.fluid()),
         padding: Padding::ZERO,
         clip: false,
-        style: Box::new(iced::widget::button::primary),
+        style: Box::new(|_| Style::default()),
         action: None,
-        hovered: false,
+        last_status: Cell::new(Status::Idle),
         selected: Cell::new(false),
     }
 }
@@ -147,7 +164,12 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self
     }
 
-    pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self {
+    pub(crate) fn selected(self, selected: bool) -> Self {
+        self.selected.set(selected);
+        self
+    }
+
+    pub(crate) fn style(mut self, style: impl Fn(Status) -> Style + 'a) -> Self {
         self.style = Box::new(style);
         self
     }
@@ -175,11 +197,10 @@ impl<'a, Message: 'a> Button<'a, Message> {
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> Hit {
-        let over = cursor.is_over(layout.bounds());
-        // 已选行的菜单即使移出行外也可保持展开，仍由子操作独占高亮。
-        if !over && !self.selected.get() {
+        if !layout.bounds().intersects(viewport) {
             return Hit::Outside;
         }
+        // 行尾菜单展开时，指针移出行外仍由菜单触发按钮持有交互。
         let child = self.content.as_widget().mouse_interaction(
             &tree.children[0],
             layout.child(0),
@@ -189,10 +210,22 @@ impl<'a, Message: 'a> Button<'a, Message> {
         );
         if child != mouse::Interaction::None {
             Hit::Child(child)
-        } else if over {
+        } else if cursor.is_over(layout.bounds()) {
             Hit::Body
         } else {
             Hit::Outside
+        }
+    }
+
+    fn status(&self, tree: &Tree, hit: &Hit) -> Status {
+        let selected = self.selected.get();
+        match hit {
+            Hit::Child(_) => Status::Child { selected },
+            _ if selected => Status::Selected,
+            Hit::Body if is_pressed(tree) => Status::Pressed,
+            Hit::Body if self.action.is_some() => Status::Hovered,
+            _ if self.action.is_some() => Status::Idle,
+            _ => Status::Disabled,
         }
     }
 
@@ -290,19 +323,17 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             shell,
             viewport,
         );
-        let Some(action) = &self.action else { return };
-        let hovered = matches!(
-            self.hit_test(tree, layout, cursor, viewport, renderer),
-            Hit::Body
-        );
-        if matches!(
+        let hit = self.hit_test(tree, layout, cursor, viewport, renderer);
+        if !matches!(
             event,
             Event::Window(iced::window::Event::RedrawRequested(_))
-        ) {
-            self.hovered = hovered;
-        } else if self.hovered != hovered {
+        ) && self.last_status.get() != self.status(tree, &hit)
+            && layout.bounds().intersects(viewport)
+        {
             shell.request_redraw();
         }
+        let Some(action) = &self.action else { return };
+        let hovered = matches!(hit, Hit::Body);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. })
@@ -356,14 +387,16 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             return;
         };
         let hit = self.hit_test(tree, layout, cursor, viewport, renderer);
-        let status = match hit {
-            Hit::Body | Hit::Outside if self.selected.get() => Status::Pressed,
-            Hit::Body if is_pressed(tree) => Status::Pressed,
-            Hit::Body if self.action.is_some() => Status::Hovered,
-            _ if self.action.is_some() => Status::Active,
-            _ => Status::Disabled,
-        };
-        let style = (self.style)(theme, status);
+        let status = self.status(tree, &hit);
+        self.last_status.set(status);
+        let mut style = (self.style)(status);
+        // 子操作与父行底色相同时，在内层底色中混入少量前景色，保留按钮边界。
+        if status.highlighted()
+            && let Some(Background::Color(fill)) = style.background
+            && renderer.button_background == Some(fill)
+        {
+            style.background = Some(mix(fill, style.text_color, 0.01).into());
+        }
         container::draw_background(
             renderer,
             &container::Style {
@@ -375,6 +408,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             },
             bounds,
         );
+        let parent = renderer.button_background;
+        renderer.button_background = match style.background {
+            Some(Background::Color(fill)) => Some(fill),
+            _ => None,
+        };
         self.content.as_widget().draw(
             &tree.children[0],
             renderer,
@@ -386,6 +424,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             cursor,
             if self.clip { &visible } else { viewport },
         );
+        renderer.button_background = parent;
     }
 
     fn mouse_interaction(

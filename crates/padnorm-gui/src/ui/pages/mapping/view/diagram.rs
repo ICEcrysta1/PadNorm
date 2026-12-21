@@ -356,13 +356,13 @@ impl Prepared {
             .geometry
             .prepare(theme::controller_style(palette), width, selected_shape)
             .map_err(svg_error)?;
-        let colors = [palette.blue, palette.mapping_line];
+        let colors = [palette.accent, palette.mapping_line];
         let links = previous
             .as_ref()
             .filter(|frame| {
                 Arc::ptr_eq(&frame.layout, &layout)
                     && frame.request.selection == request.selection
-                    && [frame.request.theme.blue, frame.request.theme.mapping_line] == colors
+                    && [frame.request.theme.accent, frame.request.theme.mapping_line] == colors
             })
             .map_or_else(
                 || link_meshes(&layout, request.selection, colors, width),
@@ -402,7 +402,7 @@ impl Prepared {
         let links = link_meshes(
             &layout,
             request.selection,
-            [palette.blue, palette.mapping_line],
+            [palette.accent, palette.mapping_line],
             self.raster_width,
         );
         *presentation = Some((layout.clone(), links.clone()));
@@ -756,27 +756,27 @@ impl Diagram {
                 output.model()
             };
             for target in targets {
+                let enabled = selectable(target);
+                let foreground = if !enabled && target.selection.axis().is_some() {
+                    palette.axis_inactive
+                } else {
+                    palette.mapping_icon_foreground
+                };
                 let icon = match target.selection {
                     Selection::Button(source) => {
                         #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
                         let binding = draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                        target_icon(
-                            palette.mapping_icon_foreground,
-                            &binding.target,
-                            output,
-                            self.device,
-                            icons,
-                        )
+                        target_icon(foreground, &binding.target, output, self.device, icons)
                     }
-                    Selection::Touchpad(_) => target.selection.icon(palette, self.device).into(),
-                    _ => target.selection.icon(palette, stick_model).into(),
+                    Selection::Touchpad(_) => target.selection.icon(foreground, self.device).into(),
+                    _ => target.selection.icon(foreground, stick_model).into(),
                 };
                 let control = button::mapping(
                     palette,
                     icon,
                     selected == target.selection,
                     changed.contains(&target.selection),
-                    selectable(target).then_some(Message::Select(target.selection)),
+                    enabled.then_some(Message::Select(target.selection)),
                 );
                 controls.push(
                     pin(control)

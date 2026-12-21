@@ -85,7 +85,7 @@ pub(super) fn view<'a>(
     if !items.is_empty() {
         let warning = caption(palette, message::settings_repository_warning())
             .width(Fill)
-            .color(palette.warning_text);
+            .color(palette.warning);
         items.insert(0, container(warning).padding(PROPERTY_INDENT).into());
     }
     rows(items)

@@ -3,7 +3,6 @@
 use iced_controls::Element;
 use iced_controls::button;
 use iced_controls::button::MenuTone;
-use iced_controls::graphics;
 use iced_controls::input;
 use iced_controls::layout as control_layout;
 use iced_controls::layout::column;
@@ -16,7 +15,6 @@ use super::Message;
 use super::state::Action;
 use crate::assets::action;
 use crate::assets::navigation;
-use crate::ui::app::theme::ICON_SIZE;
 use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
 
@@ -78,7 +76,7 @@ pub(super) fn view(
                 Action::Export,
                 true
             ),
-            control_layout::divider(palette),
+            control_layout::divider(palette, palette.outline_secondary),
             action_item(
                 message::profile_reset(),
                 action::ROTATE_CCW,
@@ -111,18 +109,9 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
             .on_input(Message::ProfileName)
             .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName))
     });
-    let check = graphics::operation_icon(
-        action::CHECK,
-        ICON_SIZE,
-        can_submit.then_some(palette.success_text),
-    );
-    let confirm = button::compact(palette, check)
+    let confirm = button::icon(palette, action::CHECK)
         .on_press_maybe(can_submit.then_some(Message::SubmitProfileName));
-    let cancel = button::compact(
-        palette,
-        graphics::operation_icon(action::X, ICON_SIZE, palette.danger),
-    )
-    .on_press(Message::CancelProfile);
+    let cancel = button::icon(palette, action::X).on_press(Message::CancelProfile);
     row![input, confirm, cancel]
         .spacing(ITEM_SPACING)
         .align_y(iced_controls::layout::Center)

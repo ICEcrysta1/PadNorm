@@ -176,7 +176,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.secondary,
+                        text_color: palette.foreground_secondary,
                     },
                     WidgetLayout::new(&node),
                     mouse::Cursor::Unavailable,
@@ -458,7 +458,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     let mut palette = crate::ui::app::theme::Palette::default();
     palette.controller_glow = palette.background;
     palette.controller_flow = palette.background;
-    palette.blue = palette.warning;
+    palette.accent = palette.warning;
     use iced_controls::render::renderer::Headless;
 
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
@@ -501,7 +501,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.secondary,
+                        text_color: palette.foreground_secondary,
                     },
                     WidgetLayout::new(&node),
                     mouse::Cursor::Unavailable,
@@ -809,7 +809,7 @@ fn small_canvases_never_submit_empty_mesh_buffers() {
             let links = link_meshes(
                 &layout,
                 builtin.controls[0].selection,
-                [palette.blue, palette.mapping_line],
+                [palette.accent, palette.mapping_line],
                 layout.image.width.max(1.0),
             );
             let cache = links.overlay.mesh();
@@ -1279,7 +1279,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: palette.secondary,
+                text_color: palette.foreground_secondary,
             },
             WidgetLayout::new(&node),
             mouse::Cursor::Unavailable,
@@ -1350,7 +1350,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         reason = "接缝采样用独立的红绿通道区分高亮引线和普通引线"
     )]
     {
-        palette.blue = Color::from_rgb8(240, 10, 20);
+        palette.accent = Color::from_rgb8(240, 10, 20);
         palette.mapping_line = Color::from_rgb8(0, 255, 0);
     }
     let runtime = <iced_controls::runtime::executor::Default as iced_controls::runtime::executor::Executor>::new().unwrap();
@@ -1385,7 +1385,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             (size.height - layout.size.height) / 2.0,
         );
         let vertices: Vec<_> =
-            highlighted_mesh_points(links.overlay.mesh(), palette.blue).collect();
+            highlighted_mesh_points(links.overlay.mesh(), palette.accent).collect();
         let along = |mut distance: f32| {
             for &[[a, b], [c, d]] in vertices.as_chunks::<2>().0.array_windows::<2>() {
                 let start = a + (b - a) * 0.5;
@@ -1422,7 +1422,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
                 &mut renderer,
                 &Theme::Dark,
                 &renderer::Style {
-                    text_color: palette.secondary,
+                    text_color: palette.foreground_secondary,
                 },
                 WidgetLayout::new(&node),
                 mouse::Cursor::Unavailable,

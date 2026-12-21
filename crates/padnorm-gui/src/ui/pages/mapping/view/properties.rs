@@ -211,7 +211,7 @@ fn view<'a>(
             Some(selection),
             Some(Message::Select),
             move |item| item.label(device, capabilities).to_owned(),
-            move |item| item.icon(palette, device).into(),
+            move |item| item.icon(iced_controls::style::Color::WHITE, device).into(),
         )
     });
 
@@ -281,8 +281,9 @@ fn view<'a>(
     }
     if !forms.is_empty() {
         let titles = forms.len() > 1;
-        content =
-            content.push(body(palette, message::plugin_configuration()).color(palette.secondary));
+        content = content.push(
+            body(palette, message::plugin_configuration()).color(palette.foreground_secondary),
+        );
         for (slot, label, target, fields) in forms {
             let default_language = registry
                 .manifests()
@@ -425,8 +426,9 @@ fn binding_fields<'a>(
     let output_buttons = output.output_buttons();
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
-    let mut behavior = column![body(palette, message::mapping_behavior()).color(palette.secondary)]
-        .spacing(SECTION_SPACING);
+    let mut behavior =
+        column![body(palette, message::mapping_behavior()).color(palette.foreground_secondary)]
+            .spacing(SECTION_SPACING);
     if !system_target {
         behavior = behavior.push(toggle_row(
             palette,
@@ -487,7 +489,7 @@ fn binding_fields<'a>(
     );
     let icon = move |target| {
         target_icon(
-            palette.mapping_icon_foreground,
+            iced_controls::style::Color::WHITE,
             &target,
             output,
             device,
@@ -641,7 +643,7 @@ fn stick_fields<'a>(
             Message::StickNumber,
         ),
         column![
-            body(palette, message::mapping_stick_advanced()).color(palette.secondary),
+            body(palette, message::mapping_stick_advanced()).color(palette.foreground_secondary),
             toggle_row(
                 palette,
                 message::mapping_invert_y(),
@@ -757,7 +759,7 @@ fn trigger_fields<'a>(
         )
         .into(),
         column![
-            body(palette, message::mapping_trigger_advanced()).color(palette.secondary),
+            body(palette, message::mapping_trigger_advanced()).color(palette.foreground_secondary),
             toggle_row(
                 palette,
                 message::mapping_quick_trigger(),

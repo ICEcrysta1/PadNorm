@@ -4,50 +4,58 @@
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ThemeAppearance {
+    /// 窗口、工作区、输入框和菜单背景。
     pub background: Option<u32>,
+    /// 侧栏和内容面板背景。
     pub panel: Option<u32>,
+    /// 面板外框、聚焦描边、分栏拖动线和滚动条滑块。
     pub outline: Option<u32>,
-    pub drag_handle: Option<u32>,
-    /// 次级颜色，用于未就绪按钮、辅助文字、占位提示和普通图标。
-    pub secondary: Option<u32>,
-    /// 控件背景、选中项、小按钮悬停背景和关闭的开关轨道。
+    /// 控件默认描边、分隔线和滑条未填充部分。
+    pub outline_secondary: Option<u32>,
+    /// 主要文字、高亮图标和开启时的开关滑块。
+    pub foreground: Option<u32>,
+    /// 辅助文字、占位提示、未选中项的文字和图标。
+    pub foreground_secondary: Option<u32>,
+    /// 选中项背景，以及图标按钮和下拉框的悬浮背景。
     pub control: Option<u32>,
-    pub control_outline: Option<u32>,
-    pub text_primary: Option<u32>,
-    pub text_bright: Option<u32>,
-    /// 未选中的映射连接线颜色，独立于控件描边；选中连接线使用 blue。
-    pub mapping_line: Option<u32>,
-    /// 手柄、键盘、鼠标及系统按钮提示 SVG 的中性前景色，保留彩色部分。
-    pub mapping_icon_foreground: Option<u32>,
-    /// 主手柄 SVG 底图的轮廓、填充与符号颜色。
-    pub controller_foreground: Option<u32>,
-    /// 主手柄基础外发光颜色。
-    pub controller_glow: Option<u32>,
-    /// 主手柄内发光颜色，独立于基础外发光。
-    pub controller_inner_glow: Option<u32>,
-    /// 选区静态填充色，透明度由绘制层控制。
-    pub controller_fill: Option<u32>,
-    /// 主手柄动态流光颜色，独立于基础外发光。
-    pub controller_flow: Option<u32>,
-    pub accent_background: Option<u32>,
-    pub accent_emphasis: Option<u32>,
-    /// 开关打开且可操作时的滑块颜色。
-    pub active_thumb: Option<u32>,
-    pub blue: Option<u32>,
-    pub blue_text: Option<u32>,
-    pub curve: Option<u32>,
-    pub axis: Option<u32>,
+    /// 导航、折叠分组、列表项和可选择按钮的悬浮背景。
+    pub control_hover: Option<u32>,
+    /// 开启时的开关轨道、滑条填充、响应曲线和选中的映射连接线。
+    pub accent: Option<u32>,
+    /// 手柄图中不可用的轴图标。
+    pub axis_inactive: Option<u32>,
+    /// 可用的成功色按钮背景和高电量填充。
     pub success: Option<u32>,
-    pub success_outline: Option<u32>,
-    /// 安装、确认与保存等实心按钮的文字和图标颜色。
-    pub success_foreground: Option<u32>,
+    /// 成功色按钮的未激活背景。
+    pub success_inactive: Option<u32>,
+    /// 成功状态图标的描边。
+    pub success_icon: Option<u32>,
+    /// 成功状态文字、电量与性能读数。
     pub success_text: Option<u32>,
-    pub warning: Option<u32>,
-    /// 警告提示文字。
-    pub warning_text: Option<u32>,
+    /// 危险操作按钮高亮描边、低电量填充和待删除曲线点。
     pub danger: Option<u32>,
-    /// 错误提示与危险操作的文字。
+    /// 危险操作按钮的默认描边。
+    pub danger_inactive: Option<u32>,
+    /// 错误状态图标的描边。
+    pub danger_icon: Option<u32>,
+    /// 错误提示文字和危险菜单项文字。
     pub danger_text: Option<u32>,
+    /// 警告文字与图标、未保存标记和曲线死区提示。
+    pub warning: Option<u32>,
+    /// 未选中的映射连接线。
+    pub mapping_line: Option<u32>,
+    /// 手柄图中映射图标的中性前景，下拉列表中的中性前景跟随文字。
+    pub mapping_icon_foreground: Option<u32>,
+    /// 主手柄 SVG 底图的轮廓、填充与符号。
+    pub controller_foreground: Option<u32>,
+    /// 主手柄基础外发光。
+    pub controller_glow: Option<u32>,
+    /// 主手柄内发光。
+    pub controller_inner_glow: Option<u32>,
+    /// 手柄选区静态填充，透明度由绘制层控制。
+    pub controller_fill: Option<u32>,
+    /// 主手柄动态流光。
+    pub controller_flow: Option<u32>,
     pub font_family: Option<String>,
     pub radii: ThemeRadii,
     pub motion: ThemeMotion,

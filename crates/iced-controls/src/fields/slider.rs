@@ -60,8 +60,8 @@ pub fn view<'a, Message: Clone + 'a>(
         progress_bar(range.clone(), value)
             .girth(dimensions.slider_rail_thickness)
             .style(move |_| progress_bar::Style {
-                background: palette.control_outline.scale_alpha(opacity).into(),
-                bar: palette.blue.scale_alpha(opacity).into(),
+                background: palette.outline_secondary.scale_alpha(opacity).into(),
+                bar: palette.accent.scale_alpha(opacity).into(),
                 border: Border {
                     radius: palette.radius,
                     ..Border::default()

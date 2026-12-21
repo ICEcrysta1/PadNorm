@@ -17,7 +17,7 @@ fn panel_scroll_matches_top_and_side_margins() {
     let viewport = Rectangle::with_size(Size::new(100.0, 100.0));
     for (padding, width) in [(16, 4), (12, 4), (16, 6)] {
         let mut style = Style {
-            drag_handle: Color::WHITE,
+            outline: Color::WHITE,
             panel: Color::BLACK,
             ..Style::default()
         };
@@ -65,8 +65,8 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
 
     let mut renderer = headless_renderer();
     let mut style = Style {
-        control: Color::WHITE,
-        control_outline: Color::WHITE,
+        foreground: Color::WHITE,
+        foreground_secondary: Color::BLACK,
         ..Style::default()
     };
     style.dimensions.compact_spacing = 4.0;
@@ -79,9 +79,16 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
     let press = mouse::Event::ButtonPressed(mouse::Button::Left);
     let release = mouse::Event::ButtonReleased(mouse::Button::Left);
     let hover = |position| mouse::Event::CursorMoved { position };
-    let full = [true; 3];
-    let only_child = [false, true, false];
-    type Step = (Point, mouse::Event, Option<bool>, [bool; 3]);
+    let hover_row = [style.control_hover; 3];
+    let selected_row = [style.control; 3];
+    let child_hover = [style.control_hover, style.control, style.control_hover];
+    let selected_child = [
+        style.control,
+        iced::theme::palette::mix(style.control, style.foreground, 0.01),
+        style.control,
+    ];
+    let off = [Color::BLACK; 3];
+    type Step = (Point, mouse::Event, Option<bool>, [Color; 3]);
     let mut check = |mut view: Element<'_, bool>, steps: &[Step]| {
         let mut tree = Tree::new(&view);
         let node = view.as_widget_mut().layout(
@@ -90,6 +97,8 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
             &layout::Limits::new(Size::ZERO, viewport.size()),
         );
         let layout = Layout::new(&node);
+        let mut previous = None;
+        let mut frames = Vec::new();
         for &(point, event, expected, lights) in steps {
             let event = Event::Mouse(event);
             let cursor = mouse::Cursor::Available(point);
@@ -122,6 +131,12 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
                     &viewport,
                 );
             }
+            if matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }))
+                && previous.is_some_and(|last| last != lights)
+            {
+                assert_eq!(shell.redraw_request(), NextFrame, "{event:?} {point:?}");
+            }
+            previous = Some(lights);
             assert_eq!(messages, expected.as_slice(), "{event:?} {point:?}");
             renderer.reset(viewport);
             view.as_widget().draw(
@@ -135,9 +150,20 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
             );
             let pixels = renderer.screenshot(Size::new(160, 64), 1.0, Color::BLACK);
             // 正文、子按钮右边缘和父行最右留白应分别遵循各自的命中状态。
-            let lit = [80, 155, 158].map(|x: usize| pixels[(16 * 160 + x) * 4] > 128);
-            assert_eq!(lit, lights, "{event:?} {point:?}");
+            let colors = [80, 155, 158].map(|x| pixels.as_chunks::<4>().0[16 * 160 + x]);
+            // GPU 将线性颜色写回 sRGB 时，通道取整可能相差一级。
+            let expected = lights.map(Color::into_rgba8);
+            assert!(
+                colors
+                    .as_flattened()
+                    .iter()
+                    .zip(expected.as_flattened())
+                    .all(|(a, b)| a.abs_diff(*b) <= 1),
+                "{event:?} {point:?}: {colors:?} != {expected:?}"
+            );
+            frames.push(pixels);
         }
+        frames
     };
     let section =
         |action| collapsible(style, "A", None, false, Some(action), || space().into()).into();
@@ -153,54 +179,109 @@ fn nested_actions_keep_the_full_row_highlight_and_take_priority() {
     };
     let icon = || button::compact(style, space());
     let direct = [
-        (body, press, Some(false), full),
-        (child, press, Some(true), only_child),
-        (edge, press, Some(false), full),
+        (body, press, Some(false), hover_row),
+        (child, press, Some(true), child_hover),
+        (edge, press, Some(false), hover_row),
     ];
     check(section(icon().on_press(true).into()), &direct);
     check(entry(icon().on_press_with(|| true).into()), &direct);
-    check(
-        entry(crate::toggle::view(style, false, Some(true))),
-        &direct,
-    );
-    check(entry(icon().into()), &[(child, press, None, [false; 3])]);
+    // 开关独占点击，指针在正文和开关之间移动时，设备名与整卡底色都不变。
+    for selected in [false, true] {
+        let device = button::switch_entry(
+            style,
+            selected,
+            "A",
+            Some(space().height(8).into()),
+            Some(crate::toggle::view(style, false, Some(true))),
+        )
+        .padding(4)
+        .on_press(false);
+        let bg = if selected {
+            style.control
+        } else {
+            style.control_hover
+        };
+        let over_switch = [bg, style.outline, bg];
+        let frames = check(
+            device.into(),
+            &[
+                (body, hover(body), None, [bg, style.outline_secondary, bg]),
+                (child, hover(child), None, over_switch),
+                (child, press, Some(true), over_switch),
+                (child, release, None, over_switch),
+            ],
+        );
+        let (body_rows, _) = frames[0].as_chunks::<{ 160 * 4 }>();
+        for frame in &frames[1..] {
+            let (rows, _) = frame.as_chunks::<{ 160 * 4 }>();
+            assert!(
+                body_rows
+                    .iter()
+                    .zip(rows)
+                    .all(|(a, b)| a[..120 * 4] == b[..120 * 4]),
+                "设备卡片随开关变色，selected={selected}"
+            );
+        }
+    }
+    check(entry(icon().into()), &[(child, press, None, hover_row)]);
 
     let menu = || {
         crate::popup::panel(style, button::compact(style, space()), true, |_| {
             space().width(40).height(20)
         })
     };
-    let navigation = |selected| {
+    let navigation = |selected, action| {
         button::navigation(
             style,
             selected,
             space().width(16).height(16),
             "A",
-            Some(menu()),
+            Some(action),
         )
     };
+    // 禁用的子按钮也不能点穿或清除父行选中态。
+    check(
+        navigation(true, icon().into()).into(),
+        &[
+            (body, hover(body), None, selected_row),
+            (child, hover(child), None, selected_row),
+            (child, press, None, selected_row),
+            (outside, hover(outside), None, selected_row),
+        ],
+    );
     let menu_steps = |selected| {
+        let full = if selected { selected_row } else { hover_row };
+        let trigger = if selected {
+            selected_child
+        } else {
+            child_hover
+        };
         [
             (body, hover(body), None, full),
-            (child, hover(child), None, only_child),
-            (child, press, None, only_child),
-            (child, release, None, only_child),
-            // 菜单未关闭时，移回正文仍只亮触发按钮。点菜单外关闭后恢复父行。
-            (outside, hover(outside), None, only_child),
-            (body, hover(body), None, only_child),
+            (child, hover(child), None, trigger),
+            (child, press, None, trigger),
+            (child, release, None, trigger),
+            // 菜单展开期间，移出父行或移回正文都保留底色与行尾高亮。
+            (outside, hover(outside), None, trigger),
+            (body, hover(body), None, trigger),
             (body, press, None, full),
-            (outside, hover(outside), None, [selected; 3]),
+            (
+                outside,
+                hover(outside),
+                None,
+                if selected { selected_row } else { off },
+            ),
         ]
     };
     check(section(menu()), &menu_steps(false));
     check(
-        navigation(false).on_release(false).into(),
+        navigation(false, menu()).on_release(false).into(),
         &menu_steps(false),
     );
-    check(navigation(true).into(), &menu_steps(true));
+    check(navigation(true, menu()).into(), &menu_steps(true));
 
     let mut nav = View::new(
-        navigation(false).on_release(false).into(),
+        navigation(false, menu()).on_release(false).into(),
         &renderer,
         viewport.size(),
         Point::ORIGIN,

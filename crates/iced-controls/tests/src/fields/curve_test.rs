@@ -36,7 +36,7 @@ fn software_renderer_draws_the_curve_in_its_widget_bounds() {
     use iced::advanced::renderer::Headless;
 
     let palette = Style {
-        curve: Color::WHITE,
+        accent: Color::WHITE,
         dimensions: crate::style::Dimensions {
             curve_line_width: 2.0,
             ..Default::default()

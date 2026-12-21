@@ -27,7 +27,7 @@ pub fn heading<'a>(
         })
         .size(size)
         .line_height(Pixels(size))
-        .color(palette.text_bright)
+        .color(palette.foreground)
 }
 
 pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
@@ -36,7 +36,7 @@ pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> T
         .font(palette.font)
         .size(palette.text_size)
         .line_height(Pixels(palette.text_line_height))
-        .color(palette.text_primary)
+        .color(palette.foreground)
 }
 
 pub fn caption<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
@@ -48,5 +48,5 @@ pub fn caption<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) ->
         })
         .size(palette.caption_size)
         .line_height(Pixels(palette.caption_line_height))
-        .color(palette.secondary)
+        .color(palette.foreground_secondary)
 }

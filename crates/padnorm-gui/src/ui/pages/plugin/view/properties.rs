@@ -12,7 +12,6 @@ use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::layout::list_panel;
 use iced_controls::layout::row;
-use iced_controls::style::Style;
 use iced_controls::text as control_text;
 use iced_controls::text::text::Wrapping;
 use padnorm_core::plugins::DiagnosticLevel;
@@ -104,10 +103,7 @@ impl Page {
         .into();
         let header = column![
             title::view(palette, item, refresh, on_message),
-            control_layout::divider(Style {
-                outline: palette.control_outline,
-                ..palette.into()
-            }),
+            control_layout::divider(palette, palette.outline_secondary),
         ]
         .spacing(SECTION_SPACING)
         .padding(Padding::new(PANEL_PADDING).bottom(0));
@@ -140,7 +136,7 @@ impl Page {
             for text in hints {
                 state = state.push(
                     row![
-                        operation_icon(status::CIRCLE_CHECK, ICON_SIZE, palette.success_outline),
+                        operation_icon(status::CIRCLE_CHECK, ICON_SIZE, palette.success_icon),
                         control_text::label(palette, text).color(palette.success_text)
                     ]
                     .spacing(8)
@@ -149,16 +145,17 @@ impl Page {
             }
             let status = match self.registry().plugin_phase(entry, &self.phases) {
                 Some(PluginPhase::Disabled) => {
-                    Some((message::plugin_disabled(), palette.secondary))
+                    Some((message::plugin_disabled(), palette.foreground_secondary))
                 }
-                Some(PluginPhase::WaitingForGamepad) => {
-                    Some((message::plugin_waiting_gamepad(), palette.secondary))
-                }
+                Some(PluginPhase::WaitingForGamepad) => Some((
+                    message::plugin_waiting_gamepad(),
+                    palette.foreground_secondary,
+                )),
                 Some(PluginPhase::Running) => {
                     Some((message::plugin_running(), palette.success_text))
                 }
                 Some(PluginPhase::Starting) => {
-                    Some((message::plugin_starting(), palette.secondary))
+                    Some((message::plugin_starting(), palette.foreground_secondary))
                 }
                 // 失败原因由下方同一份分级诊断渲染，避免与运行状态重复。
                 Some(PluginPhase::Failed) | None => None,
@@ -187,10 +184,10 @@ impl Page {
             let text = padnorm_i18n::render(&diagnostic.message);
             let message: Element<'_, Message> = match diagnostic.level {
                 DiagnosticLevel::Warning => control_text::caption(palette, text)
-                    .color(palette.warning_text)
+                    .color(palette.warning)
                     .into(),
                 DiagnosticLevel::Error => row![
-                    operation_icon(status::CIRCLE_X, ICON_SIZE, palette.danger),
+                    operation_icon(status::CIRCLE_X, ICON_SIZE, palette.danger_icon),
                     control_text::caption(palette, text)
                         .color(palette.danger_text)
                         .width(Fill),
@@ -329,7 +326,7 @@ fn detail_row<'a>(
     wrapping: Wrapping,
 ) -> Element<'a, Message> {
     row![
-        control_text::label(palette, name).color(palette.text_bright),
+        control_text::label(palette, name),
         control_text::label(palette, value)
             .width(Fill)
             .wrapping(wrapping)

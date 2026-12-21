@@ -76,7 +76,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
             &mut renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: palette.text_primary,
+                text_color: palette.foreground,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,
@@ -193,7 +193,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
                     &mut renderer,
                     &Theme::Dark,
                     &renderer::Style {
-                        text_color: palette.text_primary,
+                        text_color: palette.foreground,
                     },
                     Layout::new(&panel_node),
                     mouse::Cursor::Available(target),

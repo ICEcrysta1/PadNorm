@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use iced::Center;
+use iced::Color;
 use iced::Fill;
 use iced::widget::column;
 use iced::widget::container;
@@ -22,12 +23,26 @@ pub fn list_entry<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> button::Button<'a, Message> {
     let palette = palette.into();
-    let entry = button::raw(content)
+    entry(palette, selected, content, palette.foreground)
+}
+
+pub(super) fn entry<'a, Message: 'a>(
+    palette: Style,
+    selected: bool,
+    content: impl Into<Element<'a, Message>>,
+    idle_text: Color,
+) -> button::Button<'a, Message> {
+    button::raw(content)
         .width(Fill)
         .padding(palette.dimensions.button_padding)
-        .style(move |_, status| navigation::style(palette, false, status));
-    entry.selected.set(selected);
-    entry
+        .selected(selected)
+        .style(move |status| {
+            let mut style = navigation::style(palette, status);
+            if matches!(status, button::Status::Idle | button::Status::Disabled) {
+                style.text_color = idle_text;
+            }
+            style
+        })
 }
 
 pub fn icon_entry<'a, Message: 'a>(
@@ -45,8 +60,10 @@ pub fn icon_entry<'a, Message: 'a>(
     } else {
         dim.list_padding
     };
-    let info =
-        column![title(palette, name), hint.wrapping(Wrapping::None)].spacing(dim.content_spacing);
+    let title = label(palette, name)
+        .color_maybe(None::<Color>)
+        .wrapping(Wrapping::None);
+    let info = column![title, hint.wrapping(Wrapping::None)].spacing(dim.content_spacing);
     let content = row![
         icon.into(),
         container(info).width(Fill).center_y(40).clip(true),
@@ -66,8 +83,9 @@ pub fn switch_entry<'a, Message: 'a>(
 ) -> button::Button<'a, Message> {
     let palette = palette.into();
     let dim = palette.dimensions;
+    // 设备名使用卡片自身的主前景色，开关只负责自己的交互反馈。
     let heading = row![
-        container(title(palette, name).width(Fill))
+        container(label(palette, name).wrapping(Wrapping::None).width(Fill))
             .width(Fill)
             .center_y(Fill)
             .clip(true),
@@ -80,10 +98,4 @@ pub fn switch_entry<'a, Message: 'a>(
         selected,
         column![heading, info].spacing(dim.content_spacing),
     )
-}
-
-fn title<'a>(palette: Style, name: impl Into<Cow<'a, str>>) -> Text<'a> {
-    label(palette, name)
-        .color(palette.text_bright)
-        .wrapping(Wrapping::None)
 }

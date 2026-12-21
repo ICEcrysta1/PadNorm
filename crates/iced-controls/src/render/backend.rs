@@ -26,6 +26,7 @@ pub struct Renderer {
     inner: NativeRenderer,
     corners: Corners,
     single_line_viewport: Option<Rectangle>,
+    pub(crate) button_background: Option<Color>,
 }
 
 impl Renderer {
@@ -34,6 +35,7 @@ impl Renderer {
             inner,
             corners: Corners::default(),
             single_line_viewport: None,
+            button_background: None,
         }
     }
 

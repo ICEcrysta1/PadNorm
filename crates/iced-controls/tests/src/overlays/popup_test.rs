@@ -47,7 +47,7 @@ fn popup_uses_radius_and_configured_padding_and_gap() {
         };
         let control: Element<'_, ()> = panel(
             style,
-            button::view(style, space().width(60).height(24), button::Tone::Text),
+            button::view(style, space().width(60).height(24), button::Tone::Icon),
             true,
             |_| space().width(70).height(36),
         );

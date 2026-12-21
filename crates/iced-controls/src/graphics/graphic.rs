@@ -86,12 +86,17 @@ fn cached_svg(
     render: impl FnOnce() -> Cow<'static, [u8]>,
 ) -> svg::Handle {
     type SvgHandles =
-        HashMap<(*const u8, usize, &'static [&'static str]), (Option<[u8; 3]>, svg::Handle)>;
+        HashMap<(*const u8, usize, &'static [&'static str], bool), (Option<[u8; 3]>, svg::Handle)>;
     thread_local! {
         static HANDLES: RefCell<SvgHandles> = RefCell::default();
     }
-    // 原版和换色版各留一份；换主题只替换换色版，避免积累旧调色板。
-    let key = (data.as_ptr(), data.len(), replaced);
+    // 下拉框的白色蒙版与手柄图的主题色版本同时使用，避免两处互相淘汰缓存。
+    let key = (
+        data.as_ptr(),
+        data.len(),
+        replaced,
+        foreground == Some([255; 3]),
+    );
     HANDLES.with(|handles| {
         let mut handles = handles.borrow_mut();
         if let Some((previous, handle)) = handles.get(&key)
@@ -150,6 +155,7 @@ enum Tint {
     Original,
     Fixed(Color),
     Text,
+    WhiteForeground,
 }
 
 /// 分组收起时朝右，下拉框默认朝下，仅在菜单向上展开时翻转。
@@ -170,7 +176,7 @@ impl Arrow {
         let mut icon = operation_icon(
             svg,
             size,
-            matches!(self, Self::Dropdown).then_some(palette.secondary),
+            matches!(self, Self::Dropdown).then_some(palette.foreground_secondary),
         );
         icon.arrow_progress = Some((self, Rc::clone(progress)));
         Some(icon)
@@ -215,8 +221,15 @@ impl Graphic {
         self
     }
 
-    /// 跟随所在按钮的文字透明度，保留图标自身的配色。
-    pub(crate) fn inherit_opacity(mut self) -> Self {
+    /// 下拉项的 SVG 仅替换白色前景，保留手柄彩色标记和插件 PNG 的原色。
+    pub(crate) fn inherit_foreground(mut self) -> Self {
+        if matches!(self.source, Icon::Svg(_)) {
+            self.tint = Tint::WhiteForeground;
+        }
+        self.inherit_opacity()
+    }
+
+    fn inherit_opacity(mut self) -> Self {
         self.opacity = None;
         self
     }
@@ -230,7 +243,7 @@ impl Graphic {
         let tint = match self.tint {
             Tint::Original => None,
             Tint::Fixed(color) => Some(color),
-            Tint::Text => Some(text),
+            Tint::Text | Tint::WhiteForeground => Some(text),
         };
         let color = tint.map(|color| {
             let [r, g, b, _] = color.into_rgba8();
@@ -277,6 +290,19 @@ impl Graphic {
                         .pre_translate(-bounds.x(), -bounds.y()),
                         &mut pixmap.as_mut(),
                     );
+                    let color = if let (Tint::WhiteForeground, Some([r, g, b])) =
+                        (&self.tint, color)
+                    {
+                        for pixel in pixmap.pixels_mut() {
+                            let a = pixel.alpha();
+                            if a != 0 && [pixel.red(), pixel.green(), pixel.blue()] == [a; 3] {
+                                *pixel = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+                            }
+                        }
+                        None
+                    } else {
+                        color
+                    };
                     Some((raster_handle(pixmap, color), fitted))
                 };
                 if tree.filters().is_empty() || matches!(handle.data(), svg::Data::Path(_)) {

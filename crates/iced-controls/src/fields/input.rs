@@ -73,7 +73,7 @@ pub fn search<'a, Message: Clone + 'a>(
     } else {
         spacing
     };
-    let color = Rc::new(Cell::new(palette.secondary));
+    let color = Rc::new(Cell::new(palette.foreground_secondary));
     let tint = Rc::clone(&color);
     let input = view(palette, placeholder, value, |input| {
         input
@@ -180,22 +180,24 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SingleLine<'_, Message
 
 pub fn style(palette: impl Into<ControlStyle>, _: &iced::Theme, status: Status) -> Style {
     let palette = palette.into();
-    let color = if matches!(status, Status::Focused { .. }) {
-        palette.text_bright
-    } else {
-        palette.secondary
+    let (color, outline) = match status {
+        Status::Focused { .. } => (palette.foreground, palette.outline),
+        Status::Hovered => (palette.foreground, palette.outline_secondary),
+        Status::Active | Status::Disabled => {
+            (palette.foreground_secondary, palette.outline_secondary)
+        }
     };
     Style {
         background: palette.background.into(),
         border: Border {
-            color: palette.control_outline,
+            color: outline,
             width: palette.dimensions.outline_width,
             radius: palette.radius,
         },
         icon: color,
         placeholder: color,
         value: color,
-        selection: palette.accent_background,
+        selection: palette.accent.scale_alpha(0.35),
     }
 }
 

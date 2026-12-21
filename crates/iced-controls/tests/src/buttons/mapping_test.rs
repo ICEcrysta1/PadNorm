@@ -24,7 +24,7 @@ fn mapping_icon_uses_instance_size_and_disabled_opacity() {
     let icon = Icon::Png(image::Handle::from_rgba(1, 1, vec![255, 0, 0, 255]));
     let mut palette = ControlStyle {
         control: Color::BLACK,
-        control_outline: Color::BLACK,
+        outline_secondary: Color::BLACK,
         panel: Color::BLACK,
         ..ControlStyle::default()
     };

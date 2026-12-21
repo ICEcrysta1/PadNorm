@@ -40,7 +40,7 @@ pub(super) fn number_input<'a, Message: 'a>(
     let child = if on_change.is_some() {
         number_editor(palette, &display.text)
     } else {
-        container(label(palette, display.text.clone()).color(palette.secondary))
+        container(label(palette, display.text.clone()).color(palette.foreground_secondary))
             .padding(palette.dimensions.number_input_padding)
             .center_x(Length::Fill)
             .into()

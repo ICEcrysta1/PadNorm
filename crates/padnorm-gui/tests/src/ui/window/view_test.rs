@@ -460,7 +460,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
             renderer,
             &Theme::Dark,
             &renderer::Style {
-                text_color: theme::Palette::default().secondary,
+                text_color: theme::Palette::default().foreground_secondary,
             },
             Layout::new(&node),
             mouse::Cursor::Unavailable,

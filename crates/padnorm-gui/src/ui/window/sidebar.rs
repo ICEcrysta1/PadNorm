@@ -332,13 +332,13 @@ impl Sidebar {
         let groups =
             column![devices.map(on_message), workspace, profiles].spacing(theme::SECTION_SPACING);
 
-        let brand_color = palette.text_bright;
+        let brand_color = palette.foreground;
         let source = tooltip(
             palette,
             button::view(
                 palette,
                 graphics::operation_icon(navigation::GITHUB, 20, brand_color),
-                button::Tone::Text,
+                button::Tone::Icon,
             )
             .padding(0)
             .on_press(open_repository),
@@ -433,7 +433,7 @@ impl Sidebar {
             }
             if let Some(duration) = metrics.mapping_time {
                 let color = if duration > Duration::from_micros(100) {
-                    palette.warning_text
+                    palette.warning
                 } else {
                     palette.success_text
                 };
@@ -526,7 +526,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
             return graphics::operation_icon(
                 status::BATTERY_UNKNOWN,
                 BATTERY_ICON_SIZE,
-                palette.secondary,
+                palette.foreground_secondary,
             )
             .into();
         }
@@ -538,11 +538,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
     }
     let text_color = battery_color(
         percent,
-        [
-            palette.danger_text,
-            palette.warning_text,
-            palette.success_text,
-        ],
+        [palette.danger_text, palette.warning, palette.success_text],
     );
     let label = rich_text::<(), _, _, _>([
         span(percent.to_string()).color(text_color),
@@ -551,7 +547,7 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
     .font(palette.font())
     .size(theme::CAPTION_SIZE)
     .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
-    .color(palette.secondary);
+    .color(palette.foreground_secondary);
     row![battery_icon(palette, percent, fill), label]
         .spacing(4)
         .align_y(alignment::Vertical::Center)
@@ -619,7 +615,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
         return graphics::operation_icon(
             status::BATTERY.as_bytes(),
             BATTERY_ICON_SIZE,
-            palette.secondary,
+            palette.foreground_secondary,
         );
     }
     let source = charged_battery_svg(palette, percent, color);
@@ -632,7 +628,7 @@ fn battery_icon(palette: Palette, percent: u8, color: Color) -> graphics::Graphi
 fn charged_battery_svg(palette: Palette, percent: u8, color: Color) -> String {
     let [red, green, blue, _] = color.into_rgba8();
     let color = format!("#{red:02x}{green:02x}{blue:02x}");
-    let [red, green, blue, _] = palette.secondary.into_rgba8();
+    let [red, green, blue, _] = palette.foreground_secondary.into_rgba8();
     let edge = if percent == 100 {
         1.0
     } else {

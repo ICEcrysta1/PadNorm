@@ -38,15 +38,16 @@ fn track_dimensions_can_be_overridden_for_one_instance() {
 fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
     let mut renderer = headless_renderer();
     let mut style = Style {
-        control_outline: [0.0, 0.0, 1.0].into(),
+        outline: Color::WHITE,
+        outline_secondary: [0.0, 0.0, 1.0].into(),
         dimensions: Dimensions {
             toggle_track_size: Size::new(30.0, 18.0),
             toggle_padding: 3.into(),
             ..Dimensions::default()
         },
-        accent_emphasis: [1.0, 0.0, 0.0].into(),
-        secondary: [0.0, 1.0, 0.0].into(),
-        active_thumb: [0.0, 1.0, 1.0].into(),
+        accent: [1.0, 0.0, 0.0].into(),
+        foreground_secondary: [0.0, 1.0, 0.0].into(),
+        foreground: [0.0, 1.0, 1.0].into(),
         ..Style::default()
     };
     style.toggle_transition.easing = Easing::Linear;
@@ -88,17 +89,18 @@ fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
             Headless::screenshot(&mut renderer, Size::new(30, 18), 1.0, Color::BLACK)
         };
         let pixels = snapshot(mouse::Cursor::Unavailable);
-        assert!(
-            pixels == snapshot(mouse::Cursor::Available(viewport.center())),
-            "悬浮不应改变轨道和滑块的颜色"
-        );
+        let hovered = snapshot(mouse::Cursor::Available(viewport.center()));
+        let hover_row = &hovered.as_chunks::<4>().0[9 * 30..10 * 30];
         // 绿色定位滑块，轨道红色和滑块蓝色应同步变化。
         let row = &pixels.as_chunks::<4>().0[9 * 30..10 * 30];
+        assert_eq!(&hover_row[1..29], &row[1..29], "悬浮仅改变关闭开关的描边");
         if !value && step == 0 {
+            assert_eq!(hover_row[29], [255; 4]);
             // 关闭时最外侧一像素是内描边，紧邻的轨道内部透出底色。
             assert_eq!(row[29], [0, 0, 255, 255]);
             assert_eq!(row[28], [0, 0, 0, 255]);
         } else if value && step == 6 {
+            assert_eq!(pixels, hovered);
             assert_eq!(row[29], [255, 0, 0, 255]);
         }
         let left = row.iter().position(|p| p[1] > 200).unwrap();
@@ -113,7 +115,7 @@ fn toggle_reverses_from_the_current_frame_after_view_rebuild() {
     assert!(middle.1.abs_diff(128) <= 1);
     assert_eq!(
         middle.2,
-        mix(style.secondary, style.active_thumb, 0.5).into_rgba8()[2]
+        mix(style.foreground_secondary, style.foreground, 0.5).into_rgba8()[2]
     );
     assert_eq!(frame(false, 1), middle);
     assert_eq!(frame(false, 3), off);

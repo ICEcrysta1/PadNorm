@@ -43,7 +43,7 @@ pub(super) fn view<'a>(
         if matches(query, &[name]) {
             items.push(property_row(
                 palette,
-                label(palette, name).color(palette.text_bright),
+                label(palette, name),
                 None,
                 remove_button(palette, page, Message::RemoveMapping(id.clone())),
             ));

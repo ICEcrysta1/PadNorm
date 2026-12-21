@@ -131,7 +131,7 @@ impl Workspace {
             message::device_connect_hint()
         };
         View::new(move |palette| {
-            container(label(palette, hint).color(palette.secondary))
+            container(label(palette, hint).color(palette.foreground_secondary))
                 .center(Fill)
                 .into()
         })

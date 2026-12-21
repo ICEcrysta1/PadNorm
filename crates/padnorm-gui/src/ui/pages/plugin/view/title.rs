@@ -44,10 +44,8 @@ pub(super) fn view<'a, M: Clone + 'a>(
     let info = column![
         name,
         row![
-            label(palette, message::ui_author()).color(palette.secondary),
-            label(palette, author)
-                .color(palette.text_bright)
-                .wrapping(Wrapping::WordOrGlyph),
+            label(palette, message::ui_author()).color(palette.foreground_secondary),
+            label(palette, author).wrapping(Wrapping::WordOrGlyph),
         ]
         .spacing(6),
         (!item.description.is_empty())
@@ -56,7 +54,7 @@ pub(super) fn view<'a, M: Clone + 'a>(
     ]
     .spacing(8)
     .width(Fill);
-    row![plugin_icon(palette, item.logo, 108), info]
+    row![plugin_icon(Some(palette.foreground), item.logo, 108), info]
         .spacing(SECTION_SPACING)
         .into()
 }

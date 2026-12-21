@@ -11,6 +11,7 @@ use iced_controls::layout::container;
 use iced_controls::layout::divider;
 use iced_controls::popup;
 use iced_controls::render::image;
+use iced_controls::style::Color;
 use iced_controls::text::caption;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::PluginSource;
@@ -30,14 +31,14 @@ use crate::ui::app::theme::Palette;
 use crate::ui::workspace::search_field;
 
 pub(super) fn plugin_icon(
-    palette: Palette,
+    foreground: Option<Color>,
     logo: Option<&image::Handle>,
     size: u32,
 ) -> graphics::Graphic {
     if let Some(icon) = logo {
         graphics::Graphic::square(graphics::Icon::Png(icon.clone()), size)
     } else {
-        operation_icon(navigation::PLUGIN.as_bytes(), size, palette.text_bright)
+        operation_icon(navigation::PLUGIN.as_bytes(), size, foreground)
     }
 }
 
@@ -83,7 +84,7 @@ impl Page {
                 Message::Filter(filter),
             ));
         }
-        menu = menu.push(divider(palette));
+        menu = menu.push(divider(palette, palette.outline_secondary));
         for (order, title) in [
             (SortOrder::Name, message::plugin_sort_name()),
             (SortOrder::Time, message::plugin_sort_time()),
@@ -133,7 +134,7 @@ impl Page {
         button::icon_entry(
             palette,
             self.is_selected(item),
-            plugin_icon(palette, item.logo, 40),
+            plugin_icon(None, item.logo, 40),
             item.name.clone(),
             hint,
             download.map(Into::into),

@@ -12,6 +12,7 @@ use iced::widget::row;
 use iced::widget::text::Wrapping;
 
 use super::button;
+use super::list_entry;
 use crate::Element;
 use crate::style::Style;
 use crate::text::label;
@@ -41,24 +42,32 @@ pub(super) fn row_button<'a, M: 'a>(
     action: Option<Element<'a, M>>,
     padding: Padding,
 ) -> button::Button<'a, M> {
-    let Some(action) = action else {
-        return button::list_entry(palette, selected, content).padding(padding);
+    let (content, padding) = if let Some(action) = action {
+        let gap = palette.dimensions.compact_spacing;
+        let row = row![container(content).width(Fill).clip(true), action]
+            .spacing(gap)
+            .align_y(Center);
+        (row.into(), Padding::new(gap).left(padding.left))
+    } else {
+        (content.into(), padding)
     };
-    let gap = palette.dimensions.compact_spacing;
-    let row = row![container(content).width(Fill).clip(true), action]
-        .spacing(gap)
-        .align_y(Center);
-    button::list_entry(palette, selected, row).padding(Padding::new(gap).left(padding.left))
+    list_entry::entry(palette, selected, content, palette.foreground_secondary).padding(padding)
 }
 
-pub(super) fn style(palette: Style, selected: bool, status: button::Status) -> button::Style {
-    let active = selected || button::highlighted(status);
+pub(crate) fn style(palette: Style, status: button::Status) -> button::Style {
+    use button::Status;
     button::Style {
-        background: active.then_some(palette.control.into()),
-        text_color: if active {
-            palette.text_bright
+        background: match status {
+            Status::Selected | Status::Child { selected: true } => Some(palette.control.into()),
+            Status::Hovered | Status::Pressed | Status::Child { selected: false } => {
+                Some(palette.control_hover.into())
+            }
+            Status::Idle | Status::Disabled => None,
+        },
+        text_color: if status.highlighted() {
+            palette.foreground
         } else {
-            palette.secondary
+            palette.foreground_secondary
         },
         border: Border::default().rounded(palette.radius),
         ..button::Style::default()

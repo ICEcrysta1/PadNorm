@@ -127,13 +127,16 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
     let defaults = Palette::default();
     let mut palette = defaults;
     let input_style = |palette| input::style(palette, &IcedTheme::Dark, input::Status::Active);
-    assert_eq!(input_style(palette).placeholder, defaults.secondary);
-    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+    assert_eq!(
+        input_style(palette).placeholder,
+        defaults.foreground_secondary
+    );
+    assert_eq!(Style::from(palette).foreground, defaults.foreground);
 
     palette.apply(
         plugin_palette(ThemeAppearance {
-            active_thumb: Some(0x123456),
-            secondary: Some(0xabcd12),
+            foreground: Some(0x123456),
+            foreground_secondary: Some(0xabcd12),
             ..ThemeAppearance::default()
         })
         .unwrap(),
@@ -143,16 +146,19 @@ fn theme_colors_reach_toggle_thumb_and_input_placeholder() {
         themed_input.placeholder.into_rgba8(),
         [0xab, 0xcd, 0x12, 255]
     );
-    assert_eq!(themed_input.icon, palette.secondary);
-    assert_eq!(themed_input.value, palette.secondary);
+    assert_eq!(themed_input.icon, palette.foreground_secondary);
+    assert_eq!(themed_input.value, palette.foreground_secondary);
     assert_eq!(
-        Style::from(palette).active_thumb.into_rgba8(),
+        Style::from(palette).foreground.into_rgba8(),
         [0x12, 0x34, 0x56, 255],
     );
 
     palette.apply(defaults);
-    assert_eq!(input_style(palette).placeholder, defaults.secondary);
-    assert_eq!(Style::from(palette).active_thumb, Color::WHITE);
+    assert_eq!(
+        input_style(palette).placeholder,
+        defaults.foreground_secondary
+    );
+    assert_eq!(Style::from(palette).foreground, defaults.foreground);
 }
 
 #[test]
@@ -318,8 +324,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     let original_icon = dpad_icon(palette);
     let selected_theme = from_plugin(ThemeAppearance {
-        text_bright: Some(0xabcdef),
-        control_outline: Some(0x010203),
+        foreground: Some(0xabcdef),
+        outline_secondary: Some(0x010203),
         mapping_line: Some(0x789abc),
         mapping_icon_foreground: Some(0x234567),
         controller_foreground: Some(0x345678),
@@ -327,8 +333,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
         controller_inner_glow: Some(0x789abc),
         controller_flow: Some(0x9876ba),
         controller_fill: Some(0x456789),
-        blue: Some(0x123456),
-        success_foreground: Some(0x0a0c10),
+        accent: Some(0x123456),
+        control_hover: Some(0x0a0c10),
         ..Default::default()
     })
     .unwrap();
@@ -337,9 +343,9 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     let previous_revision = palette.revision();
     palette.apply(selected_palette);
     assert!(palette.revision() > previous_revision);
-    assert_eq!(palette.text_bright.into_rgba8(), [0xab, 0xcd, 0xef, 255]);
+    assert_eq!(palette.foreground.into_rgba8(), [0xab, 0xcd, 0xef, 255]);
     assert_eq!(
-        palette.control_outline.into_rgba8(),
+        palette.outline_secondary.into_rgba8(),
         [0x01, 0x02, 0x03, 255]
     );
     assert_eq!(palette.mapping_line.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
@@ -348,12 +354,9 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(style.selection_glow.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
     assert_eq!(style.flow.into_rgba8(), [0x98, 0x76, 0xba, 255]);
     assert_eq!(style.selection_fill.into_rgba8(), [0x45, 0x67, 0x89, 19]);
-    assert_eq!(style.selection_outline, palette.blue);
-    assert_eq!(palette.blue.into_rgba8(), [0x12, 0x34, 0x56, 255]);
-    assert_eq!(
-        palette.success_foreground.into_rgba8(),
-        [0x0a, 0x0c, 0x10, 255]
-    );
+    assert_eq!(style.selection_outline, palette.accent);
+    assert_eq!(palette.accent.into_rgba8(), [0x12, 0x34, 0x56, 255]);
+    assert_eq!(palette.control_hover.into_rgba8(), [0x0a, 0x0c, 0x10, 255]);
     let changed = geometry
         .prepare(controller_style(palette), 100.0, None)
         .unwrap()
@@ -369,7 +372,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     let rgba = pixels.as_chunks::<4>().0;
     assert!(rgba.contains(&palette.controller_foreground.into_rgba8()));
-    assert!(rgba.contains(&palette.blue.into_rgba8()));
+    assert!(rgba.contains(&palette.accent.into_rgba8()));
     assert_ne!(selected, changed_highlight.id());
     let inner_geometry = SvgGeometry::from_line_art(
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path id="button" d="M10 10H90V90H10Z" fill="none" stroke="black"/></svg>"#,
@@ -448,8 +451,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     page.theme.update(selected_theme);
     drop(page.load_theme());
     let restored = page.theme.palette();
-    assert_eq!(restored.text_bright, defaults.text_bright);
-    assert_eq!(restored.success_foreground, Color::WHITE);
+    assert_eq!(restored.foreground, defaults.foreground);
+    assert_eq!(restored.control_hover, defaults.control_hover);
     assert_eq!(
         restored.controller_foreground,
         defaults.controller_foreground
@@ -462,7 +465,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     assert_eq!(restored.controller_flow, defaults.controller_flow);
     assert_eq!(restored.controller_fill, defaults.controller_inner_glow);
     assert_eq!(restored.mapping_line, defaults.mapping_line);
-    assert_eq!(defaults.mapping_line, defaults.control_outline);
+    assert_eq!(defaults.mapping_line, defaults.outline_secondary);
     assert_eq!(restored.mapping_icon_foreground, Color::WHITE);
     let restored_icon = dpad_icon(restored);
     assert_ne!(restored_icon.id(), changed_icon.id());
@@ -471,7 +474,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     assert!(std::str::from_utf8(bytes).unwrap().contains("#ffffff"));
     let border_only = plugin_palette(ThemeAppearance {
-        control_outline: Some(0x010203),
+        outline_secondary: Some(0x010203),
         ..Default::default()
     })
     .unwrap();
@@ -482,8 +485,8 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     })
     .unwrap();
     assert_eq!(line_only.mapping_line.into_rgba8(), [0x78, 0x9a, 0xbc, 255]);
-    assert_eq!(line_only.control_outline, defaults.control_outline);
-    assert_eq!(line_only.blue, defaults.blue);
+    assert_eq!(line_only.outline_secondary, defaults.outline_secondary);
+    assert_eq!(line_only.accent, defaults.accent);
     assert!(
         plugin_palette(ThemeAppearance {
             mapping_line: Some(0x1000000),

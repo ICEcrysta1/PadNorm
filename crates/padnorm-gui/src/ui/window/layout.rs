@@ -136,8 +136,8 @@ impl Split {
         .min_size(minimum)
         .style(move |theme| {
             let mut style = pane_grid::default(theme);
-            style.hovered_split.color = palette.drag_handle;
-            style.picked_split.color = palette.drag_handle;
+            style.hovered_split.color = palette.outline;
+            style.picked_split.color = palette.outline;
             style
         });
         if resize_minimum.is_some() {

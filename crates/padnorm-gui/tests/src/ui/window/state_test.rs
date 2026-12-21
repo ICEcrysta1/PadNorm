@@ -100,7 +100,7 @@ fn only_switching_themes_starts_a_reveal() {
     };
     let previous = window.visible_palette();
     let mut theme = padnorm_theme::Theme::default();
-    theme.blue = theme.warning;
+    theme.accent = theme.warning;
     drop(window.pages.load_theme());
     drop(window.update(
         setting(Setting::loaded_theme(1, selection.clone(), theme)),
@@ -122,13 +122,13 @@ fn only_switching_themes_starts_a_reveal() {
     }
     theme.radii.control = 12.0;
     theme.motion.toggle_duration_ms = 35;
-    theme.secondary = theme.danger;
+    theme.foreground_secondary = theme.danger;
     assert!(window.update(result(2, theme), ready).units() > 0);
     drop(window.update(Message::ThemeFrame(generation, None), ready));
     let current = window.visible_palette();
     assert_eq!(current.radii, theme.radii);
     assert_eq!(current.motion, theme.motion);
-    assert_eq!(current.secondary, previous.danger);
+    assert_eq!(current.foreground_secondary, previous.danger);
     assert_eq!(window.update(result(3, theme), ready).units(), 0);
     assert_eq!(window.visible_palette().revision(), current.revision());
 

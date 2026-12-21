@@ -72,7 +72,7 @@ pub(in crate::ui) fn search_header<'a, M: Clone + 'a>(
     let status = detail.map(|text| {
         container(
             control_text::label(palette, text)
-                .color(palette.secondary)
+                .color(palette.foreground_secondary)
                 .wrapping(control_text::text::Wrapping::None),
         )
         .width(Fill)
@@ -90,13 +90,10 @@ fn toolbar<'a, M: 'a>(
     search: Option<Element<'a, M>>,
     actions: Element<'a, M>,
 ) -> Element<'a, M> {
-    let title = container(
-        control_text::label(palette, title)
-            .color(palette.text_bright)
-            .wrapping(control_text::text::Wrapping::None),
-    )
-    .padding(Padding::new(ITEM_SPACING).left(8))
-    .clip(true);
+    let title =
+        container(control_text::label(palette, title).wrapping(control_text::text::Wrapping::None))
+            .padding(Padding::new(ITEM_SPACING).left(8))
+            .clip(true);
     let line = Style::from(palette).dimensions.divider_thickness;
     let content = if let Some(search) = search {
         row![title, search, actions].spacing(8)
@@ -107,7 +104,7 @@ fn toolbar<'a, M: 'a>(
         content
             .align_y(Center)
             .padding(Padding::new(8.0).bottom(8.0 - line)),
-        divider(palette),
+        divider(palette, palette.outline),
     ]
     .into()
 }

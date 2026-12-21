@@ -7,11 +7,7 @@ fn battery_color_interpolates_hue_for_fill_and_text() {
     let palette = Palette::default();
     for colors in [
         [palette.danger, palette.warning, palette.success],
-        [
-            palette.danger_text,
-            palette.warning_text,
-            palette.success_text,
-        ],
+        [palette.danger_text, palette.warning, palette.success_text],
     ] {
         assert_eq!(battery_color(0, colors), colors[0]);
         assert_eq!(battery_color(50, colors), colors[1]);
@@ -33,9 +29,9 @@ fn battery_fill_reaches_the_svg_outline() {
     let scale = size as f32 / 24.0;
     let pixel = |coordinate: f32| (coordinate * scale) as u32;
     let mut palette = Palette::default();
-    palette.danger = palette.axis;
-    palette.warning = palette.curve;
-    palette.success = palette.blue;
+    palette.danger = palette.axis_inactive;
+    palette.warning = palette.foreground;
+    palette.success = palette.accent;
     let fill_colors = [palette.danger, palette.warning, palette.success];
     assert_eq!(battery_color(0, fill_colors), palette.danger);
     for (percent, expected, right_alpha) in [(50, palette.warning, 0), (100, palette.success, 255)]
