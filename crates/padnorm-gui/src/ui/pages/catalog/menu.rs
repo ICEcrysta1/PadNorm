@@ -18,6 +18,8 @@ use crate::assets::navigation;
 use crate::ui::app::theme::ITEM_SPACING;
 use crate::ui::app::theme::Palette;
 
+pub(super) const EDITOR_ID: &str = "profile-name-editor";
+
 pub(super) fn add(palette: Palette, enabled: bool) -> Element<'static, Message> {
     let items = move |opacity| {
         let palette = palette.scale_alpha(opacity);
@@ -105,7 +107,7 @@ pub(super) fn editor<'a>(palette: Palette, name: &'a str, enabled: bool) -> Elem
     let can_submit = enabled && !name.trim().is_empty();
     let input = input::view(palette, message::profile_name(), name, |input| {
         input
-            .id("profile-name-editor")
+            .id(EDITOR_ID)
             .on_input(Message::ProfileName)
             .on_submit_maybe(can_submit.then_some(Message::SubmitProfileName))
     });

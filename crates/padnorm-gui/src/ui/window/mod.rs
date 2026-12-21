@@ -5,4 +5,5 @@ mod sidebar;
 mod state;
 mod view;
 
+pub(super) use sidebar::SIDEBAR_SCROLL;
 pub(super) use state::run;

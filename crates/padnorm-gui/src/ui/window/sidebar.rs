@@ -45,6 +45,7 @@ use crate::ui::app::theme;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages::Page;
 
+pub(in crate::ui) const SIDEBAR_SCROLL: &str = "sidebar-scroll";
 const BATTERY_ICON_SIZE: u32 = theme::ICON_SIZE;
 
 #[derive(Clone)]
@@ -359,7 +360,8 @@ impl Sidebar {
                 .horizontal(dimensions.list_padding)
                 .bottom(dimensions.list_spacing),
             palette.background,
-        );
+        )
+        .id(SIDEBAR_SCROLL);
         let footer = container(navigation(Page::Setting, message::settings_title()))
             .padding(Padding::new(dimensions.list_padding).bottom(8));
         column![brand, content, footer]
