@@ -558,11 +558,9 @@ impl shader::Pipeline for FlowPipeline {
             bind_group_layouts: &[&layout],
             push_constant_ranges: &[],
         });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("轮廓弧长流光"),
-            source: wgpu::ShaderSource::Wgsl((format!(
-                "const FLOW_BEAM_HALF_WIDTH: f32 = {FLOW_BEAM_HALF_WIDTH};\nconst FLOW_ALPHA_GAIN: f32 = {FLOW_ALPHA_GAIN};\nconst FLOW_COHERENCE_EPSILON: f32 = {FLOW_COHERENCE_EPSILON};\nconst IMAGE_PADDING: f32 = {IMAGE_PADDING_PIXELS};\nconst INSET: i32 = {GLOW_INSET};\n"
-            ) + r#"
+        let fragment = format!(
+            "const FLOW_BEAM_HALF_WIDTH: f32 = {FLOW_BEAM_HALF_WIDTH};\nconst FLOW_ALPHA_GAIN: f32 = {FLOW_ALPHA_GAIN};\nconst FLOW_COHERENCE_EPSILON: f32 = {FLOW_COHERENCE_EPSILON};\nconst IMAGE_PADDING: f32 = {IMAGE_PADDING_PIXELS};\nconst INSET: i32 = {GLOW_INSET};\n"
+        ) + r#"
 struct Parameters { color: vec4<f32>, glow_color: vec4<f32>, animation: vec4<f32>, highlight: vec4<f32> }
 @group(0) @binding(0) var field: texture_2d<f32>;
 @group(0) @binding(1) var falloff: texture_2d<f32>;
@@ -597,11 +595,6 @@ fn artwork_color(uv: vec2<f32>) -> vec4<f32> {
     let p11 = artwork_pixel(base + vec2<i32>(1, 1), offset, extent, size);
     let fraction = fract(position);
     return mix(mix(p00, p10, fraction.x), mix(p01, p11, fraction.x), fraction.y);
-}
-struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> }
-@vertex fn vs(@builtin(vertex_index) index: u32) -> Vertex {
-    let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
-    return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
 }
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
     let screen_size = vec2<f32>(textureDimensions(field));
@@ -643,10 +636,14 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let background = vec4<f32>(parameters.glow_color.rgb * glow_alpha + parameters.color.rgb * alpha * (1.0 - glow_alpha), glow_alpha + alpha * (1.0 - glow_alpha));
     return foreground + background * exposure;
 }
-"#).into()),
-        });
-        let pipeline =
-            texture_pipeline(device, format, "SVG 流光", Some(&pipeline_layout), &shader);
+"#;
+        let pipeline = texture_pipeline(
+            device,
+            format,
+            "SVG 流光",
+            Some(&pipeline_layout),
+            &fragment,
+        );
         Self {
             pipeline,
             layout,

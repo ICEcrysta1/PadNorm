@@ -197,28 +197,18 @@ struct Pipeline(wgpu::RenderPipeline);
 
 impl shader::Pipeline for Pipeline {
     fn new(device: &wgpu::Device, _: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("配色扩散"),
-            source: wgpu::ShaderSource::Wgsl(
-                r#"
+        let fragment = r#"
 @group(0) @binding(0) var previous: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> circle: vec4<f32>;
 
-@vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+@fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
+    let p = vertex.position;
     let d = distance(p.xy, circle.xy) - circle.z;
     let opacity = smoothstep(-0.5, 0.5, d);
     return textureLoad(previous, vec2<i32>(p.xy), 0) * opacity;
 }
-"#
-                .into(),
-            ),
-        });
-        Self(texture_pipeline(device, format, "配色扩散", None, &shader))
+"#;
+        Self(texture_pipeline(device, format, "配色扩散", None, fragment))
     }
 }
 

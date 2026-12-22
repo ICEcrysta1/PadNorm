@@ -56,7 +56,29 @@ fn software_rounded_panel() {
 #[test]
 #[ignore = "需要 GPU 的圆角描边与缓存回归"]
 fn gpu_rounded_panel() {
-    check_panel(&mut crate::tests::headless_renderer());
+    let mut renderer = crate::tests::headless_renderer();
+    check_panel(&mut renderer);
+
+    // 同一批次沿滚动方向移动，检查屏幕外裁剪、整数平移复用和超长代码块。
+    let viewport = Rectangle::with_size(Size::new(64.0, 32.0));
+    for (y, height) in [(-8.0, 16.0), (4.0, 16.0), (12.0, 16.0), (-32.0, 65536.0)] {
+        renderer.reset(viewport);
+        renderer.with_translation(Vector::new(0.0, y), |renderer| {
+            renderer.fill_quad(
+                Quad {
+                    bounds: Rectangle::with_size(Size::new(64.0, height)),
+                    border: Border::default().rounded(4),
+                    ..Quad::default()
+                },
+                Color::WHITE,
+            );
+        });
+        let pixels = renderer.screenshot(Size::new(80, 40), 1.25, Color::BLACK);
+        for row in 0..40 {
+            let inside = (y..y + height).contains(&((row as f32 + 0.5) / 1.25));
+            assert_eq!(pixels[(row * 80 + 40) * 4], if inside { 255 } else { 0 });
+        }
+    }
 }
 
 fn check_panel(renderer: &mut Renderer) {

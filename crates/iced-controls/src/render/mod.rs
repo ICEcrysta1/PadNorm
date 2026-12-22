@@ -3,6 +3,7 @@
 mod backend;
 mod corners;
 pub(crate) mod glyphs;
+mod mesh_cache;
 mod pipeline;
 
 pub use backend::Renderer;

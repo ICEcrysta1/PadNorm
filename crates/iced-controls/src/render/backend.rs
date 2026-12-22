@@ -56,6 +56,7 @@ async fn supported(backends: wgpu::Backends, avoid: impl FnOnce(&str, bool) -> b
 
 pub struct Renderer {
     pub(super) inner: NativeRenderer,
+    viewport: Size,
     corners: Corners,
     pub(super) text_viewport: Option<Rectangle>,
     pub(crate) button_background: Option<Color>,
@@ -65,6 +66,7 @@ impl Renderer {
     fn wrap(inner: NativeRenderer) -> Self {
         Self {
             inner,
+            viewport: Size::ZERO,
             corners: Corners::default(),
             text_viewport: None,
             button_background: None,
@@ -81,7 +83,7 @@ impl Renderer {
 
     // 切换裁剪、变换或图元之前，先在当前坐标系提交积累的矩形。
     fn flush(&mut self) -> &mut NativeRenderer {
-        self.corners.flush(&mut self.inner);
+        self.corners.flush(&mut self.inner, self.viewport);
         &mut self.inner
     }
 }
@@ -92,6 +94,7 @@ impl renderer::Renderer for Renderer {
     }
 
     fn reset(&mut self, new_bounds: Rectangle) {
+        self.viewport = new_bounds.size();
         self.corners.reset();
         self.inner.reset(new_bounds);
     }
@@ -156,7 +159,8 @@ impl mesh::Renderer for Renderer {
     }
 
     fn draw_mesh_cache(&mut self, cache: mesh::Cache) {
-        self.flush().draw_mesh_cache(cache);
+        self.flush();
+        super::mesh_cache::draw(&mut self.inner, cache, self.viewport);
     }
 }
 
