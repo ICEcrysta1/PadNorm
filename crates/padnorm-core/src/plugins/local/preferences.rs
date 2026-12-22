@@ -5,6 +5,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use fs_kit::ConfigFile;
+use padnorm_message::message;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::ConfigValues;
 use serde::Deserialize;
@@ -12,6 +14,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::registry::Registry;
+use crate::integrations::errors::error_at;
+use crate::plugins::package::manifest::invalid;
 use crate::plugins::package::manifest::validate_guid;
 
 pub(super) type Preferences = BTreeMap<String, Preference>;
@@ -30,32 +34,42 @@ pub(super) fn preferences_path() -> io::Result<PathBuf> {
 }
 
 pub(super) fn read_preferences(path: &Path) -> io::Result<Preferences> {
-    use fs_kit::read_if_present;
-    use fs_kit::repair_file;
-
-    let Some(text) = read_if_present(path)? else {
-        return Ok(Preferences::new());
-    };
-    let (preferences, repaired) =
-        parse_preferences(&text).unwrap_or_else(|_| (Preferences::new(), true));
-    if !repaired {
-        return Ok(preferences);
-    }
-    let yaml = serde_saphyr::to_string(&preferences).map_err(io::Error::other)?;
-    let current = repair_file(path, Some(&text), &yaml)?;
-    parse_preferences(&current).map(|(preferences, _)| preferences)
+    ConfigFile::read(path)?
+        .load_with(|file| {
+            let (preferences, repaired) = decode_preferences(file)?;
+            if repaired {
+                write_preferences(file, &preferences)
+            } else {
+                Ok(preferences)
+            }
+        })
+        .map_err(|error| error_at(path, error))
 }
 
-/// 保存时若磁盘原文已经无法解析，保留现有文件和运行中的注册快照。
-pub(super) fn parse_preferences(text: &str) -> io::Result<(Preferences, bool)> {
-    if let Ok(preferences) = serde_saphyr::from_str::<Preferences>(text)
-        && preferences.keys().all(|guid| {
-            validate_guid(guid).is_ok() && !guid.bytes().any(|byte| byte.is_ascii_uppercase())
-        })
-    {
-        return Ok((preferences, false));
+pub(super) fn decode_preferences(file: &ConfigFile<'_>) -> io::Result<(Preferences, bool)> {
+    if file.text().is_none() {
+        return Ok((Preferences::new(), false));
     }
-    Ok((repair_preferences(text)?, true))
+    file.parse_or_repair(parse_preferences, repair_preferences)
+}
+
+pub(super) fn write_preferences(
+    file: &ConfigFile<'_>,
+    preferences: &Preferences,
+) -> io::Result<Preferences> {
+    let yaml = serde_saphyr::to_string(preferences).map_err(io::Error::other)?;
+    file.write(&yaml, parse_preferences)
+}
+
+fn parse_preferences(text: &str) -> io::Result<Preferences> {
+    let preferences: Preferences = serde_saphyr::from_str(text).map_err(io::Error::other)?;
+    for guid in preferences.keys() {
+        validate_guid(guid)?;
+        if guid.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return Err(invalid(message::err_plugin_invalid_guid(guid)));
+        }
+    }
+    Ok(preferences)
 }
 
 /// 偏好与映射覆盖都逐项修复，不让一个失效的按键清空其它配置或解除停用。

@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use fs_kit::ConfigFile;
 use fs_kit::FileError;
 use fs_kit::checked_target;
 use fs_kit::read_text;
@@ -23,15 +24,17 @@ use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Manifest;
 
-use super::preferences::parse_preferences;
+use super::preferences::decode_preferences;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
+use super::preferences::write_preferences;
 use super::registry;
 use super::registry::PluginEntry;
 use super::registry::PluginSource;
 use super::registry::Registry;
 use super::registry::directory;
 use super::registry::registry;
+use crate::integrations::errors::error_at;
 use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
@@ -66,21 +69,12 @@ fn save_preferences(
     mut registry: Registry,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<Registry> {
-    use fs_kit::save_config;
-
     let path = preferences_path()?;
-    let (registry, _) = save_config(
-        &path,
-        |text| {
-            let (preferences, repaired) =
-                text.map(parse_preferences).transpose()?.unwrap_or_default();
-            registry.preferences = preferences;
-            edit(&mut registry)?;
-            Ok((registry, repaired))
-        },
-        |_| Ok(()),
-        |registry| serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other),
-    )?;
+    let file = ConfigFile::read(&path)?;
+    let (preferences, _) = decode_preferences(&file).map_err(|error| error_at(&path, error))?;
+    registry.preferences = preferences;
+    edit(&mut registry)?;
+    registry.preferences = write_preferences(&file, &registry.preferences)?;
     Ok(registry)
 }
 

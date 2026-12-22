@@ -66,7 +66,7 @@ async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output)
         .run(move || {
             GuiSettings::update_at(&path, |settings| {
                 settings.window = layout::clamp_widths(window);
-                Ok(false)
+                Ok(())
             })
             .map(|_| ())
             .map_err(|error| {
@@ -185,14 +185,14 @@ fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> 
     background_messages(
         move |changes| {
             let path = GuiSettings::path_in(&directory);
-            watch::text::<ChangeWatch>(
+            watch::file::<ChangeWatch>(
                 &directory,
                 Path::new(GUI_CONFIG_FILE),
                 // 订阅取消或 Iced 退出后，接收端随消息流一起释放。
                 || changes.is_closed(),
                 |snapshot| {
                     let config = snapshot
-                        .and_then(|text| GuiSettings::parse_at(&path, text))
+                        .and_then(|bytes| GuiSettings::from_bytes(&path, bytes))
                         .map_err(|error| to_text(&error));
                     if changes.blocking_send(Message::GuiConfig(config)).is_err() {
                         Refresh::Stop

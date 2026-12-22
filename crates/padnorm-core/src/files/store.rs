@@ -7,10 +7,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-use fs_kit::read_if_present;
+use fs_kit::ConfigFile;
 use fs_kit::read_text;
-use fs_kit::repair_file;
-use fs_kit::save_config;
 use padnorm_message::message;
 
 use crate::integrations::errors::error_at;
@@ -102,39 +100,40 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
-    fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
-        let (mut settings, repaired) = match original {
-            Some(content) => match Self::parse(content) {
-                Ok(settings) => (settings, false),
-                Err(_) => (cached.map_or_else(|| Self::repair(content), Ok)?, true),
-            },
-            None => (cached.unwrap_or_else(Self::defaults), true),
-        };
-        let repaired = settings.normalize() || repaired;
-        Ok((settings, repaired))
+    /// 缺失或损坏时优先沿用同路径的有效设置。
+    fn decode(file: &ConfigFile<'_>, cached: Option<&Self>) -> io::Result<(Self, bool)> {
+        if file.text().is_none() {
+            return Ok((cached.cloned().unwrap_or_else(Self::defaults), true));
+        }
+        let (mut settings, repaired) = file.parse_or_repair(Self::parse, |content| {
+            cached.cloned().map_or_else(|| Self::repair(content), Ok)
+        })?;
+        let normalized = settings.normalize();
+        if normalized && !repaired {
+            file.backup()?;
+        }
+        Ok((settings, repaired || normalized))
+    }
+
+    fn persist(&self, file: &ConfigFile<'_>) -> io::Result<Self> {
+        let content = serde_saphyr::to_string(self).map_err(io::Error::other)?;
+        file.write(&content, Self::parse)
     }
 
     fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
-        let original = read_if_present(path)?;
-        let original = original.as_deref();
-        let (mut settings, repaired) =
-            Self::decode(original, cached).map_err(|error| error_at(path, error))?;
-        if repaired {
-            settings.validate()?;
-            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            let actual = repair_file(path, original, &updated)?;
-            if actual != updated {
-                settings = Self::parse(&actual)?;
-                settings.normalize();
-            }
-        }
-        Ok(settings)
+        ConfigFile::read(path)?
+            .load_with(|file| {
+                let (settings, repaired) = Self::decode(file, cached.as_ref())?;
+                if repaired {
+                    settings.persist(file)
+                } else {
+                    Ok(settings)
+                }
+            })
+            .map_err(|error| error_at(path, error))
     }
 
-    /// 与 profile/plugins 同一套保存方法：读磁盘原文→合并应用修改→IfUnchanged 原子写。
-    /// 以磁盘当前内容为合并基准，保留外部对其它字段的改动；IfUnchanged 守住读后写前的
-    /// 并发外部修改，不静默覆盖。写成功后刷新内存缓存供 current_at 日常读取。
+    /// 只在条件写入成功后刷新内存缓存。
     pub(crate) fn update_at(
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
@@ -151,17 +150,13 @@ impl Settings {
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
         let cached = Self::cached_at(path)?;
-        let (settings, _) = save_config(
-            path,
-            |text| {
-                let (mut settings, repaired) = Self::decode(text, cached)?;
-                update(&mut settings)?;
-                Ok((settings, repaired || repair))
-            },
-            Self::validate,
-            |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
-        )?;
-        Self::cache_at(path, settings)
+        let file = ConfigFile::read(path)?;
+        let (mut settings, repaired) = Self::decode(&file, cached.as_ref())?;
+        if repair && !repaired {
+            file.backup()?;
+        }
+        update(&mut settings)?;
+        Self::cache_at(path, settings.persist(&file)?)
     }
 
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。

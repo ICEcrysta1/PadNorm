@@ -281,14 +281,13 @@ impl Profile {
         profile
     }
 
-    /// 与 Settings::repair 一视同仁：松散解析损坏 YAML，把能识别的层/绑定/轴/触摸板/插件
-    /// 配置捡回到默认骨架，认不出的用默认；整体校验失败返回 Err，交由上层退最后好版本。
+    /// 从目标文件恢复有效字段，无法识别的局部配置沿用默认值。
     pub(crate) fn repair(content: &str) -> io::Result<Self> {
         use serde_json::Value;
-        // 与严格解析共用 SourceValue 预处理，按原文恢复未加引号标量
-        // （keyboard: n、turbo: yes、invert_y: on 等 YAML 1.1 写法）、过滤未知字段，
-        // 再逐字段抢救到默认骨架，避免手改常见的无引号写法被整条打回默认。
-        let (root, _) = profile_source(content)?;
+        let root = repair_source(content)?;
+        if !root.is_object() && !content.trim().is_empty() {
+            return Self::parse(content);
+        }
         let mut profile = Self {
             output: root
                 .get("output")
@@ -364,7 +363,7 @@ impl Profile {
 
     pub(crate) fn parse(content: &str) -> io::Result<Self> {
         // 单遍解析同时携带类型值、来源跨度与显式标签，过滤后再转交现有类型。
-        let (root, target_error) = profile_source(content)?;
+        let (root, target_error) = profile_source(content).map_err(io::Error::other)?;
         if let Some(error) = target_error {
             return Err(io::Error::other(error));
         }
@@ -861,8 +860,94 @@ impl SourceValue {
     }
 }
 
-fn profile_source(content: &str) -> io::Result<(serde_json::Value, Option<Text>)> {
-    let mut root: SourceValue = serde_saphyr::from_str(content).map_err(io::Error::other)?;
+/// 文档缺失层头时，解析器可能把下一个完整按键当成错误位置。先确认层级，再处理局部语法错误。
+fn repair_source(content: &str) -> io::Result<serde_json::Value> {
+    let mut source = match profile_source(content) {
+        Ok((root, _)) if !root.is_array() => return Ok(root),
+        source => source,
+    };
+    let mut lines: Vec<_> = content.lines().collect();
+    if restore_layer_header(&mut lines).is_some() {
+        source = profile_source(&lines.join("\n"));
+    }
+    match source {
+        Ok((root, _)) => Ok(root),
+        Err(error) => error
+            .location()
+            .and_then(|at| {
+                discard_invalid_block(&mut lines, (at.line() as usize).checked_sub(1)?)?;
+                let (root, _) = profile_source(&lines.join("\n")).ok()?;
+                root.get("layers")?.as_array()?.first()?;
+                Some(root)
+            })
+            .ok_or_else(|| io::Error::other(error)),
+    }
+}
+
+/// 按剩余层数确认首层归属，只从完整的按键或分区继续，跳过失去父项的属性。
+fn restore_layer_header(lines: &mut Vec<&str>) -> Option<()> {
+    let mut layers = lines.split(|line| line.trim_end() == "- buttons:");
+    let prefix = layers.next()?;
+    if prefix.iter().any(|line| line.starts_with("- ")) {
+        return None;
+    }
+    let missing = SystemButton::ALL.len().checked_sub(layers.count())?;
+    let header = prefix
+        .iter()
+        .take_while(|line| {
+            matches!(
+                line.split_once(':').map(|(key, _)| key),
+                Some("output" | "touchpad_split" | "  first" | "  second")
+            )
+        })
+        .count();
+    match missing {
+        0 if header == prefix.len() => {
+            lines.insert(header, "layers:");
+        }
+        1 => {
+            let start = prefix[header..].iter().position(|line| {
+                let Some((key, _)) = line.split_once(':') else {
+                    return false;
+                };
+                matches!(key, "  axes" | "  touchpads" | "  plugin_config")
+                    || key
+                        .strip_prefix("    ")
+                        .and_then(GamepadButton::from_name)
+                        .is_some()
+            })?;
+            lines.splice(header..header + start, ["layers:", "- buttons:"]);
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+fn discard_invalid_block(lines: &mut Vec<&str>, row: usize) -> Option<()> {
+    let broken = *lines.get(row)?;
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let depth = indent(broken);
+    if depth == 0 || broken.trim_start().starts_with('-') {
+        return None;
+    }
+    // 标量后多缩进的整段都没有合法父项，否则只跳过出错字段及其子项。
+    let nested = lines[..row]
+        .iter()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .is_some_and(|parent| indent(parent) < depth && !parent.trim_end().ends_with(':'));
+    let end = lines[row + 1..]
+        .iter()
+        .position(|line| {
+            !line.trim().is_empty() && (indent(line) < depth || (indent(line) == depth && !nested))
+        })
+        .map_or(lines.len(), |count| row + 1 + count);
+    lines.drain(row..end);
+    Some(())
+}
+
+fn profile_source(content: &str) -> Result<(serde_json::Value, Option<Text>), serde_saphyr::Error> {
+    let mut root: SourceValue = serde_saphyr::from_str(content)?;
     // 严格读取先报告规范化后首个已知错误；修复仍逐项解析，跳过无效绑定。
     let mut target_error = None;
     if let Some(layers) = root.get_mut("layers").and_then(SourceValue::sequence_mut) {

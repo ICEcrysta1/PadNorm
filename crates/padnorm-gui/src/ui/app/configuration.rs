@@ -4,6 +4,7 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use fs_kit::ConfigFile;
 use padnorm_core::integrations::errors::error_at;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_message::message;
@@ -34,71 +35,97 @@ impl GuiSettings {
 
     /// 首次启动创建本文件。界面配置只取自本文件。
     pub(in crate::ui) fn load_at(path: &Path) -> io::Result<Self> {
-        let text = fs_kit::read_or_create_text(path, || Self::default().serialize())?;
-        Self::parse_at(path, &text)
-    }
-
-    /// 以最新磁盘配置为基线，回调仅在自动修复失效主题时返回 true。
-    pub(in crate::ui) fn update_at(
-        path: &Path,
-        apply: impl FnOnce(&mut Self) -> io::Result<bool>,
-    ) -> io::Result<Self> {
-        fs_kit::save_config(
-            path,
-            |original| {
-                let (mut settings, repaired) = match original {
-                    Some(text) => Self::decode_at(path, text)?,
-                    None => (Self::default(), false),
-                };
-                let theme_repaired = apply(&mut settings)?;
-                Ok((settings, repaired || theme_repaired))
-            },
-            Self::validate,
-            Self::serialize,
-        )
-        .map(|(settings, _)| settings)
+        ConfigFile::read(path)?.load_with(|file| {
+            if file.text().is_none() {
+                Self::default().persist(file)
+            } else {
+                Self::load_file(file, Ok)
+            }
+        })
+        .map_err(|error| error_at(path, error))
     }
 
     pub(in crate::ui) fn read_at(path: &Path) -> io::Result<Self> {
-        Self::parse_at(path, &fs_kit::read_text(path)?)
+        Self::read_theme_at(path, Ok)
     }
 
-    pub(in crate::ui) fn parse_at(path: &Path, text: &str) -> io::Result<Self> {
-        Self::decode_at(path, text).map(|(settings, _)| settings)
-    }
-
-    fn decode_at(path: &Path, text: &str) -> io::Result<(Self, bool)> {
-        serde_saphyr::from_str::<Self>(text)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-            .and_then(|mut value| {
-                let selected = value.theme.is_some();
-                value.validate()?;
-                let repaired = selected && value.theme.is_none();
-                Ok((value, repaired))
-            })
+    pub(in crate::ui) fn read_theme_at(
+        path: &Path,
+        available: impl Fn(Option<PluginItemRef>) -> io::Result<Option<PluginItemRef>>,
+    ) -> io::Result<Self> {
+        ConfigFile::read(path)?.load_with(|file| Self::load_file(file, &available))
             .map_err(|error| error_at(path, error))
     }
 
-    fn serialize(&self) -> io::Result<String> {
-        serde_saphyr::to_string(self).map_err(io::Error::other)
+    pub(in crate::ui) fn from_bytes(path: &Path, bytes: Option<&[u8]>) -> io::Result<Self> {
+        let bytes = bytes.ok_or_else(|| error_at(path, io::ErrorKind::NotFound.into()))?;
+        ConfigFile::from_bytes(path, bytes)?
+            .load_with(|file| Self::load_file(file, Ok))
+            .map_err(|error| error_at(path, error))
     }
 
-    fn validate(&mut self) -> io::Result<()> {
-        // 无效的插件标识只重置主题，保留字体和窗口布局。
-        self.theme = self.theme.take().and_then(|theme| theme.normalized().ok());
+    fn load_file(
+        file: &ConfigFile<'_>,
+        available: impl FnOnce(Option<PluginItemRef>) -> io::Result<Option<PluginItemRef>>,
+    ) -> io::Result<Self> {
+        let (mut settings, mut repaired) = Self::decode(file)?;
+        if settings.theme.is_some() && available(settings.theme.clone())?.is_none() {
+            file.backup()?;
+            settings.theme = None;
+            repaired = true;
+        }
+        if repaired {
+            settings.persist(file)
+        } else {
+            Ok(settings)
+        }
+    }
+
+    pub(in crate::ui) fn update_at(
+        path: &Path,
+        apply: impl FnOnce(&mut Self) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let file = ConfigFile::read(path)?;
+        let mut settings = if file.text().is_some() {
+            Self::decode(&file).map_err(|error| error_at(path, error))?.0
+        } else {
+            Self::default()
+        };
+        apply(&mut settings)?;
+        settings.persist(&file).map_err(|error| error_at(path, error))
+    }
+
+    fn decode(file: &ConfigFile<'_>) -> io::Result<(Self, bool)> {
+        file.parse_or_repair(Self::parse, |text| {
+            // 无效的插件标识只重置主题，保留字体和窗口布局。
+            let mut settings = Self::parse_layout(text)?;
+            settings.theme = None;
+            Ok(settings)
+        })
+    }
+
+    fn persist(&self, file: &ConfigFile<'_>) -> io::Result<Self> {
+        let yaml = serde_saphyr::to_string(self).map_err(io::Error::other)?;
+        file.write(&yaml, Self::parse)
+    }
+
+    fn parse(text: &str) -> io::Result<Self> {
+        let mut settings = Self::parse_layout(text)?;
+        settings.theme = settings.theme.map(PluginItemRef::normalized).transpose()?;
+        Ok(settings)
+    }
+
+    fn parse_layout(text: &str) -> io::Result<Self> {
+        let settings = serde_saphyr::from_str::<Self>(text)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let window = settings.window;
         for (name, value) in [
-            ("width", self.window.width),
-            ("sidebar_width", self.window.sidebar_width),
-            ("mapping.main_width", self.window.mapping.main_width),
-            (
-                "mapping.properties_width",
-                self.window.mapping.properties_width,
-            ),
-            ("plugin.main_width", self.window.plugin.main_width),
-            (
-                "plugin.properties_width",
-                self.window.plugin.properties_width,
-            ),
+            ("width", window.width),
+            ("sidebar_width", window.sidebar_width),
+            ("mapping.main_width", window.mapping.main_width),
+            ("mapping.properties_width", window.mapping.properties_width),
+            ("plugin.main_width", window.plugin.main_width),
+            ("plugin.properties_width", window.plugin.properties_width),
         ] {
             if !value.is_finite() {
                 return Err(io::Error::new(
@@ -107,13 +134,13 @@ impl GuiSettings {
                 ));
             }
         }
-        if !self.window.height.is_finite() || self.window.height <= 0.0 {
+        if !window.height.is_finite() || window.height <= 0.0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 message::err_settings_positive_height(),
             ));
         }
-        Ok(())
+        Ok(settings)
     }
 }
 

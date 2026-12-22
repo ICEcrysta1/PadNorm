@@ -10,12 +10,11 @@ use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
+use fs_kit::ConfigFile;
 use fs_kit::WriteMode;
 use fs_kit::read_if_present;
 use fs_kit::read_or_create_text;
 use fs_kit::read_text;
-use fs_kit::repair_file;
-use fs_kit::save_config;
 use fs_kit::save_file;
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::message;
@@ -122,7 +121,7 @@ pub(super) fn load_active(
         read_or_create_text(&default, || Profile::default().to_yaml())?;
         catalog.profiles.insert(0, name);
     }
-    load_profile(device, catalog, path)
+    load_profile(device, catalog, path, None).map(Cow::into_owned)
 }
 
 /// 启动时补齐默认配置，仅在指定文件缺失时切换到默认项。
@@ -142,7 +141,7 @@ pub(super) fn load_startup(
     catalog.activate_default();
     let path =
         fs_kit::checked_target(Some(&directory.join(device.id)), Path::new(&catalog.active))?;
-    let snapshot = load_profile(device, catalog, path)?;
+    let snapshot = load_profile(device, catalog, path, None)?.into_owned();
     *settings = Settings::write_at(&Settings::path_in(directory), true, |latest| {
         if missing.try_exists()? {
             return Err(io::Error::other(message::err_mapping_external_change()));
@@ -152,66 +151,78 @@ pub(super) fn load_startup(
     Ok(snapshot)
 }
 
-fn load_profile(
+/// 所有激活项从这里加载。只有同一路径可以沿用内存快照。
+pub(super) fn load_profile<'a>(
     device: &'static DeviceDefinition,
     catalog: DeviceProfiles,
     path: PathBuf,
-) -> io::Result<Snapshot> {
-    let text = read_text(&path)?;
-    // 启动时只抢救可识别的内容，无法解析时保留原文件。
-    let (text, profile) =
-        parse_or_repair_profile(&path, text, |text| Profile::repair(text)?.to_yaml())?;
-    Ok(Snapshot {
-        device,
-        catalog,
-        path,
-        profile_text: text,
-        profile,
-    })
+    previous: Option<&'a Snapshot>,
+) -> io::Result<Cow<'a, Snapshot>> {
+    let previous = previous.filter(|current| current.path == path);
+    ConfigFile::read(&path)?
+        .load_with(|file| {
+            if let Some(current) = previous
+                && current.catalog == catalog
+                && file.text().is_none_or(|text| text == current.profile_text)
+            {
+                return Ok(Cow::Borrowed(current));
+            }
+            let (mut profile, repaired) = decode_profile(file, previous)?;
+            let profile_text = if repaired {
+                let replacement = match previous {
+                    Some(current) if current.profile == profile => current.profile_text.clone(),
+                    _ => profile.to_yaml()?,
+                };
+                profile = file.write(&replacement, Profile::parse)?;
+                if let Some(current) = previous.filter(|current| {
+                    current.catalog == catalog && current.profile_text == replacement
+                }) {
+                    return Ok(Cow::Borrowed(current));
+                }
+                replacement
+            } else {
+                file.text()
+                    .or_else(|| previous.map(|current| current.profile_text.as_str()))
+                    .ok_or(io::ErrorKind::NotFound)?
+                    .to_owned()
+            };
+            Ok(Cow::Owned(Snapshot {
+                device,
+                catalog: catalog.clone(),
+                path: path.clone(),
+                profile_text,
+                profile,
+            }))
+        })
+        .map_err(|error| error_at(&path, error))
 }
 
+/// 复制、导入和导出的源文件只读。
 fn read_at(path: &Path) -> io::Result<(String, Profile)> {
     let text = read_text(path)?;
-    let profile = parse_at(path, &text)?;
+    let profile = Profile::parse(&text).map_err(|error| error_at(path, error))?;
     Ok((text, profile))
 }
 
-/// 运行中只允许同一路径暂用内存原文，其他读取失败仍上报。
-pub(super) fn active_text(path: &Path, previous: Option<&Snapshot>) -> io::Result<String> {
-    match read_text(path) {
-        Err(error)
-            if error.kind() == io::ErrorKind::NotFound
-                && let Some(previous) = previous.filter(|previous| previous.path == path) =>
-        {
-            Ok(previous.profile_text.clone())
-        }
-        result => result,
+/// 加载和草稿合并使用同一份磁盘内容。不能恢复时只允许沿用同路径快照。
+fn decode_profile(
+    file: &ConfigFile<'_>,
+    previous: Option<&Snapshot>,
+) -> io::Result<(Profile, bool)> {
+    if let Some(current) = previous
+        && file.text().is_none_or(|text| text == current.profile_text)
+    {
+        return Ok((current.profile.clone(), false));
     }
-}
-
-fn parse_at(path: &Path, text: &str) -> io::Result<Profile> {
-    Profile::parse(text).map_err(|error| error_at(path, error))
-}
-
-/// 条件写入遇到并发修改时，按新内容重新判断一次。持续冲突交给目录监视器，避免阻塞其他型号。
-pub(super) fn parse_or_repair_profile(
-    path: &Path,
-    mut text: String,
-    repair: impl Fn(&str) -> io::Result<String>,
-) -> io::Result<(String, Profile)> {
-    for _ in 0..2 {
-        if let Ok(profile) = Profile::parse(&text) {
-            return Ok((text, profile));
+    file.parse_or_repair(Profile::parse, |text| {
+        let Some(current) = previous else {
+            return Profile::repair(text);
+        };
+        if text.trim().is_empty() {
+            return Ok(current.profile.clone());
         }
-        let replacement = repair(&text).map_err(|error| error_at(path, error))?;
-        text =
-            repair_file(path, Some(&text), &replacement).map_err(|error| error_at(path, error))?;
-        if text == replacement {
-            break;
-        }
-    }
-    let profile = parse_at(path, &text)?;
-    Ok((text, profile))
+        Profile::repair(text).or_else(|_| Ok(current.profile.clone()))
+    })
 }
 
 /// 单个型号的编辑基线，包含目录索引、激活配置及其原文。
@@ -225,88 +236,43 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// 编辑入口使用已应用设置，只读取现有映射文件，不将损坏的映射重建为默认值。
     pub fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
         let settings = Settings::current_at(&Settings::path_in(directory))?;
         let (catalog, path) = settings.active_profile(directory, device.id)?;
-        let (profile_text, profile) = read_at(&path)?;
-        Ok(Self {
-            device,
-            catalog,
-            path,
-            profile,
-            profile_text,
-        })
+        load_profile(device, catalog, path, None).map(Cow::into_owned)
     }
 
     /// 操作期间错过监视快照时，按相同的缺失处理规则补读。
     pub fn refresh(&self, directory: &Path) -> io::Result<Self> {
         let settings = Settings::current_at(&Settings::path_in(directory))?;
         let (catalog, path) = settings.active_profile(directory, self.device.id)?;
-        self.with_catalog(catalog, path, None)
-    }
-
-    fn with_catalog(
-        &self,
-        catalog: DeviceProfiles,
-        path: PathBuf,
-        created: Option<(&str, Profile)>,
-    ) -> io::Result<Self> {
-        let profile_text = active_text(&path, Some(self))?;
-        let profile = match created {
-            Some((content, profile)) if content == profile_text => profile,
-            _ if profile_text == self.profile_text => self.profile.clone(),
-            _ => parse_at(&path, &profile_text)?,
-        };
-        Ok(Self {
-            device: self.device,
-            catalog,
-            path,
-            profile,
-            profile_text,
-        })
+        load_profile(self.device, catalog, path, Some(self)).map(Cow::into_owned)
     }
 
     /// 将草稿与磁盘内容三方合并，草稿改过的字段优先。
-    /// 磁盘内容损坏时先抢救并备份原文，无法解析或文件缺失时用编辑基线参与合并。
     pub fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
-        let mut catalog = self.catalog.clone();
         let path = self.path.clone();
         let device = self.device;
-        let base = &self.profile;
-        let (profile, profile_text) = save_config(
-            &path,
-            |text| {
-                let (profile, repaired) = match text {
-                    Some(text) => match Profile::parse(text) {
-                        Ok(profile) => (profile, false),
-                        Err(_) => (Profile::repair(text).unwrap_or_else(|_| base.clone()), true),
-                    },
-                    None => (base.clone(), false),
-                };
-                Ok((Profile::merge_three_way(base, edited, &profile), repaired))
-            },
-            |profile| profile.validate(),
-            |profile| {
-                let content = profile.to_yaml()?;
-                let settings = Settings::read_existing_at(&Settings::path_in(directory))?;
-                // 文件增删和排序不改变草稿归属，只有激活路径变化才拒绝保存。
-                let (current, active) = settings.active_profile(directory, device.id)?;
-                if active != path {
-                    return Err(io::Error::other(message::err_mapping_external_change()));
-                }
-                catalog = current;
-                if !catalog.profiles.contains(&catalog.active) {
-                    catalog.profiles.push(catalog.active.clone());
-                    catalog.pin_default();
-                }
-                Ok(content)
-            },
-        )?;
+        let file = ConfigFile::read(&path)?;
+        let (disk, _) = decode_profile(&file, Some(self))?;
+        let merged = Profile::merge_three_way(&self.profile, edited, &disk);
+        merged.validate()?;
+        let profile_text = merged.to_yaml()?;
+        // 文件增删和排序不改变草稿归属，只有激活路径变化才拒绝保存。
+        let settings = Settings::read_existing_at(&Settings::path_in(directory))?;
+        let (mut catalog, active) = settings.active_profile(directory, device.id)?;
+        if active != path {
+            return Err(io::Error::other(message::err_mapping_external_change()));
+        }
+        if !catalog.profiles.contains(&catalog.active) {
+            catalog.profiles.push(catalog.active.clone());
+            catalog.pin_default();
+        }
+        let profile = file.write(&profile_text, Profile::parse)?;
         Ok(Self {
             device,
             catalog,
@@ -317,10 +283,21 @@ impl Snapshot {
     }
 
     pub fn activate(&self, directory: &Path, name: &str) -> io::Result<Self> {
+        let _catalog = lock_catalog();
         let mut current = self.check_current(directory)?;
         current.catalog.index(name)?;
         current.catalog.active = name.into();
-        current.publish_active(directory, None)
+        current.publish_active(directory)
+    }
+
+    fn publish_catalog(self, directory: &Path, expected: &DeviceProfiles) -> io::Result<Self> {
+        Settings::save_device_profiles_at(
+            &Settings::path_in(directory),
+            self.device.id,
+            expected,
+            &self.catalog,
+        )?;
+        Ok(self)
     }
 
     pub fn move_profile(&self, directory: &Path, source: &str, target: &str) -> io::Result<Self> {
@@ -351,25 +328,19 @@ impl Snapshot {
         let (from, to) = (catalog.index(source)?, catalog.index(target)?);
         let profile = catalog.profiles.remove(from);
         catalog.profiles.insert(to, profile);
-        Settings::save_device_profiles_at(
-            &settings_path,
-            self.device.id,
-            &settings.devices[self.device.id],
-            &catalog,
-        )?;
-        Ok(Self {
+        Self {
             catalog,
             ..self.clone()
-        })
+        }
+        .publish_catalog(directory, &settings.devices[self.device.id])
     }
 
     pub fn create(&self, directory: &Path, name: &str) -> io::Result<Self> {
-        let profile = Profile::default();
         self.check_current(directory)?.create_profile(
             directory,
             name,
-            &profile.to_yaml()?,
-            Some(profile),
+            &Profile::default().to_yaml()?,
+            true,
         )
     }
 
@@ -384,7 +355,7 @@ impl Snapshot {
         let content = current.profile_text(&path)?;
         let base = copy_name(profile_stem(source).unwrap_or(source));
         let name = current.available_profile_name(directory, &base);
-        current.create_profile(directory, &name, &content, None)
+        current.create_profile(directory, &name, &content, false)
     }
 
     /// 导入并激活所选文件的独立副本，不修改源文件。
@@ -408,7 +379,7 @@ impl Snapshot {
         }
         let (_, profile) = read_at(source)?;
         let name = current.available_profile_name(directory, name);
-        current.create_profile(directory, &name, &profile.to_yaml()?, Some(profile))
+        current.create_profile(directory, &name, &profile.to_yaml()?, true)
     }
 
     /// 导出指定的已保存配置；调用方负责确认覆盖已有文件。
@@ -451,7 +422,7 @@ impl Snapshot {
             save_file(&path, &content, WriteMode::CreateNew)?;
         }
         let previous = current.expected.clone();
-        let result = current.publish_active(directory, None);
+        let result = current.publish_active(directory);
         let updated = match result {
             Ok(updated) => updated,
             Err(error) => {
@@ -516,7 +487,7 @@ impl Snapshot {
         }
         // 先验证并发布仍然有效的激活项，再删除文件，热加载不会读取到已删除的激活文件。
         let previous = current.expected.clone();
-        let updated = current.publish_active(directory, None)?;
+        let updated = current.publish_active(directory)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
             let rollback = Settings::save_device_profiles_at(
                 &Settings::path_in(directory),
@@ -597,20 +568,20 @@ impl<'a> Baseline<'a> {
         directory: &Path,
         name: &str,
         content: &str,
-        activate: Option<Profile>,
+        activate: bool,
     ) -> io::Result<Snapshot> {
         let _catalog = lock_catalog();
         let name = profile_filename(name)?;
         let device = self.snapshot.device;
         let path = directory.join(device.id).join(&name);
-        if activate.is_some() {
+        if activate {
             self.catalog.active = name.clone();
         }
         self.catalog.profiles.push(name);
         // 复用目录索引的路径和重名校验，验证通过后才允许创建文件。
         self.catalog.validate(device.id)?;
         save_file(&path, content, WriteMode::CreateNew)?;
-        let result = self.publish_active(directory, activate.map(|profile| (content, profile)));
+        let result = self.publish_active(directory);
         if let Err(error) = result {
             // 仅回收本次新建的文件，索引发布失败时不遗留半成品。
             return crate::with_cleanup(
@@ -627,23 +598,17 @@ impl<'a> Baseline<'a> {
         Ok(directory.join(self.snapshot.device.id).join(name))
     }
 
-    fn publish_active(
-        mut self,
-        directory: &Path,
-        created: Option<(&str, Profile)>,
-    ) -> io::Result<Snapshot> {
+    fn publish_active(mut self, directory: &Path) -> io::Result<Snapshot> {
         let device = self.snapshot.device;
         // 原目录可以没有默认项，新建或重命名补回它时，写盘顺序应与加载时一致。
         self.catalog.pin_default();
-        let path = directory.join(device.id).join(&self.catalog.active);
-        let updated = self.snapshot.with_catalog(self.catalog, path, created)?;
-        Settings::save_device_profiles_at(
-            &Settings::path_in(directory),
-            device.id,
-            &self.expected,
-            &updated.catalog,
+        let path = fs_kit::checked_target(
+            Some(&directory.join(device.id)),
+            Path::new(&self.catalog.active),
         )?;
-        Ok(updated)
+        load_profile(device, self.catalog, path, Some(self.snapshot))?
+            .into_owned()
+            .publish_catalog(directory, &self.expected)
     }
 }
 

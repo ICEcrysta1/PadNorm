@@ -92,7 +92,7 @@ pub enum WriteMode<'a> {
     IfUnchanged(&'a str),
 }
 
-pub(super) fn read_error(path: &Path, source: io::Error) -> io::Error {
+fn read_error(path: &Path, source: io::Error) -> io::Error {
     FileError::Read {
         path: path.to_owned(),
         source,
@@ -135,59 +135,127 @@ pub fn read_or_create_text(
     read_text(path)
 }
 
-/// prepare 返回修改后的配置及是否修复了原文，校验和序列化通过后再条件写回。
-pub fn save_config<T>(
-    path: &Path,
-    prepare: impl FnOnce(Option<&str>) -> io::Result<(T, bool)>,
-    validate: impl FnOnce(&mut T) -> io::Result<()>,
-    serialize: impl FnOnce(&T) -> io::Result<String>,
-) -> io::Result<(T, String)> {
-    let text = read_if_present(path)?;
-    let (mut value, repaired) = prepare(text.as_deref())?;
-    validate(&mut value)?;
-    let content = serialize(&value)?;
-    save_config_text(path, text.as_deref(), &content, repaired)?;
-    Ok((value, content))
+/// 配置文件的读取快照，备份与条件写入共用同一份原文。
+#[derive(Debug)]
+pub struct ConfigFile<'a> {
+    path: &'a Path,
+    original: Option<String>,
 }
 
-/// 写入调用方生成的修复内容，若原文已被改动，则返回实际读到的新内容。
-pub fn repair_file(path: &Path, original: Option<&str>, replacement: &str) -> io::Result<String> {
-    if let Err(error) = save_config_text(path, original, replacement, true) {
-        return match read_text(path) {
-            Ok(current) if original != Some(current.as_str()) => Ok(current),
-            _ => Err(error),
-        };
+impl<'a> ConfigFile<'a> {
+    pub fn read(path: &'a Path) -> io::Result<Self> {
+        match read_bytes(path) {
+            Ok(bytes) => Self::decode(path, bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self {
+                path,
+                original: None,
+            }),
+            Err(error) => Err(error),
+        }
     }
-    Ok(replacement.to_owned())
+
+    /// 直接使用监视器已读取的字节，避免再次读盘取得另一份内容。
+    pub fn from_bytes(path: &'a Path, bytes: &[u8]) -> io::Result<Self> {
+        Self::decode(path, bytes.to_vec())
+    }
+
+    fn decode(path: &'a Path, bytes: Vec<u8>) -> io::Result<Self> {
+        match String::from_utf8(bytes) {
+            Ok(text) => Ok(Self {
+                path,
+                original: Some(text),
+            }),
+            Err(error) => {
+                backup_original(path, error.as_bytes())?;
+                Err(read_error(
+                    path,
+                    io::Error::new(io::ErrorKind::InvalidData, error),
+                ))
+            }
+        }
+    }
+
+    pub fn text(&self) -> Option<&str> {
+        self.original.as_deref()
+    }
+
+    /// 文件缺失由调用方处理。仅在严格解析失败后备份，再执行对应格式的修复。
+    pub fn parse_or_repair<T>(
+        &self,
+        parse: impl FnOnce(&str) -> io::Result<T>,
+        repair: impl FnOnce(&str) -> io::Result<T>,
+    ) -> io::Result<(T, bool)> {
+        let text = self.text().ok_or(io::ErrorKind::NotFound)?;
+        if let Ok(value) = parse(text) {
+            return Ok((value, false));
+        }
+        self.backup()?;
+        Ok((repair(text)?, true))
+    }
+
+    pub fn backup(&self) -> io::Result<()> {
+        if let Some(original) = self.text() {
+            backup_original(self.path, original.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// 严格解析即将写入的文本，写入成功后返回同一份校验结果。
+    pub fn write<T>(
+        &self,
+        content: &str,
+        parse: impl FnOnce(&str) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let value = parse(content)?;
+        if let Some(original) = self.text() {
+            save_file(self.path, content, WriteMode::IfUnchanged(original))?;
+        } else if let Err(error) = save_file(self.path, content, WriteMode::CreateNew) {
+            // 只标记目标文件的创建冲突，备份或校验返回的同类错误不能重试。
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                return Err(io::Error::new(error.kind(), FileError::Changed));
+            }
+            return Err(error);
+        }
+        Ok(value)
+    }
+
+    /// 自动加载遇到并发修改时重读一次。普通保存直接使用快照，冲突交给调用方。
+    pub fn load_with<T>(&self, load: impl Fn(&Self) -> io::Result<T>) -> io::Result<T> {
+        load(self).or_else(|error| {
+            match error
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<FileError>())
+            {
+                Some(FileError::Changed) => load(&Self::read(self.path)?),
+                _ => Err(error),
+            }
+        })
+    }
 }
 
-fn save_config_text(
-    path: &Path,
-    original: Option<&str>,
-    content: &str,
-    repaired: bool,
-) -> io::Result<()> {
-    let Some(original) = original else {
-        return save_file(path, content, WriteMode::CreateNew);
-    };
-    if repaired && original != content {
-        if read_text(path)? != original {
-            return Err(FileError::Changed.into());
-        }
-        let mut hash = DefaultHasher::new();
-        hash.write(original.as_bytes());
-        let backup = path.with_added_extension(format!("{:016x}.bac", hash.finish()));
-        // 排他创建防止覆盖历史备份。同名时只有原文完全一致才可复用。
-        match save_file(&backup, original, WriteMode::CreateNew) {
-            Ok(()) => {}
-            Err(error)
-                if error.kind() == io::ErrorKind::AlreadyExists
-                    && fs::symlink_metadata(&backup)?.is_file()
-                    && read_bytes(&backup)? == original.as_bytes() => {}
-            Err(error) => return Err(error),
-        }
+fn backup_original(path: &Path, original: &[u8]) -> io::Result<()> {
+    let _write = FILE_WRITE
+        .lock()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    if read_bytes(path)? != original {
+        return Err(FileError::Changed.into());
     }
-    save_file(path, content, WriteMode::IfUnchanged(original))
+    let mut hash = DefaultHasher::new();
+    hash.write(original);
+    let backup = path.with_added_extension(format!("{:016x}.bac", hash.finish()));
+    // 排他创建防止覆盖历史备份。同名时只有原文完全一致才可复用。
+    match write_file(&backup, WriteMode::CreateNew, |file| {
+        file.write_all(original)
+    }) {
+        Err(error)
+            if error.kind() == io::ErrorKind::AlreadyExists
+                && fs::symlink_metadata(&backup)?.is_file()
+                && read_bytes(&backup)? == original =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
 }
 
 /// 文本写入在同进程内串行执行，条件替换和排他新建共用写入流程。

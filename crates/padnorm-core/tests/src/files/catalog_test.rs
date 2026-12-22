@@ -112,6 +112,82 @@ fn only_startup_restores_default_after_recreating_the_model_directory() {
 }
 
 #[test]
+fn activating_an_empty_or_damaged_profile_repairs_only_the_target() {
+    let root = std::env::temp_dir().join(format!("padnorm-activate-repair-{}", std::process::id()));
+    let settings_path = Settings::path_in(&root);
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let model = models::find("dualsense").unwrap();
+    let original = load_startup(&root, &mut settings, model).unwrap();
+    let mut edited = original.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    let original = original.save(&root, &edited).unwrap();
+
+    let path = original.path.with_file_name("222.yaml");
+    fs::write(&path, "").unwrap();
+    let activated = original.activate(&root, "222.yaml").unwrap();
+    assert_eq!(activated.profile, Profile::default());
+    assert_eq!(activated.profile_text, read_text(&path).unwrap());
+    assert_eq!(
+        Settings::read_existing_at(&settings_path).unwrap().devices[model.id].active,
+        "222.yaml"
+    );
+
+    let original = activated.activate(&root, "default.yaml").unwrap();
+    let mut target = Profile::default();
+    target.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .turbo = true;
+    target.layers[3]
+        .binding_mut(GamepadButton::East)
+        .unwrap()
+        .toggle = true;
+    let broken = target.to_yaml().unwrap().replacen(
+        "kind: stick\n",
+        "kind: stick\n        touch: null\n        press: null\n",
+        1,
+    );
+    assert!(Profile::parse(&broken).is_err());
+    fs::write(&path, &broken).unwrap();
+    let activated = original.activate(&root, "222.yaml").unwrap();
+    assert_eq!(activated.profile, target);
+    assert_eq!(read_at(&path).unwrap().1, target);
+    assert_eq!(read_at(&original.path).unwrap().1, edited);
+    let backups = fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
+        .map(|path| read_text(&path).unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(backups, [String::new(), broken].into());
+
+    // 删除文件头和首层开头。保留的按键与后三层必须仍然属于各自原来的层。
+    let mut expected = Profile::default();
+    expected.layers[0]
+        .binding_mut(GamepadButton::North)
+        .unwrap()
+        .turbo = true;
+    expected.layers[3]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .toggle = true;
+    let yaml = expected.to_yaml().unwrap();
+    let tail = &yaml[yaml.find("    north:").unwrap()..];
+    let damaged =
+        format!("touchpad_split:\n      toggle: false\n      pass_through_shift: false\n{tail}");
+    fs::write(&original.path, &damaged).unwrap();
+    let restored = activated.activate(&root, "default.yaml").unwrap();
+    assert_eq!(restored.profile, expected);
+    assert_eq!(read_text(&restored.path).unwrap(), yaml);
+    assert_eq!(read_at(&path).unwrap().1, target);
+    assert!(Profile::repair(tail.split_once("- buttons:").unwrap().1).is_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -461,6 +537,7 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
     let custom = directory.join(device().id).join("自定义.yaml");
     fs::write(&custom, "buttons: [").unwrap();
     assert!(current.activate(&directory, "自定义.yaml").is_err());
+    assert_eq!(read_text(&custom).unwrap(), "buttons: [");
     assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
 
     fs::write(
@@ -522,9 +599,9 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
         .unwrap();
     }
     // 两份快照均在提交前取得；第二次写入只能在写锁内发现基线已经变化。
-    let applied = first.publish_active(&root, None).unwrap();
+    let applied = first.publish_active(&root).unwrap();
     let content = fs::read_to_string(&path).unwrap();
-    assert!(second.publish_active(&root, None).is_err());
+    assert!(second.publish_active(&root).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), content);
     assert_eq!(
         Settings::current_at(&path).unwrap().devices[device().id],

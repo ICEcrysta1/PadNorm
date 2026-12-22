@@ -335,12 +335,31 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         let preference_file = preferences_path().unwrap();
         let preferences = read_preferences(&preference_file).unwrap();
-        let corrupt = root.join("corrupt-preferences.yaml");
-        fs::write(&corrupt, "enabled: [").unwrap();
-        assert!(read_preferences(&corrupt).unwrap().is_empty());
-        let (recovered, repaired) =
-            parse_preferences(&fs::read_to_string(&corrupt).unwrap()).unwrap();
-        assert!(recovered.is_empty() && !repaired);
+        let backups = || {
+            fs::read_dir(preference_file.parent().unwrap())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            name.starts_with("plugins.yaml.") && name.ends_with(".bac")
+                        })
+                })
+                .map(|path| fs::read_to_string(path).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert!(backups().is_empty());
+        let original = fs::read_to_string(&preference_file).unwrap();
+        let corrupt = "enabled: [";
+        fs::write(&preference_file, corrupt).unwrap();
+        let before = registry().unwrap();
+        assert!(read_preferences(&preference_file).is_err());
+        assert_eq!(backups(), [corrupt]);
+        assert!(set_enabled(GUID, true, &commands, &wake, &output).is_err());
+        assert!(Arc::ptr_eq(&before, &registry().unwrap()));
+        assert_eq!(fs::read_to_string(&preference_file).unwrap(), corrupt);
+        fs::write(&preference_file, original).unwrap();
         assert_eq!(
             preferences[GUID]
                 .config
@@ -380,13 +399,9 @@ fn local_install_preferences_refresh_and_uninstall() {
             &output,
         )
         .unwrap();
-        let backups = fs::read_dir(preference_file.parent().unwrap())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
-            .map(|path| fs::read_to_string(path).unwrap())
-            .collect::<Vec<_>>();
-        assert_eq!(backups, [damaged]);
+        let backups = backups();
+        assert_eq!(backups.len(), 2);
+        assert!(backups.contains(&damaged));
         assert!(
             !registry().unwrap().preferences[GUID]
                 .config

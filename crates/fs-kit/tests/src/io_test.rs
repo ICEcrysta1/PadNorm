@@ -3,6 +3,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::cell::Cell;
+
 use super::*;
 
 #[test]
@@ -53,39 +55,126 @@ fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
     let path = root.join("settings.yaml");
     let first = "# 用户原文\r\ndevices: [";
     let second = "language: unknown";
-    repair_file(&path, None, first).unwrap();
-    assert_eq!(repair_file(&path, Some("stale"), "ignored").unwrap(), first);
+    let backup = |original: &[u8]| {
+        let mut hash = DefaultHasher::new();
+        hash.write(original);
+        path.with_added_extension(format!("{:016x}.bac", hash.finish()))
+    };
+    let missing = ConfigFile::read(&path).unwrap();
+    assert_eq!(missing.text(), None);
+    missing.backup().unwrap();
+    assert_eq!(missing.write(first, |s| Ok(s.len())).unwrap(), first.len());
+    let stale = ConfigFile::from_bytes(&path, b"stale").unwrap();
+    assert_eq!(stale.text(), Some("stale"));
+    assert!(stale.backup().is_err());
     assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+
+    let first_backup = backup(first.as_bytes());
+    let file = ConfigFile::read(&path).unwrap();
+    let failed = file.parse_or_repair(
+        |_| Err::<(), _>(io::ErrorKind::InvalidData.into()),
+        |text| {
+            assert_eq!(read_bytes(&first_backup).unwrap(), text.as_bytes());
+            Err(io::Error::other("模拟修复失败"))
+        },
+    );
+    assert!(failed.is_err());
+    let failed = file.write("invalid", |text| {
+        assert_eq!(text, "invalid");
+        assert_eq!(fs::read(&first_backup).unwrap(), first.as_bytes());
+        Err::<(), _>(io::Error::other("模拟校验失败"))
+    });
+    assert!(failed.is_err());
+    assert_eq!(read_text(&path).unwrap(), first);
+    assert_eq!(read_text(&first_backup).unwrap(), first);
+    save_file(&path, second, WriteMode::Overwrite).unwrap();
+    assert!(file.write("ignored", |_| Ok(())).is_err());
+    assert_eq!(read_text(&path).unwrap(), second);
 
     for original in [first, second, first] {
         fs::write(&path, original).unwrap();
-        repair_file(&path, Some(original), "fixed").unwrap();
+        let file = ConfigFile::read(&path).unwrap();
+        file.backup().unwrap();
+        file.write("fixed", |_| Ok(())).unwrap();
         assert_eq!(read_text(&path).unwrap(), "fixed");
+        assert_eq!(read_text(&backup(original.as_bytes())).unwrap(), original);
     }
-    let mut backups = std::collections::BTreeMap::new();
-    for entry in fs::read_dir(&root).unwrap() {
-        let file = entry.unwrap().path();
-        if file != path {
-            let name = file.file_name().unwrap().to_str().unwrap();
-            let hash = name
-                .strip_prefix("settings.yaml.")
-                .unwrap()
-                .strip_suffix(".bac")
-                .unwrap();
-            assert_eq!(hash.len(), 16);
-            assert!(hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
-            assert!(backups.insert(read_text(&file).unwrap(), file).is_none());
-        }
-    }
-    assert_eq!(backups.len(), 2);
-    assert!(backups.contains_key(second));
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
 
     // 已有备份被改过时，既不能覆盖它，也不能在没有备份的情况下继续修复。
-    fs::write(&backups[first], "kept").unwrap();
+    fs::write(&first_backup, "kept").unwrap();
     fs::write(&path, first).unwrap();
-    assert!(repair_file(&path, Some(first), "fixed").is_err());
+    let calls = Cell::new(0);
+    let result = ConfigFile::read(&path).unwrap().load_with(|file| {
+        calls.set(calls.get() + 1);
+        file.backup()
+    });
+    assert!(result.is_err());
+    assert_eq!(calls.get(), 1);
     assert_eq!(read_text(&path).unwrap(), first);
-    assert_eq!(read_text(&backups[first]).unwrap(), "kept");
+    assert_eq!(read_text(&first_backup).unwrap(), "kept");
+
+    let check_invalid = |invalid: &[u8], error: io::Error| {
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(read_bytes(&path).unwrap(), invalid);
+        assert_eq!(read_bytes(&backup(invalid)).unwrap(), invalid);
+    };
+    let invalid = b"\xff\xfe\x00";
+    fs::write(&path, invalid).unwrap();
+    check_invalid(invalid, ConfigFile::read(&path).unwrap_err());
+    let watched = b"\xfe\xff\x00";
+    fs::write(&path, watched).unwrap();
+    check_invalid(watched, ConfigFile::from_bytes(&path, watched).unwrap_err());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn config_load_retries_only_concurrent_changes_and_only_once() {
+    let root = std::env::temp_dir().join(format!("fs-kit-load-{}", std::process::id()));
+    let path = root.join("settings.yaml");
+    let calls = Cell::new(0);
+    let error = ConfigFile::read(&path)
+        .unwrap()
+        .load_with(|file| {
+            calls.set(calls.get() + 1);
+            file.write("invalid", |_| {
+                Err::<(), _>(io::ErrorKind::AlreadyExists.into())
+            })
+        })
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(calls.get(), 1);
+    assert!(!path.exists());
+
+    for next in ["created", "changed"] {
+        calls.set(0);
+        let actual = ConfigFile::read(&path)
+            .unwrap()
+            .load_with(|file| {
+                calls.set(calls.get() + 1);
+                if let Some(text) = file.text().filter(|text| *text == next) {
+                    return Ok(text.to_owned());
+                }
+                save_file(&path, next, WriteMode::Overwrite)?;
+                file.write("ignored", |text| Ok(text.to_owned()))
+            })
+            .unwrap();
+        assert_eq!(calls.get(), 2);
+        assert_eq!(actual, next);
+        assert_eq!(read_text(&path).unwrap(), next);
+    }
+
+    calls.set(0);
+    let result = ConfigFile::read(&path).unwrap().load_with(|file| {
+        calls.set(calls.get() + 1);
+        assert!(calls.get() <= 2);
+        fs::write(&path, calls.get().to_string())?;
+        file.backup()
+    });
+    assert!(result.is_err());
+    assert_eq!(calls.get(), 2);
+    assert_eq!(read_text(&path).unwrap(), "2");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
     fs::remove_dir_all(root).unwrap();
 }
 

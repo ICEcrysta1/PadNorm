@@ -596,7 +596,7 @@ impl DraftPreferences {
                 if let Some(font) = self.font {
                     gui.font = font;
                 }
-                Ok(false)
+                Ok(())
             })
         } else {
             GuiSettings::read_at(gui_path)
@@ -650,11 +650,7 @@ fn reconcile_theme(
 ) -> io::Result<()> {
     if available(gui.theme.clone())? != gui.theme {
         // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
-        *gui = GuiSettings::update_at(path, |gui| {
-            let selected = gui.theme.is_some();
-            gui.theme = available(gui.theme.take())?;
-            Ok(selected && gui.theme.is_none())
-        })?;
+        *gui = GuiSettings::read_theme_at(path, available)?;
     }
     Ok(())
 }

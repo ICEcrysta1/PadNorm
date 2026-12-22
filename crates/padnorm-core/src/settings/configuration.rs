@@ -354,7 +354,6 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 直接校验内存结构；保存与目录索引提交不再经过序列化往返。
     pub(crate) fn validate(&mut self) -> io::Result<()> {
         self.repositories.validate()?;
         if self.devices.is_empty() {

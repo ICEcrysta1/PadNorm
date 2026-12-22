@@ -196,7 +196,7 @@ themes:
     let gui_path = GuiSettings::path_in(&root);
     GuiSettings::update_at(&gui_path, |settings| {
         settings.theme = Some(selections[0].clone());
-        Ok(false)
+        Ok(())
     })
     .unwrap();
     let core_path = root.join("settings.yaml");
@@ -287,7 +287,7 @@ themes:
     // 旧请求选中的主题已失效，但磁盘上已换成有效主题。
     GuiSettings::update_at(&gui_path, |settings| {
         settings.theme = Some(selections[1].clone());
-        Ok(false)
+        Ok(())
     })
     .unwrap();
     reconcile_theme(&gui_path, &mut gui, |selection| {
@@ -310,7 +310,7 @@ themes:
     std::fs::write(&gui_path, invalid).unwrap();
     let saved = GuiSettings::update_at(&gui_path, |gui| {
         gui.window.height = 900.0;
-        Ok(false)
+        Ok(())
     })
     .unwrap();
     assert_eq!(saved.theme, None);
@@ -428,8 +428,10 @@ controller_state:
     drop(page.update(Message::RemoveMapping("offline".into())));
     let offline = if cfg!(windows) { "OFFLINE" } else { "offline" };
     let external: Settings = serde_saphyr::from_str(
-        &(original.replace("offline", offline) + "    new: {name: DualSense, model: dualsense, targets: []}\n"),
-    ).unwrap();
+        &(original.replace("offline", offline)
+            + "    new: {name: DualSense, model: dualsense, targets: []}\n"),
+    )
+    .unwrap();
     let latest = external.remembered_devices();
     drop(page.update(external_synced(external.clone())));
     assert!(!page.draft.mappings.contains_key(offline));

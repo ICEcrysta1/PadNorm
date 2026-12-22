@@ -1,5 +1,6 @@
 //! 统一监视映射与本地插件目录，向界面与设备线程发布已应用的配置。
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
@@ -16,16 +17,14 @@ use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
 use super::catalog::Snapshot;
-use super::catalog::active_text;
+use super::catalog::load_profile;
 use super::catalog::load_startup;
 use super::catalog::lock_catalog;
-use super::catalog::parse_or_repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
 use crate::integrations::output::Output;
 use crate::settings::Settings;
-use crate::settings::profile::Profile;
 
 /// 通知设备线程重新应用持久化配置或当前映射。
 #[derive(Debug)]
@@ -62,37 +61,11 @@ impl ProfileWatch {
     }
 
     fn read(&self, directory: &Path, settings: &Settings) -> io::Result<Option<Snapshot>> {
-        let device = self.device;
-        let (catalog, path) = settings.active_profile(directory, device.id)?;
-        let text = active_text(&path, self.current.as_deref())?;
-        let unchanged = |text: &str| {
-            self.current.as_ref().is_some_and(|current| {
-                current.path == path && current.profile_text == text && current.catalog == catalog
-            })
-        };
-        if unchanged(&text) {
-            return Ok(None);
+        let (catalog, path) = settings.active_profile(directory, self.device.id)?;
+        match load_profile(self.device, catalog, path, self.current.as_deref())? {
+            Cow::Borrowed(_) => Ok(None),
+            Cow::Owned(snapshot) => Ok(Some(snapshot)),
         }
-        let (profile_text, profile) = if let Some(current) = self
-            .current
-            .as_ref()
-            .filter(|current| current.profile_text == text)
-        {
-            (text, current.profile.clone())
-        } else {
-            parse_or_repair_profile(&path, text, |text| match &self.current {
-                Some(current) if current.path == path => Ok(current.profile_text.clone()),
-                Some(_) => Profile::repair(text)?.to_yaml(),
-                None => Profile::repair(text).unwrap_or_default().to_yaml(),
-            })?
-        };
-        Ok((!unchanged(&profile_text)).then(|| Snapshot {
-            device,
-            catalog,
-            path,
-            profile,
-            profile_text,
-        }))
     }
 }
 

@@ -28,7 +28,7 @@ fn test_window(debug: bool) -> Window {
     let gui_path = GuiSettings::path_in(&directory);
     let gui = GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = debug;
-        Ok(false)
+        Ok(())
     })
     .unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
@@ -221,6 +221,14 @@ fn startup_reveals_only_after_the_prepared_layout_is_redrawn() {
     );
 }
 
+fn assert_gui_backup(directory: &Path, original: &[u8]) {
+    assert!(std::fs::read_dir(directory).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        path.extension().is_some_and(|ext| ext == "bac")
+            && fs_kit::read_bytes(&path).unwrap() == original
+    }));
+}
+
 /// 界面调试配置的变更同步侧栏与主页面选区，避免左右指向不同设备。
 #[test]
 fn gui_debug_change_syncs_sidebar_and_pages_selection() {
@@ -249,6 +257,7 @@ fn gui_debug_change_syncs_sidebar_and_pages_selection() {
                 fs_kit::save_stream(&path, &[0xff][..]).unwrap();
                 let invalid = changes.next().await.unwrap();
                 assert!(matches!(&invalid, Message::GuiConfig(Err(_))));
+                assert_gui_backup(&directory, &[0xff]);
                 drop(window.update(invalid, ready));
                 assert_eq!(window.sidebar.selected_model(), preview);
 
@@ -287,31 +296,38 @@ fn gui_config_initializes_independently_and_keeps_invalid_edits() {
     let old_core = "debug: true\ntheme: broken\nwindow:\n  height: 1440\n";
     std::fs::write(&core_path, old_core).unwrap();
     std::fs::remove_file(&gui_path).unwrap();
+    assert!(GuiSettings::read_at(&gui_path).is_err());
+    assert!(GuiSettings::from_bytes(&gui_path, None).is_err());
+    assert!(!gui_path.exists());
     assert_eq!(
         GuiSettings::load_at(&gui_path).unwrap(),
         GuiSettings::default()
     );
     assert_eq!(fs_kit::read_text(&core_path).unwrap(), old_core);
 
-    let gui = GuiSettings::parse_at(
-        &gui_path,
-        "theme: {plugin: colors, id: dark}\nfont: Example\nwindow: {height: 900}\n",
-    )
-    .unwrap();
+    let broken = "theme: {plugin: colors, id: dark}\nfont: Example\nwindow: {height: 900}\n";
+    std::fs::write(&gui_path, broken).unwrap();
+    let gui = GuiSettings::load_at(&gui_path).unwrap();
     assert_eq!(gui.theme, None);
     assert_eq!(gui.font.as_deref(), Some("Example"));
     assert_eq!(gui.window.height, 900.0);
+    assert_gui_backup(&window.directory, broken.as_bytes());
+    let saved = fs_kit::read_text(&gui_path).unwrap();
+    assert_ne!(saved, broken);
+    assert_eq!(GuiSettings::read_at(&gui_path).unwrap(), gui);
     assert!(
-        GuiSettings::parse_at(
-            &gui_path,
-            "window: {plugin: {main_width: .nan, properties_width: 720}}\n",
-        )
+        GuiSettings::update_at(&gui_path, |settings| {
+            settings.window.plugin.main_width = f32::NAN;
+            Ok(())
+        })
         .is_err()
     );
+    assert_eq!(fs_kit::read_text(&gui_path).unwrap(), saved);
 
     let invalid = "window:\n  height: -1\n";
     std::fs::write(&gui_path, invalid).unwrap();
     assert!(GuiSettings::load_at(&gui_path).is_err());
+    assert_gui_backup(&window.directory, invalid.as_bytes());
     assert_eq!(fs_kit::read_text(&gui_path).unwrap(), invalid);
     std::fs::remove_dir_all(&window.directory).unwrap();
 }
@@ -333,7 +349,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = true;
         settings.theme = Some(theme.clone());
-        Ok(false)
+        Ok(())
     })
     .unwrap();
     let narrow = WindowLayout {
@@ -372,7 +388,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     // 以同名目录阻断 gui.yaml 的读取和写入。
     std::fs::remove_file(&gui_path).unwrap();
     std::fs::create_dir(&gui_path).unwrap();
-    let error = GuiSettings::update_at(&gui_path, |_| Ok(false)).unwrap_err();
+    let error = GuiSettings::update_at(&gui_path, |_| Ok(())).unwrap_err();
     save();
     let Event::Notification(notice) = events.try_recv().unwrap() else {
         panic!("需要收到窗口布局写入失败通知");

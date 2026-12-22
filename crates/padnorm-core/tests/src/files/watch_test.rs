@@ -17,6 +17,7 @@ use super::*;
 use crate::files::catalog::load_active;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
+use crate::settings::profile::Profile;
 
 fn watch(
     directory: PathBuf,
@@ -61,6 +62,15 @@ fn device() -> &'static DeviceDefinition {
     padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
+fn backup_path(path: &Path, original: &str) -> PathBuf {
+    use std::hash::DefaultHasher;
+    use std::hash::Hasher;
+
+    let mut hash = DefaultHasher::new();
+    hash.write(original.as_bytes());
+    path.with_added_extension(format!("{:016x}.bac", hash.finish()))
+}
+
 #[test]
 fn startup_snapshot_and_watch_share_profile_loading() {
     let directory = std::env::temp_dir().join(format!(
@@ -96,13 +106,8 @@ fn startup_snapshot_and_watch_share_profile_loading() {
     assert_eq!(refreshed.profile, loaded);
     watch.current = Some(Arc::new(refreshed));
     assert!(watch.read(&directory, &settings).unwrap().is_none());
-    // 外部写入先清空再写入，条件修复必须重新识别后到的内容。
-    let (actual, _) =
-        parse_or_repair_profile(&path, String::new(), |_| Profile::default().to_yaml()).unwrap();
-    assert_eq!(actual, yaml);
     fs::write(&path, "buttons: [").unwrap();
-    let (actual, _) = parse_or_repair_profile(&path, String::new(), |_| Ok(yaml.clone())).unwrap();
-    assert_eq!(actual, yaml);
+    assert!(watch.read(&directory, &settings).unwrap().is_none());
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
     fs::write(&path, "layers: [").unwrap();
     // 损坏配置由热加载用最后好版本（同路径上次原文）原子修复，保持当前有效配置不通知变更。
@@ -118,6 +123,14 @@ fn startup_snapshot_and_watch_share_profile_loading() {
     fs::write(&other, "layers: [").unwrap();
     assert!(watch.read(&directory, &settings).is_err());
     assert_eq!(fs::read_to_string(&other).unwrap(), "layers: [");
+    assert_eq!(
+        read_text(&backup_path(&other, "layers: [")).unwrap(),
+        "layers: ["
+    );
+    let previous = watch.current.take();
+    assert!(watch.read(&directory, &settings).is_err());
+    assert_eq!(read_text(&other).unwrap(), "layers: [");
+    watch.current = previous;
     let mut target = Profile::default();
     target.layers[0]
         .binding_mut(GamepadButton::West)
@@ -125,6 +138,13 @@ fn startup_snapshot_and_watch_share_profile_loading() {
         .target = GamepadButton::North.into();
     let broken = format!("output: unknown\n{}", target.to_yaml().unwrap());
     fs::write(&other, &broken).unwrap();
+    // 同名备份内容不同，不得覆盖备份或继续修复。
+    let backup = backup_path(&other, &broken);
+    fs::write(&backup, "保留").unwrap();
+    assert!(watch.read(&directory, &settings).is_err());
+    assert_eq!(read_text(&other).unwrap(), broken);
+    assert_eq!(read_text(&backup).unwrap(), "保留");
+    fs::remove_file(&backup).unwrap();
     let next = watch.read(&directory, &settings).unwrap().unwrap();
     assert_eq!(next.path, other);
     assert_eq!(next.profile, target);
@@ -133,16 +153,10 @@ fn startup_snapshot_and_watch_share_profile_loading() {
         target.to_yaml().unwrap()
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
-    let backups = fs::read_dir(other.parent().unwrap())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
-        .map(|path| fs::read_to_string(path).unwrap())
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(
-        backups,
-        ["buttons: [".into(), "layers: [".into(), broken].into()
-    );
+    assert_eq!(read_text(&backup).unwrap(), broken);
+    for original in ["buttons: [", "layers: ["] {
+        assert_eq!(read_text(&backup_path(&path, original)).unwrap(), original);
+    }
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -179,8 +193,14 @@ fn file_creation_reload_recovery_and_no_overwrite() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     let other = padnorm_gamepad::models::find("dualsense").unwrap();
     let other_path = load_active(&directory, &settings, other).unwrap().path;
-    // 启动时损坏的未连接型号没有初始配置，也必须在修复后参与热加载。
-    fs::write(&other_path, "buttons: [").unwrap();
+    // 未连接型号没有初始快照，应从损坏文件自身抢救可用字段。
+    let mut recovered = Profile::default();
+    recovered.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    let broken = format!("output: unknown\n{}", recovered.to_yaml().unwrap());
+    fs::write(&other_path, &broken).unwrap();
     STOP.store(false, Ordering::Relaxed);
     thread::scope(|scope| {
         let _stop = StopOnDrop;
@@ -228,10 +248,16 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         }
         let applied = first_profiles.remove(device().id).unwrap();
         assert_eq!(applied.profile, changed);
-        // 启动时损坏的未连接型号被修复为默认配置并参与热加载。
         let other_applied = first_profiles.remove(other.id).unwrap();
-        assert_eq!(other_applied.profile, Profile::default());
-        assert_ne!(fs::read_to_string(&other_path).unwrap(), "buttons: [");
+        assert_eq!(other_applied.profile, recovered);
+        assert_eq!(
+            read_text(&other_path).unwrap(),
+            recovered.to_yaml().unwrap()
+        );
+        assert_eq!(
+            read_text(&backup_path(&other_path, &broken)).unwrap(),
+            broken
+        );
         // 记忆列表的新增和移除必须同时通知设备线程和设置页。
         for remembered in [true, false] {
             Settings::save_controller_state_at(&settings_path, |state| {
@@ -505,6 +531,10 @@ fn startup_recovers_only_the_missing_active_profile() {
     assert!(load_startup(&directory, &mut settings, model).is_err());
     assert_eq!(read_text(&path).unwrap(), original);
     assert_eq!(read_text(&default).unwrap(), "layers: [");
+    assert_eq!(
+        read_text(&backup_path(&default, "layers: [")).unwrap(),
+        "layers: ["
+    );
 
     let mut custom = Profile::default();
     custom.layers[0]
