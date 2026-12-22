@@ -102,10 +102,11 @@ impl Settings {
 
     /// 缺失或损坏时优先沿用同路径的有效设置。
     fn decode(file: &ConfigFile<'_>, cached: Option<&Self>) -> io::Result<(Self, bool)> {
-        if file.text().is_none() {
+        if file.bytes().is_none() {
             return Ok((cached.cloned().unwrap_or_else(Self::defaults), true));
         }
         let (mut settings, repaired) = file.parse_or_repair(Self::parse, |content| {
+            let content = content?;
             cached.cloned().map_or_else(|| Self::repair(content), Ok)
         })?;
         let normalized = settings.normalize();

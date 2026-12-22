@@ -16,6 +16,7 @@ use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
+use super::catalog::ProfileLoad;
 use super::catalog::Snapshot;
 use super::catalog::load_profile;
 use super::catalog::load_startup;
@@ -62,7 +63,14 @@ impl ProfileWatch {
 
     fn read(&self, directory: &Path, settings: &Settings) -> io::Result<Option<Snapshot>> {
         let (catalog, path) = settings.active_profile(directory, self.device.id)?;
-        match load_profile(self.device, catalog, path, self.current.as_deref())? {
+        match load_profile(
+            self.device,
+            catalog,
+            path,
+            self.current
+                .as_deref()
+                .map_or(ProfileLoad::Target, ProfileLoad::Reload),
+        )? {
             Cow::Borrowed(_) => Ok(None),
             Cow::Owned(snapshot) => Ok(Some(snapshot)),
         }

@@ -89,7 +89,7 @@ impl From<FileError> for io::Error {
 pub enum WriteMode<'a> {
     CreateNew,
     Overwrite,
-    IfUnchanged(&'a str),
+    IfUnchanged(&'a [u8]),
 }
 
 fn read_error(path: &Path, source: io::Error) -> io::Error {
@@ -135,58 +135,55 @@ pub fn read_or_create_text(
     read_text(path)
 }
 
-/// 配置文件的读取快照，备份与条件写入共用同一份原文。
+/// 配置文件的读取快照，解码、备份与条件写入共用同一份原始字节。
 #[derive(Debug)]
 pub struct ConfigFile<'a> {
     path: &'a Path,
-    original: Option<String>,
+    original: Option<Vec<u8>>,
 }
 
 impl<'a> ConfigFile<'a> {
     pub fn read(path: &'a Path) -> io::Result<Self> {
-        match read_bytes(path) {
-            Ok(bytes) => Self::decode(path, bytes),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self {
-                path,
-                original: None,
-            }),
-            Err(error) => Err(error),
-        }
+        let original = match read_bytes(path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        Ok(Self { path, original })
     }
 
     /// 直接使用监视器已读取的字节，避免再次读盘取得另一份内容。
-    pub fn from_bytes(path: &'a Path, bytes: &[u8]) -> io::Result<Self> {
-        Self::decode(path, bytes.to_vec())
-    }
-
-    fn decode(path: &'a Path, bytes: Vec<u8>) -> io::Result<Self> {
-        match String::from_utf8(bytes) {
-            Ok(text) => Ok(Self {
-                path,
-                original: Some(text),
-            }),
-            Err(error) => {
-                backup_original(path, error.as_bytes())?;
-                Err(read_error(
-                    path,
-                    io::Error::new(io::ErrorKind::InvalidData, error),
-                ))
-            }
+    pub fn from_bytes(path: &'a Path, bytes: &[u8]) -> Self {
+        Self {
+            path,
+            original: Some(bytes.to_vec()),
         }
     }
 
-    pub fn text(&self) -> Option<&str> {
+    pub fn bytes(&self) -> Option<&[u8]> {
         self.original.as_deref()
     }
 
-    /// 文件缺失由调用方处理。仅在严格解析失败后备份，再执行对应格式的修复。
+    pub fn text(&self) -> io::Result<&str> {
+        let bytes = self.bytes().ok_or(io::ErrorKind::NotFound)?;
+        std::str::from_utf8(bytes).map_err(|error| {
+            read_error(self.path, io::Error::new(io::ErrorKind::InvalidData, error))
+        })
+    }
+
+    /// 文件缺失由调用方处理。解码或解析失败时先备份，再由调用方根据解码结果修复。
     pub fn parse_or_repair<T>(
         &self,
         parse: impl FnOnce(&str) -> io::Result<T>,
-        repair: impl FnOnce(&str) -> io::Result<T>,
+        repair: impl FnOnce(io::Result<&str>) -> io::Result<T>,
     ) -> io::Result<(T, bool)> {
-        let text = self.text().ok_or(io::ErrorKind::NotFound)?;
-        if let Ok(value) = parse(text) {
+        if self.bytes().is_none() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let text = self.text();
+        if let Ok(source) = &text
+            && let Ok(value) = parse(source)
+        {
             return Ok((value, false));
         }
         self.backup()?;
@@ -194,8 +191,8 @@ impl<'a> ConfigFile<'a> {
     }
 
     pub fn backup(&self) -> io::Result<()> {
-        if let Some(original) = self.text() {
-            backup_original(self.path, original.as_bytes())?;
+        if let Some(original) = self.bytes() {
+            backup_original(self.path, original)?;
         }
         Ok(())
     }
@@ -207,7 +204,7 @@ impl<'a> ConfigFile<'a> {
         parse: impl FnOnce(&str) -> io::Result<T>,
     ) -> io::Result<T> {
         let value = parse(content)?;
-        if let Some(original) = self.text() {
+        if let Some(original) = self.bytes() {
             save_file(self.path, content, WriteMode::IfUnchanged(original))?;
         } else if let Err(error) = save_file(self.path, content, WriteMode::CreateNew) {
             // 只标记目标文件的创建冲突，备份或校验返回的同类错误不能重试。
@@ -336,7 +333,7 @@ fn write_file(
             return Ok(());
         }
         if let WriteMode::IfUnchanged(expected) = mode
-            && read_text(path)? != expected
+            && read_bytes(path)? != expected
         {
             return Err(FileError::Changed.into());
         }

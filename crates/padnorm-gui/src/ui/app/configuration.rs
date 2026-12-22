@@ -36,7 +36,7 @@ impl GuiSettings {
     /// 首次启动创建本文件。界面配置只取自本文件。
     pub(in crate::ui) fn load_at(path: &Path) -> io::Result<Self> {
         ConfigFile::read(path)?.load_with(|file| {
-            if file.text().is_none() {
+            if file.bytes().is_none() {
                 Self::default().persist(file)
             } else {
                 Self::load_file(file, Ok)
@@ -59,7 +59,7 @@ impl GuiSettings {
 
     pub(in crate::ui) fn from_bytes(path: &Path, bytes: Option<&[u8]>) -> io::Result<Self> {
         let bytes = bytes.ok_or_else(|| error_at(path, io::ErrorKind::NotFound.into()))?;
-        ConfigFile::from_bytes(path, bytes)?
+        ConfigFile::from_bytes(path, bytes)
             .load_with(|file| Self::load_file(file, Ok))
             .map_err(|error| error_at(path, error))
     }
@@ -86,7 +86,7 @@ impl GuiSettings {
         apply: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
         let file = ConfigFile::read(path)?;
-        let mut settings = if file.text().is_some() {
+        let mut settings = if file.bytes().is_some() {
             Self::decode(&file).map_err(|error| error_at(path, error))?.0
         } else {
             Self::default()
@@ -98,7 +98,7 @@ impl GuiSettings {
     fn decode(file: &ConfigFile<'_>) -> io::Result<(Self, bool)> {
         file.parse_or_repair(Self::parse, |text| {
             // 无效的插件标识只重置主题，保留字体和窗口布局。
-            let mut settings = Self::parse_layout(text)?;
+            let mut settings = Self::parse_layout(text?)?;
             settings.theme = None;
             Ok(settings)
         })

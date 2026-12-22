@@ -30,11 +30,11 @@ fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
     std::thread::scope(|scope| {
         let first = scope.spawn(|| {
             start.wait();
-            save_file(&path, "first", WriteMode::IfUnchanged("baseline"))
+            save_file(&path, "first", WriteMode::IfUnchanged(b"baseline"))
         });
         let second = scope.spawn(|| {
             start.wait();
-            save_file(&path, "second", WriteMode::IfUnchanged("baseline"))
+            save_file(&path, "second", WriteMode::IfUnchanged(b"baseline"))
         });
         let results = [first.join().unwrap(), second.join().unwrap()];
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
@@ -61,11 +61,16 @@ fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
         path.with_added_extension(format!("{:016x}.bac", hash.finish()))
     };
     let missing = ConfigFile::read(&path).unwrap();
-    assert_eq!(missing.text(), None);
+    assert_eq!(missing.bytes(), None);
+    assert_eq!(missing.text().unwrap_err().kind(), io::ErrorKind::NotFound);
+    let error = missing
+        .parse_or_repair::<()>(|_| unreachable!(), |_| unreachable!())
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
     missing.backup().unwrap();
     assert_eq!(missing.write(first, |s| Ok(s.len())).unwrap(), first.len());
-    let stale = ConfigFile::from_bytes(&path, b"stale").unwrap();
-    assert_eq!(stale.text(), Some("stale"));
+    let stale = ConfigFile::from_bytes(&path, b"stale");
+    assert_eq!(stale.text().unwrap(), "stale");
     assert!(stale.backup().is_err());
     assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
 
@@ -74,7 +79,7 @@ fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
     let failed = file.parse_or_repair(
         |_| Err::<(), _>(io::ErrorKind::InvalidData.into()),
         |text| {
-            assert_eq!(read_bytes(&first_backup).unwrap(), text.as_bytes());
+            assert_eq!(read_bytes(&first_backup).unwrap(), text?.as_bytes());
             Err(io::Error::other("模拟修复失败"))
         },
     );
@@ -107,7 +112,10 @@ fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
     let calls = Cell::new(0);
     let result = ConfigFile::read(&path).unwrap().load_with(|file| {
         calls.set(calls.get() + 1);
-        file.backup()
+        file.parse_or_repair(
+            |_| Err::<(), _>(io::ErrorKind::InvalidData.into()),
+            |_| unreachable!(),
+        )
     });
     assert!(result.is_err());
     assert_eq!(calls.get(), 1);
@@ -116,15 +124,44 @@ fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
 
     let check_invalid = |invalid: &[u8], error: io::Error| {
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains(path.to_string_lossy().as_ref()));
         assert_eq!(read_bytes(&path).unwrap(), invalid);
         assert_eq!(read_bytes(&backup(invalid)).unwrap(), invalid);
     };
     let invalid = b"\xff\xfe\x00";
     fs::write(&path, invalid).unwrap();
-    check_invalid(invalid, ConfigFile::read(&path).unwrap_err());
+    let file = ConfigFile::read(&path).unwrap();
+    assert_eq!(file.bytes(), Some(invalid.as_slice()));
+    assert!(!backup(invalid).exists());
+    let error = file
+        .parse_or_repair(|_| unreachable!(), |text| text.map(str::len))
+        .unwrap_err();
+    check_invalid(invalid, error);
+
     let watched = b"\xfe\xff\x00";
     fs::write(&path, watched).unwrap();
-    check_invalid(watched, ConfigFile::from_bytes(&path, watched).unwrap_err());
+    let error = file.write("ignored", |_| Ok(())).unwrap_err();
+    assert!(matches!(
+        error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<FileError>()),
+        Some(FileError::Changed)
+    ));
+    let file = ConfigFile::from_bytes(&path, watched);
+    let (replacement, repaired) = file
+        .parse_or_repair(
+            |_| unreachable!(),
+            |text| {
+                check_invalid(watched, text.unwrap_err());
+                Ok("fixed")
+            },
+        )
+        .unwrap();
+    assert!(repaired);
+    file.write(replacement, |_| Ok(())).unwrap();
+    assert_eq!(read_text(&path).unwrap(), replacement);
+    assert_eq!(read_bytes(&backup(watched)).unwrap(), watched);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 5);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -152,8 +189,8 @@ fn config_load_retries_only_concurrent_changes_and_only_once() {
             .unwrap()
             .load_with(|file| {
                 calls.set(calls.get() + 1);
-                if let Some(text) = file.text().filter(|text| *text == next) {
-                    return Ok(text.to_owned());
+                if file.bytes() == Some(next.as_bytes()) {
+                    return Ok(file.text()?.to_owned());
                 }
                 save_file(&path, next, WriteMode::Overwrite)?;
                 file.write("ignored", |text| Ok(text.to_owned()))

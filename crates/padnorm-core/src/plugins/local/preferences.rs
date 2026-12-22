@@ -50,10 +50,10 @@ pub(super) fn read_preferences(path: &Path) -> io::Result<Preferences> {
 }
 
 pub(super) fn decode_preferences(file: &ConfigFile<'_>) -> io::Result<(Preferences, bool)> {
-    if file.text().is_none() {
+    if file.bytes().is_none() {
         return Ok((Preferences::new(), false));
     }
-    file.parse_or_repair(parse_preferences, repair_preferences)
+    file.parse_or_repair(parse_preferences, |text| repair_preferences(text?))
 }
 
 pub(super) fn write_preferences(

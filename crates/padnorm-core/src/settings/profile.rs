@@ -301,6 +301,10 @@ impl Profile {
             ..Default::default()
         };
         if let Some(layers) = root.get("layers").and_then(Value::as_array) {
+            // 层没有独立编号，整层增删后无法确定其余映射的原始位置。
+            if !layers.is_empty() && layers.len() != profile.layers.len() {
+                return Self::parse(content);
+            }
             for (index, (layer, layer_value)) in profile.layers.iter_mut().zip(layers).enumerate() {
                 let recover_binding = |value: &Value| {
                     let binding = ButtonBinding::deserialize(value).ok()?;

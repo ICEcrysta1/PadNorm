@@ -184,6 +184,107 @@ fn activating_an_empty_or_damaged_profile_repairs_only_the_target() {
     assert_eq!(read_text(&restored.path).unwrap(), yaml);
     assert_eq!(read_at(&path).unwrap().1, target);
     assert!(Profile::repair(tail.split_once("- buttons:").unwrap().1).is_err());
+
+    // 完整删除第二层，剩下的三层仍是合法 YAML，但不能把最后一层的映射前移。
+    let offsets: Vec<_> = yaml.match_indices("- buttons:\n").map(|(i, _)| i).collect();
+    let mut missing = yaml.clone();
+    missing.replace_range(offsets[1]..offsets[2], "");
+    fs::write(&restored.path, &missing).unwrap();
+    assert_eq!(restored.refresh(&root).unwrap().profile, expected);
+    assert_eq!(read_text(&restored.path).unwrap(), yaml);
+    fs::write(&path, &missing).unwrap();
+    assert!(restored.activate(&root, "222.yaml").is_err());
+    assert_eq!(read_text(&path).unwrap(), missing);
+    assert_eq!(Snapshot::read(&root, model).unwrap().path, restored.path);
+    assert_eq!(
+        fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(
+                |entry| entry.path().extension().is_some_and(|ext| ext == "bac")
+                    && read_text(&entry.path()).unwrap() == missing
+            )
+            .count(),
+        2
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn invalid_active_bytes_do_not_block_switch_create_or_import() {
+    let root = std::env::temp_dir().join(format!("padnorm-invalid-active-{}", std::process::id()));
+    let settings_path = Settings::path_in(&root);
+    let settings = Settings::load_at(&settings_path).unwrap();
+    let default = load_active(&root, &settings, device()).unwrap();
+    let bad = [0xff, 0xfe, 0, 65];
+    let active = default.create(&root, "B").unwrap();
+    fs::write(&active.path, bad).unwrap();
+    assert!(active.refresh(&root).is_err());
+    assert!(active.delete(&root, "B.yaml").is_err());
+    assert!(active.save(&root, &active.profile).is_err());
+    let switched = active.activate(&root, "default.yaml").unwrap();
+    assert_eq!(switched.path, default.path);
+    assert_eq!(fs::read(&active.path).unwrap(), bad);
+    assert!(active.activate(&root, "default.yaml").is_err());
+
+    fs::write(&switched.path, bad).unwrap();
+    let created = switched.create(&root, "C").unwrap();
+    assert_eq!(fs::read(&switched.path).unwrap(), bad);
+    let source = root.join("导入.yaml");
+    fs::copy(&created.path, &source).unwrap();
+    fs::write(&created.path, bad).unwrap();
+    let imported = created.import(&root, &source).unwrap();
+    assert_eq!(fs::read(&created.path).unwrap(), bad);
+    assert_eq!(imported.catalog.active, "导入.yaml");
+    assert_eq!(Snapshot::read(&root, device()).unwrap().path, imported.path);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn startup_replaces_only_the_unrecoverable_active_profile_after_backup() {
+    let root = std::env::temp_dir().join(format!("padnorm-startup-reset-{}", std::process::id()));
+    let settings_path = Settings::path_in(&root);
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let original = load_startup(&root, &mut settings, device()).unwrap();
+    let mut edited = original.profile.clone();
+    edited.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    let original = original.save(&root, &edited).unwrap();
+    let active = original.create(&root, "B").unwrap();
+    settings = Settings::read_existing_at(&settings_path).unwrap();
+    for bad in [
+        b"\xff\xfe\x00".as_slice(),
+        b"layers: [",
+        b"layers: [{}, {}, {}]",
+    ] {
+        fs::write(&active.path, bad).unwrap();
+        let restored = load_startup(&root, &mut settings, device()).unwrap();
+        assert_eq!(restored.path, active.path);
+        assert_eq!(restored.profile, Profile::default());
+        assert_eq!(read_at(&active.path).unwrap().1, restored.profile);
+        assert_eq!(read_text(&original.path).unwrap(), original.profile_text);
+        assert!(
+            fs::read_dir(active.path.parent().unwrap())
+                .unwrap()
+                .flatten()
+                .any(
+                    |entry| entry.path().extension().is_some_and(|ext| ext == "bac")
+                        && fs::read(entry.path()).unwrap() == bad
+                )
+        );
+    }
+    assert_eq!(
+        Settings::read_existing_at(&settings_path).unwrap().devices[device().id].active,
+        "B.yaml"
+    );
+    let default = active.activate(&root, "default.yaml").unwrap();
+    settings = Settings::read_existing_at(&settings_path).unwrap();
+    fs::write(&default.path, [0xff]).unwrap();
+    let restored = load_startup(&root, &mut settings, device()).unwrap();
+    assert_eq!(restored.path, default.path);
+    assert_eq!(restored.profile, Profile::default());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -511,7 +612,14 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
     let merged_text = fs::read_to_string(&saved.path).unwrap();
     assert_eq!(merged_text, merged.profile_text);
     // 原子替换入口自身也必须拒绝过期原文，并清理未使用的临时文件。
-    assert!(save_file(&saved.path, "新内容", WriteMode::IfUnchanged("过期内容")).is_err());
+    assert!(
+        save_file(
+            &saved.path,
+            "新内容",
+            WriteMode::IfUnchanged("过期内容".as_bytes())
+        )
+        .is_err()
+    );
     assert_eq!(fs::read_to_string(&saved.path).unwrap(), merged_text);
     assert_eq!(
         fs::read_dir(saved.path.parent().unwrap()).unwrap().count(),
