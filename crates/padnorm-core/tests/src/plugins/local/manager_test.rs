@@ -309,15 +309,14 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed_directory.join("settings/options.yaml")).unwrap(),
             declaration
         );
-        let preferences = read_preferences(&preferences_path().unwrap()).unwrap();
+        let preference_file = preferences_path().unwrap();
+        let preferences = read_preferences(&preference_file).unwrap();
         let corrupt = root.join("corrupt-preferences.yaml");
         fs::write(&corrupt, "enabled: [").unwrap();
         assert!(read_preferences(&corrupt).unwrap().is_empty());
-        assert!(
-            parse_preferences(&fs::read_to_string(&corrupt).unwrap())
-                .unwrap()
-                .is_empty()
-        );
+        let (recovered, repaired) =
+            parse_preferences(&fs::read_to_string(&corrupt).unwrap()).unwrap();
+        assert!(recovered.is_empty() && !repaired);
         assert_eq!(
             preferences[GUID]
                 .config
@@ -336,6 +335,10 @@ fn local_install_preferences_refresh_and_uninstall() {
             )
             .is_err()
         );
+        let damaged = fs::read_to_string(&preference_file)
+            .unwrap()
+            .replace(GUID, &GUID.to_ascii_uppercase());
+        fs::write(&preference_file, &damaged).unwrap();
         let mut reset = configuration.clone();
         reset.fields[1].control = expected.fields[1].control.clone();
         reset.fields[2].control = ConfigControl::Button { value: None };
@@ -347,6 +350,13 @@ fn local_install_preferences_refresh_and_uninstall() {
             &output,
         )
         .unwrap();
+        let backups = fs::read_dir(preference_file.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
+            .map(|path| fs::read_to_string(path).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(backups, [damaged]);
         assert!(
             !registry().unwrap().preferences[GUID]
                 .config

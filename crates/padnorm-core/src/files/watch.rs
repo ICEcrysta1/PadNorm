@@ -81,7 +81,7 @@ impl ProfileWatch {
         } else {
             parse_or_repair_profile(&path, text, |text| match &self.current {
                 Some(current) if current.path == path => Ok(current.profile_text.clone()),
-                Some(current) => current.profile.to_yaml(),
+                Some(_) => Profile::repair(text)?.to_yaml(),
                 None => Profile::repair(text).unwrap_or_default().to_yaml(),
             })?
         };

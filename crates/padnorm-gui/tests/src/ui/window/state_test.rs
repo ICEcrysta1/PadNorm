@@ -28,7 +28,7 @@ fn test_window(debug: bool) -> Window {
     let gui_path = GuiSettings::path_in(&directory);
     let gui = GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = debug;
-        Ok(())
+        Ok(false)
     })
     .unwrap();
     let (commands, _commands_rx) = std::sync::mpsc::channel();
@@ -333,7 +333,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     GuiSettings::update_at(&gui_path, |settings| {
         settings.debug = true;
         settings.theme = Some(theme.clone());
-        Ok(())
+        Ok(false)
     })
     .unwrap();
     let narrow = WindowLayout {
@@ -372,7 +372,7 @@ fn exit_saves_minimum_widths_and_reports_layout_write_failure() {
     // 以同名目录阻断 gui.yaml 的读取和写入。
     std::fs::remove_file(&gui_path).unwrap();
     std::fs::create_dir(&gui_path).unwrap();
-    let error = GuiSettings::update_at(&gui_path, |_| Ok(())).unwrap_err();
+    let error = GuiSettings::update_at(&gui_path, |_| Ok(false)).unwrap_err();
     save();
     let Event::Notification(notice) = events.try_recv().unwrap() else {
         panic!("需要收到窗口布局写入失败通知");

@@ -2,6 +2,8 @@
 
 use std::fmt;
 use std::fs;
+use std::hash::DefaultHasher;
+use std::hash::Hasher;
 use std::io;
 use std::io::Write;
 use std::path::Path;
@@ -90,12 +92,6 @@ pub enum WriteMode<'a> {
     IfUnchanged(&'a str),
 }
 
-impl<'a> WriteMode<'a> {
-    fn from_original(original: Option<&'a str>) -> Self {
-        original.map_or(Self::CreateNew, Self::IfUnchanged)
-    }
-}
-
 pub(super) fn read_error(path: &Path, source: io::Error) -> io::Error {
     FileError::Read {
         path: path.to_owned(),
@@ -139,32 +135,59 @@ pub fn read_or_create_text(
     read_text(path)
 }
 
-/// 读取原文并执行调用方的解析、修改、校验和序列化规则，最后条件写回。
+/// prepare 返回修改后的配置及是否修复了原文，校验和序列化通过后再条件写回。
 pub fn save_config<T>(
     path: &Path,
-    parse: impl FnOnce(Option<&str>) -> io::Result<T>,
-    mutate: impl FnOnce(&mut T) -> io::Result<()>,
+    prepare: impl FnOnce(Option<&str>) -> io::Result<(T, bool)>,
     validate: impl FnOnce(&mut T) -> io::Result<()>,
     serialize: impl FnOnce(&T) -> io::Result<String>,
 ) -> io::Result<(T, String)> {
     let text = read_if_present(path)?;
-    let mut value = parse(text.as_deref())?;
-    mutate(&mut value)?;
+    let (mut value, repaired) = prepare(text.as_deref())?;
     validate(&mut value)?;
     let content = serialize(&value)?;
-    save_file(path, &content, WriteMode::from_original(text.as_deref()))?;
+    save_config_text(path, text.as_deref(), &content, repaired)?;
     Ok((value, content))
 }
 
 /// 写入调用方生成的修复内容，若原文已被改动，则返回实际读到的新内容。
 pub fn repair_file(path: &Path, original: Option<&str>, replacement: &str) -> io::Result<String> {
-    if let Err(error) = save_file(path, replacement, WriteMode::from_original(original)) {
+    if let Err(error) = save_config_text(path, original, replacement, true) {
         return match read_text(path) {
             Ok(current) if original != Some(current.as_str()) => Ok(current),
             _ => Err(error),
         };
     }
     Ok(replacement.to_owned())
+}
+
+fn save_config_text(
+    path: &Path,
+    original: Option<&str>,
+    content: &str,
+    repaired: bool,
+) -> io::Result<()> {
+    let Some(original) = original else {
+        return save_file(path, content, WriteMode::CreateNew);
+    };
+    if repaired && original != content {
+        if read_text(path)? != original {
+            return Err(FileError::Changed.into());
+        }
+        let mut hash = DefaultHasher::new();
+        hash.write(original.as_bytes());
+        let backup = path.with_added_extension(format!("{:016x}.bac", hash.finish()));
+        // 排他创建防止覆盖历史备份。同名时只有原文完全一致才可复用。
+        match save_file(&backup, original, WriteMode::CreateNew) {
+            Ok(()) => {}
+            Err(error)
+                if error.kind() == io::ErrorKind::AlreadyExists
+                    && fs::symlink_metadata(&backup)?.is_file()
+                    && read_bytes(&backup)? == original.as_bytes() => {}
+            Err(error) => return Err(error),
+        }
+    }
+    save_file(path, content, WriteMode::IfUnchanged(original))
 }
 
 /// 文本写入在同进程内串行执行，条件替换和排他新建共用写入流程。

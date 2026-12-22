@@ -66,7 +66,7 @@ async fn save_window_layout(path: PathBuf, window: WindowLayout, output: Output)
         .run(move || {
             GuiSettings::update_at(&path, |settings| {
                 settings.window = layout::clamp_widths(window);
-                Ok(())
+                Ok(false)
             })
             .map(|_| ())
             .map_err(|error| {

@@ -38,17 +38,21 @@ impl GuiSettings {
         Self::parse_at(path, &text)
     }
 
-    /// 保存前以现有磁盘配置为基线，并由通用文件层防止覆盖并发修改。
+    /// 以最新磁盘配置为基线，回调仅在自动修复失效主题时返回 true。
     pub(in crate::ui) fn update_at(
         path: &Path,
-        apply: impl FnOnce(&mut Self) -> io::Result<()>,
+        apply: impl FnOnce(&mut Self) -> io::Result<bool>,
     ) -> io::Result<Self> {
         fs_kit::save_config(
             path,
             |original| {
-                original.map_or_else(|| Ok(Self::default()), |text| Self::parse_at(path, text))
+                let (mut settings, repaired) = match original {
+                    Some(text) => Self::decode_at(path, text)?,
+                    None => (Self::default(), false),
+                };
+                let theme_repaired = apply(&mut settings)?;
+                Ok((settings, repaired || theme_repaired))
             },
-            apply,
             Self::validate,
             Self::serialize,
         )
@@ -60,11 +64,17 @@ impl GuiSettings {
     }
 
     pub(in crate::ui) fn parse_at(path: &Path, text: &str) -> io::Result<Self> {
+        Self::decode_at(path, text).map(|(settings, _)| settings)
+    }
+
+    fn decode_at(path: &Path, text: &str) -> io::Result<(Self, bool)> {
         serde_saphyr::from_str::<Self>(text)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
             .and_then(|mut value| {
+                let selected = value.theme.is_some();
                 value.validate()?;
-                Ok(value)
+                let repaired = selected && value.theme.is_none();
+                Ok((value, repaired))
             })
             .map_err(|error| error_at(path, error))
     }

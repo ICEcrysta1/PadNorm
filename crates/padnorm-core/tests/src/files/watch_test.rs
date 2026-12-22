@@ -61,7 +61,7 @@ fn startup_snapshot_and_watch_share_profile_loading() {
             .unwrap()
             .as_nanos()
     ));
-    let settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
+    let mut settings = Settings::load_at(&directory.join("settings.yaml")).unwrap();
     let xbox = padnorm_gamepad::models::find("xbox_360").unwrap();
     let initial = load_active(&directory, &settings, xbox).unwrap();
     let path = initial.path.clone();
@@ -99,6 +99,40 @@ fn startup_snapshot_and_watch_share_profile_loading() {
     assert!(watch.read(&directory, &settings).unwrap().is_none());
     assert_eq!(watch.current.as_ref().unwrap().profile, loaded);
     assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
+
+    // 外部切换激活项时，只能用目标文件自己的内容修复。
+    let catalog = settings.devices.get_mut(xbox.id).unwrap();
+    catalog.active = "另一个.yaml".into();
+    catalog.profiles.push(catalog.active.clone());
+    let other = path.with_file_name(&catalog.active);
+    fs::write(&other, "layers: [").unwrap();
+    assert!(watch.read(&directory, &settings).is_err());
+    assert_eq!(fs::read_to_string(&other).unwrap(), "layers: [");
+    let mut target = Profile::default();
+    target.layers[0]
+        .binding_mut(GamepadButton::West)
+        .unwrap()
+        .target = GamepadButton::North.into();
+    let broken = format!("output: unknown\n{}", target.to_yaml().unwrap());
+    fs::write(&other, &broken).unwrap();
+    let next = watch.read(&directory, &settings).unwrap().unwrap();
+    assert_eq!(next.path, other);
+    assert_eq!(next.profile, target);
+    assert_eq!(
+        fs::read_to_string(&other).unwrap(),
+        target.to_yaml().unwrap()
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), yaml);
+    let backups = fs::read_dir(other.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
+        .map(|path| fs::read_to_string(path).unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        backups,
+        ["buttons: [".into(), "layers: [".into(), broken].into()
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 

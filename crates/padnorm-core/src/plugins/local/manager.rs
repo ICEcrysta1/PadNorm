@@ -25,7 +25,6 @@ use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Manifest;
 
-use super::preferences::Preferences;
 use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
@@ -71,15 +70,15 @@ fn save_preferences(
     use fs_kit::save_config;
 
     let path = preferences_path()?;
-    // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
     let (registry, _) = save_config(
         &path,
         |text| {
-            registry.preferences =
-                text.map_or_else(|| Ok(Preferences::new()), parse_preferences)?;
-            Ok(registry)
+            let (preferences, repaired) =
+                text.map(parse_preferences).transpose()?.unwrap_or_default();
+            registry.preferences = preferences;
+            edit(&mut registry)?;
+            Ok((registry, repaired))
         },
-        edit,
         |_| Ok(()),
         |registry| serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other),
     )?;

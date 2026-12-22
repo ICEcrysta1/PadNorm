@@ -102,9 +102,8 @@ impl Snapshot {
         })
     }
 
-    /// 保存草稿到其基线文件：磁盘内容合法且被外部改过时三方字段合并（草稿改过的字段优先，
-    /// 保留草稿未触碰的外部改动）；磁盘损坏/无法解析或缺失时用草稿整体覆盖。
-    /// IfUnchanged 守住保存瞬间的并发写入，不覆盖正在进行的合法保存。
+    /// 将草稿与磁盘内容三方合并，草稿改过的字段优先。
+    /// 磁盘内容损坏时先抢救并备份原文，无法解析或文件缺失时用编辑基线参与合并。
     pub fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
         let _write = SETTINGS_WRITE
@@ -114,20 +113,17 @@ impl Snapshot {
         let path = self.path.clone();
         let device = self.device;
         let base = &self.profile;
-        // 唯一保存流程 save_config：读盘→解析/抢救（彻底乱码或缺失退基线）→与草稿三方
-        // 合并（草稿改过优先、保留外部改动）→校验→IfUnchanged 原子写（缺失 CreateNew）。
-        // 读取失败（权限/共享冲突）由 save_config 报错，不退化成无条件覆盖。
         let (profile, profile_text) = save_config(
             &path,
-            |text| match text {
-                Some(text) => Profile::parse(text)
-                    .or_else(|_| Profile::repair(text))
-                    .or_else(|_| Ok(base.clone())),
-                None => Ok(base.clone()),
-            },
-            |profile| {
-                *profile = Profile::merge_three_way(base, edited, profile);
-                Ok(())
+            |text| {
+                let (profile, repaired) = match text {
+                    Some(text) => match Profile::parse(text) {
+                        Ok(profile) => (profile, false),
+                        Err(_) => (Profile::repair(text).unwrap_or_else(|_| base.clone()), true),
+                    },
+                    None => (base.clone(), false),
+                };
+                Ok((Profile::merge_three_way(base, edited, &profile), repaired))
             },
             |profile| profile.validate(),
             |profile| {

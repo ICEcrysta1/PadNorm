@@ -196,7 +196,7 @@ themes:
     let gui_path = GuiSettings::path_in(&root);
     GuiSettings::update_at(&gui_path, |settings| {
         settings.theme = Some(selections[0].clone());
-        Ok(())
+        Ok(false)
     })
     .unwrap();
     let core_path = root.join("settings.yaml");
@@ -276,12 +276,46 @@ themes:
         assert_eq!(page.theme.palette().accent, defaults.accent);
         assert_eq!(page.saved.theme, None);
     }
+    let backups = || {
+        std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
+            .map(|path| fs_kit::read_text(&path).unwrap())
+            .collect::<Vec<_>>()
+    };
+    // 旧请求选中的主题已失效，但磁盘上已换成有效主题。
+    GuiSettings::update_at(&gui_path, |settings| {
+        settings.theme = Some(selections[1].clone());
+        Ok(false)
+    })
+    .unwrap();
+    reconcile_theme(&gui_path, &mut gui, |selection| {
+        Ok(selection.filter(|theme| theme == &selections[1]))
+    })
+    .unwrap();
+    assert_eq!(gui.theme.as_ref(), Some(&selections[1]));
+    assert!(backups().is_empty());
+
+    let original = fs_kit::read_text(&gui_path).unwrap();
     reconcile_theme(&gui_path, &mut gui, |selection| {
         Ok(selection.filter(|theme| unavailable.has_theme(theme)))
     })
     .unwrap();
     assert_eq!(gui.theme, None);
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
+    assert_eq!(backups(), [original]);
+
+    let invalid = "theme: {plugin: colors, id: dark}\n";
+    std::fs::write(&gui_path, invalid).unwrap();
+    let saved = GuiSettings::update_at(&gui_path, |gui| {
+        gui.window.height = 900.0;
+        Ok(false)
+    })
+    .unwrap();
+    assert_eq!(saved.theme, None);
+    assert_eq!(saved.window.height, 900.0);
+    assert!(backups().iter().any(|text| text == invalid));
     assert_eq!(
         std::fs::read_to_string(core_path).unwrap(),
         "language: zh-hans\n"

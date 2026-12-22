@@ -36,28 +36,26 @@ pub(super) fn read_preferences(path: &Path) -> io::Result<Preferences> {
     let Some(text) = read_if_present(path)? else {
         return Ok(Preferences::new());
     };
-    if let Some(preferences) = decode_preferences(&text) {
+    let (preferences, repaired) =
+        parse_preferences(&text).unwrap_or_else(|_| (Preferences::new(), true));
+    if !repaired {
         return Ok(preferences);
     }
-    let salvaged = repair_preferences(&text).unwrap_or_default();
-    let yaml = serde_saphyr::to_string(&salvaged).map_err(io::Error::other)?;
+    let yaml = serde_saphyr::to_string(&preferences).map_err(io::Error::other)?;
     let current = repair_file(path, Some(&text), &yaml)?;
-    parse_preferences(&current)
+    parse_preferences(&current).map(|(preferences, _)| preferences)
 }
 
 /// 保存时若磁盘原文已经无法解析，保留现有文件和运行中的注册快照。
-pub(super) fn parse_preferences(text: &str) -> io::Result<Preferences> {
-    decode_preferences(text).map_or_else(|| repair_preferences(text), Ok)
-}
-
-fn decode_preferences(text: &str) -> Option<Preferences> {
-    let preferences: Preferences = serde_saphyr::from_str(text).ok()?;
-    preferences
-        .keys()
-        .all(|guid| {
+pub(super) fn parse_preferences(text: &str) -> io::Result<(Preferences, bool)> {
+    if let Ok(preferences) = serde_saphyr::from_str::<Preferences>(text)
+        && preferences.keys().all(|guid| {
             validate_guid(guid).is_ok() && !guid.bytes().any(|byte| byte.is_ascii_uppercase())
         })
-        .then_some(preferences)
+    {
+        return Ok((preferences, false));
+    }
+    Ok((repair_preferences(text)?, true))
 }
 
 /// 偏好与映射覆盖都逐项修复，不让一个失效的按键清空其它配置或解除停用。

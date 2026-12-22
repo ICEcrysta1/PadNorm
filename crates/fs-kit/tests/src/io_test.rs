@@ -47,6 +47,49 @@ fn file_saves_serialize_compare_and_replace_without_overwriting_new_files() {
 }
 
 #[test]
+fn repairs_preserve_distinct_originals_and_require_an_intact_backup() {
+    let root = std::env::temp_dir().join(format!("fs-kit-repair-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = root.join("settings.yaml");
+    let first = "# 用户原文\r\ndevices: [";
+    let second = "language: unknown";
+    repair_file(&path, None, first).unwrap();
+    assert_eq!(repair_file(&path, Some("stale"), "ignored").unwrap(), first);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+
+    for original in [first, second, first] {
+        fs::write(&path, original).unwrap();
+        repair_file(&path, Some(original), "fixed").unwrap();
+        assert_eq!(read_text(&path).unwrap(), "fixed");
+    }
+    let mut backups = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(&root).unwrap() {
+        let file = entry.unwrap().path();
+        if file != path {
+            let name = file.file_name().unwrap().to_str().unwrap();
+            let hash = name
+                .strip_prefix("settings.yaml.")
+                .unwrap()
+                .strip_suffix(".bac")
+                .unwrap();
+            assert_eq!(hash.len(), 16);
+            assert!(hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+            assert!(backups.insert(read_text(&file).unwrap(), file).is_none());
+        }
+    }
+    assert_eq!(backups.len(), 2);
+    assert!(backups.contains_key(second));
+
+    // 已有备份被改过时，既不能覆盖它，也不能在没有备份的情况下继续修复。
+    fs::write(&backups[first], "kept").unwrap();
+    fs::write(&path, first).unwrap();
+    assert!(repair_file(&path, Some(first), "fixed").is_err());
+    assert_eq!(read_text(&path).unwrap(), first);
+    assert_eq!(read_text(&backups[first]).unwrap(), "kept");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn read_or_create_uses_existing_text_and_preserves_read_errors() {
     let root = std::env::temp_dir().join(format!(
         "fs-kit-create-{}-{}",

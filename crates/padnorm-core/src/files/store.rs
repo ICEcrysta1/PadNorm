@@ -103,15 +103,15 @@ impl Settings {
 
     /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
     fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
-        if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
-            return Ok((settings, false));
-        }
-        let settings = match (cached, original) {
-            (Some(settings), _) => settings,
-            (None, Some(content)) => Self::repair(content)?,
-            (None, None) => Self::defaults(),
+        let (mut settings, repaired) = match original {
+            Some(content) => match Self::parse(content) {
+                Ok(settings) => (settings, false),
+                Err(_) => (cached.map_or_else(|| Self::repair(content), Ok)?, true),
+            },
+            None => (cached.unwrap_or_else(Self::defaults), true),
         };
-        Ok((settings, true))
+        let repaired = settings.normalize() || repaired;
+        Ok((settings, repaired))
     }
 
     fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
@@ -119,7 +119,7 @@ impl Settings {
         let original = original.as_deref();
         let (mut settings, repaired) =
             Self::decode(original, cached).map_err(|error| error_at(path, error))?;
-        if settings.normalize() || repaired {
+        if repaired {
             settings.validate()?;
             let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
             let actual = repair_file(path, original, &updated)?;
@@ -145,11 +145,10 @@ impl Settings {
         let (settings, _) = save_config(
             path,
             |text| {
-                let (mut settings, _) = Self::decode(text, cached)?;
-                settings.normalize();
-                Ok(settings)
+                let (mut settings, repaired) = Self::decode(text, cached)?;
+                update(&mut settings)?;
+                Ok((settings, repaired))
             },
-            update,
             Self::validate,
             |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
         )?;

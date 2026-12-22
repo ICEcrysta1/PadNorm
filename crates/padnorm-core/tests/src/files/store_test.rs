@@ -209,6 +209,8 @@ fn preferences_preserve_external_edits_and_validate_language() {
         saved.devices["dualsense"].profiles,
         ["default.yaml", "custom.yaml"]
     );
+    // 首次保存补齐缺失的设备，随后正常修改语言不重复备份。
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 2);
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -233,6 +235,7 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     assert_eq!(reloaded.language, Language::Ja);
     assert!(!reloaded.restore_mapping);
     assert_eq!(Settings::current_at(&path).unwrap(), reloaded);
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
 
     // 损坏：用最后好版本（内存缓存）原子修复物理文件，内存保持不变。
     fs::write(&path, "devices: [").unwrap();
@@ -248,6 +251,7 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     let restored = Settings::reload_at(&path).unwrap();
     assert_eq!(restored, reloaded);
     assert!(path.exists());
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 2);
 
     // 完整性规则与启动一致：外部删除设备条目，热加载补齐而非视为合法残缺。
     let mut partial = reloaded;
@@ -255,6 +259,7 @@ fn reload_adopts_disk_and_repairs_corruption_from_last_good() {
     fs::write(&path, serde_saphyr::to_string(&partial).unwrap()).unwrap();
     let filled = Settings::reload_at(&path).unwrap();
     assert!(filled.devices.contains_key("dualsense"));
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 3);
     assert!(
         Settings::parse(&fs::read_to_string(&path).unwrap())
             .unwrap()

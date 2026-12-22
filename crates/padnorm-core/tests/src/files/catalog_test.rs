@@ -883,6 +883,12 @@ fn save_salvages_corrupt_disk_and_merges_with_draft() {
 
     // 保存：草稿 South→East 与手改 West→North 都保留，非法轴退默认。
     let saved = snapshot.save(&directory, &draft).unwrap();
+    let backup = fs::read_dir(saved.path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "bac"))
+        .unwrap();
+    assert_eq!(fs::read_to_string(backup).unwrap(), corrupt);
     let layer = &saved.profile.layers[0];
     assert_eq!(
         layer.binding(GamepadButton::South).unwrap().target,
