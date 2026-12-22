@@ -1,12 +1,9 @@
 //! 映射控件名称、图标系列与输出设备回退规则。
 
-use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::gamepad::models;
-use padnorm_core::mapping::gamepad::models::OutputKind;
 
 use super::*;
 use crate::assets::keys::button_model;
-use crate::assets::keys::target_icon;
 use crate::ui::app::theme::Palette;
 
 #[test]
@@ -333,5 +330,67 @@ fn default_and_explicit_output_keep_distinct_button_models() {
         for &button in kind.output_buttons() {
             assert_eq!(button_model(button, Some(kind), device), kind.model());
         }
+    }
+}
+
+#[test]
+fn touchpad_icon_prefers_remapped_touch_then_press_then_the_physical_region() {
+    use GamepadButton::*;
+    use padnorm_core::mapping::ButtonBinding;
+    use padnorm_core::mapping::TouchpadId;
+    use padnorm_core::mapping::TouchpadSide;
+    use padnorm_core::mapping::gamepad::models::TouchpadCapability;
+
+    let device = &models::STEAM_CONTROLLER;
+    let capabilities = device.input_capabilities();
+    let region = TouchpadId::Second.region(TouchpadSide::Left);
+    let selection = Selection::Touchpad(region);
+    let foreground = Palette::default().mapping_icon_foreground;
+    let icons = PluginButtonIcons::default();
+    let output = OutputKind::Xbox360;
+    let icon = |layer: &Layer, capabilities| {
+        let Icon::Svg(icon) = selection.mapped_icon(
+            foreground,
+            layer,
+            device,
+            capabilities,
+            Some(output),
+            &icons,
+        ) else {
+            panic!("触摸板和手柄目标使用内置 SVG 图标");
+        };
+        icon.id()
+    };
+    let native = selection.icon(foreground, device).id();
+    let button = |key| Selection::Button(key).icon(foreground, output.model()).id();
+    let touch_only = InputCapabilities::new(
+        [],
+        [],
+        &[TouchpadCapability {
+            fingers: 1,
+            press: None,
+        }; 2],
+    );
+    for (caps, touch, press, expected) in [
+        (&capabilities, None, None, native),
+        (&capabilities, None, Some(Touchpad), native),
+        (&capabilities, None, Some(South), button(South)),
+        (&capabilities, Some(East), None, button(East)),
+        (&capabilities, Some(East), Some(South), button(East)),
+        (&capabilities, Some(Touchpad), Some(South), button(South)),
+        (&touch_only, None, Some(South), native),
+    ] {
+        let mut layer = Layer::default();
+        layer.set_touchpad_binding(
+            region,
+            TouchpadAction::Touch,
+            touch.map(ButtonBinding::identity),
+        );
+        layer.set_touchpad_binding(
+            region,
+            TouchpadAction::Press,
+            press.map(ButtonBinding::identity),
+        );
+        assert_eq!(icon(&layer, caps), expected);
     }
 }

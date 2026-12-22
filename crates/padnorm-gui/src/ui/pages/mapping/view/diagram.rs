@@ -50,7 +50,6 @@ use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
 use crate::assets::keys::PluginButtonIcons;
-use crate::assets::keys::target_icon;
 use crate::assets::keys::visuals;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
@@ -729,7 +728,6 @@ impl Diagram {
                 );
                 controls.push(pin(hit).position(image_position).into());
             }
-            let stick_model = output.map_or(self.device, OutputKind::model);
             for target in targets {
                 let enabled = selectable(target);
                 let foreground = if !enabled && target.selection.axis().is_some() {
@@ -737,15 +735,14 @@ impl Diagram {
                 } else {
                     palette.mapping_icon_foreground
                 };
-                let icon = match target.selection {
-                    Selection::Button(source) => {
-                        #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
-                        let binding = draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                        target_icon(foreground, &binding.target, output, self.device, icons)
-                    }
-                    Selection::Touchpad(_) => target.selection.icon(foreground, self.device).into(),
-                    _ => target.selection.icon(foreground, stick_model).into(),
-                };
+                let icon = target.selection.mapped_icon(
+                    foreground,
+                    draft,
+                    self.device,
+                    &capabilities,
+                    output,
+                    icons,
+                );
                 let control = button::mapping(
                     palette,
                     icon,
