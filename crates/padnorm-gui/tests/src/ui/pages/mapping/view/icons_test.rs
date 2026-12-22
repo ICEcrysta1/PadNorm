@@ -1,6 +1,9 @@
 //! 映射控件名称、图标系列与输出设备回退规则。
 
+use padnorm_core::mapping::GamepadButton;
+use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::gamepad::models;
+use padnorm_core::settings::profile::Profile;
 
 use super::*;
 use crate::assets::keys::button_model;
@@ -48,8 +51,6 @@ fn edge_to_ds4_keeps_only_unavailable_targets_in_the_input_model() {
     use OutputKind::*;
     use iced_controls::graphics::Icon;
 
-    use crate::assets::keys::button_icon;
-
     let device = &models::DUALSENSE_EDGE;
     let palette = Palette::default();
     let icons = Default::default();
@@ -73,7 +74,9 @@ fn edge_to_ds4_keeps_only_unavailable_targets_in_the_input_model() {
         };
         assert_eq!(
             icon.id(),
-            button_icon(button, expected.model(), palette.mapping_icon_foreground).id(),
+            Selection::Button(button)
+                .icon(palette.mapping_icon_foreground, expected.model())
+                .id(),
             "{button:?}"
         );
     }
@@ -348,18 +351,9 @@ fn touchpad_icon_prefers_remapped_touch_then_press_then_the_physical_region() {
     let foreground = Palette::default().mapping_icon_foreground;
     let icons = PluginButtonIcons::default();
     let output = OutputKind::Xbox360;
-    let icon = |layer: &Layer, capabilities| {
-        let Icon::Svg(icon) = selection.mapped_icon(
-            foreground,
-            layer,
-            device,
-            capabilities,
-            Some(output),
-            &icons,
-        ) else {
-            panic!("触摸板和手柄目标使用内置 SVG 图标");
-        };
-        icon.id()
+    let mut draft = Profile {
+        output: Some(output),
+        ..Profile::default()
     };
     let native = selection.icon(foreground, device).id();
     let button = |key| Selection::Button(key).icon(foreground, output.model()).id();
@@ -371,16 +365,16 @@ fn touchpad_icon_prefers_remapped_touch_then_press_then_the_physical_region() {
             press: None,
         }; 2],
     );
-    for (caps, touch, press, expected) in [
-        (&capabilities, None, None, native),
-        (&capabilities, None, Some(Touchpad), native),
-        (&capabilities, None, Some(South), button(South)),
-        (&capabilities, Some(East), None, button(East)),
-        (&capabilities, Some(East), Some(South), button(East)),
-        (&capabilities, Some(Touchpad), Some(South), button(South)),
-        (&touch_only, None, Some(South), native),
+    for (capabilities, touch, press, expected) in [
+        (capabilities, None, None, native),
+        (capabilities, None, Some(Touchpad), native),
+        (capabilities, None, Some(South), button(South)),
+        (capabilities, Some(East), None, button(East)),
+        (capabilities, Some(East), Some(South), button(East)),
+        (capabilities, Some(Touchpad), Some(South), button(South)),
+        (touch_only, None, Some(South), native),
     ] {
-        let mut layer = Layer::default();
+        let layer = &mut draft.layers[0];
         layer.set_touchpad_binding(
             region,
             TouchpadAction::Touch,
@@ -391,6 +385,16 @@ fn touchpad_icon_prefers_remapped_touch_then_press_then_the_physical_region() {
             TouchpadAction::Press,
             press.map(ButtonBinding::identity),
         );
-        assert_eq!(icon(&layer, caps), expected);
+        let editor = Editor {
+            device,
+            capabilities,
+            selection,
+            draft: &draft,
+            layer: 0,
+        };
+        let Icon::Svg(icon) = selection.mapped_icon(foreground, &editor, &icons) else {
+            panic!("触摸板和手柄目标使用内置 SVG 图标");
+        };
+        assert_eq!(icon.id(), expected);
     }
 }

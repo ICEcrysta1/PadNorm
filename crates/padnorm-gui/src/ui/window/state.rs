@@ -182,25 +182,28 @@ pub(in crate::ui) fn run(
 
 fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> {
     let directory = directory.to_owned();
-    background_messages(move |changes| {
-        let path = GuiSettings::path_in(&directory);
-        watch::text::<ChangeWatch>(
-            &directory,
-            Path::new(GUI_CONFIG_FILE),
-            // 订阅取消或 Iced 退出后，接收端随消息流一起释放。
-            || changes.is_closed(),
-            |snapshot| {
-                let config = snapshot
-                    .and_then(|text| GuiSettings::parse_at(&path, text))
-                    .map_err(|error| to_text(&error));
-                if changes.blocking_send(Message::GuiConfig(config)).is_err() {
-                    Refresh::Stop
-                } else {
-                    Refresh::Ready
-                }
-            },
-        )
-    }, |result| result.err().map(|error| Message::GuiConfig(Err(error))))
+    background_messages(
+        move |changes| {
+            let path = GuiSettings::path_in(&directory);
+            watch::text::<ChangeWatch>(
+                &directory,
+                Path::new(GUI_CONFIG_FILE),
+                // 订阅取消或 Iced 退出后，接收端随消息流一起释放。
+                || changes.is_closed(),
+                |snapshot| {
+                    let config = snapshot
+                        .and_then(|text| GuiSettings::parse_at(&path, text))
+                        .map_err(|error| to_text(&error));
+                    if changes.blocking_send(Message::GuiConfig(config)).is_err() {
+                        Refresh::Stop
+                    } else {
+                        Refresh::Ready
+                    }
+                },
+            )
+        },
+        |result| result.err().map(|error| Message::GuiConfig(Err(error))),
+    )
 }
 
 impl Window {
@@ -366,13 +369,12 @@ impl Window {
                 }
                 Event::SettingsChanged => settings_changed = true,
                 Event::Profile {
-                    id,
                     revision,
                     started,
                     snapshot,
                 } => tasks.push(
                     self.pages
-                        .sync_profile(id, revision, started, snapshot)
+                        .sync_profile(revision, started, snapshot)
                         .map(Message::Pages),
                 ),
                 Event::Notification(_) | Event::Diagnostic { .. } => {}

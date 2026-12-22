@@ -59,7 +59,6 @@ impl Catalog {
 fn loaded(catalog: &mut Catalog, device: &'static DeviceDefinition, snapshot: Snapshot) {
     catalog.select(Some(device));
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(snapshot),
@@ -75,7 +74,6 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     let display = crate::ui::app::Display::new();
     display.output.emit(Event::SettingsChanged);
     display.output.emit(Event::Profile {
-        id: device.id,
         revision: 0,
         started: std::time::Instant::now(),
         snapshot: snapshot.clone(),
@@ -83,7 +81,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
     let mut events = display.screen.drain().into_iter();
     assert!(matches!(events.next(), Some(Event::SettingsChanged)));
     assert!(
-        matches!(events.next(), Some(Event::Profile { id, snapshot: loaded, .. }) if id == device.id && Arc::ptr_eq(&loaded, &snapshot))
+        matches!(events.next(), Some(Event::Profile { snapshot: loaded, .. }) if loaded.device.id == device.id && Arc::ptr_eq(&loaded, &snapshot))
     );
     assert!(events.next().is_none());
 
@@ -137,7 +135,6 @@ fn synced_refreshes_baseline_without_mapping_page() {
     std::fs::write(&snapshot.path, edited.to_yaml().unwrap()).unwrap();
     let refreshed = Snapshot::read(&directory, device).unwrap();
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(refreshed),
@@ -172,7 +169,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::Activate("default.yaml".into())));
     assert!(catalog.busy());
     let created = snapshot.create(&directory, "精准瞄准").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(created.clone())))));
     assert!(!catalog.busy());
     assert!(!catalog.profile_edit_active());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
@@ -186,7 +183,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
     drop(catalog.update(Message::ProfileAction("精准瞄准.yaml".into(), Action::Copy)));
     assert!(catalog.busy());
     let activated = created.activate(&directory, "default.yaml").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(activated.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(activated.clone())))));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
@@ -198,22 +195,19 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
         Action::Delete,
     )));
     assert!(catalog.busy());
-    drop(catalog.update(Message::Written(Err("删除失败".into()))));
+    drop(catalog.update(Message::Finished(None)));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
 
     // 导入：取消和失败不改变基线，成功写回基线。
     drop(catalog.update(Message::ImportProfile));
     assert!(catalog.busy());
-    drop(catalog.update(Message::Imported(Ok(None))));
-    assert!(!catalog.busy());
-    drop(catalog.update(Message::ImportProfile));
-    drop(catalog.update(Message::Imported(Err("导入失败".into()))));
+    drop(catalog.update(Message::Finished(None)));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, activated.path);
     let imported = activated.import(&directory, &activated.path).unwrap();
     drop(catalog.update(Message::ImportProfile));
-    drop(catalog.update(Message::Imported(Ok(Some(Box::new(imported.clone()))))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(imported.clone())))));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
 
@@ -223,7 +217,7 @@ fn profile_operations_keep_busy_guards_and_baseline_semantics() {
         Action::Export,
     )));
     assert!(catalog.busy());
-    drop(catalog.update(Message::Exported));
+    drop(catalog.update(Message::Finished(None)));
     assert!(!catalog.busy());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, imported.path);
     std::fs::remove_dir_all(directory).unwrap();
@@ -375,7 +369,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     assert_eq!(entry(&pending, 2), first);
     drop(saving);
     let saved = snapshot.move_profile(&directory, source, target).unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(saved)))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(saved)))));
     let mut view = catalog.profiles(palette, device.id, false);
     tree.diff(&view);
     let end = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
@@ -391,7 +385,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let created = snapshot.create(&directory, "精准瞄准").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(created.clone())))));
 
     drop(catalog.update(Message::ProfileAction(
         "default.yaml".into(),
@@ -416,7 +410,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
     drop(catalog.update(Message::CancelProfile));
     assert!(!catalog.profile_edit_active());
 
-    // 重新进入改名并提交：置忙后由 Written 写回基线并退出编辑。
+    // 重新进入改名并提交：置忙后由 Finished 写回基线并退出编辑。
     drop(catalog.update(Message::ProfileAction(
         "精准瞄准.yaml".into(),
         Action::Rename,
@@ -427,7 +421,7 @@ fn rename_edit_keeps_default_protection_and_cancel_semantics() {
     let renamed = created
         .rename(&directory, "精准瞄准.yaml", "副本改名")
         .unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(renamed.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(renamed.clone())))));
     assert!(!catalog.busy());
     assert!(!catalog.profile_edit_active());
     assert_eq!(catalog.snapshot(device.id).unwrap().path, renamed.path);
@@ -474,7 +468,8 @@ fn exclusive_operations_lock_edits_but_reordering_only_blocks_saves() {
     drop(workspace.update(edit.clone(), &mut catalog, &registry));
     assert!(!workspace.dirty(device.id));
     // 排序只占用写入槽位，映射界面可以继续编辑草稿。
-    catalog.operation = crate::ui::app::task::Operation::Running(super::OperationKind::Reorder);
+    catalog.operation =
+        crate::ui::app::task::Operation::Running(super::OperationKind::Reorder(device.id));
     assert!(!catalog.locks_mapping());
     drop(workspace.update(edit, &mut catalog, &registry));
     assert!(workspace.dirty(device.id));
@@ -490,14 +485,13 @@ fn exclusive_operations_lock_edits_but_reordering_only_blocks_saves() {
     assert!(catalog.revision() > initial_revision);
     catalog.select(models::find("dualsense"));
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(snapshot),
     )));
     assert!(catalog.pending.contains(device.id));
     let completion = workspace.update(
-        workspace::Message::Saved(Err("模拟保存失败".into())),
+        workspace::Message::Catalog(Message::Finished(None)),
         &mut catalog,
         &registry,
     );
@@ -508,7 +502,7 @@ fn exclusive_operations_lock_edits_but_reordering_only_blocks_saves() {
 }
 
 /// Select 首载在途时 Synced 先送达更新基线，随后到达的旧 Loaded 不得覆盖较新快照。
-/// P1：监视在写盘前读到的旧快照，晚于配置操作完成的 Written 送达时不得回退基线。
+/// P1：监视在写盘前读到的旧快照，晚于配置操作完成的 Finished 送达时不得回退基线。
 /// 代际在操作发起与完成各递增一次，读盘早于写盘的快照代际必然落后，须丢弃。
 #[test]
 fn stale_synced_after_written_does_not_revert_baseline() {
@@ -523,14 +517,13 @@ fn stale_synced_after_written_does_not_revert_baseline() {
     assert!(catalog.busy());
     let read_rev = catalog.revision();
 
-    // 操作完成：Written 写回新基线并再次递增代际。
+    // 操作完成：Finished 写回新基线并再次递增代际。
     let created = snapshot.create(&directory, "新建").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(created.clone())))));
     assert_eq!(catalog.snapshot(device.id).unwrap().path, created.path);
 
     // 晚到的旧 Synced（default 基线、写盘前代际）不得把基线回退到 default。
     drop(catalog.update(Message::Synced(
-        device.id,
         read_rev,
         std::time::Instant::now(),
         Arc::new(snapshot),
@@ -563,7 +556,6 @@ fn external_change_during_busy_applied_after_resync() {
     std::fs::write(&created.path, external.to_yaml().unwrap()).unwrap();
     let refreshed = Snapshot::read(&directory, device).unwrap();
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(refreshed.clone()),
@@ -574,12 +566,11 @@ fn external_change_during_busy_applied_after_resync() {
     );
     assert!(catalog.pending.contains(device.id));
 
-    // 操作完成：Written 写回其结果并调度重读；重读结果以当前代际送达，外部修改落地。
-    let task = catalog.update(Message::Written(Ok(Box::new(created))));
+    // 操作完成：Finished 写回其结果并调度重读；重读结果以当前代际送达，外部修改落地。
+    let task = catalog.update(Message::Finished(Some(Arc::new(created))));
     assert!(catalog.pending.is_empty());
     assert!(task.units() > 0);
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(refreshed),
@@ -597,33 +588,31 @@ fn stale_resync_overtaken_by_completed_operation_reschedules() {
     let mut catalog = Catalog::new_test(directory.clone());
     loaded(&mut catalog, device, snapshot.clone());
     let created = snapshot.create(&directory, "副本").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(created.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(created.clone())))));
 
     // op1 激活置忙，busy 期间外部 Synced 记入 pending；完成后 flush 取空 pending
     // 并调度重读，记下该重读结果将携带的代际。
     drop(catalog.update(Message::Activate("default.yaml".into())));
     drop(catalog.update(Message::Synced(
-        device.id,
         catalog.revision(),
         std::time::Instant::now(),
         Arc::new(snapshot.clone()),
     )));
     assert!(catalog.pending.contains(device.id));
     let activated = created.activate(&directory, "default.yaml").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(activated.clone())))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(activated.clone())))));
     let resync_rev = catalog.revision();
     assert!(catalog.pending.is_empty());
 
     // 重读在途时 op2 发起并完成，代际推进到重读代际之后（模拟手速快于异步重读）。
     drop(catalog.update(Message::Activate("副本.yaml".into())));
     let reactivated = activated.activate(&directory, "副本.yaml").unwrap();
-    drop(catalog.update(Message::Written(Ok(Box::new(reactivated)))));
+    drop(catalog.update(Message::Finished(Some(Arc::new(reactivated)))));
     assert!(catalog.revision() > resync_rev);
     assert!(!catalog.busy());
 
     // 迟到的重读结果（代际落后、非 busy）：须重新调度补同步而非静默丢弃。
     let task = catalog.update(Message::Synced(
-        device.id,
         resync_rev,
         std::time::Instant::now(),
         Arc::new(snapshot),

@@ -36,15 +36,13 @@ use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::Touchpads;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::InputCapabilities;
-use padnorm_core::mapping::gamepad::models::OutputKind;
-use padnorm_core::settings::profile::Layer;
 use padnorm_message::Text;
 use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
+use super::layout::Editor;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
@@ -667,16 +665,11 @@ impl Diagram {
             .into()
     }
 
-    #[expect(clippy::too_many_arguments, reason = "分别传入实体能力和虚拟输出型号")]
     pub(super) fn view<'a>(
         &'a self,
         palette: Palette,
-        selected: Selection,
-        touchpad_split: Touchpads<bool>,
-        draft: &'a Layer,
+        editor: Editor<'a>,
         changed: &'a std::collections::BTreeSet<Selection>,
-        capabilities: InputCapabilities,
-        output: Option<OutputKind>,
         icons: &'a PluginButtonIcons,
     ) -> Element<'a, Message> {
         responsive(move |size| {
@@ -706,8 +699,11 @@ impl Diagram {
                 .into(),
                 draw_links(links.overlay),
             ];
-            let selectable =
-                |target: &Target| target.selection.is_available(capabilities, touchpad_split);
+            let selectable = |target: &Target| {
+                target
+                    .selection
+                    .is_available(editor.capabilities, editor.draft.touchpad_split)
+            };
             // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
             let mut hits: Vec<_> = targets
                 .iter()
@@ -735,18 +731,11 @@ impl Diagram {
                 } else {
                     palette.mapping_icon_foreground
                 };
-                let icon = target.selection.mapped_icon(
-                    foreground,
-                    draft,
-                    self.device,
-                    &capabilities,
-                    output,
-                    icons,
-                );
+                let icon = target.selection.mapped_icon(foreground, &editor, icons);
                 let control = button::mapping(
                     palette,
                     icon,
-                    selected == target.selection,
+                    editor.selection == target.selection,
                     changed.contains(&target.selection),
                     enabled.then_some(Message::Select(target.selection)),
                 );

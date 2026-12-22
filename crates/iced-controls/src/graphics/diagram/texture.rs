@@ -7,9 +7,8 @@ use std::time::Duration;
 use resvg::tiny_skia;
 use resvg::usvg;
 
+use super::flow;
 use super::flow::AnimationStatus;
-use super::flow::FlowProgram;
-use super::flow::HighlightPatch;
 use super::flow::RESIDENT_VARIANTS;
 use super::flow::promote;
 use super::geometry::SvgError;
@@ -96,13 +95,27 @@ struct SelectedTexture {
     patch: HighlightPatch,
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct HighlightPatch {
+    pub(super) origin: [u32; 2],
+    pub(super) image: image::Handle,
+    pub(super) unlit: image::Handle,
+}
+
 #[derive(Clone)]
-pub struct SvgImage(FlowProgram);
+pub struct SvgImage {
+    pub(super) map: Arc<FlowMap>,
+    pub(super) mask: Arc<GlowMask>,
+    // GPU 需要先对预乘颜色插值，再与外发光合成。
+    pub(super) base: image::Handle,
+    pub(super) style: SvgStyle,
+    pub(super) highlight: Option<HighlightPatch>,
+}
 
 impl SvgImage {
     /// 当前图像在给定显示宽度下的单侧发光留白。
     pub fn display_padding(&self, width: f32) -> f32 {
-        let reference = self.0.mask.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
+        let reference = self.mask.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
         IMAGE_PADDING * width / reference
     }
 
@@ -124,10 +137,7 @@ impl SvgImage {
     ) -> Element<'a, Message> {
         let padding = 2.0 * self.display_padding(size.width);
         let full = Size::new(size.width + padding, size.height + padding);
-        let mut program = self.0.clone();
-        program.full_width = Some(full.width);
-        program.animation_status = status;
-        program.view(full)
+        flow::view(self.clone(), full, status)
     }
 }
 
@@ -174,10 +184,9 @@ impl SvgGeometry {
         if let Ok(mut textures) = self.textures.lock() {
             textures
                 .base
-                .retain(|base| base.image.id() == image.0.image.id());
+                .retain(|base| base.image.id() == image.base.id());
             textures.highlights.retain(|entry| {
                 image
-                    .0
                     .highlight
                     .as_ref()
                     .is_some_and(|patch| entry.patch.image.id() == patch.image.id())
@@ -319,15 +328,13 @@ impl SvgGeometry {
             let map = FlowMap::new(&field, (mask.width, mask.height));
             (Arc::new(map), Arc::new(mask))
         });
-        Ok(SvgImage(FlowProgram {
+        Ok(SvgImage {
             map: map.clone(),
             mask: mask.clone(),
-            image,
+            base: image,
             style,
             highlight: patch,
-            full_width: None,
-            animation_status: None,
-        }))
+        })
     }
 }
 

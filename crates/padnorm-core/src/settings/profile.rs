@@ -208,7 +208,9 @@ impl Layer {
     pub fn binding(&self, source: impl Into<PressSource>) -> Option<&ButtonBinding> {
         match source.into() {
             PressSource::Button(button) => self.buttons.get(&button),
-            PressSource::Touchpad(region, action) => self.touchpad(region)[action].as_ref(),
+            PressSource::Touchpad(region, action) => {
+                self.touchpads[region.pad].region(region.side)[action].as_ref()
+            }
         }
     }
 
@@ -228,10 +230,6 @@ impl Layer {
         binding: Option<ButtonBinding>,
     ) {
         self.touchpads[region.pad].region_mut(region.side)[action] = binding;
-    }
-
-    pub fn touchpad(&self, region: TouchpadRegion) -> &TouchpadRegionConfig {
-        self.touchpads[region.pad].region(region.side)
     }
 
     pub fn axes(&self) -> impl Iterator<Item = (Axis, &AxisConfig)> {

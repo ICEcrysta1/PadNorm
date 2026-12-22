@@ -17,6 +17,8 @@ use fs_kit::checked_target;
 use fs_kit::read_text;
 use padnorm_message::Text;
 use padnorm_message::message;
+#[cfg(padnorm_desktop)]
+use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigField;
 use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::ConfigValue;
@@ -233,7 +235,7 @@ pub(crate) fn publish_current(output: &Output) -> io::Result<()> {
 }
 
 #[cfg(padnorm_desktop)]
-pub(super) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
+pub(super) fn publish(registry: Registry, wake: &Wake, output: &Output) -> io::Result<()> {
     let slot = registry_slot()?;
     let _write = REGISTRY_WRITE
         .lock()
@@ -243,6 +245,7 @@ pub(super) fn publish(registry: Registry, output: &Output) -> io::Result<()> {
     REGISTRY_VERSION.fetch_add(1, Ordering::Release);
     // 投递期间只串行写入，读者可读取已提交的快照。
     output.emit(Event::PluginRegistry(registry));
+    wake.signal();
     Ok(())
 }
 
@@ -432,12 +435,15 @@ impl Registry {
                         message::err_plugin_guid_sources(&manifest.guid)
                     }));
                 }
+                let unchanged = owner.filter(|item| item.manifest_text == content);
+                if unchanged.is_none() {
+                    validate_manifest(&manifest)?;
+                }
                 let stamp = configuration_stamp(&manifest, &entry.directory);
                 // 清单和配置文件未变化时复用既有配置。
-                let cached = owner
+                let cached = unchanged
                     .filter(|item| {
-                        item.manifest_text == content
-                            && (manifest.config_file.is_none() || stamp.is_some())
+                        (manifest.config_file.is_none() || stamp.is_some())
                             && item.configuration_stamp == stamp
                     })
                     .and_then(|_| self.configurations.get(&manifest.guid));
@@ -445,7 +451,6 @@ impl Registry {
                     Some(configuration) => configuration.clone(),
                     None => read_configuration(&entry.directory, &manifest)?,
                 };
-                validate_manifest(&manifest)?;
                 if let Some(owner) = owner {
                     owners.insert(manifest.guid.clone(), owner.directory.as_path());
                 }

@@ -459,8 +459,8 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     // 启动快照在监视线程运行前就能交给显示端，新建订阅不依赖再次读盘。
     let mut baseline = None;
     for event in display.try_iter() {
-        if let Event::Profile { id, snapshot, .. } = event
-            && id == device().id
+        if let Event::Profile { snapshot, .. } = event
+            && snapshot.device.id == device().id
         {
             baseline = Some(snapshot);
         }
@@ -494,12 +494,9 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .unwrap();
         if let Event::Profile {
-            id,
-            revision,
-            snapshot,
-            ..
+            revision, snapshot, ..
         } = event
-            && id == device().id
+            && snapshot.device.id == device().id
             && snapshot.profile == changed
         {
             assert_eq!(revision, 1);

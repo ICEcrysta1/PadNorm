@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation doit être un pourcentage fini entre 0 et 100 ou null" };
     (err_mapping_deadzone) => { "Les zones mortes doivent être des pourcentages finis avec 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "Saisissez un nom de profil" };
-    (err_mapping_delete_registered) => { "Seuls les profils enregistrés peuvent être supprimés" };
     (err_mapping_delete_default) => { "Le profil par défaut ou le dernier profil ne peut pas être supprimé" };
     (err_mapping_delete_rollback) => { "Suppression du profil impossible : {error} ; restauration de la liste impossible : {rollback}" };
-    (err_mapping_switch_registered) => { "Seuls les profils déclarés dans settings.yaml peuvent être sélectionnés" };
     (err_mapping_external_change) => { "Le profil a été modifié en externe. Rechargez-le avant d'enregistrer ou de changer de profil" };
     (err_mapping_target_syntax) => { "{gamepad: bouton}, {keyboard: touche}, {mouse: action}, {system: shift1} ou {plugin: {plugin: GUID, id: ID_bouton}}" };
     (err_mapping_axis_kind) => { "Le type d’axe ne correspond pas à {axis}" };

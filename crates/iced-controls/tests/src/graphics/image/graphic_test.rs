@@ -48,8 +48,8 @@ fn embedded_svg_keeps_original_and_reuses_only_the_current_tint() {
 
 #[test]
 fn selector_foreground_follows_text_without_recoloring_gamepad_symbols() {
-    let source = br##"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"><rect width="1" height="1" fill="#fff"/><rect x="1" width="1" height="1" fill="#e73246"/></svg>"##;
-    let icon = Graphic::square(embedded_svg(source), 2).inherit_foreground();
+    let source = br##"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="1"><rect width="1" height="1" fill="#fff"/><rect x="1" width="1" height="1" fill="#e73246"/><rect x="2" width="1" height="1" fill="#fff" fill-opacity="0.5"/></svg>"##;
+    let icon = Graphic::select_icon(embedded_svg(source).into(), 3);
     let cache = RasterCache::default();
     for color in [
         Color::from_rgb8(167, 170, 186),
@@ -62,6 +62,8 @@ fn selector_foreground_follows_text_without_recoloring_gamepad_symbols() {
         };
         assert_eq!(pixels[..4], color.into_rgba8());
         assert_eq!(pixels[12..16], [231, 50, 70, 255]);
+        assert_eq!(pixels[16..19], color.into_rgba8()[..3]);
+        assert!((127..=128).contains(&pixels[19]));
     }
 }
 

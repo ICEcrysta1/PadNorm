@@ -11,6 +11,7 @@ use iced::Radians;
 use resvg::tiny_skia;
 use resvg::usvg;
 
+use super::raster::Tint;
 use super::raster::raster_handle;
 use super::raster::resize_rgba;
 use super::raster::rgba_handle;
@@ -100,13 +101,11 @@ fn cached_svg(
 
 /// 以单色显示内嵌 SVG。传入 None 时跟随父控件当前的文字颜色与透明度。
 pub fn operation_icon(data: &'static [u8], size: u32, color: impl Into<Option<Color>>) -> Graphic {
-    let mut graphic = Graphic::square(embedded_svg(data), size);
-    if let Some(color) = color.into() {
-        graphic.tint = Tint::Fixed(color);
-        graphic.opacity(color.a)
-    } else {
-        graphic.tint = Tint::Text;
-        graphic.inherit_opacity()
+    let color = color.into();
+    Graphic {
+        mode: Mode::Operation(color),
+        opacity: color.map(|color| color.a),
+        ..Graphic::square(embedded_svg(data), size)
     }
 }
 
@@ -136,11 +135,10 @@ impl Icon {
     }
 }
 
-enum Tint {
+enum Mode {
     Original,
-    Fixed(Color),
-    Text,
-    WhiteForeground,
+    Operation(Option<Color>),
+    Selector,
 }
 
 /// 分组与下拉框收起时均朝右，展开时沿内容出现的方向旋转。
@@ -171,8 +169,7 @@ impl Arrow {
 pub struct Graphic {
     source: Icon,
     size: Size,
-    tint: Tint,
-    fit_svg_content: bool,
+    mode: Mode,
     arrow_progress: Option<Rc<Cell<f32>>>,
     opacity: Option<f32>,
 }
@@ -182,8 +179,7 @@ impl Graphic {
         Self {
             source: source.into(),
             size: Size::new(size as f32, size as f32),
-            tint: Tint::Original,
-            fit_svg_content: false,
+            mode: Mode::Original,
             arrow_progress: None,
             opacity: Some(1.0),
         }
@@ -205,23 +201,13 @@ impl Graphic {
         Some(Radians((progress - 1.0) * std::f32::consts::FRAC_PI_2))
     }
 
-    /// 按键图标按含描边的可见范围等比缩放，忽略 SVG 画布留白。
-    pub(crate) fn fit_svg_content(mut self) -> Self {
-        self.fit_svg_content = true;
-        self
-    }
-
-    /// 下拉项的 SVG 仅替换白色前景，保留手柄彩色标记和插件 PNG 的原色。
-    pub(crate) fn inherit_foreground(mut self) -> Self {
-        if matches!(self.source, Icon::Svg(_)) {
-            self.tint = Tint::WhiteForeground;
+    /// 下拉项的 SVG 按可见范围缩放，只替换白色前景。PNG 保留原色。
+    pub(crate) fn select_icon(source: Icon, size: u32) -> Self {
+        Self {
+            mode: Mode::Selector,
+            opacity: None,
+            ..Self::square(source, size)
         }
-        self.inherit_opacity()
-    }
-
-    fn inherit_opacity(mut self) -> Self {
-        self.opacity = None;
-        self
     }
 
     fn rasterize(
@@ -230,24 +216,26 @@ impl Graphic {
         size: Size,
         text: Color,
     ) -> Option<(image::Handle, Size)> {
-        let tint = match self.tint {
-            Tint::Original => None,
-            Tint::Fixed(color) => Some(color),
-            Tint::Text | Tint::WhiteForeground => Some(text),
-        };
-        let color = tint.map(|color| {
+        let rgb = |color: Color| {
             let [r, g, b, _] = color.into_rgba8();
             [r, g, b]
-        });
-        self.cached_raster(cache, size, color, || self.render(size, color))
+        };
+        let tint = match self.mode {
+            Mode::Operation(color) => Some(Tint::Solid(rgb(color.unwrap_or(text)))),
+            Mode::Selector if matches!(self.source, Icon::Svg(_)) => {
+                Some(Tint::WhiteForeground(rgb(text)))
+            }
+            Mode::Original | Mode::Selector => None,
+        };
+        self.cached_raster(cache, size, tint, || self.render(size, tint))
     }
 
-    fn render(&self, size: Size, color: Option<[u8; 3]>) -> Option<(image::Handle, Size)> {
+    fn render(&self, size: Size, tint: Option<Tint>) -> Option<(image::Handle, Size)> {
         if size.width <= 0.0 || size.height <= 0.0 {
             return None;
         }
         match &self.source {
-            Icon::Svg(handle) => self.render_svg(handle, size, color),
+            Icon::Svg(handle) => self.render_svg(handle, size, tint),
             Icon::Png(handle) => {
                 let image::Handle::Rgba {
                     width,
@@ -277,7 +265,7 @@ impl Graphic {
         &self,
         handle: &svg::Handle,
         size: Size,
-        color: Option<[u8; 3]>,
+        tint: Option<Tint>,
     ) -> Option<(image::Handle, Size)> {
         let options = usvg::Options::default();
         let tree = match handle.data() {
@@ -286,7 +274,7 @@ impl Graphic {
                 usvg::Tree::from_data(&fs_kit::read_bytes(path).ok()?, &options).ok()?
             }
         };
-        let bounds = if self.fit_svg_content {
+        let bounds = if matches!(self.mode, Mode::Selector) {
             tree.root().abs_stroke_bounding_box()
         } else {
             tree.size().to_rect(0.0, 0.0)?
@@ -305,18 +293,7 @@ impl Graphic {
                 .pre_translate(-bounds.x(), -bounds.y()),
                 &mut pixmap.as_mut(),
             );
-            let color = if let (Tint::WhiteForeground, Some([r, g, b])) = (&self.tint, color) {
-                for pixel in pixmap.pixels_mut() {
-                    let a = pixel.alpha();
-                    if a != 0 && [pixel.red(), pixel.green(), pixel.blue()] == [a; 3] {
-                        *pixel = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
-                    }
-                }
-                None
-            } else {
-                color
-            };
-            Some((raster_handle(pixmap, color), fitted))
+            Some((raster_handle(pixmap, tint), fitted))
         };
         if tree.filters().is_empty() || matches!(handle.data(), svg::Data::Path(_)) {
             return render();
@@ -325,28 +302,24 @@ impl Graphic {
         thread_local! {
             static FILTERED: RasterCache = const { RefCell::new(None) };
         }
-        FILTERED.with(|cache| self.cached_raster(cache, size, color, render))
+        FILTERED.with(|cache| self.cached_raster(cache, size, tint, render))
     }
 
     fn cached_raster(
         &self,
         cache: &RasterCache,
         size: Size,
-        color: Option<[u8; 3]>,
+        tint: Option<Tint>,
         render: impl FnOnce() -> Option<(image::Handle, Size)>,
     ) -> Option<(image::Handle, Size)> {
         let mut cache = cache.borrow_mut();
         if cache.as_ref().is_none_or(|raster| {
-            raster.size != size
-                || raster.color != color
-                || raster.fit_svg_content != self.fit_svg_content
-                || !raster.source.matches(&self.source)
+            raster.size != size || raster.tint != tint || !raster.source.matches(&self.source)
         }) {
             *cache = Some(Raster {
                 source: self.source.clone(),
                 size,
-                color,
-                fit_svg_content: self.fit_svg_content,
+                tint,
                 image: render(),
             });
         }
@@ -357,8 +330,7 @@ impl Graphic {
 struct Raster {
     source: Icon,
     size: Size,
-    color: Option<[u8; 3]>,
-    fit_svg_content: bool,
+    tint: Option<Tint>,
     image: Option<(image::Handle, Size)>,
 }
 

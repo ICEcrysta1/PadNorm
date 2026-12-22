@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation은 0..=100 범위의 유한한 백분율 또는 null이어야 합니다" };
     (err_mapping_deadzone) => { "데드존은 유한한 백분율이며 0 <= inner_deadzone < outer_deadzone <= 100이어야 합니다" };
     (err_mapping_profile_name) => { "프로필 이름을 입력하세요" };
-    (err_mapping_delete_registered) => { "등록된 프로필만 삭제할 수 있습니다" };
     (err_mapping_delete_default) => { "기본 프로필이나 마지막 프로필은 삭제할 수 없습니다" };
     (err_mapping_delete_rollback) => { "프로필 삭제 실패: {error}; 프로필 목록 복원 실패: {rollback}" };
-    (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
     (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
     (err_mapping_axis_kind) => { "{axis}의 축 유형이 일치하지 않습니다" };

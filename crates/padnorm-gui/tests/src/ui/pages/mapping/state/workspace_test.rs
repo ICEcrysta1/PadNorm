@@ -5,6 +5,8 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
+use std::sync::Arc;
+
 use super::*;
 use crate::ui::pages::catalog;
 use crate::ui::pages::catalog::Catalog;
@@ -21,15 +23,20 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     let first = padnorm_core::mapping::gamepad::models::DEVICES[0];
     let second = padnorm_core::mapping::gamepad::models::DEVICES[1];
     let mut catalog = Catalog::new_test(directory.clone());
-    // 基线经后台同步消息进入 Catalog，不依赖映射页订阅。
-    let first_snapshot = default_snapshot(&directory, first);
-    drop(catalog.update(catalog::Message::Synced(
-        first.id,
-        catalog.revision(),
-        std::time::Instant::now(),
-        std::sync::Arc::new(first_snapshot),
-    )));
     let mut workspace = Workspace::new(Output::new(|_| {}));
+    let sync = |workspace: &mut Workspace, catalog: &mut Catalog, snapshot| {
+        let message = catalog::Message::Synced(
+            catalog.revision(),
+            std::time::Instant::now(),
+            Arc::new(snapshot),
+        );
+        drop(workspace.apply_catalog(catalog, message));
+    };
+    sync(
+        &mut workspace,
+        &mut catalog,
+        default_snapshot(&directory, first),
+    );
     // 选择设备直接以 Catalog 基线建草稿页，不在界面线程异步读盘。
     workspace.select(Some((first, first.input_capabilities())), &mut catalog);
     assert_eq!(catalog.selected(), Some(first.id));
@@ -41,14 +48,11 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     assert!(workspace.pages.contains_key(first.id));
     assert!(!workspace.pages.contains_key(second.id));
     // 第二个型号首次加载尚未完成；收到基线后创建草稿页。
-    let second_snapshot = default_snapshot(&directory, second);
-    drop(catalog.update(catalog::Message::Synced(
-        second.id,
-        catalog.revision(),
-        std::time::Instant::now(),
-        std::sync::Arc::new(second_snapshot.clone()),
-    )));
-    workspace.ensure_page(&second_snapshot);
+    sync(
+        &mut workspace,
+        &mut catalog,
+        default_snapshot(&directory, second),
+    );
     assert_eq!(
         workspace.pages[second.id].draft,
         catalog.snapshot(second.id).unwrap().profile
@@ -83,14 +87,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     )
     .unwrap();
     let new_baseline = Snapshot::read(&directory, second).unwrap();
-    let old_second = catalog.snapshot(second.id).unwrap().clone();
-    drop(catalog.update(catalog::Message::Synced(
-        second.id,
-        catalog.revision(),
-        std::time::Instant::now(),
-        std::sync::Arc::new(new_baseline.clone()),
-    )));
-    workspace.sync_baseline(second.id, &old_second, &new_baseline);
+    sync(&mut workspace, &mut catalog, new_baseline);
     assert_eq!(workspace.pages[second.id].draft, refreshed);
     assert!(!workspace.dirty(second.id));
     let draft = workspace.pages[first.id].draft.clone();
@@ -105,8 +102,7 @@ fn select_builds_draft_pages_from_catalog_and_routes_messages_per_device() {
     )
     .unwrap();
     let first_baseline = Snapshot::read(&directory, first).unwrap();
-    let old_first = catalog.snapshot(first.id).unwrap().clone();
-    workspace.sync_baseline(first.id, &old_first, &first_baseline);
+    sync(&mut workspace, &mut catalog, first_baseline);
     assert_eq!(workspace.pages[first.id].draft, draft);
     assert!(workspace.dirty(first.id));
     assert!(workspace.pages[first.id].conflict);
@@ -130,7 +126,7 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     workspace.select(Some((device, device.input_capabilities())), &mut catalog);
     drop(workspace.apply_catalog(
         &mut catalog,
-        catalog::Message::Written(Ok(Box::new(original.clone()))),
+        catalog::Message::Finished(Some(Arc::new(original.clone()))),
     ));
 
     let copied = original
@@ -138,10 +134,8 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         .unwrap();
     assert_eq!(copied.path, original.path);
     assert_eq!(copied.profile, original.profile);
-    drop(workspace.apply_catalog(
-        &mut catalog,
-        catalog::Message::Written(Ok(Box::new(copied))),
-    ));
+    let copied = catalog::Message::Finished(Some(Arc::new(copied)));
+    drop(workspace.apply_catalog(&mut catalog, copied.clone()));
 
     let registry = Registry::default();
     drop(workspace.update(
@@ -157,6 +151,12 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
     ));
     let edited = workspace.pages[device.id].draft.clone();
     assert!(workspace.dirty(device.id));
+    // 撤销后收到相同目录基线，重做仍应可用。
+    let edit = |message| Message::ForDevice(device.id, message);
+    drop(workspace.update(edit(mapping::Message::Undo), &mut catalog, &registry));
+    drop(workspace.apply_catalog(&mut catalog, copied));
+    assert!(workspace.pages[device.id].history.can_redo());
+    drop(workspace.update(edit(mapping::Message::Redo), &mut catalog, &registry));
     drop(workspace.update(Message::Save(device.id), &mut catalog, &registry));
     assert!(catalog.locks_mapping());
     let saved = workspace.pages[device.id]
@@ -164,7 +164,11 @@ fn directory_only_change_advances_the_clean_drafts_save_baseline() {
         .save(&directory, &edited)
         .unwrap();
     // 回执到达时，目录基线和草稿应在同一次更新内同步。
-    drop(workspace.update(Message::Saved(Ok(Box::new(saved))), &mut catalog, &registry));
+    drop(workspace.update(
+        Message::Catalog(catalog::Message::Finished(Some(Arc::new(saved)))),
+        &mut catalog,
+        &registry,
+    ));
     assert_eq!(catalog.snapshot(device.id).unwrap().profile, edited);
     assert_eq!(workspace.pages[device.id].draft, edited);
     assert!(!workspace.dirty(device.id));

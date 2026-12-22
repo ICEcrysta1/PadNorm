@@ -7,12 +7,19 @@ use iced_controls::layout::column;
 use iced_controls::layout::container;
 use iced_controls::segmented;
 use iced_controls::text::label;
+use padnorm_core::mapping::ButtonBinding;
 use padnorm_core::mapping::SystemButton;
+use padnorm_core::mapping::gamepad::PressSource;
+use padnorm_core::mapping::gamepad::models::DeviceDefinition;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::Registry;
+use padnorm_core::settings::profile::PluginSlot;
+use padnorm_core::settings::profile::Profile;
 use padnorm_i18n::message;
 
 use super::super::Message;
 use super::super::Page;
+use super::super::Selection;
 use super::super::workspace::Message as WorkspaceMessage;
 use super::super::workspace::Workspace;
 use crate::assets::keys::PluginButtonIcons;
@@ -22,6 +29,42 @@ use crate::ui::pages::catalog::Catalog;
 use crate::ui::pages::catalog::profile_name;
 use crate::ui::workspace;
 use crate::ui::workspace::View;
+
+/// 手柄图和属性栏共用同一份选区与草稿，切换设备时可分别指向新旧页面。
+pub(super) struct Editor<'a> {
+    pub(super) device: &'static DeviceDefinition,
+    pub(super) capabilities: InputCapabilities,
+    pub(super) selection: Selection,
+    pub(super) draft: &'a Profile,
+    pub(super) layer: usize,
+}
+
+impl<'a> From<&'a Page> for Editor<'a> {
+    fn from(page: &'a Page) -> Self {
+        Self {
+            device: page.device,
+            capabilities: page.capabilities,
+            selection: page.selected,
+            draft: &page.draft,
+            layer: page.layer,
+        }
+    }
+}
+
+impl Editor<'_> {
+    pub(super) fn bindings(
+        &self,
+        selection: Selection,
+    ) -> impl Iterator<Item = (PressSource, Option<&ButtonBinding>)> {
+        let layer = &self.draft.layers[self.layer];
+        selection
+            .supported_slots(self.capabilities)
+            .filter_map(move |slot| match slot {
+                PluginSlot::Button(source) => Some((source, layer.binding(source))),
+                PluginSlot::Axis(_) => None,
+            })
+    }
+}
 
 impl Page {
     fn body<'a>(
@@ -40,16 +83,9 @@ impl Page {
         let bar = container(segmented::view(palette, layers)).padding(PANEL_PADDING);
 
         let visible = previous.unwrap_or(self);
-        let content = visible.diagram.view(
-            palette,
-            visible.selected,
-            visible.draft.touchpad_split,
-            &visible.draft.layers[visible.layer],
-            visible.layer_changes(),
-            visible.capabilities,
-            visible.draft.output,
-            icons,
-        );
+        let content = visible
+            .diagram
+            .view(palette, visible.into(), visible.layer_changes(), icons);
         let diagram = self.diagram.observe(
             palette,
             self.selected,
@@ -98,7 +134,7 @@ impl Workspace {
         catalog: &'a Catalog,
         id: &str,
     ) -> Option<(&'a Page, &'a str)> {
-        let profile = &catalog.snapshot(id)?.settings.devices[id].active;
+        let profile = &catalog.snapshot(id)?.catalog.active;
         Some((self.pages.get(id)?, profile_name(profile)))
     }
 

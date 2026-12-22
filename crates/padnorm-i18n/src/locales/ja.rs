@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation は 0..=100 の有限の割合または null にしてください" };
     (err_mapping_deadzone) => { "デッドゾーンは有限の割合とし、0 <= inner_deadzone < outer_deadzone <= 100 を満たしてください" };
     (err_mapping_profile_name) => { "プロファイル名を入力してください" };
-    (err_mapping_delete_registered) => { "登録済みのプロファイルのみ削除できます" };
     (err_mapping_delete_default) => { "既定または最後のプロファイルは削除できません" };
     (err_mapping_delete_rollback) => { "プロファイルの削除に失敗しました：{error}；一覧の復元にも失敗しました：{rollback}" };
-    (err_mapping_switch_registered) => { "settings.yaml に登録済みのプロファイルのみ選択できます" };
     (err_mapping_external_change) => { "プロファイルが外部で変更されました。再読み込みしてから保存または切り替えてください" };
     (err_mapping_target_syntax) => { "{gamepad: ボタン名}、{keyboard: キー名}、{mouse: 操作}、{system: shift1} または {plugin: {plugin: GUID, id: ボタンID}}" };
     (err_mapping_axis_kind) => { "{axis} の軸の種類が一致しません" };

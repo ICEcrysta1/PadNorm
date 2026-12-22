@@ -11,6 +11,7 @@ use iced_controls::render::widget::Tree;
 use iced_controls::style::Theme;
 use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
+use padnorm_core::settings::profile::Profile;
 
 use super::*;
 
@@ -95,7 +96,10 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let changed = Default::default();
     for (device, touchpad_split) in layouts() {
         let mut diagram = Diagram::new(device);
-        let profile = Layer::default();
+        let draft = Profile {
+            touchpad_split,
+            ..Profile::default()
+        };
         {
             let size = SIZES[0];
             let mut view = diagram.observe(
@@ -156,12 +160,14 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             );
             let mut view = diagram.view(
                 palette,
-                Selection::LeftStick,
-                touchpad_split,
-                &profile,
+                Editor {
+                    device,
+                    capabilities: device.input_capabilities(),
+                    selection: Selection::LeftStick,
+                    draft: &draft,
+                    layer: 0,
+                },
                 &changed,
-                device.input_capabilities(),
-                None,
                 &icons,
             );
             let mut tree = Tree::new(&view);
@@ -1101,7 +1107,6 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         }
         drop(workspace.update(
             CatalogEvent(catalog::Message::Synced(
-                device.id,
                 0,
                 std::time::Instant::now(),
                 Arc::new(default_snapshot(&directory, device)),
@@ -1209,7 +1214,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let draft = Layer::default();
+    let mut draft = Profile::default();
     let changed = Default::default();
     let icons = Default::default();
     let mut tree = Tree::empty();
@@ -1227,30 +1232,22 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
         (Selection::RightStick, false, false),
         (Selection::RightStick, false, true),
     ] {
+        draft.touchpad_split.first = split;
         if ready {
-            let request = Request::for_view(
-                size,
-                selected,
-                palette,
-                Touchpads {
-                    first: split,
-                    ..Default::default()
-                },
-            );
+            let request = Request::for_view(size, selected, palette, draft.touchpad_split);
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             diagram.frame = Some(frame);
         }
         let mut view = diagram.view(
             palette,
-            selected,
-            Touchpads {
-                first: split,
-                ..Default::default()
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection: selected,
+                draft: &draft,
+                layer: 0,
             },
-            &draft,
             &changed,
-            device.input_capabilities(),
-            None,
             &icons,
         );
         tree.diff(&view);
@@ -1364,7 +1361,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let layer = Layer::default();
+    let draft = Profile::default();
     let changed = Default::default();
     let icons = Default::default();
     for (prepared_size, size) in SIZES
@@ -1403,12 +1400,14 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         };
         let mut view = diagram.view(
             palette,
-            selected,
-            Touchpads::default(),
-            &layer,
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection: selected,
+                draft: &draft,
+                layer: 0,
+            },
             &changed,
-            device.input_capabilities(),
-            None,
             &icons,
         );
         let mut tree = Tree::new(&view);

@@ -164,14 +164,14 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     std::fs::write(&baseline.path, further.to_yaml().unwrap()).unwrap();
 
     // 脏但激活文件路径与内容未变（仅目录索引变化）不报冲突。
-    let mut settings = conflict.settings.clone();
+    let settings_path = directory.join("settings.yaml");
+    let mut settings = Settings::current_at(&settings_path).unwrap();
     settings
         .devices
         .get_mut(device.id)
         .unwrap()
         .profiles
         .push("未登记.yaml".into());
-    let settings_path = directory.join("settings.yaml");
     fs_kit::save_file(
         &settings_path,
         &serde_saphyr::to_string(&settings).unwrap(),

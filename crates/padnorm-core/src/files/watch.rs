@@ -62,13 +62,11 @@ impl ProfileWatch {
 
     fn read(&self, directory: &Path, settings: &Settings) -> io::Result<Option<Snapshot>> {
         let device = self.device;
-        let path = settings.active_profile_path(directory, device.id)?;
+        let (catalog, path) = settings.active_profile(directory, device.id)?;
         let text = read_text(&path)?;
         let unchanged = |text: &str| {
             self.current.as_ref().is_some_and(|current| {
-                current.path == path
-                    && current.profile_text == text
-                    && current.settings.devices[device.id] == settings.devices[device.id]
+                current.path == path && current.profile_text == text && &current.catalog == catalog
             })
         };
         if unchanged(&text) {
@@ -89,7 +87,7 @@ impl ProfileWatch {
         };
         Ok((!unchanged(&profile_text)).then(|| Snapshot {
             device,
-            settings: settings.clone(),
+            catalog: catalog.clone(),
             path,
             profile,
             profile_text,
@@ -120,7 +118,6 @@ impl CatalogWatch {
                     ProfileWatch::seed(device, load_active(&directory, &settings, device), output);
                 if let Some(snapshot) = &profile.current {
                     output.emit(Event::Profile {
-                        id: device.id,
                         revision,
                         started,
                         snapshot: snapshot.clone(),
@@ -189,7 +186,6 @@ impl CatalogWatch {
             let mut changed = Vec::new();
             let mut retry = false;
             for profile in &mut profiles {
-                let device = profile.device;
                 match profile.read(&directory, &settings) {
                     Ok(next) => {
                         report_reload_error(&output, Category::Mapping, &mut profile.error, None);
@@ -205,7 +201,6 @@ impl CatalogWatch {
                             }
                             profile.current = Some(snapshot.clone());
                             changed.push(Event::Profile {
-                                id: device.id,
                                 revision: rev,
                                 started,
                                 snapshot,

@@ -67,12 +67,12 @@ impl Selection {
         }
     }
 
-    pub(super) fn plugin_slots(self) -> impl Iterator<Item = PluginSlot> {
+    pub(super) fn slots(self) -> impl Iterator<Item = PluginSlot> {
         match self {
             Self::LeftStick | Self::RightStick => [self.axis().map(PluginSlot::Axis), None],
             Self::Button(button) => [
                 Some(PluginSlot::Button(button.into())),
-                button.trigger_axis().map(PluginSlot::Axis),
+                self.axis().map(PluginSlot::Axis),
             ],
             Self::Touchpad(region) => TouchpadAction::ALL
                 .map(|action| Some(PluginSlot::Button(PressSource::Touchpad(region, action)))),
@@ -85,7 +85,7 @@ impl Selection {
         self,
         capabilities: InputCapabilities,
     ) -> impl Iterator<Item = PluginSlot> {
-        self.plugin_slots().filter(move |slot| match *slot {
+        self.slots().filter(move |slot| match *slot {
             PluginSlot::Button(source) => capabilities.supports(source),
             PluginSlot::Axis(axis) => capabilities.has_axis(axis),
         })
@@ -95,13 +95,7 @@ impl Selection {
         self,
         capabilities: InputCapabilities,
     ) -> bool {
-        match self {
-            Self::Button(button) => capabilities.supports(button.into()),
-            Self::Touchpad(region) => capabilities.touchpad(region.pad).fingers > 0,
-            Self::LeftStick | Self::RightStick => {
-                self.axis().is_some_and(|axis| capabilities.has_axis(axis))
-            }
-        }
+        self.supported_slots(capabilities).next().is_some()
     }
 
     pub(in crate::ui::pages::mapping) fn is_face_button(self) -> bool {

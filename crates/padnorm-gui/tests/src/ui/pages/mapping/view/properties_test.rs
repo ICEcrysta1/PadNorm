@@ -16,6 +16,8 @@ use iced_controls::render::renderer;
 use iced_controls::render::widget;
 use iced_controls::style::Theme;
 use iced_controls::text as control_text;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::settings::profile::Profile;
 
 use super::*;
 use crate::ui::app::theme;
@@ -694,8 +696,6 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let palette = theme::Palette::default();
     use padnorm_core::mapping::GamepadButton;
 
-    use crate::assets::keys::button_icon;
-
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let labels = std::cell::RefCell::new(Vec::new());
     let icons = std::cell::RefCell::new(Vec::new());
@@ -715,11 +715,9 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         },
         |button| {
             icons.borrow_mut().push(button);
-            iced_controls::graphics::Icon::from(button_icon(
-                button,
-                device,
-                palette.mapping_icon_foreground,
-            ))
+            Selection::Button(button)
+                .icon(palette.mapping_icon_foreground, device)
+                .into()
         },
     );
     let mut tree = widget::Tree::new(&menu);
@@ -850,12 +848,9 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             Some(|value| value),
             ToString::to_string,
             |_| {
-                crate::assets::keys::button_icon(
-                    GamepadButton::South,
-                    device,
-                    palette.mapping_icon_foreground,
-                )
-                .into()
+                Selection::Button(GamepadButton::South)
+                    .icon(palette.mapping_icon_foreground, device)
+                    .into()
             },
         )
     };

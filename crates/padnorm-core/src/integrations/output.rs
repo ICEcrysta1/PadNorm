@@ -75,7 +75,6 @@ pub enum Event {
     /// 全局偏好或记忆设备发生变化。消费时从 Settings::current_at 读取最新基线。
     SettingsChanged,
     Profile {
-        id: &'static str,
         revision: u64,
         started: Instant,
         snapshot: Arc<Snapshot>,

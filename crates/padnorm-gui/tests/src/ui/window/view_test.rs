@@ -668,7 +668,8 @@ controller_state:
     offline-controller: {name: DualSense Edge, model: dualsense_edge, targets: []}
     another-controller: {name: Xbox 360, model: xbox_360, targets: []}
 ",
-    ).unwrap();
+    )
+    .unwrap();
     let device = &models::DUALSENSE;
     let snapshots = [device, &models::STEAM_CONTROLLER, &models::XBOX_360]
         .map(|model| Arc::new(default_snapshot(&directory, model)));
@@ -749,12 +750,7 @@ controller_state:
         drop(pages.set_registry(registry.clone()));
         pages.select(Some((device, device.input_capabilities())));
         for snapshot in &snapshots {
-            drop(pages.sync_profile(
-                snapshot.device.id,
-                0,
-                std::time::Instant::now(),
-                snapshot.clone(),
-            ));
+            drop(pages.sync_profile(0, std::time::Instant::now(), snapshot.clone()));
         }
         let mut inspect = |pages: &pages::Pages, size, model| {
             let view = panels.workspace(

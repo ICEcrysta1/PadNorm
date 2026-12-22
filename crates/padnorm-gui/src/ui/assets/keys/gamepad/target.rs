@@ -15,8 +15,8 @@ use padnorm_core::plugins::ButtonTarget;
 
 use super::super::keyboard_mouse;
 use super::super::system;
-use super::icons::button_icon;
 use super::icons::recolor_icon;
+use super::icons::visuals;
 use crate::assets::navigation;
 
 pub(crate) type PluginButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
@@ -40,22 +40,21 @@ pub(crate) fn target_icon(
     device: &DeviceDefinition,
     icons: &PluginButtonIcons,
 ) -> Icon {
-    let mapping_svg = |source| recolor_icon(source, foreground);
-    let icon = match target {
+    let source = match target {
         Target::Gamepad { gamepad } => {
-            button_icon(*gamepad, button_model(*gamepad, output, device), foreground)
+            visuals(button_model(*gamepad, output, device)).button(*gamepad)
         }
-        Target::Keyboard { keyboard } => mapping_svg(keyboard_icon(*keyboard)),
-        Target::Mouse { mouse } => mapping_svg(mouse_icon(*mouse)),
-        Target::System { system } => mapping_svg(system::SHIFT[system.layer()]),
+        Target::Keyboard { keyboard } => keyboard_icon(*keyboard),
+        Target::Mouse { mouse } => mouse_icon(*mouse),
+        Target::System { system } => system::SHIFT[system.layer()],
         Target::Plugin { plugin } => {
             if let Some(icon) = icons.get(plugin) {
                 return Icon::Png(icon.clone());
             }
-            mapping_svg(navigation::PLUGIN)
+            navigation::PLUGIN
         }
     };
-    icon.into()
+    recolor_icon(source, foreground).into()
 }
 
 fn keyboard_icon(key: KeyboardKey) -> &'static str {

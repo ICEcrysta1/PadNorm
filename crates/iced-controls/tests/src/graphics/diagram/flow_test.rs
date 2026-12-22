@@ -7,6 +7,7 @@ use resvg::tiny_skia;
 
 use super::super::glow::outer_blur_field;
 use super::super::glow::silhouette;
+use super::super::texture::SvgStyle;
 use super::*;
 
 #[test]
@@ -107,7 +108,7 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
     let extent = width as u32;
     let size = Size::new(width as f32, width as f32);
     let bounds = Rectangle::with_size(size);
-    let mut view: Element<'_, ()> = FlowProgram {
+    let image = SvgImage {
         map: Arc::new(FlowMap {
             width: extent,
             height: extent,
@@ -118,16 +119,14 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
             height: extent,
             pixels: mask,
         }),
-        image: image::Handle::from_rgba(extent, extent, texture.into_flattened()),
+        base: image::Handle::from_rgba(extent, extent, texture.into_flattened()),
         style: SvgStyle {
             outer_glow: Color::WHITE,
             ..SvgStyle::default()
         },
         highlight: None,
-        full_width: None,
-        animation_status: None,
-    }
-    .view(size);
+    };
+    let mut view: Element<'_, ()> = view(image, size, None);
     let mut tree = Tree::new(&view);
     let node = view
         .as_widget_mut()

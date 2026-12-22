@@ -18,8 +18,9 @@ use super::glow::OUTER_GLOW_OPACITY;
 use super::glow::glow_falloff;
 use super::glow::outer_blur_field;
 use super::glow::sample_falloff;
+use super::texture::HighlightPatch;
 use super::texture::IMAGE_PADDING;
-use super::texture::SvgStyle;
+use super::texture::SvgImage;
 use crate::Element;
 use crate::graphics::image::raster::TEXTURE_SCALE;
 use crate::graphics::image::raster::raster_handle;
@@ -64,23 +65,29 @@ const FLOW_ALPHA_GAIN: f32 = 2.4;
 /// 相位一致性低于此阈值时不绘制流光；用于屏蔽方向相消处的数值噪声。
 const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
 const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * TEXTURE_SCALE;
+const BLUR_GROUP_SIZE: u32 = 128;
 
-#[derive(Clone)]
-pub(super) struct FlowProgram {
-    pub(super) map: Arc<FlowMap>,
-    pub(super) mask: Arc<GlowMask>,
-    // GPU 需要先对预乘颜色插值，再与外发光合成。
-    pub(super) image: image::Handle,
-    pub(super) style: SvgStyle,
-    pub(super) highlight: Option<HighlightPatch>,
-    // 放置前没有画布尺寸；视图提供含留白的宽度作为等比采样基准。
-    pub(super) full_width: Option<f32>,
-    pub(super) animation_status: Option<fn() -> AnimationStatus>,
+pub(super) fn view<'a, Message: 'a>(
+    image: SvgImage,
+    size: Size,
+    animation_status: Option<fn() -> AnimationStatus>,
+) -> Element<'a, Message> {
+    Element::new(FlowView {
+        image,
+        size,
+        animation_status,
+    })
 }
 
-impl FlowProgram {
+struct FlowView {
+    image: SvgImage,
+    size: Size,
+    animation_status: Option<fn() -> AnimationStatus>,
+}
+
+impl FlowView {
     fn animation(&self, state: &FlowAnimation) -> (f32, f32) {
-        let style = self.style;
+        let style = self.image.style;
         let elapsed = state.elapsed.as_secs_f32();
         let phase = if style.flow_period.is_zero() || style.flow.a == 0.0 {
             0.0
@@ -96,18 +103,6 @@ impl FlowProgram {
         };
         (phase, breath)
     }
-
-    pub(super) fn view<'a, Message: 'a>(self, size: Size) -> Element<'a, Message> {
-        Element::new(FlowView {
-            program: self,
-            size,
-        })
-    }
-}
-
-struct FlowView {
-    program: FlowProgram,
-    size: Size,
 }
 
 impl<Message> Widget<Message, Theme, Renderer> for FlowView {
@@ -131,21 +126,25 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         &mut self,
         tree: &mut Tree,
         event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
+        _: Layout<'_>,
+        _: mouse::Cursor,
         _: &Renderer,
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
         _: &Rectangle,
     ) {
-        if let Some(action) = shader::Program::<Message>::update(
-            &self.program,
-            tree.state.downcast_mut::<FlowAnimation>(),
-            event,
-            layout.bounds(),
-            cursor,
-        ) {
-            shell.request_redraw_at(action.into_inner().1);
+        let style = self.image.style;
+        if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && style.flow.a > 0.0
+            && !(style.flow_period.is_zero() && style.breath_period.is_zero())
+        {
+            let status = self
+                .animation_status
+                .map_or_else(AnimationStatus::default, |read| read());
+            let state = tree.state.downcast_mut::<FlowAnimation>();
+            if let Some(next) = state.advance(*now, status) {
+                shell.request_redraw_at(next);
+            }
         }
     }
 
@@ -160,7 +159,7 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         viewport: &Rectangle,
     ) {
         if let Some(renderer) = renderer.shader() {
-            shader::Shader::<Message, _>::new(&self.program)
+            shader::Shader::<Message, _>::new(self)
                 .draw(tree, renderer, theme, style, layout, cursor, viewport);
             return;
         }
@@ -170,18 +169,18 @@ impl<Message> Widget<Message, Theme, Renderer> for FlowView {
         };
         let state = tree.state.downcast_ref::<FlowAnimation>();
         let mut cache = state.software_image.borrow_mut();
-        let style = self.program.style;
+        let style = self.image.style;
         let colors = [style.background, style.outer_glow, style.flow];
         if cache.as_ref().is_none_or(|cached| {
-            cached.source != self.program.image.id()
+            cached.source != self.image.base.id()
                 || cached.size != self.size
                 || cached.colors != colors
         }) {
-            *cache = SoftwareImage::new(&self.program, self.size, colors);
+            *cache = SoftwareImage::new(&self.image, self.size, colors);
         }
         if let Some(cached) = cache.as_mut() {
-            let (phase, breath) = self.program.animation(state);
-            let image = cached.render(self.program.highlight.as_ref(), phase, breath);
+            let (phase, breath) = self.animation(state);
+            let image = cached.render(self.image.highlight.as_ref(), phase, breath);
             let size = Size::new(cached.base.width() as f32, cached.base.height() as f32);
             let position = Point::new(bounds.x.round(), bounds.y.round());
             renderer.with_layer(clip, |renderer| {
@@ -221,20 +220,20 @@ struct GlowSample {
 }
 
 impl SoftwareImage {
-    fn new(program: &FlowProgram, size: Size, colors: [Color; 3]) -> Option<Self> {
+    fn new(image: &SvgImage, size: Size, colors: [Color; 3]) -> Option<Self> {
         let image::Handle::Rgba {
             width,
             height,
             pixels,
             ..
-        } = &program.image
+        } = &image.base
         else {
             return None;
         };
         let artwork = tiny_skia::PixmapRef::from_bytes(pixels, *width, *height)?;
         let mut base =
             tiny_skia::Pixmap::new(size.width.round() as u32, size.height.round() as u32)?;
-        let mask = &program.mask;
+        let mask = &image.mask;
         // 画布与线稿各自预留固定宽度的边距，对齐两者的实际轮廓。
         let canvas_scale = size.width / mask.width as f32;
         let scale = canvas_scale * (mask.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
@@ -279,7 +278,7 @@ impl SoftwareImage {
                     if glow + strength * FLOW_ALPHA_GAIN * flow.a < 0.5 / 255.0 {
                         continue;
                     }
-                    let [cos, sin] = program.map.sample(index);
+                    let [cos, sin] = image.map.sample(index);
                     let coherence = (cos * cos + sin * sin).min(1.0);
                     samples.push(GlowSample {
                         index: (y * base.width() + x) as usize,
@@ -294,7 +293,7 @@ impl SoftwareImage {
             }
         }
         Some(Self {
-            source: program.image.id(),
+            source: image.base.id(),
             size,
             colors,
             transform,
@@ -426,13 +425,6 @@ pub struct AnimationStatus {
     pub resizing: (u64, bool),
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct HighlightPatch {
-    pub(super) origin: [u32; 2],
-    pub(super) image: image::Handle,
-    pub(super) unlit: image::Handle,
-}
-
 pub(super) struct FlowAnimation {
     last_frame: Instant,
     status: Option<AnimationStatus>,
@@ -474,60 +466,36 @@ impl FlowAnimation {
     }
 }
 
-impl<Message> shader::Program<Message> for FlowProgram {
+impl<Message> shader::Program<Message> for FlowView {
     type State = FlowAnimation;
     type Primitive = FlowPrimitive;
 
-    fn update(
-        &self,
-        state: &mut Self::State,
-        event: &Event,
-        _: Rectangle,
-        _: mouse::Cursor,
-    ) -> Option<shader::Action<Message>> {
-        if self.style.flow.a > 0.0
-            && !(self.style.flow_period.is_zero() && self.style.breath_period.is_zero())
-            && let Event::Window(window::Event::RedrawRequested(now)) = event
-        {
-            state
-                .advance(
-                    *now,
-                    self.animation_status
-                        .map_or_else(AnimationStatus::default, |read| read()),
-                )
-                .map(shader::Action::request_redraw_at)
-        } else {
-            None
-        }
-    }
-
     fn draw(&self, state: &Self::State, _: mouse::Cursor, bounds: Rectangle) -> FlowPrimitive {
-        let style = self.style;
+        let image = &self.image;
+        let style = image.style;
         let (phase, breath) = self.animation(state);
+        // 纹理高度向上取整，横纵都按完整画布宽度确定的纹理像素比例采样。
+        let pixels_per_unit = image.mask.width as f32 / self.size.width;
         FlowPrimitive {
-            map: self.map.clone(),
-            mask: self.mask.clone(),
-            image: self.image.clone(),
-            highlight: self.highlight.clone(),
+            map: image.map.clone(),
+            mask: image.mask.clone(),
+            image: image.base.clone(),
+            highlight: image.highlight.clone(),
             color: color::pack(style.flow).components(),
             falloff_colors: [style.background, style.outer_glow],
             phase,
             breath,
-            visible_uv: self.full_width.map_or([1.0; 2], |full_width| {
-                // 纹理高度向上取整，横纵都按同一个纹理像素比例采样。
-                let pixels_per_unit = self.mask.width as f32 / full_width;
-                [
-                    bounds.width / full_width,
-                    bounds.height * pixels_per_unit / self.mask.height as f32,
-                ]
-            }),
+            visible_uv: [
+                bounds.width / self.size.width,
+                bounds.height * pixels_per_unit / image.mask.height as f32,
+            ],
             slot: AtomicUsize::new(0),
         }
     }
 }
 
 #[derive(Debug)]
-pub(super) struct FlowPrimitive {
+struct FlowPrimitive {
     map: Arc<FlowMap>,
     mask: Arc<GlowMask>,
     image: image::Handle,
@@ -540,7 +508,7 @@ pub(super) struct FlowPrimitive {
     slot: AtomicUsize,
 }
 
-pub(super) struct FlowPipeline {
+struct FlowPipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     // 缓存键只用于识别素材，不能让显存缓存延长 CPU 像素的寿命。
@@ -692,9 +660,10 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
     let blur_c = textureLoad(blurred, clamp(screen_base + vec2<i32>(0, 1), vec2<i32>(0), screen_size - 1), 0).x;
     let blur_d = textureLoad(blurred, clamp(screen_base + vec2<i32>(1, 1), vec2<i32>(0), screen_size - 1), 0).x;
     let value = clamp(mix(mix(blur_a, blur_b, fraction_screen.x), mix(blur_c, blur_d, fraction_screen.x), fraction_screen.y), 0.0, 1.0);
-    let lookup = sqrt(value) * 255.0;
+    let last = i32(textureDimensions(falloff).x) - 1;
+    let lookup = sqrt(value) * f32(last);
     let lower = i32(lookup);
-    let glow = mix(textureLoad(falloff, vec2<i32>(lower, 0), 0).xy, textureLoad(falloff, vec2<i32>(min(lower + 1, 255), 0), 0).xy, fract(lookup));
+    let glow = mix(textureLoad(falloff, vec2<i32>(lower, 0), 0).xy, textureLoad(falloff, vec2<i32>(min(lower + 1, last), 0), 0).xy, fract(lookup));
     let glow_alpha = glow.x * parameters.glow_color.a;
     if glow_alpha == 0.0 && (glow.y == 0.0 || parameters.color.a == 0.0) { return foreground; }
     let size = vec2<i32>(textureDimensions(field));
@@ -820,7 +789,7 @@ impl shader::Primitive for FlowPrimitive {
                 device,
                 queue,
                 "光晕衰减表",
-                [256, 1],
+                [falloff.len() as u32, 1],
                 wgpu::TextureFormat::Rg32Float,
                 &bytes,
             );
@@ -954,18 +923,14 @@ impl shader::Primitive for FlowPrimitive {
 pub(super) const RESIDENT_VARIANTS: usize = 2;
 
 pub(super) fn promote<T>(cache: &mut VecDeque<T>, matches: impl FnMut(&T) -> bool) -> bool {
-    let mut matches = matches;
-    if cache.front().is_some_and(&mut matches) {
-        return true;
-    }
-    let Some(entry) = cache
-        .iter()
-        .position(matches)
-        .and_then(|index| cache.remove(index))
-    else {
+    let Some(index) = cache.iter().position(matches) else {
         return false;
     };
-    cache.push_front(entry);
+    if index > 0
+        && let Some(entry) = cache.remove(index)
+    {
+        cache.push_front(entry);
+    }
     true
 }
 
@@ -1007,11 +972,11 @@ fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
-/// 六次分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。
+/// 分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。
 struct GlowBlur {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
-    parameters: Vec<wgpu::Buffer>,
+    parameters: [wgpu::Buffer; OUTER_BLUR_RADII.len() * 2],
 }
 
 impl GlowBlur {
@@ -1051,17 +1016,22 @@ impl GlowBlur {
                 },
             ],
         });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("共享邻域三次盒式模糊"), source: wgpu::ShaderSource::Wgsl(r#"
+        let max_radius = OUTER_BLUR_RADII.into_iter().fold(0, usize::max);
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("共享邻域三次盒式模糊"),
+            source: wgpu::ShaderSource::Wgsl((format!(
+                "const GROUP_SIZE: u32 = {BLUR_GROUP_SIZE}u;\nconst MAX_RADIUS: u32 = {max_radius}u;\n"
+            ) + r#"
 struct Parameters { radius: u32, vertical: u32 }
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var destination: texture_storage_2d<r32float, write>;
 @group(0) @binding(2) var<uniform> parameters: Parameters;
-var<workgroup> samples: array<f32, 182>;
-@compute @workgroup_size(128)
+var<workgroup> samples: array<f32, GROUP_SIZE + 2u * MAX_RADIUS>;
+@compute @workgroup_size(GROUP_SIZE)
 fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lane: u32) {
     let size = vec2<i32>(textureDimensions(source));
-    let base = i32(group.x * 128u) - i32(parameters.radius);
-    for (var index = lane; index < 128u + 2u * parameters.radius; index += 128u) {
+    let base = i32(group.x * GROUP_SIZE) - i32(parameters.radius);
+    for (var index = lane; index < GROUP_SIZE + 2u * parameters.radius; index += GROUP_SIZE) {
         var point = vec2<i32>(base + i32(index), i32(group.y));
         if parameters.vertical != 0u { point = point.yx; }
         var value = 0.0;
@@ -1069,7 +1039,7 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
         samples[index] = value;
     }
     workgroupBarrier();
-    var point = vec2<i32>(i32(group.x * 128u + lane), i32(group.y));
+    var point = vec2<i32>(i32(group.x * GROUP_SIZE + lane), i32(group.y));
     if parameters.vertical != 0u { point = point.yx; }
     if all(point < size) {
         var sum = 0.0;
@@ -1078,7 +1048,8 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     }
 }
 
-"#.into()) });
+"#).into()),
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[&layout],
@@ -1092,20 +1063,18 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
             compilation_options: Default::default(),
             cache: None,
         });
-        let parameters = (0..6)
-            .map(|pass| {
-                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: None,
-                    size: 8,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                let bytes =
-                    [OUTER_BLUR_RADII[pass / 2] as u32, (pass % 2) as u32].map(u32::to_le_bytes);
-                queue.write_buffer(&buffer, 0, bytes.as_flattened());
-                buffer
-            })
-            .collect();
+        let parameters = std::array::from_fn(|pass| {
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 8,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let bytes =
+                [OUTER_BLUR_RADII[pass / 2] as u32, (pass % 2) as u32].map(u32::to_le_bytes);
+            queue.write_buffer(&buffer, 0, bytes.as_flattened());
+            buffer
+        });
         Self {
             pipeline,
             layout,
@@ -1143,12 +1112,9 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("光晕卷积"),
         });
-        for pass in 0..6 {
-            let source = if pass == 0 {
-                mask
-            } else {
-                &views[(pass - 1) % 2]
-            };
+        let mut source = mask;
+        for (pass, parameters) in self.parameters.iter().enumerate() {
+            let destination = &views[pass % 2];
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &self.layout,
@@ -1159,11 +1125,11 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&views[pass % 2]),
+                        resource: wgpu::BindingResource::TextureView(destination),
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: self.parameters[pass].as_entire_binding(),
+                        resource: parameters.as_entire_binding(),
                     },
                 ],
             });
@@ -1178,10 +1144,11 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
             } else {
                 [size[1], size[0]]
             };
-            compute.dispatch_workgroups(dimensions[0].div_ceil(128), dimensions[1], 1);
+            compute.dispatch_workgroups(dimensions[0].div_ceil(BLUR_GROUP_SIZE), dimensions[1], 1);
+            source = destination;
         }
         queue.submit([encoder.finish()]);
-        views[1].clone()
+        source.clone()
     }
 }
 

@@ -142,13 +142,12 @@ impl Pages {
 
     pub(in crate::ui) fn sync_profile(
         &mut self,
-        id: &'static str,
         revision: u64,
         started: Instant,
         snapshot: Arc<Snapshot>,
     ) -> Task<Message> {
         self.update(Message::Mapping(workspace::Message::Catalog(
-            catalog::Message::Synced(id, revision, started, snapshot),
+            catalog::Message::Synced(revision, started, snapshot),
         )))
     }
 

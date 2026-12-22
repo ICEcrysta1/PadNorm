@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation 必須是 0..=100 的有限百分比或 null" };
     (err_mapping_deadzone) => { "死區必須是有限百分比，並滿足 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "請輸入設定檔名稱" };
-    (err_mapping_delete_registered) => { "只能刪除已登記的設定檔" };
     (err_mapping_delete_default) => { "不能刪除預設設定檔或最後一個設定檔" };
     (err_mapping_delete_rollback) => { "刪除設定檔失敗：{error}；恢復設定檔清單失敗：{rollback}" };
-    (err_mapping_switch_registered) => { "只能切換到 settings.yaml 中已登記的設定檔" };
     (err_mapping_external_change) => { "設定檔已被外部修改，請重新載入後再儲存或切換" };
     (err_mapping_target_syntax) => { "{gamepad: 按鍵名}、{keyboard: 鍵名}、{mouse: 滑鼠動作}、{system: shift1} 或 {plugin: {plugin: 外掛GUID, id: 按鈕ID}}" };
     (err_mapping_axis_kind) => { "{axis} 的軸類型不符" };

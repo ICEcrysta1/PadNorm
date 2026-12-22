@@ -16,6 +16,13 @@ fn device() -> &'static DeviceDefinition {
     padnorm_gamepad::models::find("dualsense_edge").unwrap()
 }
 
+fn assert_only_catalog_changed(path: &Path, mut before: Settings, snapshot: &Snapshot) {
+    before
+        .devices
+        .insert(snapshot.device.id.into(), snapshot.catalog.clone());
+    assert_eq!(Settings::read_existing_at(path).unwrap(), before);
+}
+
 #[test]
 fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal() {
     let unique = std::time::SystemTime::now()
@@ -43,15 +50,8 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
     let deleted = active.delete(&directory, "待删除.yaml").unwrap();
     assert!(!active.path.exists());
     assert_eq!(deleted.path, fallback);
-    assert_eq!(
-        deleted.settings.devices[model.id].profiles,
-        ["default.yaml"]
-    );
-    for (id, catalog) in &original.settings.devices {
-        if id != model.id {
-            assert_eq!(&deleted.settings.devices[id], catalog);
-        }
-    }
+    assert_eq!(deleted.catalog.profiles, ["default.yaml"]);
+    assert_only_catalog_changed(&settings_path, settings, &deleted);
     assert!(active.delete(&directory, "default.yaml").is_err());
 
     let inactive = deleted
@@ -72,19 +72,17 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
     assert_eq!(deleted.path, fallback);
     assert!(!path.exists());
     assert_eq!(Snapshot::read(&directory, model).unwrap().path, fallback);
-    let active = Snapshot::read(&directory, device())
+    Snapshot::read(&directory, device())
         .unwrap()
         .create(&directory, "唯一配置")
         .unwrap();
-    let mut settings = active.settings;
-    settings
-        .devices
-        .get_mut(device().id)
-        .unwrap()
-        .profiles
-        .retain(|name| name != "default.yaml");
     Settings::update_at(&settings_path, |current| {
-        *current = settings.clone();
+        current
+            .devices
+            .get_mut(device().id)
+            .unwrap()
+            .profiles
+            .retain(|name| name != "default.yaml");
         Ok(())
     })
     .unwrap();
@@ -93,6 +91,13 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
     let second = only.create(&directory, "另一配置").unwrap();
     let restored = second.delete(&directory, "另一配置.yaml").unwrap();
     assert_eq!(restored.path, only.path);
+    fs::remove_file(&fallback).unwrap();
+    let added = restored.create(&directory, "default.YAML").unwrap();
+    assert_eq!(added.catalog.profiles, ["default.YAML", "唯一配置.yaml"]);
+    assert_eq!(
+        added.activate(&directory, "唯一配置.yaml").unwrap().path,
+        only.path
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -128,23 +133,19 @@ fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() 
     assert_eq!(fs::read_to_string(&existing).unwrap(), "保留未登记文件");
     assert_eq!(fs::read_to_string(&settings_path).unwrap(), settings_text);
     let created = original.create(&directory, "  精准瞄准  ").unwrap();
-    assert_eq!(created.settings.devices[model.id].active, "精准瞄准.yaml");
+    assert_eq!(created.catalog.active, "精准瞄准.yaml");
     assert_eq!(created.profile, Profile::default());
     assert_eq!(
         Snapshot::read(&directory, model).unwrap().path,
         created.path
     );
-    for (id, catalog) in &original.settings.devices {
-        if id != model.id {
-            assert_eq!(&created.settings.devices[id], catalog);
-        }
-    }
+    assert_only_catalog_changed(&settings_path, settings, &created);
     // 旧快照不能新增或覆盖；重新读取后才能继续切换。
     assert!(original.create(&directory, "过期").is_err());
     assert!(!directory.join(model.id).join("过期.yaml").exists());
     let restored = created.activate(&directory, "default.yaml").unwrap();
     assert!(restored.create(&directory, "精准瞄准.YAML").is_err());
-    assert_eq!(restored.settings.devices[model.id].profiles.len(), 2);
+    assert_eq!(restored.catalog.profiles.len(), 2);
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -156,7 +157,7 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
     let model = device();
     let settings = Settings::load_at(&settings_path).unwrap();
     load_active(&directory, &settings, model).unwrap();
-    let snapshot = Snapshot::read(&directory, model)
+    Snapshot::read(&directory, model)
         .unwrap()
         .create(&directory, "A")
         .unwrap()
@@ -164,7 +165,7 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
         .unwrap()
         .create(&directory, "C")
         .unwrap();
-    let mut reordered = snapshot.settings;
+    let mut reordered = Settings::current_at(&settings_path).unwrap();
     let catalog = reordered.devices.get_mut(model.id).unwrap();
     catalog.profiles.rotate_left(1);
     catalog.profiles[3] = "DEFAULT.yaml".into();
@@ -198,7 +199,7 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
         .target = GamepadButton::East.into();
     let saved = snapshot.save(&directory, &draft).unwrap();
     assert_eq!(saved.profile, draft);
-    assert_eq!(saved.settings.devices[model.id], settings.devices[model.id]);
+    assert_eq!(saved.catalog, settings.devices[model.id]);
     assert!(
         snapshot
             .move_profile(&directory, "B.yaml", "C.yaml")
@@ -208,11 +209,15 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
         moved
             .move_profile(&directory, "A.yaml", "DEFAULT.yaml")
             .unwrap()
-            .settings,
-        settings
+            .catalog,
+        settings.devices[model.id]
     );
     let moved = moved.move_profile(&directory, "A.yaml", "B.yaml").unwrap();
-    assert_eq!(moved.settings, normalized);
+    assert_eq!(moved.catalog, normalized.devices[model.id]);
+    assert_eq!(
+        Settings::read_existing_at(&settings_path).unwrap(),
+        normalized
+    );
 
     fs::remove_dir_all(directory).unwrap();
 }
@@ -248,23 +253,13 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
     let saved = Snapshot::read(&root, model).unwrap();
     let copied = saved.copy(&root, "原件.yaml", suggested_copy_name).unwrap();
     assert_eq!(copied.path, saved.path);
-    let copy_name = copied.settings.devices[model.id]
-        .profiles
-        .last()
-        .unwrap()
-        .clone();
+    let copy_name = copied.catalog.profiles.last().unwrap().clone();
     let copy_path = root.join(model.id).join(&copy_name);
     assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
     let copied_twice = copied
         .copy(&root, "原件.yaml", suggested_copy_name)
         .unwrap();
-    assert_ne!(
-        copied_twice.settings.devices[model.id]
-            .profiles
-            .last()
-            .unwrap(),
-        &copy_name
-    );
+    assert_ne!(copied_twice.catalog.profiles.last().unwrap(), &copy_name);
     assert_eq!(fs::read_to_string(&copy_path).unwrap(), content);
     let renamed = copied_twice.rename(&root, &copy_name, "副本改名").unwrap();
     assert_eq!(renamed.path, saved.path);
@@ -275,7 +270,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
     assert_eq!(renamed.path, root.join(model.id).join("Active.yaml"));
     assert!(!saved.path.exists());
     let renamed = renamed.rename(&root, "Active.yaml", "ACTIVE").unwrap();
-    assert_eq!(renamed.settings.devices[model.id].active, "ACTIVE.yaml");
+    assert_eq!(renamed.catalog.active, "ACTIVE.yaml");
     assert_eq!(fs::read_to_string(&renamed.path).unwrap(), content);
     let existing = root.join(model.id).join("未登记.yaml");
     fs::write(&existing, "不能覆盖").unwrap();
@@ -310,11 +305,7 @@ fn profile_menu_operations_preserve_content_active_selection_and_existing_files(
         .copy(&root, "default.yaml", suggested_copy_name)
         .unwrap();
     assert_eq!(copied_default.path, reset.path);
-    for (id, catalog) in &reset.settings.devices {
-        if id != model.id {
-            assert_eq!(&copied_default.settings.devices[id], catalog);
-        }
-    }
+    assert_only_catalog_changed(&settings_path, settings, &copied_default);
     assert!(root.starts_with(std::env::temp_dir()));
     fs::remove_dir_all(root).unwrap();
 }
@@ -465,7 +456,11 @@ fn editor_save_and_switch_preserve_invalid_or_externally_changed_files() {
 
     let active = current.activate(&directory, "自定义.yaml").unwrap();
     assert_eq!(active.path, custom);
-    assert!(!active.settings.restore_mapping);
+    assert!(
+        !Settings::read_existing_at(&settings_path)
+            .unwrap()
+            .restore_mapping
+    );
     assert_eq!(active.profile, Profile::default());
     assert_eq!(Snapshot::read(&directory, device()).unwrap().path, custom);
     // 切换之后旧编辑基线不能再保存旧活动文件（结构性冲突仍拒绝）。
@@ -488,17 +483,11 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
     let settings = Settings::load_at(&path).unwrap();
     load_active(&root, &settings, device()).unwrap();
     let baseline = Snapshot::read(&root, device()).unwrap();
-    let expected = baseline.settings.devices[device().id].clone();
     let mut first = baseline.check_current(&root).unwrap();
-    let mut second = first.clone();
+    let mut second = baseline.check_current(&root).unwrap();
     for (snapshot, name) in [(&mut first, "first.yaml"), (&mut second, "second.yaml")] {
-        snapshot
-            .settings
-            .devices
-            .get_mut(device().id)
-            .unwrap()
-            .profiles
-            .push(name.into());
+        snapshot.catalog.profiles.push(name.into());
+        snapshot.catalog.active = name.into();
         save_file(
             &root.join(device().id).join(name),
             &baseline.profile.to_yaml().unwrap(),
@@ -507,21 +496,24 @@ fn profile_index_commit_and_rollback_reject_stale_catalogs() {
         .unwrap();
     }
     // 两份快照均在提交前取得；第二次写入只能在写锁内发现基线已经变化。
-    let applied = first.set_active(&root, "first.yaml", &expected).unwrap();
+    let applied = first.publish_active(&root, None).unwrap();
     let content = fs::read_to_string(&path).unwrap();
-    assert!(second.set_active(&root, "second.yaml", &expected).is_err());
+    assert!(second.publish_active(&root, None).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), content);
     assert_eq!(
         Settings::current_at(&path).unwrap().devices[device().id],
-        applied.settings.devices[device().id]
+        applied.catalog
     );
-    let previous = applied.settings.devices[device().id].clone();
+    let previous = applied.catalog;
     let mut latest = previous.clone();
     latest.profiles.push("later.yaml".into());
-    Settings::save_device_profiles_at(&path, device().id, &previous, latest.clone()).unwrap();
+    Settings::save_device_profiles_at(&path, device().id, &previous, &latest).unwrap();
     // 删除失败后的回滚同样不能覆盖已经成功提交的后续修改。
     let content = fs::read_to_string(&path).unwrap();
-    assert!(Settings::save_device_profiles_at(&path, device().id, &previous, expected).is_err());
+    assert!(
+        Settings::save_device_profiles_at(&path, device().id, &previous, &baseline.catalog)
+            .is_err()
+    );
     assert_eq!(
         Settings::current_at(&path).unwrap().devices[device().id],
         latest
@@ -576,7 +568,10 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
         .activate(&directory, "custom.yaml")
         .unwrap();
     let saved = original.save(&directory, &edited).unwrap();
-    assert_eq!(saved.settings.devices[standard.id].active, "custom.yaml");
+    assert_eq!(
+        Settings::read_existing_at(&settings_path).unwrap().devices[standard.id].active,
+        "custom.yaml"
+    );
     assert_eq!(Snapshot::read(&directory, edge).unwrap().profile, edited);
     assert_eq!(
         Snapshot::read(&directory, standard).unwrap().path,
@@ -585,18 +580,15 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
 
     let other = other.activate(&directory, "default.yaml").unwrap();
     let activated = saved.activate(&directory, "custom.yaml").unwrap();
-    assert_eq!(
-        activated.settings.devices[standard.id].active,
-        "default.yaml"
-    );
-    assert_eq!(activated.settings.devices[edge.id].active, "custom.yaml");
+    let mut settings = Settings::read_existing_at(&settings_path).unwrap();
+    assert_eq!(settings.devices[standard.id].active, "default.yaml");
+    assert_eq!(activated.catalog.active, "custom.yaml");
     assert_eq!(
         Snapshot::read(&directory, standard).unwrap().path,
         other.path
     );
     // 外部修改设备索引：统一为磁盘权威+冲突检测（与 profile 结构性冲突一致），
     // 激活被拒绝而非静默覆盖外部索引，外部添加的条目保留在磁盘。
-    let mut settings = activated.settings.clone();
     settings
         .devices
         .get_mut(edge.id)
@@ -764,19 +756,19 @@ fn snapshot_keeps_original_text_and_tracks_active_profile() {
     let snapshot = Snapshot::read(&directory, device()).unwrap();
     let path = &snapshot.path;
     let text = &snapshot.profile_text;
-    let catalog = &snapshot.settings.devices[device().id];
+    let catalog = &snapshot.catalog;
     assert_eq!(*text, fs::read_to_string(path).unwrap());
     // 仅改注释：路径与索引不变，原文变化必须可比对。
     fs::write(path, format!("# 外部注释\n{text}")).unwrap();
     let commented = Snapshot::read(&directory, device()).unwrap();
     assert_eq!(&commented.path, path);
     assert_ne!(&commented.profile_text, text);
-    assert_eq!(&commented.settings.devices[device().id], catalog);
+    assert_eq!(&commented.catalog, catalog);
     assert_eq!(commented.profile, snapshot.profile);
     // 激活另一文件：路径与索引同时变化。
     let created = commented.create(&directory, "副本").unwrap();
     assert_ne!(&created.path, path);
-    let created_catalog = &created.settings.devices[device().id];
+    let created_catalog = &created.catalog;
     assert_ne!(created_catalog, catalog);
     assert_eq!(created_catalog.active, "副本.yaml");
     fs::remove_dir_all(directory).unwrap();
@@ -956,10 +948,7 @@ fn import_preserves_sources_and_avoids_existing_files() {
     let original = Snapshot::read(&directory, model).unwrap();
     let original_text = fs::read_to_string(&original.path).unwrap();
     let imported = original.import(&directory, &source).unwrap();
-    assert_eq!(
-        imported.settings.devices[model.id].active,
-        "default (2).yaml"
-    );
+    assert_eq!(imported.catalog.active, "default (2).yaml");
     assert_eq!(imported.profile, profile);
     let imported_text = fs::read_to_string(&imported.path).unwrap();
     assert!(!imported_text.contains("unknown: true"));
@@ -969,23 +958,16 @@ fn import_preserves_sources_and_avoids_existing_files() {
     );
     assert_eq!(fs::read_to_string(&source).unwrap(), content);
     assert_eq!(fs::read_to_string(&original.path).unwrap(), original_text);
-    for (id, catalog) in &original.settings.devices {
-        if id != model.id {
-            assert_eq!(&imported.settings.devices[id], catalog);
-        }
-    }
+    assert_only_catalog_changed(&Settings::path_in(&directory), settings, &imported);
     let occupied = directory.join(model.id).join("default (3).yaml");
     fs::write(&occupied, "未登记文件").unwrap();
     let active = imported.import(&directory, &source).unwrap();
-    assert_eq!(active.settings.devices[model.id].active, "default (4).yaml");
+    assert_eq!(active.catalog.active, "default (4).yaml");
     assert_eq!(fs::read_to_string(&occupied).unwrap(), "未登记文件");
     assert!(original.import(&directory, &source).is_err());
     let text = fs::read_to_string(&active.path).unwrap();
     let copy = active.import(&directory, &active.path).unwrap();
-    assert_eq!(
-        copy.settings.devices[model.id].active,
-        "default (4) (2).yaml"
-    );
+    assert_eq!(copy.catalog.active, "default (4) (2).yaml");
     assert_eq!(fs::read_to_string(&active.path).unwrap(), text);
     fs::remove_dir_all(root).unwrap();
 }
@@ -1065,7 +1047,7 @@ fn export_roundtrips_across_devices_without_changing_existing_configuration() {
     assert!(!saved_text.contains("device:"));
     let settings_text = fs::read_to_string(&settings_path).unwrap();
     let output = root.join(format!("{}.yaml", source.id));
-    let name = &saved.settings.devices[source.id].active;
+    let name = &saved.catalog.active;
     saved.export(&directory, name, &output).unwrap();
     let exported = fs::read_to_string(&output).unwrap();
     assert_eq!(exported, saved_text);
@@ -1277,7 +1259,7 @@ fn all_layers_and_mappings_share_save_read_export_import_codec() {
 
     // 在 Xbox 上实际修改并保存，再导回 DualSense，保留所有未触碰的映射与插件配置。
     let xbox = models::find("xbox_360").unwrap();
-    load_active(&root, &imported.settings, xbox).unwrap();
+    load_active(&root, &settings, xbox).unwrap();
     let xbox_import = Snapshot::read(&root, xbox)
         .unwrap()
         .import(&root, &source)

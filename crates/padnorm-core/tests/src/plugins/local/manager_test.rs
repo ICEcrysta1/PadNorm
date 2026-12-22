@@ -531,7 +531,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::copy(source.join("main.lua"), earlier.join("main.lua")).unwrap();
         fs::write(earlier.join("settings/options.yaml"), declaration).unwrap();
         let refreshed = online.reload(&directory().unwrap(), None).unwrap();
-        registry::publish(with_preferences(refreshed).unwrap(), &output).unwrap();
+        registry::publish(with_preferences(refreshed).unwrap(), &wake, &output).unwrap();
         let expected_online = online.global_config(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
         edited_online.fields[0].control = ConfigControl::Toggle { value: false };

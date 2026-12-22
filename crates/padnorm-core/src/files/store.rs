@@ -202,15 +202,18 @@ impl Settings {
         path: &Path,
         device: &str,
         expected: &DeviceProfiles,
-        catalog: DeviceProfiles,
-    ) -> io::Result<Self> {
+        catalog: &DeviceProfiles,
+    ) -> io::Result<()> {
         Self::update_at(path, |settings| {
-            if settings.devices.get(device) != Some(expected) {
-                return Err(io::Error::other(message::err_mapping_external_change()));
-            }
-            settings.devices.insert(device.to_owned(), catalog);
+            let current = settings
+                .devices
+                .get_mut(device)
+                .filter(|current| *current == expected)
+                .ok_or_else(|| io::Error::other(message::err_mapping_external_change()))?;
+            current.clone_from(catalog);
             Ok(())
         })
+        .map(drop)
     }
 }
 

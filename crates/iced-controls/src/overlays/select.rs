@@ -99,11 +99,7 @@ where
     Message: Clone + 'a,
 {
     let leading = move |value| {
-        icon(value).map(|image| {
-            Graphic::square(image, palette.dimensions.icon_size)
-                .fit_svg_content()
-                .inherit_foreground()
-        })
+        icon(value).map(|image| Graphic::select_icon(image, palette.dimensions.icon_size))
     };
     let image = selected.clone().and_then(&leading);
     let value = selected.as_ref().map(&label).unwrap_or_default();

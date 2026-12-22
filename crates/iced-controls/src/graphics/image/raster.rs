@@ -32,14 +32,28 @@ pub fn decode_png(bytes: &[u8]) -> io::Result<image::Handle> {
     Ok(raster_handle(pixmap, None))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::graphics) enum Tint {
+    Solid([u8; 3]),
+    WhiteForeground([u8; 3]),
+}
+
 pub(in crate::graphics) fn raster_handle(
     pixmap: tiny_skia::Pixmap,
-    color: Option<[u8; 3]>,
+    tint: Option<Tint>,
 ) -> image::Handle {
     // 栅格化与合成使用预乘颜色，交给渲染器前恢复直通 RGBA。
     let (width, height) = (pixmap.width(), pixmap.height());
     let mut rgba = pixmap.take();
     for pixel in rgba.as_chunks_mut::<4>().0 {
+        // 预乘白色的三个通道均等于透明度，直接写入目标颜色以免半透明边缘重复量化。
+        let color = match tint {
+            Some(Tint::Solid(rgb)) => Some(rgb),
+            Some(Tint::WhiteForeground(rgb)) if pixel[3] != 0 && pixel[..3] == [pixel[3]; 3] => {
+                Some(rgb)
+            }
+            _ => None,
+        };
         if let Some(color) = color {
             pixel[..3].copy_from_slice(&color);
         } else if pixel[3] != 0 && pixel[3] != 255 {

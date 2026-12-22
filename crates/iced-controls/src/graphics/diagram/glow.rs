@@ -20,7 +20,7 @@ const INNER_GLOW_OPACITY: f32 = 0.6;
 /// 指数曲线末端的剩余亮度比例，须大于 0 且小于 1；越小，亮度越集中于轮廓。
 const FALLOFF_TAIL: f32 = 0.01;
 /// 衰减查表的采样数量，须至少为 2；调大可减少插值误差，但增加缓存生成耗时。
-pub(super) const FALLOFF_LUT_SIZE: usize = 256;
+const FALLOFF_LUT_SIZE: usize = 256;
 /// 从目标线性亮度反算透明度的二分次数；调大提高精度，只影响缓存生成耗时。
 const FALLOFF_SOLVE_STEPS: usize = 12;
 
@@ -423,7 +423,6 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
     }
 }
 
-/// 保持绘制留白的像素宽度，只缩放轮廓本身。
 /// 生成流光等高线需要的模糊场，与 GPU 外发光卷积使用相同的半径。
 pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
     let mut field: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();

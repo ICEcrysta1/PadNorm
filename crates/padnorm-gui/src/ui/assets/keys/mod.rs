@@ -16,8 +16,6 @@ mod xbox;
 
 use gamepad::icons::Family;
 use gamepad::icons::GamepadVisuals;
-#[cfg(test)]
-pub(crate) use gamepad::icons::button_icon;
 pub(crate) use gamepad::icons::recolor_icon;
 pub(crate) use gamepad::icons::visuals;
 pub(crate) use gamepad::labels::button_label;

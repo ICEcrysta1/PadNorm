@@ -39,12 +39,11 @@ use crate::style::Theme;
 
 impl SvgImage {
     pub fn handle(&self) -> image::Handle {
-        self.0.image.clone()
+        self.base.clone()
     }
 
     pub fn highlight(&self) -> Option<([u32; 2], &image::Handle)> {
-        self.0
-            .highlight
+        self.highlight
             .as_ref()
             .map(|patch| (patch.origin, &patch.image))
     }
@@ -425,21 +424,17 @@ fn contour_flow_moves_continuously_on_the_gpu_and_repeats_without_a_seam() {
         let generation_started = Instant::now();
         let initial = geometry.prepare(palette, 192.0, None).unwrap();
         let generation_time = generation_started.elapsed();
-        let SvgImage(program) = geometry.prepare(palette, FLOW_MAP_WIDTH, None).unwrap();
-        assert!(Arc::ptr_eq(&initial.0.map, &program.map));
-        let map = &program.map;
-        let size = Size::new(map.width as f32 / 2.0, map.height as f32 / 2.0);
+        let mut image = geometry.prepare(palette, FLOW_MAP_WIDTH, None).unwrap();
+        assert!(Arc::ptr_eq(&initial.map, &image.map));
+        let map = &image.map;
+        let size = Size::new(map.width as f32 / TEXTURE_SCALE, map.height as f32 / TEXTURE_SCALE);
         let bounds = Rectangle::with_size(size);
-        let empty = image::Handle::from_rgba(
+        image.base = image::Handle::from_rgba(
             map.width,
             map.height,
             vec![0; (map.width * map.height * 4) as usize],
         );
-        let mut view: Element<'_, ()> = FlowProgram {
-            image: empty,
-            ..program
-        }
-        .view(size);
+        let mut view: Element<'_, ()> = flow::view(image, size, None);
         let mut tree = Tree::new(&view);
         let node =
             view.as_widget_mut()

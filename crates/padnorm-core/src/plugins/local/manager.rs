@@ -61,9 +61,7 @@ fn save(
     output: &Output,
     edit: impl FnOnce(&mut Registry) -> io::Result<()>,
 ) -> io::Result<()> {
-    registry::publish(save_preferences(registry, edit)?, output)?;
-    wake.signal();
-    Ok(())
+    registry::publish(save_preferences(registry, edit)?, wake, output)
 }
 
 fn save_preferences(
@@ -74,17 +72,16 @@ fn save_preferences(
 
     let path = preferences_path()?;
     // 唯一保存流程 save_config：读盘→解析/抢救→edit→IfUnchanged 原子写（缺失 CreateNew）。
-    save_config(
+    let (registry, _) = save_config(
         &path,
-        |text| text.map_or_else(|| Ok(Preferences::new()), parse_preferences),
-        |preferences| {
-            registry.preferences = std::mem::take(preferences);
-            edit(&mut registry)?;
-            *preferences = registry.preferences.clone();
-            Ok(())
+        |text| {
+            registry.preferences =
+                text.map_or_else(|| Ok(Preferences::new()), parse_preferences)?;
+            Ok(registry)
         },
+        edit,
         |_| Ok(()),
-        |preferences| serde_saphyr::to_string(preferences).map_err(io::Error::other),
+        |registry| serde_saphyr::to_string(&registry.preferences).map_err(io::Error::other),
     )?;
     Ok(registry)
 }
@@ -228,8 +225,7 @@ pub(crate) fn watch_offline(
             let mut next = current.reload(library, None)?;
             if current.entries() != next.entries() {
                 next.preferences.clone_from(&current.preferences);
-                registry::publish(next, output)?;
-                wake.signal();
+                registry::publish(next, wake, output)?;
             }
             Ok(())
         };
@@ -365,8 +361,7 @@ fn registry_for_directory_change(
         return Ok(current);
     }
     let restored = with_preferences(current.recover(library)?)?;
-    registry::publish(restored, output)?;
-    wake.signal();
+    registry::publish(restored, wake, output)?;
     registry()
 }
 
@@ -467,9 +462,7 @@ fn install_directory(
             if let Some(warning) = registry::cleanup_warning(&root, cleanup) {
                 output.warning(Category::Plugin, warning);
             }
-            registry::publish(next, output)?;
-            wake.signal();
-            Ok(())
+            registry::publish(next, wake, output)
         }
         Err(error) => {
             let pending = matches!(
@@ -485,7 +478,7 @@ fn install_directory(
             if pending {
                 next.suspended = Some(guid.clone());
             }
-            let restore = registry::publish(next, output).map(|_| wake.signal());
+            let restore = registry::publish(next, wake, output);
             crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore)
         }
     }
@@ -529,9 +522,7 @@ pub fn uninstall(
     // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
     let refresh = (|| {
         let next = with_preferences(current.reload(&library, None)?)?;
-        registry::publish(next, output)?;
-        wake.signal();
-        Ok(())
+        registry::publish(next, wake, output)
     })();
     crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }

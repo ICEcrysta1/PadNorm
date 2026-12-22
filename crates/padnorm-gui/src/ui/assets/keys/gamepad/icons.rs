@@ -53,7 +53,7 @@ pub(crate) struct GamepadVisuals {
     pub(in crate::assets::keys) misc5: &'static str,
     pub(in crate::assets::keys) misc6: &'static str,
     /// 各实体板的图标按 TouchpadSide 的索引排列。
-    pub(in crate::assets::keys) touchpads: &'static [[&'static str; 3]],
+    pub(in crate::assets::keys) touchpads: &'static [[&'static str; TouchpadSide::ALL.len()]],
     pub(in crate::assets::keys) left_paddle1: &'static str,
     pub(in crate::assets::keys) right_paddle1: &'static str,
     pub(in crate::assets::keys) left_paddle2: &'static str,
@@ -128,12 +128,4 @@ impl GamepadVisuals {
 /// 将内置图标的白色和近白色前景替换为主题颜色，保留彩色符号。
 pub(crate) fn recolor_icon(source: &'static str, foreground: Color) -> svg::Handle {
     recolored_svg(source, &["#FFFFFF", "#ffffff", "#EEF2F6"], foreground)
-}
-
-pub(crate) fn button_icon(
-    button: GamepadButton,
-    device: &DeviceDefinition,
-    foreground: Color,
-) -> svg::Handle {
-    recolor_icon(visuals(device).button(button), foreground)
 }
