@@ -23,8 +23,11 @@ pub(super) type Preferences = BTreeMap<String, Preference>;
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Preference {
+    pub(super) id: String,
     pub enabled: bool,
     pub last_used: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) repository: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) config: ConfigValues,
 }
@@ -103,6 +106,12 @@ fn repair_preferences(content: &str) -> io::Result<Preferences> {
         if let Some(last_used) = value.get("last_used").and_then(Value::as_u64) {
             preference.last_used = last_used;
         }
+        if let Some(id) = value.get("id").and_then(Value::as_str) {
+            preference.id = id.to_owned();
+        }
+        if let Some(url) = value.get("repository").and_then(Value::as_str) {
+            preference.repository = Some(url.to_owned());
+        }
         preference
             .config
             .extend(repair_config_values(value.get("config")));
@@ -110,8 +119,26 @@ fn repair_preferences(content: &str) -> io::Result<Preferences> {
     Ok(preferences)
 }
 
+impl Registry {
+    // 同一 GUID 换了声明 ID 时，不能沿用原插件的启用状态、配置或仓库。
+    pub(super) fn apply_preferences(&mut self, mut preferences: Preferences) -> Preferences {
+        let mut unmatched = Preferences::new();
+        for manifest in self.manifests() {
+            if preferences
+                .get(&manifest.guid)
+                .is_some_and(|item| item.id != manifest.id)
+                && let Some((guid, preference)) = preferences.remove_entry(&manifest.guid)
+            {
+                unmatched.insert(guid, preference);
+            }
+        }
+        self.preferences = preferences;
+        unmatched
+    }
+}
+
 pub(super) fn with_preferences(mut registry: Registry) -> io::Result<Registry> {
-    registry.preferences = read_preferences(&preferences_path()?)?;
+    registry.apply_preferences(read_preferences(&preferences_path()?)?);
     Ok(registry)
 }
 

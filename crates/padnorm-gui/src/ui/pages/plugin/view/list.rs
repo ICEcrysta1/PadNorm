@@ -62,7 +62,6 @@ pub(super) struct Entry<'a> {
     pub(super) enabled: bool,
     pub(super) has_update: bool,
     pub(super) id: Option<&'a str>,
-    guid: Option<&'a str>,
 }
 
 impl Entry<'_> {
@@ -71,6 +70,7 @@ impl Entry<'_> {
             Origin::Online(source, plugin, _) => Selection::Online {
                 source: source.url.clone(),
                 guid: plugin.release().guid.clone(),
+                id: plugin.release().id.clone(),
             },
             Origin::Directory(entry) => Selection::Directory(entry.directory.clone()),
         }
@@ -113,8 +113,8 @@ impl Page {
             (Some(Selection::Directory(path)), Origin::Directory(entry)) => {
                 path == &entry.directory
             }
-            (Some(Selection::Online { source, guid }), Origin::Online(index, plugin, _)) => {
-                source == &index.url && guid == &plugin.release().guid
+            (Some(selection), Origin::Online(source, plugin, _)) => {
+                selection.matches_online(source, plugin.release())
             }
             _ => false,
         }
@@ -127,36 +127,31 @@ impl Page {
     ) -> (Library<'a>, Option<Entry<'a>>) {
         let mut online = Vec::new();
         let mut by_directory = BTreeMap::new();
-        for index in catalog.indexes.iter().filter(|index| index.source.enabled) {
-            for plugin in &index.plugins {
-                let listing = plugin.listing();
-                let release = plugin.release();
-                let installed = self.installed_online(&release.guid);
-                if let Some(entry) = installed {
-                    // 只为仓库实际对应的目录提供更新，避免同 GUID 的失败副本误用。
-                    by_directory.entry(&entry.directory).or_insert(online.len());
-                }
-                let installed_version = installed
-                    .and_then(|entry| entry.manifest.as_ref())
-                    .map(|manifest| manifest.version.as_str());
-                online.push(Entry {
-                    origin: Origin::Online(&index.source, plugin, installed),
-                    logo: installed
-                        .and_then(|entry| self.local.logos.get(&entry.directory))
-                        .or_else(|| online_logos.get(release)),
-                    name: localized_text(&listing.name, listing.default_language.as_deref()).into(),
-                    description: localized_text(
-                        &listing.description,
-                        listing.default_language.as_deref(),
-                    ),
-                    version: Some(installed_version.unwrap_or(&release.version)),
-                    enabled: installed.is_some_and(|entry| self.registry().entry_enabled(entry)),
-                    has_update: installed_version
-                        .is_some_and(|version| release.is_newer_than(version)),
-                    id: Some(&listing.id),
-                    guid: Some(&release.guid),
-                });
+        for (source, plugin, installed) in self.online_plugins(catalog) {
+            let listing = plugin.listing();
+            let release = plugin.release();
+            if let Some(entry) = installed {
+                // 只为仓库实际对应的目录提供更新，避免同 GUID 的失败副本误用。
+                by_directory.insert(&entry.directory, online.len());
             }
+            let installed_version = installed
+                .and_then(|entry| entry.manifest.as_ref())
+                .map(|manifest| manifest.version.as_str());
+            online.push(Entry {
+                origin: Origin::Online(source, plugin, installed),
+                logo: installed
+                    .and_then(|entry| self.local.logos.get(&entry.directory))
+                    .or_else(|| online_logos.get(release)),
+                name: localized_text(&listing.name, listing.default_language.as_deref()).into(),
+                description: localized_text(
+                    &listing.description,
+                    listing.default_language.as_deref(),
+                ),
+                version: Some(installed_version.unwrap_or(&release.version)),
+                enabled: installed.is_some_and(|entry| self.registry().entry_enabled(entry)),
+                has_update: installed_version.is_some_and(|version| release.is_newer_than(version)),
+                id: Some(&release.id),
+            });
         }
         // 筛选前解析详情。仓库停用或下架后，已安装项仍按目录管理。
         let mut selected = online.iter().find(|item| self.is_selected(item)).cloned();
@@ -181,7 +176,6 @@ impl Page {
                 enabled: self.registry().entry_enabled(entry),
                 has_update: listing.is_some_and(|item| item.has_update),
                 id: manifest.map(|item| item.id.as_str()),
-                guid: manifest.map(|item| item.guid.as_str()),
             };
             if selected.is_none() && selected_path == Some(&entry.directory) {
                 selected = Some(Entry {
@@ -211,10 +205,13 @@ impl Page {
                     (Reverse(item.updated_at()), item.name.to_lowercase())
                 }),
                 SortOrder::Recent => entries.sort_by_cached_key(|item| {
-                    (
-                        Reverse(self.registry().last_used(item.guid.unwrap_or_default())),
-                        item.name.to_lowercase(),
-                    )
+                    let used = item
+                        .origin
+                        .installed()
+                        .filter(|entry| entry.is_registered())
+                        .and_then(|entry| entry.manifest.as_ref())
+                        .map_or(0, |manifest| self.registry().last_used(&manifest.guid));
+                    (Reverse(used), item.name.to_lowercase())
                 }),
             }
         }

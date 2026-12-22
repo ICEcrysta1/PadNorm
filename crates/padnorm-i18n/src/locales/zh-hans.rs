@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "应用插件开关时通信中断" };
     (err_plugin_missing_manifest) => { "插件已经卸载或声明无效" };
     (err_plugin_no_config) => { "插件未声明配置文件" };
-    (err_plugin_config_changed) => { "插件配置已被外部修改，请重启程序重新读取后编辑" };
+    (err_plugin_config_changed) => { "插件或其配置已被外部修改，请刷新后重试" };
     (err_plugin_save_usage) => { "保存插件使用时间失败：{error}" };
     (err_plugin_source_conflict) => { "本地和在线插件使用了相同 GUID，不能跨来源覆盖" };
     (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "只能切换已添加的第三方仓库" };
     (err_repository_duplicate) => { "仓库地址重复：{}" };
     (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
-    (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
+    (err_repository_manifest_mismatch) => { "下载的插件 GUID、ID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
     (err_repository_invalid_url) => { "仓库地址无效：{error}" };
     (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 仓库名称不能为空" };

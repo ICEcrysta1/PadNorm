@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "Kommunikation beim Ändern der Plugin-Aktivierung unterbrochen" };
     (err_plugin_missing_manifest) => { "Das Plugin wurde deinstalliert oder seine Deklaration ist ungültig" };
     (err_plugin_no_config) => { "Das Plugin deklariert keine Konfigurationsdatei" };
-    (err_plugin_config_changed) => { "Die Plugin-Konfiguration wurde extern geändert. Die Anwendung vor dem Bearbeiten neu starten" };
+    (err_plugin_config_changed) => { "Plugin oder Konfiguration wurde extern geändert. Ansicht aktualisieren und erneut versuchen" };
     (err_plugin_save_usage) => { "Plugin-Nutzungszeit konnte nicht gespeichert werden: {error}" };
     (err_plugin_source_conflict) => { "Lokale und Online-Plugins mit derselben GUID können einander nicht ersetzen" };
     (err_plugin_update_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können aktualisiert werden" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Nur hinzugefügte Drittanbieter-Repositorys können umgeschaltet werden" };
     (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
     (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
-    (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
+    (err_repository_manifest_mismatch) => { "GUID, ID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
     (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
     (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
     (err_repository_github_name) => { "Der GitHub-Repository-Name darf nicht leer sein" };

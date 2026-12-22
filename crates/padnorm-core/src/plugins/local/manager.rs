@@ -12,10 +12,11 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use fs_kit::ConfigFile;
+use fs_kit::DirectoryChange;
 use fs_kit::FileError;
+use fs_kit::change_directory;
 use fs_kit::checked_target;
 use fs_kit::read_text;
-use fs_kit::replace_directory;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_platform::wait::Wake;
@@ -72,29 +73,35 @@ fn save_preferences(
     let path = preferences_path()?;
     let file = ConfigFile::read(&path)?;
     let (preferences, _) = decode_preferences(&file).map_err(|error| error_at(&path, error))?;
-    registry.preferences = preferences;
+    let unmatched = registry.apply_preferences(preferences);
     edit(&mut registry)?;
-    registry.preferences = write_preferences(&file, &registry.preferences)?;
+    // 不让其它插件的保存操作清掉暂时无法匹配的偏好。
+    for (guid, preference) in unmatched {
+        registry.preferences.entry(guid).or_insert(preference);
+    }
+    registry.apply_preferences(write_preferences(&file, &registry.preferences)?);
     Ok(registry)
 }
 
 pub fn set_enabled(
-    guid: &str,
+    entry: &PluginEntry,
     enabled: bool,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
+    let manifest = entry.identity()?;
+    let guid = &manifest.guid;
     let mut registry = (*registry()?).clone();
     if enabled && registry.suspended.as_deref() == Some(guid) {
         registry = registry.recover(&directory()?)?;
     }
-    if !registry.manifests.iter().any(|item| item.guid == guid) {
-        return Err(io::Error::other(message::err_plugin_invalid_manifest()));
-    }
+    registered_manifest(&registry, entry)?;
     save(registry, wake, output, |registry| {
-        registry.preferences.entry(guid.into()).or_default().enabled = enabled;
+        let preference = registry.preferences.entry(guid.clone()).or_default();
+        preference.id.clone_from(&manifest.id);
+        preference.enabled = enabled;
         Ok(())
     })?;
     let (complete, applied) = mpsc::channel();
@@ -112,7 +119,7 @@ pub fn set_enabled(
 
 /// 仅保存全局用户覆盖值，发布新快照以重建对应会话。
 pub fn save_configuration(
-    directory: &Path,
+    entry: &PluginEntry,
     expected: &ConfigForm,
     configuration: ConfigForm,
     wake: &Wake,
@@ -120,17 +127,12 @@ pub fn save_configuration(
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
     let registry = (*registry()?).clone();
-    let manifest = registry
-        .entries()
-        .iter()
-        .find(|entry| entry.directory == directory && entry.is_registered())
-        .and_then(|entry| entry.manifest.as_ref())
-        .ok_or_else(|| io::Error::other(message::err_plugin_missing_manifest()))?;
+    let manifest = registered_manifest(&registry, entry)?;
     if manifest.config_file.is_none() {
         return Err(io::Error::other(message::err_plugin_no_config()));
     }
     let guid = manifest.guid.clone();
-    let defaults = read_configuration(directory, manifest)?;
+    let defaults = read_configuration(&entry.directory, manifest)?;
     let conflict = || io::Error::other(message::err_plugin_config_changed());
     if registry.configurations.get(&guid) != Some(&defaults) {
         return Err(conflict());
@@ -142,7 +144,9 @@ pub fn save_configuration(
         {
             return Err(conflict());
         }
-        let overrides = &mut registry.preferences.entry(guid).or_default().config;
+        let preference = registry.preferences.entry(guid).or_default();
+        preference.id.clone_from(&entry.identity()?.id);
+        let overrides = &mut preference.config;
         for (((default, current), base), edited) in defaults
             .fields
             .into_iter()
@@ -184,8 +188,14 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
             .as_secs();
         save(registry, &wake, output, |registry| {
             for guid in guids {
-                if registry.manifests.iter().any(|item| item.guid == guid) {
-                    registry.preferences.entry(guid).or_default().last_used = now;
+                if registry
+                    .manifests
+                    .iter()
+                    .any(|manifest| manifest.guid == guid)
+                    && let Some(preference) = registry.preferences.get_mut(&guid)
+                    && preference.enabled
+                {
+                    preference.last_used = now;
                 }
             }
             Ok(())
@@ -199,24 +209,14 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
     }
 }
 
-/// 本地插件直接放在 offline 的子目录。只发布有效变化，避免日志写入反复重建设备会话。
-pub(crate) fn refresh_offline(library: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
-    let offline = library.join(PluginSource::Offline.folder());
+/// 两个来源共用一次扫描。只发布有效变化，避免写入日志时反复重建设备会话。
+pub(crate) fn refresh_installed(library: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
     // 与启停、保存和卸载串行，在锁内取得最新快照，保留既有 GUID 归属。
     let _operation = begin_operation()?;
     let current = registry_for_directory_change(library, wake, output)?;
-    if !offline.try_exists()?
-        && current
-            .entries()
-            .iter()
-            .all(|entry| entry.source != PluginSource::Offline)
-    {
-        return Ok(());
-    }
-    let mut next = current.reload(library, None)?;
+    let next = current.reload(library, None)?;
     if current.entries() != next.entries() {
-        next.preferences.clone_from(&current.preferences);
-        registry::publish(next, wake, output)?;
+        registry::publish(with_preferences(next)?, wake, output)?;
     }
     Ok(())
 }
@@ -232,21 +232,12 @@ pub fn install(
         .parent()
         .filter(|_| manifest_path.ends_with(Manifest::FILE_NAME))
         .ok_or_else(|| io::Error::other(message::err_plugin_select_manifest()))?;
-    let manifest = read_manifest(source)?;
-    validate_manifest(&manifest)?;
-    validate_package(&manifest)?;
-    install_directory(
-        source,
-        &manifest,
-        PluginSource::Offline,
-        commands,
-        wake,
-        output,
-    )
+    install_directory(source, None, commands, wake, output)
 }
 
 /// 下载完成后才进入安装锁。
 pub fn install_online(
+    repository: &str,
     plugin: &repository::Plugin,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
@@ -269,8 +260,7 @@ pub fn install_online(
         let package = repository::download(plugin, &source)?;
         install_directory(
             &source,
-            &package.manifest,
-            PluginSource::Online,
+            Some((repository, &package.manifest)),
             commands,
             wake,
             output,
@@ -285,23 +275,40 @@ pub fn install_online(
     crate::with_cleanup(result, cleanup, crate::Cleanup::PluginDirectory)
 }
 
-/// 更新和卸载只操作来源目录下的直属插件，等待进程停止后还需重新检查路径。
-fn installed_directory<'a>(
-    entry: &'a PluginEntry,
-    library: &Path,
-    invalid: fn() -> Text,
-) -> io::Result<(PathBuf, &'a Path)> {
-    let root = checked_target(Some(library), Path::new(entry.source.folder()))?;
-    let relative = entry
-        .directory
-        .file_name()
-        .filter(|_| entry.directory.parent() == Some(root.as_path()))
-        .map(Path::new)
-        .ok_or_else(|| io::Error::other(invalid()))?;
-    if !fs::metadata(checked_target(Some(&root), relative)?)?.is_dir() {
-        return Err(io::Error::other(invalid()));
+fn current_entry<'a>(
+    registry: &'a Registry,
+    expected: &PluginEntry,
+) -> io::Result<&'a PluginEntry> {
+    let manifest = expected.identity()?;
+    registry
+        .entries()
+        .iter()
+        .find(|entry| {
+            entry.source == expected.source
+                && entry.directory == expected.directory
+                && entry.matches_identity(&manifest.guid, &manifest.id)
+        })
+        .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))
+}
+
+fn verify_identity(entry: &PluginEntry, path: &Path) -> io::Result<()> {
+    let installed = read_manifest(path)?;
+    if !entry.matches_identity(&installed.guid, &installed.id) {
+        return Err(io::Error::other(message::err_plugin_config_changed()));
     }
-    Ok((root, relative))
+    Ok(())
+}
+
+fn registered_manifest<'a>(
+    registry: &'a Registry,
+    expected: &PluginEntry,
+) -> io::Result<&'a Manifest> {
+    let entry = current_entry(registry, expected)?;
+    if !entry.is_registered() {
+        return Err(io::Error::other(message::err_plugin_invalid_manifest()));
+    }
+    verify_identity(entry, &entry.directory)?;
+    entry.identity()
 }
 
 fn stop_plugin(path: &Path, commands: &mpsc::Sender<Command>, wake: &Wake) -> io::Result<()> {
@@ -340,11 +347,79 @@ fn registry_for_directory_change(
     registry()
 }
 
-/// 同来源、同 GUID 且声明 ID 一致才可替换，回滚成功后才能恢复旧会话。
 fn install_directory(
     source: &Path,
+    online: Option<(&str, &Manifest)>,
+    commands: &mpsc::Sender<Command>,
+    wake: &Wake,
+    output: &Output,
+) -> io::Result<()> {
+    let manifest = read_manifest(source)?;
+    if online.is_some_and(|(_, expected)| *expected != manifest) {
+        return Err(io::Error::other(message::err_repository_manifest_mismatch()));
+    }
+    validate_manifest(&manifest)?;
+    validate_package(&manifest)?;
+    let repository = online.map(|(url, _)| url);
+    change_plugin(
+        Change::Install { source, repository },
+        &manifest,
+        commands,
+        wake,
+        output,
+    )
+}
+
+pub fn uninstall(
+    entry: &PluginEntry,
+    commands: &mpsc::Sender<Command>,
+    wake: &Wake,
+    output: &Output,
+) -> io::Result<()> {
+    change_plugin(
+        Change::Uninstall(entry),
+        entry.identity()?,
+        commands,
+        wake,
+        output,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Change<'a> {
+    Install {
+        source: &'a Path,
+        repository: Option<&'a str>,
+    },
+    Uninstall(&'a PluginEntry),
+}
+
+fn install_target(
+    source: &Path,
+    root: &Path,
+    existing: Option<&PluginEntry>,
+) -> io::Result<PathBuf> {
+    fs::create_dir_all(root)?;
+    let source = source.canonicalize()?;
+    if root.canonicalize()?.starts_with(&source) {
+        return Err(io::Error::other(message::err_plugin_directory_overlap()));
+    }
+    if let Some(entry) = existing {
+        if source.starts_with(entry.directory.canonicalize()?) {
+            return Err(io::Error::other(message::err_plugin_directory_overlap()));
+        }
+        Ok(entry.directory.clone())
+    } else {
+        let name = source
+            .file_name()
+            .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
+        checked_target(Some(root), Path::new(name))
+    }
+}
+
+fn change_plugin(
+    change: Change<'_>,
     manifest: &Manifest,
-    origin: PluginSource,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
@@ -353,81 +428,120 @@ fn install_directory(
     let library = directory()?;
     let current = registry_for_directory_change(&library, wake, output)?;
     let guid = &manifest.guid;
-    if PluginSource::ALL
-        .into_iter()
-        .any(|other| other != origin && current.installed(other, guid).is_some())
-    {
-        return Err(io::Error::other(message::err_plugin_source_conflict()));
-    }
-    let root = checked_target(Some(&library), Path::new(origin.folder()))?;
-    fs::create_dir_all(&root)?;
-    let canonical_source = source.canonicalize()?;
-    if root.canonicalize()?.starts_with(&canonical_source) {
-        return Err(io::Error::other(message::err_plugin_directory_overlap()));
-    }
-    let existing = current.installed(origin, guid);
-    let destination = if let Some(entry) = existing {
-        if entry
-            .manifest
-            .as_ref()
-            .is_none_or(|old| old.id != manifest.id)
-        {
-            return Err(io::Error::other(message::err_plugin_id_conflict()));
-        }
-        installed_directory(entry, &library, message::err_plugin_update_directory)?;
-        // 提交后会删除旧目录，不能连同安装包或开发目录一起删除。
-        if canonical_source.starts_with(entry.directory.canonicalize()?) {
-            return Err(io::Error::other(message::err_plugin_directory_overlap()));
-        }
-        entry.directory.clone()
-    } else {
-        let name = canonical_source
-            .file_name()
-            .ok_or_else(|| io::Error::other(message::err_plugin_file_directory()))?;
-        checked_target(Some(&root), Path::new(name))?
+    let origin = match change {
+        Change::Install {
+            repository: Some(_),
+            ..
+        } => PluginSource::Online,
+        Change::Install {
+            repository: None, ..
+        } => PluginSource::Offline,
+        Change::Uninstall(entry) => entry.source,
     };
-    let replacement = existing.map(|entry| entry.directory.as_path());
-    let mut stopped = false;
-    let result = replace_directory(
-        &destination,
-        |staged| {
-            copy_package(source, manifest, staged)?;
-            if let Some(path) = replacement {
-                // 暂存完成后再核对原目录，避免复制期间中断当前会话。
-                let installed = read_manifest(path)?;
-                if installed.guid != manifest.guid || installed.id != manifest.id {
+    let root = checked_target(Some(&library), Path::new(origin.folder()))?;
+    let (existing, destination) = match change {
+        Change::Install { source, repository } => {
+            if PluginSource::ALL
+                .into_iter()
+                .any(|other| other != origin && current.installed(other, guid).is_some())
+            {
+                return Err(io::Error::other(message::err_plugin_source_conflict()));
+            }
+            let existing = current.installed(origin, guid);
+            if let Some(entry) = existing {
+                if !entry.matches_identity(guid, &manifest.id) {
+                    return Err(io::Error::other(message::err_plugin_id_conflict()));
+                }
+                if repository
+                    .is_some_and(|url| current.online_entry(url, guid, &manifest.id).is_none())
+                {
                     return Err(io::Error::other(message::err_plugin_config_changed()));
                 }
-                stop_plugin(path, commands, wake)?;
+            }
+            (existing, install_target(source, &root, existing)?)
+        }
+        Change::Uninstall(expected) => {
+            let entry = current_entry(&current, expected)?;
+            (Some(entry), entry.directory.clone())
+        }
+    };
+    if destination.parent() != Some(root.as_path()) {
+        return Err(io::Error::other(match change {
+            Change::Install { .. } => message::err_plugin_update_directory(),
+            Change::Uninstall(_) => message::err_plugin_uninstall_directory(),
+        }));
+    }
+    let mut stopped = false;
+    let result = change_directory(
+        &destination,
+        |staged| {
+            let action = match change {
+                Change::Install { source, .. } => {
+                    copy_package(source, manifest, staged)?;
+                    if read_manifest(staged)? != *manifest {
+                        return Err(io::Error::other(message::err_plugin_config_changed()));
+                    }
+                    DirectoryChange::Replace
+                }
+                Change::Uninstall(_) => DirectoryChange::Remove,
+            };
+            if let Some(entry) = existing {
+                verify_identity(entry, &destination)?;
+                stop_plugin(&destination, commands, wake)?;
                 stopped = true;
+                verify_identity(entry, &destination)?;
             } else if destination.try_exists()? {
                 return Err(io::Error::from(io::ErrorKind::AlreadyExists));
             }
-            Ok(())
+            Ok(action)
         },
-        || {
-            let next = current.reload(&library, replacement)?;
+        |previous| {
+            // 再校验实际移走的目录，防止最后一次读取与重命名之间被换包。
+            match (existing, previous) {
+                (Some(entry), Some(path)) => verify_identity(entry, path)?,
+                (None, None) => {}
+                _ => return Err(io::Error::other(message::err_plugin_config_changed())),
+            }
+            let Change::Install { repository, .. } = change else {
+                let next = current.reload(&library, None)?;
+                if existing.is_none_or(|entry| !entry.is_registered()) {
+                    return with_preferences(next);
+                }
+                return save_preferences(next, |registry| {
+                    if let Some(preference) = registry.preferences.get_mut(guid)
+                        && preference.id == manifest.id
+                    {
+                        preference.enabled = false;
+                        preference.repository = None;
+                    }
+                    Ok(())
+                });
+            };
+            let next = current.reload(&library, existing.map(|entry| entry.directory.as_path()))?;
             let installed = next
-                .installed(origin, &manifest.guid)
+                .installed(origin, guid)
                 .filter(|entry| entry.is_registered())
                 .ok_or_else(|| io::Error::other(message::err_plugin_install_registration()))?;
             if installed.directory != destination {
-                return Err(io::Error::other(message::err_plugin_duplicate_guid(
-                    &manifest.guid,
-                )));
+                return Err(io::Error::other(message::err_plugin_duplicate_guid(guid)));
             }
             if installed.manifest.as_deref() != Some(manifest) {
                 return Err(io::Error::other(message::err_plugin_config_changed()));
             }
             save_preferences(next, |registry| {
-                if replacement.is_none() {
-                    let preference = registry
-                        .preferences
-                        .entry(manifest.guid.clone())
-                        .or_default();
+                if existing.is_some()
+                    && repository
+                        .is_some_and(|url| registry.online_entry(url, guid, &manifest.id).is_none())
+                {
+                    return Err(io::Error::other(message::err_plugin_config_changed()));
+                }
+                let preference = registry.preferences.entry(guid.clone()).or_default();
+                if existing.is_none() {
                     preference.enabled = false;
                     preference.last_used = 0;
                 }
+                preference.id.clone_from(&manifest.id);
+                preference.repository = repository.map(str::to_owned);
                 Ok(())
             })
         },
@@ -449,10 +563,14 @@ fn install_directory(
             if !stopped && !pending {
                 return Err(error);
             }
-            let mut next = (*current).clone();
-            if pending {
-                next.suspended = Some(guid.clone());
-            }
+            let next = if !pending && let Ok(mut refreshed) = current.reload(&library, None) {
+                refreshed.apply_preferences(current.preferences.clone());
+                refreshed
+            } else {
+                let mut suspended = (*current).clone();
+                suspended.suspended = Some(guid.clone());
+                suspended
+            };
             let restore = registry::publish(next, wake, output);
             crate::with_cleanup(Err(error), restore, crate::Cleanup::PluginRestore)
         }
@@ -474,32 +592,6 @@ fn copy_package(source: &Path, manifest: &Manifest, destination: &Path) -> io::R
         fs::copy(path, target)?;
     }
     Ok(())
-}
-
-pub fn uninstall(
-    path: &Path,
-    commands: &mpsc::Sender<Command>,
-    wake: &Wake,
-    output: &Output,
-) -> io::Result<()> {
-    let _operation = begin_operation()?;
-    let library = directory()?;
-    let current = registry_for_directory_change(&library, wake, output)?;
-    let entry = current
-        .entries()
-        .iter()
-        .find(|entry| entry.directory == path)
-        .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))?;
-    let (root, relative) =
-        installed_directory(entry, &library, message::err_plugin_uninstall_directory)?;
-    stop_plugin(path, commands, wake)?;
-    let removal = checked_target(Some(&root), relative).and_then(fs::remove_dir_all);
-    // 删除失败也发布现存目录，使被停止的插件恢复到原来的启用状态。
-    let refresh = (|| {
-        let next = with_preferences(current.reload(&library, None)?)?;
-        registry::publish(next, wake, output)
-    })();
-    crate::with_cleanup(removal, refresh, crate::Cleanup::PluginRestore)
 }
 
 #[cfg(test)]

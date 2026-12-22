@@ -124,7 +124,7 @@ impl PluginSource {
     }
 }
 
-/// 安装目录中的一个插件；声明失败的目录也保留，身份不依赖声明 ID。
+/// 安装目录中的一个插件。声明失败的目录也保留，方便查看诊断。
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginEntry {
     pub source: PluginSource,
@@ -140,6 +140,21 @@ pub struct PluginEntry {
 }
 
 impl PluginEntry {
+    pub fn identity(&self) -> io::Result<&Manifest> {
+        let manifest = self
+            .manifest
+            .as_deref()
+            .ok_or_else(|| invalid(message::err_plugin_invalid_manifest()))?;
+        validate_item_ref(&manifest.guid, &manifest.id)?;
+        Ok(manifest)
+    }
+
+    pub fn matches_identity(&self, guid: &str, id: &str) -> bool {
+        self.manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.guid.eq_ignore_ascii_case(guid) && manifest.id == id)
+    }
+
     /// 清单不可读时可回退到普通目录名。安装器生成的 GUID 目录仅用于定位。
     pub fn directory_label(&self) -> Option<&std::ffi::OsStr> {
         self.directory.file_name().filter(|name| {
@@ -410,11 +425,7 @@ impl Registry {
                 let manifest = manifest?;
                 entry.manifest = Some(manifest.clone());
                 let owner = prior.filter(|item| {
-                    item.is_registered()
-                        && item
-                            .manifest
-                            .as_ref()
-                            .is_some_and(|old| old.guid == manifest.guid)
+                    item.is_registered() && item.matches_identity(&manifest.guid, &manifest.id)
                 });
                 if conflicts.contains(&manifest.guid) && owner.is_none() {
                     let occupied = self.manifests.iter().any(|item| item.guid == manifest.guid);
@@ -577,6 +588,16 @@ impl Registry {
     pub fn installed(&self, source: PluginSource, guid: &str) -> Option<&PluginEntry> {
         let index = *self.installed.get(&source)?.get(guid)?;
         Some(&self.entries[index])
+    }
+
+    /// 仅关联实际安装的仓库。没有来源记录的目录仍可通过已安装列表管理。
+    pub fn online_entry(&self, source: &str, guid: &str, id: &str) -> Option<&PluginEntry> {
+        let entry = self.installed(PluginSource::Online, guid)?;
+        let preference = self.preferences.get(guid)?;
+        (preference.id == id
+            && preference.repository.as_deref() == Some(source)
+            && entry.matches_identity(guid, id))
+        .then_some(entry)
     }
 
     pub fn global_config(&self, guid: &str) -> padnorm_plugin_api::ConfigForm {

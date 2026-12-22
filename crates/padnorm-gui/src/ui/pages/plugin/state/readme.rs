@@ -15,12 +15,16 @@ use padnorm_plugin_api::LocalizedText;
 
 use super::Message;
 use super::Page;
-use super::Selection;
 use crate::ui::workspace::localized_text;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Source {
-    Local(PathBuf, Option<SystemTime>),
+    Local {
+        directory: PathBuf,
+        guid: String,
+        id: String,
+        updated: Option<SystemTime>,
+    },
     Online(Release),
 }
 
@@ -50,7 +54,7 @@ impl Readme {
         let body = Background::Detached
             .run(move || {
                 let text = match self.source {
-                    Source::Local(directory, _) => {
+                    Source::Local { directory, .. } => {
                         let path = fs_kit::checked_target(Some(&directory), Path::new(&self.path))?;
                         fs_kit::read_text(&path)?
                     }
@@ -70,20 +74,18 @@ impl Page {
             return Readme::new(
                 &manifest.readme,
                 manifest.default_language.as_deref(),
-                Source::Local(entry.directory.clone(), entry.updated_at()),
+                Source::Local {
+                    directory: entry.directory.clone(),
+                    guid: manifest.guid.clone(),
+                    id: manifest.id.clone(),
+                    updated: entry.updated_at(),
+                },
             );
         }
-        let Selection::Online { source, guid } = self.selected.as_ref()? else {
-            return None;
-        };
-        let index = catalog
-            .indexes
-            .iter()
-            .find(|index| index.source.enabled && &index.source.url == source)?;
-        let plugin = index
-            .plugins
-            .iter()
-            .find(|plugin| &plugin.release().guid == guid)?;
+        let selected = self.selected.as_ref()?;
+        let (_, plugin, _) = self
+            .online_plugins(catalog)
+            .find(|(source, plugin, _)| selected.matches_online(source, plugin.release()))?;
         let listing = plugin.listing();
         let manifest = plugin.manifest()?;
         let (paths, language) = if listing.readme.is_empty() {

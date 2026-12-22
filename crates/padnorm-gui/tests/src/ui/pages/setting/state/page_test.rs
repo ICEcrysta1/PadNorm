@@ -104,7 +104,7 @@ themes:
         std::fs::create_dir(root.join("config")).unwrap();
         std::fs::write(
             root.join("config/plugins.yaml"),
-            format!("{guid}: {{enabled: true}}\n"),
+            format!("{guid}: {{id: colors, enabled: true}}\n"),
         )
         .unwrap();
         let executable = root.join("probe.exe");

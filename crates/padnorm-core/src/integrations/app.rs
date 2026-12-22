@@ -135,15 +135,13 @@ pub fn run(
                 let catalog_output = worker_output.clone();
                 let catalog_shutdown = device_shutdown.clone();
                 scope.spawn(move || {
-                    let offline =
-                        plugin_directory.join(crate::plugins::PluginSource::Offline.folder());
                     catalog.run(
                         mapping_sender,
                         &catalog_output,
                         &worker_revision,
-                        &offline,
+                        &plugin_directory,
                         || {
-                            crate::plugins::manager::refresh_offline(
+                            crate::plugins::manager::refresh_installed(
                                 &plugin_directory,
                                 &catalog_shutdown.wake,
                                 &catalog_output,

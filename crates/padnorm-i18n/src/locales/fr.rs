@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "Communication interrompue pendant l'activation du plugin" };
     (err_plugin_missing_manifest) => { "Le plugin a été désinstallé ou sa déclaration est invalide" };
     (err_plugin_no_config) => { "Le plugin ne déclare aucun fichier de configuration" };
-    (err_plugin_config_changed) => { "La configuration du plugin a été modifiée en externe. Redémarrez l'application avant de la modifier" };
+    (err_plugin_config_changed) => { "Le plugin ou sa configuration a été modifié en externe. Actualisez et réessayez" };
     (err_plugin_save_usage) => { "Impossible d'enregistrer la date d'utilisation du plugin : {error}" };
     (err_plugin_source_conflict) => { "Les plugins locaux et en ligne de même GUID ne peuvent pas se remplacer mutuellement" };
     (err_plugin_update_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être mis à jour" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Seuls les dépôts tiers ajoutés peuvent être activés ou désactivés" };
     (err_repository_duplicate) => { "URL de dépôt en double : {}" };
     (err_repository_duplicate_guid) => { "GUID de plugin en double dans le dépôt : {}" };
-    (err_repository_manifest_mismatch) => { "Le GUID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
+    (err_repository_manifest_mismatch) => { "Le GUID, l’ID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
     (err_repository_invalid_url) => { "URL de dépôt invalide : {error}" };
     (err_repository_http) => { "L'URL du dépôt doit utiliser HTTP(S)" };
     (err_repository_github_name) => { "Le nom du dépôt GitHub ne doit pas être vide" };

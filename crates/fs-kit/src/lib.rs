@@ -6,9 +6,10 @@ mod paths;
 pub mod wait;
 pub mod watch;
 
+pub use directory::DirectoryChange;
 pub use directory::DirectoryRecovery;
+pub use directory::change_directory;
 pub use directory::recover_directories;
-pub use directory::replace_directory;
 pub use io::ConfigFile;
 pub use io::FileError;
 pub use io::WriteMode;

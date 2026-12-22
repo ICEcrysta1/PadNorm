@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "Communication interrupted while applying plugin activation" };
     (err_plugin_missing_manifest) => { "Plugin has been uninstalled or its declaration is invalid" };
     (err_plugin_no_config) => { "Plugin does not declare a configuration file" };
-    (err_plugin_config_changed) => { "Plugin configuration changed externally. Restart the app before editing" };
+    (err_plugin_config_changed) => { "The plugin or its configuration changed externally. Refresh and try again" };
     (err_plugin_save_usage) => { "Failed to save plugin usage time: {error}" };
     (err_plugin_source_conflict) => { "Local and online plugins with the same GUID cannot replace each other" };
     (err_plugin_update_directory) => { "Only direct plugin directories inside the plugin library can be updated" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Only added third-party repositories can be toggled" };
     (err_repository_duplicate) => { "Duplicate repository URL: {}" };
     (err_repository_duplicate_guid) => { "Duplicate plugin GUID in repository: {}" };
-    (err_repository_manifest_mismatch) => { "The downloaded plugin GUID or version differs from the catalog. Refresh the online plugin list and try again" };
+    (err_repository_manifest_mismatch) => { "The downloaded plugin GUID, ID or version differs from the catalog. Refresh the online plugin list and try again" };
     (err_repository_invalid_url) => { "Invalid repository URL: {error}" };
     (err_repository_http) => { "Repository URL must use HTTP(S)" };
     (err_repository_github_name) => { "GitHub repository name must not be empty" };

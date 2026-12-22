@@ -123,7 +123,7 @@ impl CatalogWatch {
         updates: Sender<Update>,
         output: &Output,
         revision: &AtomicU64,
-        offline: &Path,
+        plugins: &Path,
         mut refresh_plugins: impl FnMut() -> io::Result<()>,
         should_stop: impl Fn() -> bool,
     ) {
@@ -135,8 +135,8 @@ impl CatalogWatch {
         let settings_path = Settings::path_in(&directory);
         let mut settings_error = None;
         let mut plugin_error = None;
-        fs_kit::watch::directories::<ChangeWatch>(&[&directory, offline], should_stop, |root| {
-            if root == offline {
+        fs_kit::watch::directories::<ChangeWatch>(&[&directory, plugins], should_stop, |root| {
+            if root == plugins {
                 let error = refresh_plugins().err();
                 report_reload_error(output, Category::Plugin, &mut plugin_error, error);
                 return if plugin_error.is_some() {

@@ -67,10 +67,14 @@ fn actions<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let button = |icon, title, tone| button::action(palette, icon, title, tone, Shrink);
     let mut actions = row![].spacing(12);
-    if let Origin::Online(_, plugin, installed) = item.origin {
+    if let Origin::Online(source, plugin, installed) = item.origin {
         let install = |label| {
-            button(action::DOWNLOAD, label, Tone::Success)
-                .on_press_with(move || on_message(Message::InstallOnline(Box::new(plugin.clone()))))
+            button(action::DOWNLOAD, label, Tone::Success).on_press_with(move || {
+                on_message(Message::InstallOnline(
+                    source.url.clone(),
+                    Box::new(plugin.clone()),
+                ))
+            })
         };
         actions = if installed.is_none() {
             actions.push(install(message::plugin_install()))
@@ -94,17 +98,19 @@ fn actions<'a, M: Clone + 'a>(
         } else {
             (message::plugin_enable(), Tone::Success)
         };
-        let change = entry
-            .manifest
-            .as_ref()
-            .filter(|_| entry.is_registered())
-            .map(|manifest| on_message(Message::SetEnabled(manifest.guid.clone(), !item.enabled)));
-        actions = actions
-            .push(button(action::POWER, label, tone).on_press_maybe(change))
-            .push(
-                button(action::TRASH, message::plugin_uninstall(), Tone::Danger)
-                    .on_press(on_message(Message::Uninstall(entry.directory.clone()))),
-            );
+        let mut toggle = button(action::POWER, label, tone);
+        if entry.is_registered() {
+            let enabled = !item.enabled;
+            toggle = toggle.on_press_with(move || {
+                on_message(Message::SetEnabled(Box::new(entry.clone()), enabled))
+            });
+        }
+        let mut uninstall = button(action::TRASH, message::plugin_uninstall(), Tone::Danger);
+        if entry.identity().is_ok() {
+            uninstall = uninstall
+                .on_press_with(move || on_message(Message::Uninstall(Box::new(entry.clone()))));
+        }
+        actions = actions.push(toggle).push(uninstall);
     }
     actions.wrap().into()
 }

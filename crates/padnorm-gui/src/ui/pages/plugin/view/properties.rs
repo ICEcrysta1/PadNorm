@@ -106,7 +106,14 @@ impl Page {
             &configuration.fields,
             manifest.default_language.as_deref(),
             self.device,
-            |index, control| Message::Configure(entry.directory.clone(), index, control),
+            |index, control| {
+                Message::Configure(
+                    self.registry().clone(),
+                    entry.directory.clone(),
+                    index,
+                    control,
+                )
+            },
         ))
     }
 }

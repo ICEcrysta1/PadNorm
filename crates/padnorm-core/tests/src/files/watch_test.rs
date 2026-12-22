@@ -42,7 +42,7 @@ fn watch(
             },
         })
         .collect();
-    let offline = directory.join("offline");
+    let plugins = directory.join("plugins");
     CatalogWatch {
         directory,
         settings,
@@ -52,7 +52,7 @@ fn watch(
         updates,
         &output,
         &AtomicU64::new(0),
-        &offline,
+        &plugins,
         || Ok(()),
         should_stop,
     );
@@ -713,12 +713,12 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     assert_eq!(baseline.profile, Profile::default());
     let watch_revision = revision.clone();
     let handle = thread::spawn(move || {
-        let offline = catalog.directory.join("offline");
+        let plugins = catalog.directory.join("plugins");
         catalog.run(
             sender,
             &output,
             &watch_revision,
-            &offline,
+            &plugins,
             || Ok(()),
             || STOP.load(Ordering::Relaxed),
         );

@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "套用外掛開關時通訊中斷" };
     (err_plugin_missing_manifest) => { "外掛已經解除安裝或聲明無效" };
     (err_plugin_no_config) => { "外掛未宣告設定檔" };
-    (err_plugin_config_changed) => { "外掛設定已被外部修改，請重啟程式重新讀取後編輯" };
+    (err_plugin_config_changed) => { "外掛或其設定已被外部修改，請重新整理後再試" };
     (err_plugin_save_usage) => { "儲存外掛使用時間失敗：{error}" };
     (err_plugin_source_conflict) => { "本機與線上外掛使用了相同 GUID，無法跨來源覆寫" };
     (err_plugin_update_directory) => { "只能更新外掛庫內的直屬外掛目錄" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "只能切換已添加的第三方儲存庫" };
     (err_repository_duplicate) => { "儲存庫地址重複：{}" };
     (err_repository_duplicate_guid) => { "儲存庫中的外掛 GUID 重複：{}" };
-    (err_repository_manifest_mismatch) => { "下載的外掛 GUID 或版本與儲存庫清單不一致，請重新整理線上外掛清單後再試" };
+    (err_repository_manifest_mismatch) => { "下載的外掛 GUID、ID 或版本與儲存庫清單不一致，請重新整理線上外掛清單後再試" };
     (err_repository_invalid_url) => { "儲存庫地址無效：{error}" };
     (err_repository_http) => { "儲存庫地址必須使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 儲存庫名稱不能為空" };

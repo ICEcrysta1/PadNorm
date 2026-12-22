@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "플러그인 활성화 상태 적용 중 통신이 끊겼습니다" };
     (err_plugin_missing_manifest) => { "플러그인이 제거되었거나 선언이 잘못되었습니다" };
     (err_plugin_no_config) => { "플러그인에 설정 파일이 선언되지 않았습니다" };
-    (err_plugin_config_changed) => { "플러그인 설정이 외부에서 변경되었습니다. 앱을 다시 시작한 후 편집하세요" };
+    (err_plugin_config_changed) => { "플러그인 또는 설정이 외부에서 변경되었습니다. 새로 고친 후 다시 시도하세요" };
     (err_plugin_save_usage) => { "플러그인 사용 시간 저장 실패: {error}" };
     (err_plugin_source_conflict) => { "GUID가 같은 로컬 플러그인과 온라인 플러그인은 서로 덮어쓸 수 없습니다" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "추가된 타사 저장소만 활성화 상태를 변경할 수 있습니다" };
     (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
     (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
-    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
+    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID, ID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
     (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
     (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
     (err_repository_github_name) => { "GitHub 저장소 이름은 비워 둘 수 없습니다" };

@@ -11,10 +11,13 @@ fn recovers_both_sides_of_the_directory_switch() {
     let work = workspace(&root).unwrap();
     recover_directories(&root).unwrap();
     assert!(!work.exists());
-    let stage = |path: &Path| fs::write(path.join("data"), "new");
+    let stage = |path: &Path| {
+        fs::write(path.join("data"), "new")?;
+        Ok(DirectoryChange::Replace)
+    };
     assert!(matches!(
-        replace_directory(&target, stage, || Ok(())).unwrap(),
-        ((), DirectoryRecovery::Clean)
+        change_directory(&target, stage, |previous| Ok(previous.is_none())).unwrap(),
+        (true, DirectoryRecovery::Clean)
     ));
     fs::write(target.join("data"), "old").unwrap();
 
@@ -28,15 +31,16 @@ fn recovers_both_sides_of_the_directory_switch() {
     assert!(!work.join("new").exists());
 
     // 校验期间另一进程不能把进行中的替换当作上次异常退出。
-    let failure = replace_directory(&target, stage, || {
+    let failure = change_directory(&target, stage, |previous| {
         assert!(recover_directories(&root).is_err());
+        assert_eq!(fs::read(previous.unwrap().join("data"))?, b"old");
         assert_eq!(fs::read(target.join("data"))?, b"new");
         Err::<(), _>(io::Error::other("校验未通过"))
     });
     assert_eq!(failure.unwrap_err().to_string(), "校验未通过");
     assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
     // 校验失败后，新目录无法移回已被占用的暂存路径。
-    let failure = replace_directory(&target, stage, || {
+    let failure = change_directory(&target, stage, |_| {
         fs::create_dir(work.join("new"))?;
         Err::<(), _>(io::Error::other("校验未通过"))
     })
@@ -52,7 +56,7 @@ fn recovers_both_sides_of_the_directory_switch() {
     assert_eq!(fs::read(target.join("data")).unwrap(), b"old");
 
     // 让标记在提交后无法删除，同时验证校验结果和清理状态。
-    let result = replace_directory(&target, stage, || {
+    let result = change_directory(&target, stage, |_| {
         fs::write(target.join(MARKER).join("busy"), "")?;
         Ok(42)
     });
@@ -68,7 +72,7 @@ fn recovers_both_sides_of_the_directory_switch() {
     ));
     assert!(committed.exists());
     assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
-    assert!(replace_directory(&target, |_| panic!("清理失败时不能开始暂存"), || Ok(())).is_err());
+    assert!(change_directory(&target, |_| panic!("清理失败时不能开始暂存"), |_| Ok(())).is_err());
     fs::remove_file(busy).unwrap();
     assert!(matches!(
         recover_directories(&root).unwrap(),
@@ -76,7 +80,24 @@ fn recovers_both_sides_of_the_directory_switch() {
     ));
     assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
     assert!(!committed.exists());
+
+    let remove = |_: &Path| Ok(DirectoryChange::Remove);
+    let rejected = change_directory(&target, remove, |previous| {
+        assert!(!target.exists());
+        assert_eq!(fs::read(previous.unwrap().join("data"))?, b"new");
+        Err::<(), _>(io::Error::other("原目录已变更"))
+    });
+    assert_eq!(rejected.unwrap_err().to_string(), "原目录已变更");
+    assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
+    let removed = change_directory(&target, remove, |old| Ok(old.is_some())).unwrap();
+    assert!(matches!(removed, (true, DirectoryRecovery::Clean)));
+    assert!(!target.exists() && !pending.exists() && !committed.exists());
+    let missing = change_directory::<()>(&target, remove, |_| unreachable!());
+    assert_eq!(missing.unwrap_err().kind(), io::ErrorKind::NotFound);
+
     // 外部目录没有暂存标记，不能因一份孤立记录而被移除。
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("data"), "new").unwrap();
     fs::create_dir_all(pending.join("自定义名称")).unwrap();
     assert!(recover_directories(&root).is_err());
     assert_eq!(fs::read(target.join("data")).unwrap(), b"new");
