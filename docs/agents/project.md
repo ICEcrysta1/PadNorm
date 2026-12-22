@@ -454,19 +454,15 @@ crates/padnorm-gui/
 │   │   │   │   └── Xbox Series/         Xbox 360、Xbox One S 和通用手柄共用的 Xbox Series S 轮廓及同名布局
 │   │   │   ├── keys/                    映射页和插件配置共用的按键图标与名称
 │   │   │   │   ├── mod.rs               键鼠、系统按键、手柄及插件按键图标入口
-│   │   │   │   ├── mapping/             映射目标与键鼠、系统按键图标
-│   │   │   │   │   ├── mod.rs            映射目标图标模块声明
-│   │   │   │   │   ├── keyboard_mouse.rs   按键值选择并嵌入键盘、鼠标图标
-│   │   │   │   │   ├── system.rs         按 Shift 层选择并嵌入图标
-│   │   │   │   │   └── target.rs         按映射目标选择内置 SVG 或插件 PNG，输出不支持的按键沿用实体手柄型号
-│   │   │   │   ├── gamepad/             手柄控件图标与本地化名称
-│   │   │   │   │   ├── mod.rs           声明手柄图标与名称模块
+│   │   │   │   ├── gamepad/             手柄控件图标、本地化名称与映射目标
+│   │   │   │   │   ├── mod.rs           声明手柄图标、名称与映射目标模块
 │   │   │   │   │   ├── icons.rs         按输入型号或输出模式选择 GamepadVisuals，查询按键、摇杆和触摸板图标并换色
-│   │   │   │   │   └── labels.rs        提供按键、触摸板分区和动作的本地化名称
-│   │   │   │   ├── Keyboard & Mouse/Vector/   键盘和鼠标图标素材
+│   │   │   │   │   ├── labels.rs        提供按键、触摸板分区和动作的本地化名称
+│   │   │   │   │   └── target.rs        按映射目标选择手柄、键鼠、系统按键或插件图标，输出不支持的按键沿用实体手柄型号
+│   │   │   │   ├── Keyboard & Mouse/    mod.rs 声明 Vector/ 下的键盘和鼠标图标
 │   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Nintendo Switch 2 Pro 按键和摇杆图标
 │   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
-│   │   │   │   ├── System/Vector/       Shift0–Shift3 图标素材
+│   │   │   │   ├── System/              mod.rs 按层声明 Vector/ 下的 Shift0–Shift3 图标
 │   │   │   │   ├── Steam Controller/    mod.rs 使用 Steam Deck 素材声明按键、双触摸板、握把与摇杆图标
 │   │   │   │   └── Xbox Series/         mod.rs 声明 Xbox 360 按键、摇杆及 Xbox 背键图标
 │   │   │   └── status/                 状态与提示图标
