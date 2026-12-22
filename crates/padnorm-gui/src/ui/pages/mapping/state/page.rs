@@ -32,8 +32,7 @@ pub(in crate::ui) struct Page {
     output: Output,
     pub(in crate::ui::pages::mapping) device: &'static DeviceDefinition,
     pub(in crate::ui::pages::mapping) capabilities: InputCapabilities,
-    /// 草稿对应的原始基线，保存时据此做冲突检查；外部修改刷新 Catalog 当前基线
-    /// 不影响它，脏草稿因此仍能拒绝覆盖外部修改（与 Catalog 的当前基线职责不同）。
+    /// 三方合并的编辑基线。目录同步时保留未保存草稿的起点。
     pub(super) saved: Snapshot,
     pub(in crate::ui::pages::mapping) draft: Profile,
     pub(in crate::ui::pages::mapping) history: History<Profile>,
@@ -182,6 +181,7 @@ impl Page {
         baseline: &Snapshot,
         registry: &Registry,
     ) -> Task<Message> {
+        let matched_external = self.conflict && !self.dirty() && self.saved.path == baseline.path;
         match message {
             Message::DiagramRequested(request) => return self.diagram.request(*request),
             Message::DiagramReady(result) => return self.diagram.ready(result, &self.output),
@@ -236,6 +236,11 @@ impl Page {
                 self.refresh_layer_diff(baseline);
                 self.profile_fields_changed = fields_differ(&self.draft, &baseline.profile);
             }
+        }
+        // 草稿与外部版本一致后，下一次实际编辑从该版本开始，改回旧值也算修改。
+        if matched_external && self.dirty() {
+            self.saved.clone_from(baseline);
+            self.conflict = false;
         }
         Task::none()
     }

@@ -504,12 +504,21 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     assert!(!page.dirty());
     assert!(page.differences[0].selections.is_empty());
 
+    // 从 B 继续编辑，用户把连发改回 A 的值。保存时还要保留随后写入的其他按键。
+    let mut edited = page.clone();
+    drop(edited.update(
+        Message::Binding(south.into(), BindingEdit::Turbo(false)),
+        &external_b,
+        &Registry::default(),
+    ));
+    assert!(edited.dirty());
+    assert!(!edited.conflict);
+    assert!(edited.history.can_undo());
+
     // 外部第二次改成 C：old=B new=C，草稿相对 saved A 仍脏，不得被跟随成 C。
     let mut profile_c = draft_b.clone();
-    profile_c.layers[0]
-        .binding_mut(padnorm_core::mapping::GamepadButton::West)
-        .unwrap()
-        .turbo = true;
+    let west = padnorm_core::mapping::GamepadButton::West;
+    profile_c.layers[0].binding_mut(west).unwrap().turbo = true;
     std::fs::write(&baseline.path, profile_c.to_yaml().unwrap()).unwrap();
     let external_c = Snapshot::read(&directory, device).unwrap();
     page.sync_baseline(&external_b, &external_c);
@@ -518,10 +527,11 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     assert!(page.dirty());
     assert_eq!(
         page.differences[0].selections,
-        [Selection::Button(
-            padnorm_core::mapping::GamepadButton::West
-        )]
-        .into()
+        [Selection::Button(west)].into()
     );
+    edited.saved.save(&directory, &edited.draft).unwrap();
+    let saved = Snapshot::read(&directory, device).unwrap();
+    assert!(!saved.profile.layers[0].binding(south).unwrap().turbo);
+    assert!(saved.profile.layers[0].binding(west).unwrap().turbo);
     std::fs::remove_dir_all(directory).unwrap();
 }
