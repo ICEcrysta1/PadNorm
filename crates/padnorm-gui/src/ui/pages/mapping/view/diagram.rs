@@ -410,75 +410,59 @@ impl Layout {
             }
         }
         // 紧凑画布先收缩外围留白，给固定大小的按钮留出原有的列间距。
-        let button = self.targets[0].button.size();
-        let min_scale = button.height / BUTTON_PITCH;
+        let button = theme::MAPPING_BUTTON_SIZE;
+        let min_scale = button / BUTTON_PITCH;
         let scale = if last > first {
-            let max_rows = (size.height - button.height) / (last - first);
-            let max_width = (size.width - 2.0 * button.width) / self.image.width;
+            let max_rows = (size.height - button) / (last - first);
+            let max_width = (size.width - 2.0 * button) / self.image.width;
             fit.max(min_scale.min(max_rows).min(max_width))
         } else {
             fit
         };
         let mut offset_y = (size.height - self.size.height * scale) / 2.0;
         if first <= last {
-            let min_y = button.height / 2.0 - first * scale;
-            let max_y = size.height - button.height / 2.0 - last * scale;
+            let min_y = button / 2.0 - first * scale;
+            let max_y = size.height - button / 2.0 - last * scale;
             offset_y = offset_y.max(min_y).min(max_y);
         }
-        let offset = Point::new((size.width - self.size.width * scale) / 2.0, offset_y);
-        let center = offset + (self.image.center() - Point::ORIGIN) * scale;
-        let mut image_scale = scale;
-        let mut targets = self.targets.clone();
-        // 顶部间距由图层栏提供，画布只在左右和底部留白。
+        let center = Point::new(size.width / 2.0, offset_y + self.image.center_y() * scale);
         let canvas = self.size * scale;
-        for target in &mut targets {
-            let bounds = &mut target.button;
-            let (available, span, image, thickness) = match target.side {
-                Side::Left => (center.x, canvas.width, self.image.width, bounds.width),
-                Side::Right => (
-                    size.width - center.x,
-                    canvas.width,
-                    self.image.width,
-                    bounds.width,
-                ),
-                Side::Top => (center.y, canvas.height, self.image.height, bounds.height),
-                Side::Bottom => (
-                    size.height - center.y,
-                    canvas.height,
-                    self.image.height,
-                    bounds.height,
-                ),
-            };
-            let room = (available - thickness - GAP).max(0.0);
-            let padding = match target.side {
-                Side::Top => 0.0,
-                Side::Left | Side::Right | Side::Bottom => theme::PANEL_PADDING,
-            };
-            let desired = (span - 2.0 * (padding + thickness + GAP)) / image;
+        // 四边始终参与手柄缩放，空的按钮组也保留相同空间。顶部间距由图层栏提供。
+        let edge = |available: f32, span: f32, image: f32, padding: f32| {
+            let room = (available - button - GAP).max(0.0);
+            let desired = (span - 2.0 * (padding + button + GAP)) / image;
             let projected = desired.max(min_scale).min(2.0 * room / image);
-            image_scale = image_scale.min(projected);
             let inset = (room - image * projected * 0.5).max(0.0);
-            match target.side {
-                Side::Left => bounds.x = inset,
-                Side::Right => bounds.x = (size.width - bounds.width - inset).max(0.0),
-                Side::Top => bounds.y = inset,
-                Side::Bottom => bounds.y = (size.height - bounds.height - inset).max(0.0),
-            }
-        }
+            (projected, inset)
+        };
+        let (horizontal, side) = edge(center.x, canvas.width, self.image.width, theme::PANEL_PADDING);
+        let (top_scale, top) = edge(center.y, canvas.height, self.image.height, 0.0);
+        let (bottom_scale, bottom) = edge(
+            size.height - center.y,
+            canvas.height,
+            self.image.height,
+            theme::PANEL_PADDING,
+        );
+        let image_scale = scale.min(horizontal).min(top_scale).min(bottom_scale);
 
         // 组内中心距与手柄共用缩放比例，紧凑布局下保留按钮防重叠下限。
         let pitch_scale = image_scale.max(min_scale).min(scale);
         let point = |p: Point| center + (p - self.image.center()) * image_scale;
         let rect =
             |rect: Rectangle| Rectangle::new(point(rect.position()), rect.size() * image_scale);
+        let mut targets = self.targets.clone();
         let mut routes = Vec::with_capacity(targets.len());
         for (target, route) in targets.iter_mut().zip(&self.routes) {
             let bounds = &mut target.button;
             let position = center + (bounds.center() - self.image.center()) * pitch_scale;
-            match target.side {
-                Side::Top | Side::Bottom => bounds.x = position.x - bounds.width / 2.0,
-                Side::Left | Side::Right => bounds.y = position.y - bounds.height / 2.0,
-            }
+            let x = position.x - bounds.width / 2.0;
+            let y = position.y - bounds.height / 2.0;
+            (bounds.x, bounds.y) = match target.side {
+                Side::Left => (side, y),
+                Side::Right => ((size.width - bounds.width - side).max(0.0), y),
+                Side::Top => (x, top),
+                Side::Bottom => (x, (size.height - bounds.height - bottom).max(0.0)),
+            };
             target.anchor = point(target.anchor);
             target.face_radius = target.face_radius.map(|radius| radius * image_scale);
             target.source = match target.source {

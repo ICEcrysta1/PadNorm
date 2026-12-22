@@ -546,6 +546,21 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
 }
 
 #[test]
+fn switch_generations_keep_the_same_image_and_shared_buttons() {
+    let [first, second] = [&models::NINTENDO_SWITCH_PRO, &models::NINTENDO_SWITCH_2_PRO]
+        .map(|device| Builtin::load(device, Touchpads::default()).unwrap());
+    for size in [Size::new(1035.0, 642.0)].into_iter().chain(SIZES) {
+        let a = first.routed_layout(size);
+        let b = second.routed_layout(size);
+        assert_eq!(a.image, b.image, "{size:?}");
+        for target in &a.targets {
+            let other = b.targets.iter().find(|t| t.selection == target.selection).unwrap();
+            assert_eq!(target.button, other.button, "{size:?} {:?}", target.selection);
+        }
+    }
+}
+
+#[test]
 fn embedded_layouts_cover_device_capabilities_without_overlapping_controls() {
     for (device, split) in layouts() {
         let builtin = Builtin::load(device, split).unwrap();
