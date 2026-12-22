@@ -6,7 +6,7 @@
 
 根据当前任务加载以下指令文件：
 
-- 处理 Git、提交或分支 时：阅读 docs\agents\git.md
+- 处理 Git、提交或分支 时：阅读 docs/agents/git.md
 
 ## 始终生效的规则
 
