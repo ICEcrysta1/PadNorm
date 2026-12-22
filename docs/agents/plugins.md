@@ -12,7 +12,7 @@ PadNorm/
 ├── crates/
 │   ├── fs-kit/                       文件读写、条件替换、目录替换与中断恢复、目录边界检查、监视与同步等待
 │   ├── iced-controls/src/buttons/list_entry.rs  图标列表项的内容透明度和交互底色
-│   ├── iced-controls/src/markdown.rs  Markdown 解析、主题排版和链接消息
+│   ├── iced-controls/src/markdown.rs  Markdown 解析、排版、文字与内嵌控件主题配色和链接消息
 │   ├── padnorm-gamepad/src/
 │   │   ├── controls.rs                普通按钮、扳机和触摸板动作与插件控件身份的对应关系
 │   │   ├── inputs.rs                  映射与插件原始帧共用的实体按键和触摸板动作判定

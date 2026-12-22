@@ -618,19 +618,41 @@ pub(super) fn scroll_column<'a, Message: 'a>(
     scrollbar: scrollable::Scrollbar,
     thumb: Color,
 ) -> scrollable::Scrollable<'a, Message, Theme, Renderer> {
+    let style = scroll_style(&palette, thumb);
     scrollable(content)
-        .style(move |theme, status| {
-            let mut style = scrollable::default(theme, status);
-            style.vertical_rail.background = None;
-            style.vertical_rail.scroller.background = thumb.into();
-            style.vertical_rail.scroller.border.radius = palette.radius;
-            style
-        })
+        .style(move |_, _| style)
         .direction(scrollable::Direction::Vertical(
             scrollbar
                 .width(palette.dimensions.scrollbar_width)
                 .scroller_width(palette.dimensions.scrollbar_width),
         ))
+}
+
+/// 面板和 Markdown 的滚动条共用透明轨道，悬停和拖动时保留主题滑块色。
+pub(super) fn scroll_style(palette: &Style, thumb: Color) -> scrollable::Style {
+    let rail = scrollable::Rail {
+        background: None,
+        border: Border::default(),
+        scroller: scrollable::Scroller {
+            background: thumb.into(),
+            border: Border::default().rounded(palette.radius),
+        },
+    };
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail,
+        horizontal_rail: rail,
+        gap: None,
+        auto_scroll: scrollable::AutoScroll {
+            background: palette.panel.into(),
+            border: Border::default()
+                .color(palette.outline)
+                .width(palette.dimensions.outline_width)
+                .rounded(palette.radius),
+            shadow: Default::default(),
+            icon: palette.foreground,
+        },
+    }
 }
 
 /// 从面板上下内距中分出与滑块侧边相同的留白，不改变内容起止位置。
@@ -756,12 +778,16 @@ pub fn field<'a, Message: 'a>(
 
 pub fn divider<'a>(palette: impl Into<Style>, color: Color) -> Rule<'a> {
     let palette = palette.into();
-    rule::horizontal(palette.dimensions.divider_thickness).style(move |_| rule::Style {
+    rule::horizontal(palette.dimensions.divider_thickness).style(move |_| divider_style(color))
+}
+
+pub(super) fn divider_style(color: Color) -> rule::Style {
+    rule::Style {
         color,
         radius: Default::default(),
         fill_mode: rule::FillMode::Full,
         snap: true,
-    })
+    }
 }
 
 #[cfg(test)]
