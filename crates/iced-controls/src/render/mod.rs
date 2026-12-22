@@ -6,7 +6,7 @@ pub(crate) mod glyphs;
 mod pipeline;
 
 pub use backend::Renderer;
-pub use backend::prefer_software_renderer;
+pub use backend::set_adapter_filter;
 pub use backend::strip_outline;
 pub(crate) use corners::corner_inset;
 pub(crate) use corners::fit_radius;

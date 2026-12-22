@@ -68,6 +68,8 @@ iced = { version = "0.14", default-features = false, features = [
     "wayland",
     "x11",
 ] }
+# 复用 Iced 的 GPU 合成器，按探测结果只初始化选中的图形后端。
+iced_wgpu = { version = "0.14", default-features = false }
 mlua = { version = "=0.12.2", features = [
     "luajit",
     "vendored",
