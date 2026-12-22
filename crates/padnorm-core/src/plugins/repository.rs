@@ -1,5 +1,6 @@
 //! 在线仓库的来源配置、清单获取与插件目录下载；安装和更新由管理模块负责。
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use std::io;
@@ -24,8 +25,10 @@ use serde::Serialize;
 use ureq::http::Uri;
 
 use super::manifest::invalid;
+use super::manifest::parse_manifest;
 use super::manifest::validate_identity;
 use super::manifest::validate_manifest;
+use super::manifest::validate_package;
 use super::manifest::validate_relative_file;
 use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
@@ -189,31 +192,21 @@ pub struct Listing {
 /// 校验后的声明与原文一起缓存，安装直接使用同一份数据。
 #[derive(Debug, PartialEq, Eq)]
 pub struct VerifiedManifest {
-    manifest: Manifest,
+    pub(super) manifest: Manifest,
     text: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Preview {
-    #[default]
-    Pending,
-    Failed,
-    Ready {
-        package: Arc<VerifiedManifest>,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plugin {
-    pub(crate) listing: Listing,
-    preview: Preview,
+    listing: Listing,
+    preview: Option<Arc<VerifiedManifest>>,
 }
 
 impl From<Listing> for Plugin {
     fn from(listing: Listing) -> Self {
         Self {
             listing,
-            preview: Preview::Pending,
+            preview: None,
         }
     }
 }
@@ -228,14 +221,7 @@ impl Plugin {
     }
 
     pub fn manifest(&self) -> Option<&Manifest> {
-        match &self.preview {
-            Preview::Ready { package } => Some(&package.manifest),
-            _ => None,
-        }
-    }
-
-    pub fn is_preview_pending(&self) -> bool {
-        matches!(self.preview, Preview::Pending)
+        self.preview.as_ref().map(|package| &package.manifest)
     }
 }
 
@@ -259,14 +245,8 @@ pub enum Update {
     Preview {
         source: String,
         release: Release,
-        preview: Preview,
+        package: Arc<VerifiedManifest>,
     },
-}
-
-#[derive(Clone, Copy)]
-enum PreviewStage {
-    Manifest,
-    Verified,
 }
 
 type FetchLogo<'a> = dyn Fn() -> io::Result<Option<Vec<u8>>> + 'a;
@@ -309,19 +289,18 @@ impl Catalog {
                         }
                         match fetch(&agent, &index.source.url) {
                             Ok(listings) => {
+                                let mut cached: BTreeMap<_, _> = index
+                                    .plugins
+                                    .drain(..)
+                                    .filter_map(|plugin| {
+                                        Some((plugin.listing.release, plugin.preview?))
+                                    })
+                                    .collect();
                                 index.plugins = listings
                                     .into_iter()
-                                    .map(|listing| {
-                                        let mut plugin = Plugin::from(listing);
-                                        if let Some(cached) = index
-                                            .plugins
-                                            .iter()
-                                            .find(|cached| cached.release() == plugin.release())
-                                            && matches!(cached.preview, Preview::Ready { .. })
-                                        {
-                                            plugin.preview = cached.preview.clone();
-                                        }
-                                        plugin
+                                    .map(|listing| Plugin {
+                                        preview: cached.remove(&listing.release),
+                                        listing,
                                     })
                                     .collect();
                                 index.fetched_at = Some(unix_seconds());
@@ -357,18 +336,17 @@ impl Catalog {
         on_verified: &(impl Fn(&FetchLogo<'_>, &str, &Plugin) + Sync),
         output: &Output,
     ) {
-        let plugins: VecDeque<_> = self
+        // 优先补全缺失的清单，已有预览的插件直接进入图标处理队列。
+        let (mut plugins, mut cached): (VecDeque<_>, _) = self
             .indexes
             .iter_mut()
             .filter(|index| index.source.enabled && index.error.is_none())
             .flat_map(|index| {
                 let source = &index.source.url;
-                index
-                    .plugins
-                    .iter_mut()
-                    .map(move |plugin| (PreviewStage::Manifest, source, plugin))
+                index.plugins.iter_mut().map(move |plugin| (source, plugin))
             })
-            .collect();
+            .partition(|(_, plugin)| plugin.preview.is_none());
+        plugins.append(&mut cached);
         let workers = plugins.len().min(8);
         let pending = Mutex::new(plugins);
         std::thread::scope(|scope| {
@@ -380,34 +358,30 @@ impl Catalog {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .pop_front();
-                        let Some((stage, source, plugin)) = next else {
+                        let Some((source, plugin)) = next else {
                             break;
                         };
-                        if matches!(stage, PreviewStage::Verified) {
+                        if plugin.preview.is_some() {
                             on_verified(&|| plugin.fetch_logo(agent), source, plugin);
                             continue;
                         }
-                        let changed = match plugin.load_manifest(agent) {
-                            Ok(changed) => changed,
+                        let package = match plugin.release().fetch_manifest(agent) {
+                            Ok(package) => package,
                             Err(error) => {
                                 report_source_error(output, source, &to_text(&error));
-                                plugin.preview = Preview::Failed;
-                                true
+                                continue;
                             }
                         };
-                        if changed {
-                            publish(Update::Preview {
-                                source: source.clone(),
-                                release: plugin.release().clone(),
-                                preview: plugin.preview.clone(),
-                            });
-                        }
-                        if plugin.manifest().is_some() {
-                            pending
-                                .lock()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .push_back((PreviewStage::Verified, source, plugin));
-                        }
+                        plugin.preview = Some(package.clone());
+                        publish(Update::Preview {
+                            source: source.clone(),
+                            release: plugin.release().clone(),
+                            package,
+                        });
+                        pending
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push_back((source, plugin));
                     }
                 });
             }
@@ -430,7 +404,7 @@ impl Catalog {
             Update::Preview {
                 source,
                 release,
-                preview,
+                package,
             } => {
                 if let Some(current) = self
                     .indexes
@@ -443,7 +417,7 @@ impl Catalog {
                             .find(|current| current.release() == &release)
                     })
                 {
-                    current.preview = preview;
+                    current.preview = Some(package);
                 }
             }
         }
@@ -494,13 +468,8 @@ impl Release {
         }
     }
 
-    /// 基于清单地址解析相对文件，并按 URL 路径编码文件名。
-    pub fn resource_url(&self, path: &str) -> io::Result<String> {
-        file_url(&self.download_url, path)
-    }
-
     fn resource(&self, agent: &ureq::Agent, path: &str) -> io::Result<ureq::Body> {
-        Ok(get(agent, &self.resource_url(path)?)?.into_body())
+        Ok(get(agent, &file_url(&self.download_url, path)?)?.into_body())
     }
 
     /// 仅在查看详情时获取所选语言的说明，不下载或执行插件代码。
@@ -510,22 +479,21 @@ impl Release {
             .map_err(io::Error::other)
     }
 
-    fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<VerifiedManifest> {
+    fn fetch_manifest(&self, agent: &ureq::Agent) -> io::Result<Arc<VerifiedManifest>> {
         http_url(&self.download_url)?;
         let content = get(agent, &self.download_url)?
             .body_mut()
             .read_to_string()
             .map_err(io::Error::other)?;
-        let mut manifest: Manifest = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
+        let manifest = parse_manifest(&content)?;
         validate_manifest(&manifest)?;
         if !manifest.guid.eq_ignore_ascii_case(&self.guid) || manifest.version != self.version {
             return Err(invalid(message::err_repository_manifest_mismatch()));
         }
-        manifest.guid.make_ascii_lowercase();
-        Ok(VerifiedManifest {
+        Ok(Arc::new(VerifiedManifest {
             manifest,
             text: content,
-        })
+        }))
     }
 }
 
@@ -545,42 +513,28 @@ impl Plugin {
             .map_err(io::Error::other)?;
         Ok(Some(bytes))
     }
-
-    fn load_manifest(&mut self, agent: &ureq::Agent) -> io::Result<bool> {
-        if matches!(self.preview, Preview::Ready { .. }) {
-            return Ok(false);
-        }
-        self.preview = Preview::Ready {
-            package: Arc::new(self.release().fetch_manifest(agent)?),
-        };
-        Ok(true)
-    }
 }
 
 /// 按 manifest.yaml 中的相对文件列表下载，不依赖任何代码托管平台的 API。
-pub(crate) fn download(plugin: &Plugin, destination: &Path) -> io::Result<()> {
+pub(super) fn download(plugin: &Plugin, destination: &Path) -> io::Result<Arc<VerifiedManifest>> {
     let agent = http_agent();
     // 预览已下载并校验过清单时直接复用；未预览或预览失败才重新获取。
-    let package = match &plugin.preview {
-        Preview::Ready { package } => package.clone(),
-        _ => Arc::new(plugin.release().fetch_manifest(&agent)?),
-    };
+    let package = plugin
+        .preview
+        .clone()
+        .map_or_else(|| plugin.release().fetch_manifest(&agent), Ok)?;
     let manifest = &package.manifest;
-    if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(invalid(message::err_repository_missing_main()));
-    }
-    let manifest_path = checked_target(Some(destination), Path::new("manifest.yaml"))?;
-    save_file(&manifest_path, &package.text, WriteMode::Overwrite)?;
-    for file in &manifest.files {
-        if file.eq_ignore_ascii_case("manifest.yaml") {
-            continue;
-        }
+    validate_package(manifest)?;
+    for file in manifest.package_files() {
         let target = checked_target(Some(destination), Path::new(file))?;
-        let url = plugin.release().resource_url(file)?;
-        let mut response = get(&agent, &url)?;
-        save_stream(&target, response.body_mut().as_reader())?;
+        if file == Manifest::FILE_NAME {
+            save_file(&target, &package.text, WriteMode::Overwrite)?;
+        } else {
+            let mut body = plugin.release().resource(&agent, file)?;
+            save_stream(&target, body.as_reader())?;
+        }
     }
-    Ok(())
+    Ok(package)
 }
 
 fn http_agent() -> ureq::Agent {

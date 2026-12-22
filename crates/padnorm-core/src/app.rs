@@ -15,7 +15,7 @@ use padnorm_platform::wait::Wake;
 
 use crate::files::background::Background;
 use crate::files::background::wait_for_saves;
-use crate::files::catalog::watch::CatalogWatch;
+use crate::files::watch::CatalogWatch;
 use crate::integrations::output::Output;
 use crate::mapping;
 pub use crate::mapping::gamepad::Command;

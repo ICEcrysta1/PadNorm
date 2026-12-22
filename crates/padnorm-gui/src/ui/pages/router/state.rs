@@ -17,7 +17,6 @@ use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::repository;
-use padnorm_core::plugins::repository::Sources;
 use padnorm_core::plugins::repository::Update;
 use padnorm_core::settings::Settings;
 use padnorm_message::Text;
@@ -62,9 +61,9 @@ pub(in crate::ui) enum Message {
     Plugin(plugin::Message),
     Setting(setting::Message),
     RefreshOnline,
-    RepositoryUpdated(Sources, Update),
-    RepositoryLogo(Sources, String, repository::Release, image::Handle),
-    RepositoriesRefreshed(Sources, Result<repository::Catalog, Text>),
+    RepositoryUpdated(Update),
+    RepositoryLogo(String, repository::Release, image::Handle),
+    RepositoriesRefreshed(Result<repository::Catalog, Text>),
 }
 
 impl Pages {
@@ -83,14 +82,7 @@ impl Pages {
             forward: Vec::new(),
             catalog: Catalog::new(directory.clone(), revision, output.clone()),
             online: OnlineCatalog::new(settings.repositories.clone(), output.clone()),
-            setting: setting::Page::new(
-                directory,
-                settings.repositories.clone(),
-                settings.language,
-                settings.restore_mapping,
-                gui,
-                output.clone(),
-            ),
+            setting: setting::Page::new(directory, settings, gui, output.clone()),
             mapping: workspace::Workspace::new(output.clone()),
             plugin: plugin::Page::new(commands, wake, output.clone()),
         }
@@ -125,33 +117,19 @@ impl Pages {
 
     fn show(&mut self, page: Page) -> Task<Message> {
         self.active = page;
-        if matches!(page, Page::Setting | Page::Plugin) {
-            let refresh = if self.online.catalog.indexes.is_empty() {
-                self.online.refresh()
-            } else {
-                Task::none()
-            };
-            if page == Page::Setting {
-                Task::batch([refresh, self.setting.load_mappings().map(Message::Setting)])
-            } else {
-                refresh
-            }
+        if matches!(page, Page::Setting | Page::Plugin) && self.online.catalog.indexes.is_empty() {
+            self.online.refresh()
         } else {
-            // 映射基线由统一显示事件更新，切回映射页无需额外读盘。
             Task::none()
         }
     }
 
-    pub(in crate::ui) fn status(
+    pub(in crate::ui) fn plugin_status(
         &mut self,
-        remembered_devices: &BTreeMap<String, String>,
         phases: Option<BTreeMap<String, PluginPhase>>,
         diagnostics: Option<Vec<padnorm_core::plugins::Diagnostic>>,
-    ) -> Task<Message> {
+    ) {
         self.plugin.status(phases, diagnostics);
-        self.setting
-            .status(remembered_devices)
-            .map(Message::Setting)
     }
 
     pub(in crate::ui) fn select(
@@ -214,17 +192,15 @@ impl Pages {
                 self.show(page)
             }
             Message::RefreshOnline => self.online.refresh(),
-            Message::RepositoryUpdated(sources, update) => {
-                self.online.apply(&sources, update);
+            Message::RepositoryUpdated(update) => {
+                self.online.apply(update);
                 Task::none()
             }
-            Message::RepositoryLogo(sources, source, release, logo) => {
-                self.online.apply_logo(&sources, &source, release, logo);
+            Message::RepositoryLogo(source, release, logo) => {
+                self.online.apply_logo(&source, release, logo);
                 Task::none()
             }
-            Message::RepositoriesRefreshed(sources, result) => {
-                self.online.complete(sources, result)
-            }
+            Message::RepositoriesRefreshed(result) => self.online.complete(result),
             Message::Plugin(message) => {
                 let registry_operation_finished = matches!(message, plugin::Message::Finished);
                 let task = self.plugin.update(message).map(Message::Plugin);

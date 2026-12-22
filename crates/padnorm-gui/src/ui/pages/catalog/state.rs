@@ -376,7 +376,7 @@ impl Catalog {
             let directory = self.directory.clone();
             background_task(
                 Background::Save(Category::Mapping, self.output.clone()),
-                move |_| work(directory),
+                move || work(directory),
                 done,
             )
         })
@@ -403,7 +403,7 @@ impl Catalog {
         let revision = self.revision.clone();
         background_task(
             Background::Refresh(delay),
-            move |_| {
+            move || {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
                 let snapshot = Snapshot::read(&directory, device)?;

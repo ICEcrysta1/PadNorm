@@ -25,8 +25,9 @@ use padnorm_plugin_api::ControlDeclaration;
 use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 
-use super::manifest::PluginCapabilities;
 use super::manifest::invalid;
+use super::manifest::needs_input_session;
+use super::manifest::parse_manifest;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_item_ref;
@@ -129,9 +130,9 @@ pub struct PluginEntry {
     pub manifest: Option<Arc<Manifest>>,
     pub diagnostics: Vec<Diagnostic>,
     /// 已安装清单的修改时间，随注册快照读取。
-    pub(crate) updated_at: Option<std::time::SystemTime>,
+    updated_at: Option<std::time::SystemTime>,
     /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
-    pub(crate) manifest_text: Option<String>,
+    manifest_text: Option<String>,
     /// 配置文件的加载时元数据，与清单原文一起决定能否复用配置。
     configuration_stamp: Option<(std::time::SystemTime, u64)>,
 }
@@ -369,7 +370,7 @@ impl Registry {
                 .iter()
                 .find(|item| item.directory == directory)
                 .filter(|item| Some(item.directory.as_path()) != replaced);
-            let manifest_path = checked_target(Some(&directory), Path::new("manifest.yaml"));
+            let manifest_path = checked_target(Some(&directory), Path::new(Manifest::FILE_NAME));
             let updated_at = manifest_path
                 .as_ref()
                 .ok()
@@ -381,12 +382,7 @@ impl Registry {
                         .and_then(|entry| entry.manifest.clone());
                     let manifest = match cached {
                         Some(manifest) => Ok(manifest),
-                        None => serde_saphyr::from_str::<Manifest>(&content)
-                            .map_err(|error| invalid(error.to_string()))
-                            .map(|mut manifest| {
-                                manifest.guid.make_ascii_lowercase();
-                                Arc::new(manifest)
-                            }),
+                        None => parse_manifest(&content).map(Arc::new),
                     };
                     (Some(content), manifest)
                 }
@@ -477,7 +473,7 @@ impl Registry {
                         .map(|manifest| manifest.guid.clone()),
                     level: DiagnosticLevel::Error,
                     message: message::message_context(
-                        &entry.directory.join("manifest.yaml"),
+                        &entry.directory.join(Manifest::FILE_NAME),
                         &to_text(&error),
                     ),
                 });
@@ -501,11 +497,7 @@ impl Registry {
         manifest: Arc<Manifest>,
         directory: PathBuf,
     ) -> io::Result<()> {
-        if self
-            .manifests
-            .iter()
-            .any(|item| item.guid.eq_ignore_ascii_case(&manifest.guid))
-        {
+        if self.manifests.iter().any(|item| item.guid == manifest.guid) {
             return Err(invalid(message::err_plugin_duplicate_guid(&manifest.guid)));
         }
         ButtonTarget::register(self, &manifest);
@@ -549,7 +541,7 @@ impl Registry {
     }
 
     pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {
-        self.enabled(&manifest.guid) && PluginCapabilities::of(manifest).needs_session()
+        self.enabled(&manifest.guid) && needs_input_session(manifest)
     }
 
     /// 注册失败的目录不能沿用同 GUID 插件的启用状态。

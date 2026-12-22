@@ -97,6 +97,12 @@ pub struct Dimensions {
     pub curve_marker_size: f32,
 }
 
+impl Dimensions {
+    pub(crate) fn compact_button_size(&self) -> f32 {
+        self.icon_size as f32 + 2.0 * self.compact_spacing
+    }
+}
+
 impl Default for Dimensions {
     fn default() -> Self {
         Self {

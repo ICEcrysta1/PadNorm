@@ -629,7 +629,7 @@ impl Diagram {
             let previous = prepared.or_else(|| self.frame.clone());
             background_task(
                 padnorm_core::files::background::Background::Detached,
-                move |_| Prepared::build(device, request, previous),
+                move || Prepared::build(device, request, previous),
                 Message::DiagramReady,
             )
         })
@@ -726,10 +726,8 @@ impl Diagram {
                 .into(),
                 draw_links(links.overlay),
             ];
-            let selectable = |target: &Target| {
-                target.selection.is_supported(capabilities)
-                    && target.selection.is_active(touchpad_split)
-            };
+            let selectable =
+                |target: &Target| target.selection.is_available(capabilities, touchpad_split);
             // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
             let mut hits: Vec<_> = targets
                 .iter()

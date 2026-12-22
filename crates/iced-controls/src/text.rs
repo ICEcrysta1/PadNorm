@@ -33,11 +33,15 @@ pub fn heading<'a>(
 
 pub fn label<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     let palette = palette.into();
+    inherited_label(palette, value).color(palette.foreground)
+}
+
+/// 沿用正文排版，颜色和透明度由父控件的当前状态提供。
+pub(crate) fn inherited_label<'a>(palette: Style, value: impl Into<Cow<'a, str>>) -> Text<'a> {
     text(value.into())
         .font(palette.font)
         .size(palette.text_size)
         .line_height(Pixels(palette.text_line_height))
-        .color(palette.foreground)
 }
 
 pub fn caption<'a>(palette: impl Into<Style>, value: impl Into<Cow<'a, str>>) -> Text<'a> {

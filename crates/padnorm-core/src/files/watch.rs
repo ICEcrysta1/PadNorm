@@ -1,5 +1,6 @@
 //! 监视配置目录，修复并向界面与设备线程发布已应用的配置。
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -15,10 +16,9 @@ use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
-use super::LoadedProfile;
-use super::Snapshot;
-use super::load_active;
-use super::parse_or_repair_profile;
+use super::catalog::Snapshot;
+use super::catalog::load_active;
+use super::catalog::parse_or_repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
 use crate::integrations::output::Event;
@@ -26,18 +26,11 @@ use crate::integrations::output::Output;
 use crate::settings::Settings;
 use crate::settings::profile::Profile;
 
-/// 热加载按目录定位接收更新的设备，映射内容与型号无关。
-#[derive(Clone, Debug)]
-pub(crate) struct DeviceProfile {
-    pub(crate) device: &'static DeviceDefinition,
-    pub(crate) profile: Profile,
-}
-
 /// 通知设备线程重新应用持久化配置或当前映射。
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) enum Update {
     Persistence,
-    Profile(Box<DeviceProfile>),
+    Profile(Arc<Snapshot>),
 }
 
 struct ProfileWatch {
@@ -49,19 +42,12 @@ struct ProfileWatch {
 impl ProfileWatch {
     fn seed(
         device: &'static DeviceDefinition,
-        settings: &Settings,
-        loaded: io::Result<LoadedProfile>,
+        loaded: io::Result<Snapshot>,
         output: &Output,
     ) -> Self {
         let mut error = None;
         let current = match loaded {
-            Ok(loaded) => Some(Arc::new(Snapshot {
-                device: loaded.device,
-                path: loaded.path,
-                profile: loaded.profile,
-                profile_text: loaded.text,
-                settings: settings.clone(),
-            })),
+            Ok(snapshot) => Some(Arc::new(snapshot)),
             Err(err) => {
                 report_reload_error(output, Category::Mapping, &mut error, Some(err));
                 None
@@ -130,12 +116,8 @@ impl CatalogWatch {
             .map(|&device| {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
-                let profile = ProfileWatch::seed(
-                    device,
-                    &settings,
-                    load_active(&directory, &settings, device),
-                    output,
-                );
+                let profile =
+                    ProfileWatch::seed(device, load_active(&directory, &settings, device), output);
                 if let Some(snapshot) = &profile.current {
                     output.emit(Event::Profile {
                         id: device.id,
@@ -154,21 +136,13 @@ impl CatalogWatch {
         }
     }
 
-    pub(crate) fn initial_profiles(&self) -> Vec<DeviceProfile> {
+    pub(crate) fn initial_profiles(&self) -> BTreeMap<&'static str, Arc<Snapshot>> {
         self.profiles
             .iter()
-            .filter_map(|profile| {
-                let snapshot = profile.current.as_ref()?;
-                Some(DeviceProfile {
-                    device: snapshot.device,
-                    profile: snapshot.profile.clone(),
-                })
-            })
+            .filter_map(|profile| Some((profile.device.id, profile.current.clone()?)))
             .collect()
     }
-}
 
-impl CatalogWatch {
     /// 沿用已发布的启动快照，通过单个目录监视器增量刷新两个消费方。
     pub(crate) fn run(
         self,
@@ -182,7 +156,7 @@ impl CatalogWatch {
             settings: mut previous_settings,
             mut profiles,
         } = self;
-        let settings_path = directory.join("settings.yaml");
+        let settings_path = Settings::path_in(&directory);
         let mut settings_error = None;
         fs_kit::watch::directory::<ChangeWatch>(&directory, should_stop, || {
             let rev = revision.load(Ordering::Relaxed);
@@ -210,6 +184,7 @@ impl CatalogWatch {
             }
             let global_changed = previous_settings.language != settings.language
                 || previous_settings.repositories != settings.repositories
+                || previous_settings.controller_state.mapped != settings.controller_state.mapped
                 || previous_settings.restore_mapping != settings.restore_mapping;
             let mut changed = Vec::new();
             let mut retry = false;
@@ -219,20 +194,15 @@ impl CatalogWatch {
                     Ok(next) => {
                         report_reload_error(&output, Category::Mapping, &mut profile.error, None);
                         if let Some(snapshot) = next {
+                            let snapshot = Arc::new(snapshot);
                             if profile
                                 .current
                                 .as_ref()
                                 .is_none_or(|current| current.profile != snapshot.profile)
-                                && updates
-                                    .send(Update::Profile(Box::new(DeviceProfile {
-                                        device,
-                                        profile: snapshot.profile.clone(),
-                                    })))
-                                    .is_err()
+                                && updates.send(Update::Profile(snapshot.clone())).is_err()
                             {
                                 return Refresh::Stop;
                             }
-                            let snapshot = Arc::new(snapshot);
                             profile.current = Some(snapshot.clone());
                             changed.push(Event::Profile {
                                 id: device.id,
@@ -254,7 +224,7 @@ impl CatalogWatch {
                 }
             }
             if global_changed {
-                output.emit(Event::Settings(Arc::new(settings.clone())));
+                output.emit(Event::SettingsChanged);
             }
             for event in changed {
                 output.emit(event);
@@ -287,5 +257,5 @@ fn report_reload_error(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/src/files/catalog/watch_test.rs"]
+#[path = "../../tests/src/files/watch_test.rs"]
 mod tests;

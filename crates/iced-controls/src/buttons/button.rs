@@ -1,8 +1,10 @@
-//! 按钮的尺寸、输入事件与绘制。
+//! 按钮的尺寸、状态配色、输入事件与绘制。
 
 use std::cell::Cell;
 
 use iced::Background;
+use iced::Border;
+use iced::Color;
 use iced::Event;
 use iced::Length;
 use iced::Padding;
@@ -29,7 +31,6 @@ pub use super::action::MenuTone;
 pub use super::action::action;
 pub use super::action::badge;
 pub use super::action::menu_item;
-use super::danger;
 pub use super::icon::Caption;
 pub use super::icon::caption;
 pub use super::icon::compact;
@@ -40,10 +41,7 @@ pub use super::list_entry::list_entry;
 pub use super::list_entry::switch_entry;
 pub use super::mapping::mapping;
 pub use super::navigation::navigation;
-pub(crate) use super::navigation::style as navigation_style;
 pub(crate) use super::section::section;
-pub(crate) use super::selectable::selectable_style;
-use super::success;
 use crate::Element;
 use crate::render::Renderer;
 use crate::style::Style as ControlStyle;
@@ -116,15 +114,62 @@ impl Status {
     pub(crate) fn highlighted(self) -> bool {
         matches!(self, Self::Hovered | Self::Pressed | Self::Selected)
     }
+
+    pub(crate) fn foreground(self, palette: ControlStyle) -> Color {
+        if self.highlighted() {
+            palette.foreground
+        } else {
+            palette.foreground_secondary
+        }
+    }
+}
+
+/// 行尾子操作只接管前景高亮，父行保持悬浮或选中底色。
+pub(crate) fn navigation_style(palette: ControlStyle, status: Status) -> Style {
+    Style {
+        background: match status {
+            Status::Selected | Status::Child { selected: true } => Some(palette.control.into()),
+            Status::Hovered | Status::Pressed | Status::Child { selected: false } => {
+                Some(palette.control_hover.into())
+            }
+            Status::Idle | Status::Disabled => None,
+        },
+        text_color: status.foreground(palette),
+        border: Border::default().rounded(palette.radius),
+        ..Style::default()
+    }
 }
 
 fn style(palette: ControlStyle, tone: Tone, status: Status) -> Style {
+    let mut style = navigation_style(palette, status);
     match tone {
-        Tone::Outline => selectable_style(palette, status),
-        Tone::Success => success::style(palette, status),
-        Tone::Danger => danger::style(palette, status),
-        Tone::Icon => super::icon::style(palette, status),
+        Tone::Outline => {
+            if status != Status::Selected {
+                style.border.color = palette.outline_secondary;
+                style.border.width = palette.dimensions.outline_width;
+            }
+        }
+        Tone::Success => {
+            let (fill, text) = if status == Status::Disabled {
+                (palette.success_inactive, palette.foreground_secondary)
+            } else {
+                (palette.success, palette.foreground)
+            };
+            style.background = Some(fill.into());
+            style.text_color = text;
+        }
+        Tone::Danger => {
+            style.background = None;
+            style.border.color = if status.highlighted() {
+                palette.danger
+            } else {
+                palette.danger_inactive
+            };
+            style.border.width = palette.dimensions.outline_width;
+        }
+        Tone::Icon => style.background = status.highlighted().then_some(palette.control.into()),
     }
+    style
 }
 
 pub(crate) fn raw<'a, Message: 'a>(

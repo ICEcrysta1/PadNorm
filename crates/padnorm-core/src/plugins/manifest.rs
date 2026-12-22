@@ -14,28 +14,25 @@ use padnorm_plugin_api::ConfigScope;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
 use padnorm_plugin_api::Manifest;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PluginCapabilities {
-    pub mapping: bool,
-    pub themes: bool,
+pub(super) const ENTRY_SCRIPT: &str = "main.lua";
+
+pub(super) fn parse_manifest(text: &str) -> io::Result<Manifest> {
+    let mut manifest: Manifest = serde_saphyr::from_str(text).map_err(io::Error::other)?;
+    manifest.guid.make_ascii_lowercase();
+    Ok(manifest)
 }
 
-impl PluginCapabilities {
-    pub fn of(manifest: &Manifest) -> Self {
-        Self {
-            mapping: manifest.controls().next().is_some(),
-            themes: !manifest.themes.is_empty(),
-        }
+/// 只在安装时要求入口脚本列入包内，预览和目录扫描仍可读取单独的清单。
+pub(super) fn validate_package(manifest: &Manifest) -> io::Result<()> {
+    if !manifest.files.iter().any(|file| file == ENTRY_SCRIPT) {
+        return Err(invalid(message::err_plugin_missing_main()));
     }
+    Ok(())
+}
 
-    pub fn is_empty(self) -> bool {
-        !self.mapping && !self.themes
-    }
-
-    /// 仅纯主题插件无需设备会话。没有扩展控件的普通脚本仍接收输入帧。
-    pub(super) fn needs_session(self) -> bool {
-        self.mapping || !self.themes
-    }
+/// 仅纯主题插件无需设备会话。没有扩展控件的普通脚本仍接收输入帧。
+pub(super) fn needs_input_session(manifest: &Manifest) -> bool {
+    manifest.themes.is_empty() || manifest.controls().next().is_some()
 }
 
 #[cfg(padnorm_desktop)]
@@ -64,7 +61,7 @@ pub(super) fn read_configuration(
 }
 
 fn configuration_path(directory: Option<&Path>, file: &str) -> io::Result<PathBuf> {
-    if file.eq_ignore_ascii_case("manifest.yaml") || file.eq_ignore_ascii_case("main.lua") {
+    if file.eq_ignore_ascii_case(Manifest::FILE_NAME) || file.eq_ignore_ascii_case(ENTRY_SCRIPT) {
         return Err(invalid(message::err_plugin_config_path()));
     }
     checked_target(directory, Path::new(file))

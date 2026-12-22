@@ -23,7 +23,6 @@ pub use manager::save_configuration;
 pub use manager::set_enabled;
 #[cfg(padnorm_desktop)]
 pub use manager::uninstall;
-pub use manifest::PluginCapabilities;
 pub(crate) use manifest::validate_item_ref;
 pub(crate) use preferences::repair_config_values;
 pub(crate) use protocol::PluginInput;

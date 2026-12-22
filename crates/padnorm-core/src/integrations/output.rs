@@ -32,7 +32,6 @@ pub use crate::plugins::Diagnostic;
 pub use crate::plugins::Registry;
 #[cfg(padnorm_desktop)]
 pub use crate::plugins::runtime::PluginPhase;
-use crate::settings::Settings;
 pub use crate::settings::profile::Profile;
 
 /// 通知来源由核心提供，前端可以按来源选择呈现方式。
@@ -73,7 +72,8 @@ pub enum Event {
     PluginDiagnostics(Vec<Diagnostic>),
     #[cfg(padnorm_desktop)]
     PluginRegistry(Arc<Registry>),
-    Settings(Arc<Settings>),
+    /// 全局偏好或记忆设备发生变化。消费时从 Settings::current_at 读取最新基线。
+    SettingsChanged,
     Profile {
         id: &'static str,
         revision: u64,

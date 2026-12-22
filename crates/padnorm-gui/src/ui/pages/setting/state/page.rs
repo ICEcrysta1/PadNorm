@@ -119,25 +119,23 @@ impl Page {
 
     pub(in crate::ui) fn new(
         directory: PathBuf,
-        sources: Sources,
-        language: Language,
-        restore_mapping: bool,
+        settings: &Settings,
         gui: &GuiSettings,
         output: Output,
     ) -> Self {
         let mut theme = theme::Runtime::default();
         theme.set_font(gui.font.as_deref());
         let saved = Preferences {
-            sources,
-            language,
+            sources: settings.repositories.clone(),
+            language: settings.language,
             theme: gui.theme.clone(),
             font: gui.font.clone(),
-            restore_mapping,
-            mappings: BTreeMap::new(),
+            restore_mapping: settings.restore_mapping,
+            mappings: settings.remembered_devices(),
         };
         Self {
             output,
-            path: directory.join("settings.yaml"),
+            path: Settings::path_in(&directory),
             gui_path: GuiSettings::path_in(&directory),
             draft: saved.clone(),
             saved,
@@ -211,7 +209,7 @@ impl Page {
         let request = self.theme_request;
         background_task(
             Background::Refresh(Duration::ZERO),
-            move |_| theme::refresh(session, language).map(Box::new),
+            move || theme::refresh(session, language).map(Box::new),
             move |result| Message::ThemeRefreshed(request, result),
         )
     }
@@ -255,32 +253,11 @@ impl Page {
         let session = self.theme.session.clone();
         background_task(
             Background::Save(Category::Settings, self.output.clone()),
-            move |_| {
+            move || {
                 let gui = read(&gui_path)?;
                 Ok(load_appearance(&gui_path, gui, language, session.as_ref()))
             },
             move |result| Message::ThemeLoaded(request, result),
-        )
-    }
-
-    pub(in crate::ui) fn status(
-        &self,
-        remembered_devices: &BTreeMap<String, String>,
-    ) -> Task<Message> {
-        if !self.preferences.running() && &self.saved.mappings != remembered_devices {
-            self.load_mappings()
-        } else {
-            Task::none()
-        }
-    }
-
-    pub(in crate::ui) fn load_mappings(&self) -> Task<Message> {
-        let path = self.path.clone();
-        let baseline = self.saved.mappings.clone();
-        background_task(
-            Background::Refresh(Duration::ZERO),
-            move |_| Settings::current_at(&path).map(|settings| settings.remembered_devices()),
-            move |result| Message::MappingsLoaded(baseline, result),
         )
     }
 
@@ -293,7 +270,7 @@ impl Page {
             let path = self.path.clone();
             background_task(
                 Background::Refresh(delay),
-                move |_| Settings::current_at(&path).map(Box::new),
+                move || Settings::current_at(&path).map(Box::new),
                 move |result| Message::ExternalSynced(delay, result),
             )
         })
@@ -388,28 +365,6 @@ impl Page {
                     return self.refresh_pending_theme();
                 }
             }
-            Message::MappingsLoaded(baseline, result) => {
-                if self.preferences.running() || baseline != self.saved.mappings {
-                    return Task::none();
-                }
-                match result {
-                    Ok(mappings) if mappings != self.saved.mappings => {
-                        let mut draft = mappings.clone();
-                        draft.retain(|id, _| {
-                            find_by_path(&self.saved.mappings, id)
-                                .is_none_or(|(saved, _)| self.draft.mappings.contains_key(saved))
-                        });
-                        self.saved.mappings = mappings;
-                        self.draft.mappings = draft;
-                        self.reset_history();
-                    }
-                    Ok(_) => {}
-                    Err(error) => {
-                        self.output.error(Category::Settings, error);
-                    }
-                }
-                return Task::none();
-            }
             Message::Applied(result) => {
                 self.preferences.finish();
                 let Ok(saved) = result else {
@@ -466,17 +421,21 @@ impl Page {
                     return self.sync_external(Duration::ZERO);
                 }
                 let settings = match result {
-                    Ok(settings) => settings,
+                    Ok(settings) => *settings,
                     Err(_) => {
                         self.pending_external = true;
                         return self.sync_external(next_retry_delay(delay));
                     }
                 };
-                let settings = *settings;
+                let mappings = settings.remembered_devices();
+                let mappings_changed = mappings != self.saved.mappings;
                 let language_changed = settings.language != self.saved.language;
-                let changed = language_changed
-                    || settings.restore_mapping != self.saved.restore_mapping
-                    || settings.repositories != self.saved.sources;
+                if !language_changed && !mappings_changed
+                    && settings.restore_mapping == self.saved.restore_mapping
+                    && settings.repositories == self.saved.sources
+                {
+                    return Task::none();
+                }
                 // 更新已保存基线；未脏草稿跟随新值，脏草稿保留，不覆盖用户未保存修改。
                 if self.draft.language == self.saved.language {
                     self.draft.language = settings.language;
@@ -486,6 +445,16 @@ impl Page {
                     self.draft.restore_mapping = settings.restore_mapping;
                 }
                 self.saved.restore_mapping = settings.restore_mapping;
+                // 只保留草稿中显式移除的设备，路径别名沿用平台匹配规则。
+                if mappings_changed {
+                    let mut draft = mappings.clone();
+                    draft.retain(|id, _| {
+                        find_by_path(&self.saved.mappings, id)
+                            .is_none_or(|(saved, _)| self.draft.mappings.contains_key(saved))
+                    });
+                    self.saved.mappings = mappings;
+                    self.draft.mappings = draft;
+                }
                 // 仓库按 url 三方合并：草稿改过的仓库优先，外部其它仓库改动保留，
                 // 避免整份保留脏草稿导致保存时撤销外部对其它仓库的修改。
                 self.draft.sources = Sources::merge_three_way(
@@ -494,11 +463,9 @@ impl Page {
                     &settings.repositories,
                 );
                 self.saved.sources = settings.repositories;
-                if changed {
-                    self.reset_history();
-                }
-                padnorm_i18n::set_language(self.saved.language);
+                self.reset_history();
                 if language_changed {
+                    padnorm_i18n::set_language(self.saved.language);
                     if self.theme_loading() || self.theme.selection() != self.saved.theme.as_ref() {
                         return self.load_theme();
                     }
@@ -513,14 +480,11 @@ impl Page {
             Message::ToggleSection(section) => {
                 self.sections.entry(section).or_default().toggle();
             }
-            Message::Undo | Message::Redo => {
-                let restored = match message {
-                    Message::Undo => self.history.undo(self.draft.clone()),
-                    _ => self.history.redo(self.draft.clone()),
-                };
-                if let Some(draft) = restored {
-                    self.draft = draft;
-                }
+            Message::Undo => {
+                self.history.undo(&mut self.draft);
+            }
+            Message::Redo => {
+                self.history.redo(&mut self.draft);
             }
             Message::Address(value) => self.address = value,
             Message::Add => self.edit(|page| match page.draft.sources.add(&page.address) {
@@ -557,7 +521,7 @@ impl Page {
                 return self.preferences.run(Work::Save, || {
                     background_task(
                         Background::Save(Category::Settings, self.output.clone()),
-                        move |_| draft.save(&path, &gui_path, language).map(Box::new),
+                        move || draft.save(&path, &gui_path, language).map(Box::new),
                         Message::Applied,
                     )
                 });
@@ -568,7 +532,7 @@ impl Page {
                 return self.preferences.run(Work::Reload, || {
                     background_task(
                         Background::Save(Category::Settings, self.output.clone()),
-                        move |_| {
+                        move || {
                             let core = Settings::reload_at(&path)?;
                             let appearance = GuiSettings::load_at(&gui_path)
                                 .map(|gui| load_appearance(&gui_path, gui, core.language, None))

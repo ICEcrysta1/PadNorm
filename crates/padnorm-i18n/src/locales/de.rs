@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
     (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
     (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
-    (err_repository_missing_main) => { "Online-Plugins müssen main.lua unter files deklarieren" };
     (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
     (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
     (err_repository_github_name) => { "Der GitHub-Repository-Name darf nicht leer sein" };

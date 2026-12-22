@@ -87,11 +87,11 @@ pub(super) fn hooks(output: &Output) -> Hooks {
     let output = output.clone();
     Hooks {
         persist: |action, reconcile| {
-            let path = crate::files::directory()?.join("settings.yaml");
+            let path = Settings::path()?;
             restore_persistence(&path, action, reconcile)
         },
         sync: |only_existing| {
-            let path = crate::files::directory()?.join("settings.yaml");
+            let path = Settings::path()?;
             if !only_existing || path.is_file() {
                 sync_persistent(&path, None)?;
             }

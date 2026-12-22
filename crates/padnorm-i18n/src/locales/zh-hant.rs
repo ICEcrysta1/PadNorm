@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "儲存庫地址重複：{}" };
     (err_repository_duplicate_guid) => { "儲存庫中的外掛 GUID 重複：{}" };
     (err_repository_manifest_mismatch) => { "下載的外掛 GUID 或版本與儲存庫清單不一致，請重新整理線上外掛清單後再試" };
-    (err_repository_missing_main) => { "線上外掛必須在 files 中聲明 main.lua" };
     (err_repository_invalid_url) => { "儲存庫地址無效：{error}" };
     (err_repository_http) => { "儲存庫地址必須使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 儲存庫名稱不能為空" };

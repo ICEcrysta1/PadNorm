@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "URL de dépôt en double : {}" };
     (err_repository_duplicate_guid) => { "GUID de plugin en double dans le dépôt : {}" };
     (err_repository_manifest_mismatch) => { "Le GUID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
-    (err_repository_missing_main) => { "Les plugins en ligne doivent déclarer main.lua dans files" };
     (err_repository_invalid_url) => { "URL de dépôt invalide : {error}" };
     (err_repository_http) => { "L'URL du dépôt doit utiliser HTTP(S)" };
     (err_repository_github_name) => { "Le nom du dépôt GitHub ne doit pas être vide" };

@@ -72,16 +72,8 @@ fn display_receives_settings_and_profiles_published_before_draining() {
 
     let (directory, device, snapshot) = setup();
     let snapshot = Arc::new(snapshot);
-    let mut external = snapshot.settings.clone();
-    external.language = if external.language == padnorm_core::settings::Language::De {
-        padnorm_core::settings::Language::En
-    } else {
-        padnorm_core::settings::Language::De
-    };
     let display = crate::ui::app::Display::new();
-    display
-        .output
-        .emit(Event::Settings(Arc::new(external.clone())));
+    display.output.emit(Event::SettingsChanged);
     display.output.emit(Event::Profile {
         id: device.id,
         revision: 0,
@@ -89,7 +81,7 @@ fn display_receives_settings_and_profiles_published_before_draining() {
         snapshot: snapshot.clone(),
     });
     let mut events = display.screen.drain().into_iter();
-    assert!(matches!(events.next(), Some(Event::Settings(settings)) if *settings == external));
+    assert!(matches!(events.next(), Some(Event::SettingsChanged)));
     assert!(
         matches!(events.next(), Some(Event::Profile { id, snapshot: loaded, .. }) if id == device.id && Arc::ptr_eq(&loaded, &snapshot))
     );

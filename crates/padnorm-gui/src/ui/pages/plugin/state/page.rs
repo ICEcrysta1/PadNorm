@@ -159,7 +159,7 @@ impl Page {
         let source = registry.clone();
         background_task(
             Background::Detached,
-            move |_| Ok(Arc::new(LocalAssets::load(&source, &previous.cache))),
+            move || Ok(Arc::new(LocalAssets::load(&source, &previous.cache))),
             move |result| Message::LocalAssets(registry, result),
         )
     }
@@ -232,16 +232,11 @@ impl Page {
                 }
                 self.history.record(before, &self.configurations, merge);
             }
-            Message::Undo | Message::Redo => {
-                let current = self.configurations.clone();
-                let restored = if matches!(message, Message::Undo) {
-                    self.history.undo(current)
-                } else {
-                    self.history.redo(current)
-                };
-                if let Some(drafts) = restored {
-                    self.configurations = drafts;
-                }
+            Message::Undo => {
+                self.history.undo(&mut self.configurations);
+            }
+            Message::Redo => {
+                self.history.redo(&mut self.configurations);
             }
             Message::DiscardChanges => {
                 self.configurations.clear();
@@ -307,7 +302,7 @@ impl Page {
             let output = self.output.clone();
             background_task(
                 Background::Save(Category::Plugin, output.clone()),
-                move |_| work(&commands, &wake, &output),
+                move || work(&commands, &wake, &output),
                 |_| Message::Finished,
             )
         })

@@ -61,18 +61,22 @@ impl<T, K> History<T, K> {
         !self.future.is_empty()
     }
 
-    pub(in crate::ui) fn undo(&mut self, current: T) -> Option<T> {
+    pub(in crate::ui) fn undo(&mut self, current: &mut T) -> bool {
         self.end_edit();
-        let previous = self.past.pop_back()?;
-        self.future.push(current);
-        Some(previous)
+        let Some(previous) = self.past.pop_back() else {
+            return false;
+        };
+        self.future.push(std::mem::replace(current, previous));
+        true
     }
 
-    pub(in crate::ui) fn redo(&mut self, current: T) -> Option<T> {
+    pub(in crate::ui) fn redo(&mut self, current: &mut T) -> bool {
         self.end_edit();
-        let next = self.future.pop()?;
-        self.past.push_back(current);
-        Some(next)
+        let Some(next) = self.future.pop() else {
+            return false;
+        };
+        self.past.push_back(std::mem::replace(current, next));
+        true
     }
 
     pub(in crate::ui) fn clear(&mut self) {

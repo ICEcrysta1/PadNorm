@@ -13,8 +13,6 @@ use fs_kit::watch::Refresh;
 use iced_controls::runtime::Subscription;
 use iced_controls::runtime::Task;
 use iced_controls::runtime::futures::Stream;
-use iced_controls::runtime::futures::StreamExt;
-use iced_controls::runtime::futures::stream;
 use iced_controls::runtime::window;
 use iced_controls::style::Style;
 use iced_controls::style::Theme;
@@ -39,6 +37,7 @@ use crate::ui::app::background_subscription;
 use crate::ui::app::configuration::GUI_CONFIG_FILE;
 use crate::ui::app::configuration::GuiSettings;
 use crate::ui::app::configuration::WindowLayout;
+use crate::ui::app::task::background_messages;
 use crate::ui::app::theme::Palette;
 use crate::ui::pages;
 use crate::ui::titlebar;
@@ -182,10 +181,8 @@ pub(in crate::ui) fn run(
 }
 
 fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> {
-    let (reports, updates) = tokio::sync::mpsc::channel(1);
-    let changes = reports.clone();
     let directory = directory.to_owned();
-    let result = Background::Detached.run(move || {
+    background_messages(move |changes| {
         let path = GuiSettings::path_in(&directory);
         watch::text::<ChangeWatch>(
             &directory,
@@ -203,17 +200,7 @@ fn gui_config_messages(directory: &Path) -> impl Stream<Item = Message> + use<> 
                 }
             },
         )
-    });
-    let watch = stream::once(async move {
-        if let Err(error) = result.await {
-            let _ = reports.send(Message::GuiConfig(Err(error))).await;
-        }
-    })
-    .filter_map(|()| std::future::ready(None));
-    let updates = stream::unfold(updates, |mut updates| async move {
-        updates.recv().await.map(|message| (message, updates))
-    });
-    stream::select(updates, watch)
+    }, |result| result.err().map(|error| Message::GuiConfig(Err(error))))
 }
 
 impl Window {
@@ -231,52 +218,42 @@ impl Window {
         )
     }
 
+    fn close(&mut self, wait_for_core: impl Future<Output = ()> + Send + 'static) -> Task<Message> {
+        self.closing = true;
+        stop_refreshes();
+        let window = self.layout.saved();
+        let path = GuiSettings::path_in(&self.directory);
+        let output = self.output.clone();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "窗口关闭等待设备线程及布局保存完成"
+        )]
+        let shutdown = Task::future(async move {
+            wait_for_core.await;
+            save_window_layout(path, window, output).await;
+        });
+        // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
+        window::latest()
+            .and_then(|id| window::set_mode(id, window::Mode::Hidden))
+            .chain(shutdown.discard())
+            .chain(iced_controls::runtime::exit())
+    }
+
     fn update<F>(&mut self, message: Message, wait_for_core: impl FnOnce() -> F) -> Task<Message>
     where
         F: Future<Output = ()> + Send + 'static,
     {
+        if self.closing {
+            return Task::none();
+        }
         let generation = self.pages.theme().generation();
         let previous = self.pages.theme().palette();
         let task = match message {
-            Message::Exit if !self.closing => {
-                self.closing = true;
-                stop_refreshes();
-                let window = self.layout.saved();
-                let wait_for_core = wait_for_core();
-                let path = GuiSettings::path_in(&self.directory);
-                let output = self.output.clone();
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "窗口关闭等待设备线程及布局保存完成"
-                )]
-                let shutdown = Task::future(async move {
-                    wait_for_core.await;
-                    save_window_layout(path, window, output).await;
-                });
-                // 先隐藏窗口，避免释放渲染表面时露出尚未销毁的原生窗口。
-                window::latest()
-                    .and_then(|id| window::set_mode(id, window::Mode::Hidden))
-                    .chain(shutdown.discard())
-                    .chain(iced_controls::runtime::exit())
-            }
-            Message::Exit => Task::none(),
+            Message::Exit => return self.close(wait_for_core()),
             Message::ThemeFrame(captured, frame) => {
-                if captured == generation && !self.closing {
+                if captured == generation {
                     self.theme_change = frame.map(ThemeChange::Revealing);
                 }
-                Task::none()
-            }
-            Message::Pages(_)
-            | Message::Sidebar(_)
-            | Message::Navigate(_)
-            | Message::OpenProjectRepository
-            | Message::Display(_)
-            | Message::GuiConfig(_)
-            | Message::ToggleSidebar
-            | Message::SidebarFrame(_)
-            | Message::Titlebar(_)
-                if self.closing =>
-            {
                 Task::none()
             }
             Message::Pages(message) => self.pages.update(message).map(Message::Pages),
@@ -323,7 +300,7 @@ impl Window {
                 Ok(task) => task.map(Message::Titlebar),
                 Err(error) => {
                     let _ = self.errors.send(io::Error::other(error));
-                    self.update(Message::Exit, wait_for_core)
+                    return self.close(wait_for_core());
                 }
             },
         };
@@ -331,7 +308,7 @@ impl Window {
         let next = self.pages.theme().palette();
         let ready = self.titlebar.is_ready();
         let changed = next.revision() != previous.revision();
-        if self.closing || (ready && current == generation && !changed) {
+        if ready && current == generation && !changed {
             return task;
         }
         let titlebar = self
@@ -375,21 +352,19 @@ impl Window {
     fn apply_display_events(&mut self, events: Vec<Event>) -> Task<Message> {
         let mut tasks = Vec::new();
         let mut devices = Vec::new();
-        let mut remembered = None;
+        let mut settings_changed = false;
         let mut phases = None;
         let mut diagnostics = None;
         for event in events {
             match event {
                 Event::Device(update) => devices.push(update),
-                Event::RememberedDevices(current) => remembered = Some(current),
+                Event::RememberedDevices(current) => self.sidebar.set_remembered_devices(current),
                 Event::PluginPhases(current) => phases = Some(current),
                 Event::PluginDiagnostics(current) => diagnostics = Some(current),
                 Event::PluginRegistry(registry) => {
                     tasks.push(self.pages.set_registry(registry).map(Message::Pages))
                 }
-                Event::Settings(_) => {
-                    tasks.push(self.pages.settings_changed().map(Message::Pages));
-                }
+                Event::SettingsChanged => settings_changed = true,
                 Event::Profile {
                     id,
                     revision,
@@ -403,20 +378,12 @@ impl Window {
                 Event::Notification(_) | Event::Diagnostic { .. } => {}
             }
         }
-        if !devices.is_empty() || remembered.is_some() || phases.is_some() || diagnostics.is_some()
-        {
-            let inventory_changed = self.sidebar.update_devices(devices.into_iter());
-            if let Some(remembered) = remembered {
-                self.sidebar.set_remembered_devices(remembered);
-            }
-            tasks.push(
-                self.pages
-                    .status(self.sidebar.remembered_devices(), phases, diagnostics)
-                    .map(Message::Pages),
-            );
-            if inventory_changed {
-                self.pages.select(self.sidebar.selected_input());
-            }
+        if settings_changed {
+            tasks.push(self.pages.settings_changed().map(Message::Pages));
+        }
+        self.pages.plugin_status(phases, diagnostics);
+        if self.sidebar.update_devices(devices.into_iter()) {
+            self.pages.select(self.sidebar.selected_input());
         }
         Task::batch(tasks)
     }

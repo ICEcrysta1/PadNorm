@@ -163,8 +163,16 @@ fn local_install_preferences_refresh_and_uninstall() {
         });
         let local_install =
             |path: &Path| install(&path.join("manifest.yaml"), &commands, &wake, &output);
-        let online_install =
-            |path: &Path| install_directory(path, PluginSource::Online, &commands, &wake, &output);
+        let online_install = |path: &Path| {
+            install_directory(
+                path,
+                &read_manifest(path)?,
+                PluginSource::Online,
+                &commands,
+                &wake,
+                &output,
+            )
+        };
         // 已提交的目录清理不完时，启动应报告警告并继续发布注册表。
         let committed = directory().unwrap().join(".fs-kit/offline/committed");
         fs::create_dir_all(&committed).unwrap();

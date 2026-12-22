@@ -26,18 +26,18 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     };
     let late = catalog(&old, 1);
     for index in late.indexes.iter().cloned() {
-        online.apply(&old, Update::Index(index));
+        online.apply(Update::Index(index));
     }
     assert!(online.catalog.indexes.is_empty());
-    let retry = online.complete(old, Ok(late));
+    let retry = online.complete(Ok(late));
     assert!(retry.units() > 0);
     assert!(online.catalog.indexes.is_empty());
     let latest = catalog(&current, 2);
     for index in latest.indexes.iter().cloned() {
-        online.apply(&current, Update::Index(index));
+        online.apply(Update::Index(index));
     }
     assert_eq!(online.catalog.indexes[0].fetched_at, Some(2));
-    assert_eq!(online.complete(current, Ok(latest)).units(), 0);
+    assert_eq!(online.complete(Ok(latest)).units(), 0);
     assert!(!online.refresh.running());
     assert_eq!(online.catalog.indexes.len(), 1);
     assert!(online.catalog.indexes[0].source.is_official());
@@ -177,28 +177,28 @@ fn online_preview_loads_only_the_verified_manifest_logo_and_requested_readme() {
     let roundtrip: repository::Listing =
         serde_saphyr::from_str(&serde_saphyr::to_string(plugin.listing()).unwrap()).unwrap();
     assert_eq!(&roundtrip, plugin.listing());
-    assert!(repository::Plugin::from(roundtrip).is_preview_pending());
+    assert!(repository::Plugin::from(roundtrip).manifest().is_none());
 
     let release = plugin.release().clone();
     let mut sources = Sources::default();
     sources.add(&source.url).unwrap();
-    let mut online = OnlineCatalog::new(sources.clone(), Output::new(|_| {}));
+    let mut online = OnlineCatalog::new(sources, Output::new(|_| {}));
     online.catalog = catalog;
+    drop(online.refresh());
     let mut outdated = release.clone();
     outdated.version = "0.0.1".into();
-    online.apply_logo(&sources, &source.url, outdated, logo.clone());
+    online.apply_logo(&source.url, outdated, logo.clone());
     online.apply_logo(
-        &sources,
         "https://other.example",
         release.clone(),
         logo.clone(),
     );
     assert!(online.logos.is_empty());
-    online.apply_logo(&sources, &source.url, release.clone(), logo.clone());
+    online.apply_logo(&source.url, release.clone(), logo.clone());
     assert!(online.logos.contains_key(&release));
     assert!(online.update_sources(&Sources::default()));
     assert!(online.logos.is_empty());
-    online.apply_logo(&sources, &source.url, release, logo);
+    online.apply_logo(&source.url, release, logo);
     assert!(online.logos.is_empty());
 
     let check_invalid_logo = |expected_bytes| {

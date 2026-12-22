@@ -339,7 +339,6 @@ macro_rules! catalog {
                 err_repository_remove,
                 err_repository_toggle,
                 err_repository_manifest_mismatch,
-                err_repository_missing_main,
                 err_repository_http,
                 err_repository_github_name,
                 err_repository_github_root,

@@ -671,7 +671,7 @@ fn active_profiles_and_device_directories_stay_separate() {
     assert!(!directory.join("dualsense").exists());
 
     settings.devices.get_mut(device().id).unwrap().active = "default.yaml".into();
-    let LoadedProfile {
+    let Snapshot {
         path,
         profile: default,
         ..
@@ -685,7 +685,7 @@ fn active_profiles_and_device_directories_stay_separate() {
     )
     .unwrap();
     let standard = padnorm_gamepad::models::find("dualsense").unwrap();
-    let LoadedProfile {
+    let Snapshot {
         path: standard_path,
         profile: standard_profile,
         ..

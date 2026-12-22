@@ -40,7 +40,15 @@ impl Selection {
         capabilities: InputCapabilities,
         split: Touchpads<bool>,
     ) -> impl Iterator<Item = Self> {
-        Self::all().filter(move |item| item.is_supported(capabilities) && item.is_active(split))
+        Self::all().filter(move |item| item.is_available(capabilities, split))
+    }
+
+    pub(in crate::ui::pages::mapping) fn is_available(
+        self,
+        capabilities: InputCapabilities,
+        split: Touchpads<bool>,
+    ) -> bool {
+        self.is_supported(capabilities) && self.is_active(split)
     }
 
     pub(in crate::ui::pages::mapping) fn is_active(self, touchpad_split: Touchpads<bool>) -> bool {

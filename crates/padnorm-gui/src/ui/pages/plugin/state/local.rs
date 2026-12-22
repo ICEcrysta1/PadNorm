@@ -17,6 +17,7 @@ use padnorm_core::plugins::Registry;
 use padnorm_message::Text;
 use padnorm_message::message;
 use padnorm_plugin_api::DEFAULT_LANGUAGE;
+use padnorm_plugin_api::Manifest;
 
 use crate::assets::keys::PluginButtonIcons;
 
@@ -39,7 +40,7 @@ impl LocalAssets {
             let Some(manifest) = &entry.manifest else {
                 continue;
             };
-            if let Some(bytes) = package_size(&entry.directory, &manifest.files) {
+            if let Some(bytes) = package_size(&entry.directory, manifest) {
                 result.sizes.insert(entry.directory.clone(), bytes);
             }
             let paths: BTreeSet<_> = manifest
@@ -98,14 +99,8 @@ impl LocalAssets {
 }
 
 // 与安装时复制的文件范围一致，未声明的用户文件不计入安装包。
-fn package_size(directory: &Path, files: &[String]) -> Option<u64> {
-    let mut paths: BTreeSet<_> = files
-        .iter()
-        .map(String::as_str)
-        .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml"))
-        .collect();
-    paths.insert("manifest.yaml");
-    paths.into_iter().try_fold(0u64, |total, file| {
+fn package_size(directory: &Path, manifest: &Manifest) -> Option<u64> {
+    manifest.package_files().try_fold(0u64, |total, file| {
         let path = fs_kit::checked_target(Some(directory), Path::new(file)).ok()?;
         let metadata = fs::metadata(path).ok()?;
         metadata.is_file().then_some(())?;

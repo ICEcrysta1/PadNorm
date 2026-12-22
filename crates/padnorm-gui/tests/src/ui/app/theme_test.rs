@@ -446,9 +446,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     let mut page = crate::ui::pages::setting::Page::new(
         "unused".into(),
-        Default::default(),
-        padnorm_core::settings::Language::En,
-        true,
+        &serde_saphyr::from_str("language: en\ndevices: {dualsense_edge: {}}").unwrap(),
         &crate::ui::app::configuration::GuiSettings {
             theme: Some(selection),
             ..Default::default()

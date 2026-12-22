@@ -8,14 +8,13 @@ fn background_progress_precedes_completion_under_backpressure() {
         .unwrap();
     let messages = runtime.block_on(async {
         let messages = background_messages(
-            Background::Detached,
-            |publish| {
+            |sender| {
                 for value in 0..64 {
-                    publish(Ok(value));
+                    sender.blocking_send(Ok(value)).unwrap();
                 }
                 Err(io::Error::other("模拟后台任务失败"))
             },
-            std::convert::identity,
+            Some,
         );
         tokio::time::timeout(Duration::from_secs(5), messages.collect::<Vec<_>>())
             .await

@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "リポジトリのURL が重複しています：{}" };
     (err_repository_duplicate_guid) => { "リポジトリ内でプラグインの GUID が重複しています：{}" };
     (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンがカタログと異なります。オンラインプラグイン一覧を更新して再試行してください" };
-    (err_repository_missing_main) => { "オンラインプラグインは files に main.lua を宣言してください" };
     (err_repository_invalid_url) => { "リポジトリのURL が無効です：{error}" };
     (err_repository_http) => { "リポジトリのURL は HTTP(S) にしてください" };
     (err_repository_github_name) => { "GitHub リポジトリ名は空にできません" };

@@ -29,9 +29,11 @@ use super::PluginEntry;
 use super::PluginSource;
 use super::Registry;
 use super::directory;
+use super::manifest::parse_manifest;
 use super::manifest::read_configuration;
 use super::manifest::validate_guid;
 use super::manifest::validate_manifest;
+use super::manifest::validate_package;
 use super::preferences::Preferences;
 use super::preferences::parse_preferences;
 use super::preferences::preferences_path;
@@ -254,9 +256,19 @@ pub fn install(
 ) -> io::Result<()> {
     let source = manifest_path
         .parent()
-        .filter(|_| manifest_path.ends_with("manifest.yaml"))
+        .filter(|_| manifest_path.ends_with(Manifest::FILE_NAME))
         .ok_or_else(|| io::Error::other(message::err_plugin_select_manifest()))?;
-    install_directory(source, PluginSource::Offline, commands, wake, output)
+    let manifest = read_manifest(source)?;
+    validate_manifest(&manifest)?;
+    validate_package(&manifest)?;
+    install_directory(
+        source,
+        &manifest,
+        PluginSource::Offline,
+        commands,
+        wake,
+        output,
+    )
 }
 
 /// 下载完成后才进入安装锁。
@@ -280,8 +292,15 @@ pub fn install_online(
     let scratch = checked_target(Some(&temporary), relative)?;
     let source = scratch.join(&plugin.release().guid);
     let result = (|| {
-        super::repository::download(plugin, &source)?;
-        install_directory(&source, PluginSource::Online, commands, wake, output)
+        let package = super::repository::download(plugin, &source)?;
+        install_directory(
+            &source,
+            &package.manifest,
+            PluginSource::Online,
+            commands,
+            wake,
+            output,
+        )
     })();
     let cleanup = checked_target(Some(&temporary), relative).and_then(|directory| {
         if directory.try_exists()? {
@@ -328,11 +347,8 @@ fn stop_plugin(path: &Path, commands: &mpsc::Sender<Command>, wake: &Wake) -> io
 }
 
 fn read_manifest(directory: &Path) -> io::Result<Manifest> {
-    let path = checked_target(Some(directory), Path::new("manifest.yaml"))?;
-    let mut manifest: Manifest =
-        serde_saphyr::from_str(&read_text(&path)?).map_err(io::Error::other)?;
-    manifest.guid.make_ascii_lowercase();
-    Ok(manifest)
+    let path = checked_target(Some(directory), Path::new(Manifest::FILE_NAME))?;
+    parse_manifest(&read_text(&path)?)
 }
 
 // 安装和卸载都会重新扫描两个来源，不能把尚未回滚的目录当作有效插件。
@@ -354,17 +370,13 @@ fn registry_for_directory_change(
 /// 同来源、同 GUID 且声明 ID 一致才可替换，回滚成功后才能恢复旧会话。
 fn install_directory(
     source: &Path,
+    manifest: &Manifest,
     origin: PluginSource,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
     let _operation = begin_operation()?;
-    let manifest = read_manifest(source)?;
-    validate_manifest(&manifest)?;
-    if !manifest.files.iter().any(|file| file == "main.lua") {
-        return Err(io::Error::other(message::err_plugin_missing_main()));
-    }
     let library = directory()?;
     let current = registry_for_directory_change(&library, wake, output)?;
     let guid = &manifest.guid;
@@ -406,7 +418,7 @@ fn install_directory(
     let result = replace_directory(
         &destination,
         |staged| {
-            copy_package(source, &manifest, staged)?;
+            copy_package(source, manifest, staged)?;
             if let Some(path) = replacement {
                 // 暂存完成后再核对原目录，避免复制期间中断当前会话。
                 let installed = read_manifest(path)?;
@@ -431,7 +443,7 @@ fn install_directory(
                     &manifest.guid,
                 )));
             }
-            if installed.manifest.as_deref() != Some(&manifest) {
+            if installed.manifest.as_deref() != Some(manifest) {
                 return Err(io::Error::other(message::err_plugin_config_changed()));
             }
             save_preferences(next, |registry| {
@@ -477,13 +489,7 @@ fn install_directory(
 }
 
 fn copy_package(source: &Path, manifest: &Manifest, destination: &Path) -> io::Result<()> {
-    for file in std::iter::once("manifest.yaml").chain(
-        manifest
-            .files
-            .iter()
-            .map(String::as_str)
-            .filter(|file| !file.eq_ignore_ascii_case("manifest.yaml")),
-    ) {
+    for file in manifest.package_files() {
         let relative = Path::new(file);
         let path = checked_target(Some(source), relative)?;
         if !fs::metadata(&path)?.is_file() {

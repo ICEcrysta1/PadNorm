@@ -22,21 +22,11 @@ use crate::settings::Settings;
 use crate::settings::is_default_profile;
 use crate::settings::profile::Profile;
 
-pub(crate) mod watch;
-
-/// 已解析的设备配置与其对应的原文。
-pub(crate) struct LoadedProfile {
-    pub(crate) device: &'static DeviceDefinition,
-    pub(crate) path: PathBuf,
-    pub(crate) text: String,
-    pub(crate) profile: Profile,
-}
-
-pub(crate) fn load_active(
+pub(super) fn load_active(
     directory: &Path,
     settings: &Settings,
     device: &'static DeviceDefinition,
-) -> io::Result<LoadedProfile> {
+) -> io::Result<Snapshot> {
     let path = settings.active_profile_path(directory, device.id)?;
     let text = if is_default_profile(&settings.devices[device.id].active) {
         read_or_create_text(&path, || Profile::default().to_yaml())?
@@ -46,10 +36,11 @@ pub(crate) fn load_active(
     // 启动时只抢救可识别的内容，无法解析时保留原文件。
     let (text, profile) =
         parse_or_repair_profile(&path, text, |text| Profile::repair(text)?.to_yaml())?;
-    Ok(LoadedProfile {
+    Ok(Snapshot {
         device,
+        settings: settings.clone(),
         path,
-        text,
+        profile_text: text,
         profile,
     })
 }
@@ -65,7 +56,7 @@ fn parse_at(path: &Path, text: &str) -> io::Result<Profile> {
 }
 
 /// 条件写入遇到并发修改时，按新内容重新判断一次。持续冲突交给目录监视器，避免阻塞其他型号。
-fn parse_or_repair_profile(
+pub(super) fn parse_or_repair_profile(
     path: &Path,
     mut text: String,
     repair: impl Fn(&str) -> io::Result<String>,
@@ -92,13 +83,13 @@ pub struct Snapshot {
     pub settings: Settings,
     pub path: PathBuf,
     pub profile: Profile,
-    profile_text: String,
+    pub(super) profile_text: String,
 }
 
 impl Snapshot {
     /// 编辑入口使用已应用设置，只读取现有映射文件，不将损坏的映射重建为默认值。
     pub fn read(directory: &Path, device: &'static DeviceDefinition) -> io::Result<Self> {
-        let settings = Settings::current_at(&directory.join("settings.yaml"))?;
+        let settings = Settings::current_at(&Settings::path_in(directory))?;
         let path = settings.active_profile_path(directory, device.id)?;
         let (profile_text, profile) = read_at(&path)?;
         Ok(Self {
@@ -140,7 +131,7 @@ impl Snapshot {
             |profile| profile.validate(),
             |profile| {
                 let content = profile.to_yaml()?;
-                settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
+                settings = Settings::read_existing_at(&Settings::path_in(directory))?;
                 // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
                 // 目录顺序变化不改变映射草稿所属的配置。
                 let expected = &self.settings.devices[device.id];
@@ -196,7 +187,7 @@ impl Snapshot {
         let profile = catalog.profiles.remove(from);
         catalog.profiles.insert(to, profile);
         let settings = Settings::save_device_profiles_at(
-            &directory.join("settings.yaml"),
+            &Settings::path_in(directory),
             self.device.id,
             expected,
             catalog,
@@ -327,7 +318,7 @@ impl Snapshot {
         };
         if let Err(error) = removal {
             let rollback = Settings::save_device_profiles_at(
-                &directory.join("settings.yaml"),
+                &Settings::path_in(directory),
                 self.device.id,
                 &updated.settings.devices[self.device.id],
                 previous,
@@ -384,7 +375,7 @@ impl Snapshot {
         let updated = current.set_active(directory, &active, &previous_catalog)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
             let rollback = Settings::save_device_profiles_at(
-                &directory.join("settings.yaml"),
+                &Settings::path_in(directory),
                 self.device.id,
                 &updated.settings.devices[self.device.id],
                 previous_catalog,
@@ -398,7 +389,7 @@ impl Snapshot {
     /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
     /// 操作别的文件时不再全量重解析激活配置。
     fn check_current(&self, directory: &Path) -> io::Result<Baseline<'_>> {
-        let settings = Settings::read_existing_at(&directory.join("settings.yaml"))?;
+        let settings = Settings::read_existing_at(&Settings::path_in(directory))?;
         let path = settings.active_profile_path(directory, self.device.id)?;
         let profile_text = read_text(&path)?;
         if settings.devices.get(self.device.id) != self.settings.devices.get(self.device.id)
@@ -481,13 +472,7 @@ impl<'a> Baseline<'a> {
                 } else {
                     parse_at(&path, &text)?
                 };
-                let loaded = LoadedProfile {
-                    device,
-                    path: path.clone(),
-                    text,
-                    profile,
-                };
-                self.publish_active(directory, &name, &expected, loaded)
+                self.publish_active(directory, &name, &expected, path.clone(), text, profile)
             })()
         } else {
             let active = self.settings.devices[device.id].active.clone();
@@ -541,13 +526,7 @@ impl<'a> Baseline<'a> {
         } else {
             parse_at(&path, &text)?
         };
-        let loaded = LoadedProfile {
-            device,
-            path,
-            text,
-            profile,
-        };
-        self.publish_active(directory, name, expected, loaded)
+        self.publish_active(directory, name, expected, path, text, profile)
     }
 
     fn publish_active(
@@ -555,13 +534,15 @@ impl<'a> Baseline<'a> {
         directory: &Path,
         name: &str,
         expected: &DeviceProfiles,
-        loaded: LoadedProfile,
+        path: PathBuf,
+        profile_text: String,
+        profile: Profile,
     ) -> io::Result<Snapshot> {
         let device = self.snapshot.device;
         let catalog = self.catalog_mut()?;
         catalog.active = name.into();
         let settings = Settings::save_device_profiles_at(
-            &directory.join("settings.yaml"),
+            &Settings::path_in(directory),
             device.id,
             expected,
             catalog.clone(),
@@ -569,9 +550,9 @@ impl<'a> Baseline<'a> {
         Ok(Snapshot {
             device,
             settings,
-            path: loaded.path,
-            profile: loaded.profile,
-            profile_text: loaded.text,
+            path,
+            profile,
+            profile_text,
         })
     }
 }

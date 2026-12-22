@@ -228,6 +228,27 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
         Message::Binding(source.into(), BindingEdit::Target(target.into()))
     };
 
+    // 扳机的按压映射切出插件时，不能连带清空同一选区内休眠的轴配置。
+    let mut trigger = Page::new(&baseline, Output::new(|_| {}));
+    let button = GamepadButton::LeftTrigger;
+    let plugin = "{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: fire}";
+    drop(trigger.update(
+        Message::Select(Selection::Button(button)),
+        &baseline,
+        &registry,
+    ));
+    let layer = &mut trigger.draft.layers[0];
+    layer.binding_mut(button).unwrap().target = padnorm_core::mapping::Target::Plugin {
+        plugin: serde_saphyr::from_str(plugin).unwrap(),
+    };
+    *layer.plugin_config_mut() = serde_saphyr::from_str(&format!(
+        "button_left_trigger: {{target: {plugin}, values: {{enabled: true}}}}\nleft_trigger: {{target: {plugin}, values: {{enabled: true}}}}"
+    )).unwrap();
+    drop(trigger.update(bind(button, south), &baseline, &registry));
+    let overrides = trigger.draft.layers[0].plugin_config();
+    assert!(!overrides.contains_key("button_left_trigger"));
+    assert!(overrides.contains_key("left_trigger"));
+
     drop(page.update(bind(south, paddle), &baseline, &registry));
     assert_eq!(page.draft, baseline.profile);
     drop(page.update(

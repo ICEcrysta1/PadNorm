@@ -18,7 +18,7 @@ use crate::mapping::Mapper;
 
 fn watch(
     directory: PathBuf,
-    initial: Vec<LoadedProfile>,
+    initial: Vec<Snapshot>,
     updates: Sender<Update>,
     output: Output,
     should_stop: impl Fn() -> bool,
@@ -31,7 +31,7 @@ fn watch(
     let profiles = padnorm_gamepad::models::DEVICES
         .iter()
         .map(|&device| match initial.remove(device.id) {
-            Some(loaded) => ProfileWatch::seed(device, &settings, Ok(loaded), &output),
+            Some(loaded) => ProfileWatch::seed(device, Ok(loaded), &output),
             None => ProfileWatch {
                 device,
                 current: None,
@@ -81,7 +81,7 @@ fn startup_snapshot_and_watch_share_profile_loading() {
             .target,
         GamepadButton::East.into()
     );
-    let mut watch = ProfileWatch::seed(xbox, &settings, Ok(initial), &Output::discard());
+    let mut watch = ProfileWatch::seed(xbox, Ok(initial), &Output::discard());
     let refreshed = watch.read(&directory, &settings).unwrap().unwrap();
     assert_eq!(refreshed.profile, loaded);
     watch.current = Some(Arc::new(refreshed));
@@ -145,13 +145,13 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         // 按型号过滤接收：损坏修复会引入其它型号的更新，不能假定首个更新即目标型号。
         let receive_device = |id: &'static str,
                               timeout: Duration|
-         -> Result<DeviceProfile, mpsc::RecvTimeoutError> {
+         -> Result<Arc<Snapshot>, mpsc::RecvTimeoutError> {
             let deadline = std::time::Instant::now() + timeout;
             loop {
                 match receiver
                     .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))?
                 {
-                    Update::Profile(profile) if profile.device.id == id => return Ok(*profile),
+                    Update::Profile(profile) if profile.device.id == id => return Ok(profile),
                     Update::Profile(_) => continue,
                     Update::Persistence => continue,
                 }
@@ -179,7 +179,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                 .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
                 .unwrap()
             {
-                first_profiles.insert(profile.device.id, *profile);
+                first_profiles.insert(profile.device.id, profile);
             }
         }
         let applied = first_profiles.remove(device().id).unwrap();
@@ -188,7 +188,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         let other_applied = first_profiles.remove(other.id).unwrap();
         assert_eq!(other_applied.profile, Profile::default());
         assert_ne!(fs::read_to_string(&other_path).unwrap(), "buttons: [");
-        // 持久列表的新增和移除都必须通知设备线程，不能只观察全局开关。
+        // 记忆列表的新增和移除必须同时通知设备线程和设置页。
         for remembered in [true, false] {
             Settings::save_controller_state_at(&settings_path, |state| {
                 if remembered {
@@ -216,9 +216,15 @@ fn file_creation_reload_recovery_and_no_overwrite() {
                     break;
                 }
             }
+            while !matches!(
+                events
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .unwrap(),
+                Event::SettingsChanged
+            ) {}
         }
         let mut mapper = Mapper::new(
-            applied.profile,
+            applied.profile.clone(),
             device().input_capabilities(),
             Default::default(),
         );
@@ -292,7 +298,7 @@ fn file_creation_reload_recovery_and_no_overwrite() {
             !events.try_iter().any(|event| matches!(event, Event::Notification(notice) if notice.category == Category::Settings))
         );
         assert_eq!(restored.device.id, device().id);
-        mapper.replace(restored.profile);
+        mapper.replace(restored.profile.clone());
         check(&mut mapper, GamepadButton::South);
 
         // 改激活项会切换到已有配置；原文件恢复后仍可再次选回。
@@ -306,7 +312,8 @@ fn file_creation_reload_recovery_and_no_overwrite() {
         mapper.replace(
             receive_device(device().id, Duration::from_secs(3))
                 .unwrap()
-                .profile,
+                .profile
+                .clone(),
         );
         check(&mut mapper, GamepadButton::East);
         let mut other_profile = Profile::default();
@@ -459,6 +466,10 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
         }
     }
     let baseline = baseline.unwrap();
+    assert!(Arc::ptr_eq(
+        &baseline,
+        &catalog.initial_profiles()[device().id]
+    ));
     assert_eq!(baseline.profile, Profile::default());
     let watch_revision = revision.clone();
     let handle = thread::spawn(move || {
@@ -498,7 +509,7 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     assert_eq!(synced.path, path);
     assert!(matches!(
         receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
-        Update::Profile(applied) if applied.device.id == device().id && applied.profile == synced.profile
+        Update::Profile(applied) if Arc::ptr_eq(&applied, &synced)
     ));
     STOP.store(true, Ordering::Relaxed);
     assert!(

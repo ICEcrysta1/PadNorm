@@ -2,9 +2,7 @@
 
 use std::borrow::Cow;
 
-use iced::Border;
 use iced::Center;
-use iced::Color;
 use iced::Fill;
 use iced::Padding;
 use iced::widget::container;
@@ -12,11 +10,10 @@ use iced::widget::row;
 use iced::widget::text::Wrapping;
 
 use super::button;
-use super::list_entry;
 use crate::Element;
 use crate::style::Style;
 use crate::text::clip_horizontal;
-use crate::text::label;
+use crate::text::inherited_label;
 
 pub fn navigation<'a, M: 'a>(
     palette: impl Into<Style>,
@@ -27,9 +24,7 @@ pub fn navigation<'a, M: 'a>(
 ) -> button::Button<'a, M> {
     let palette = palette.into();
     let dim = palette.dimensions;
-    let title = label(palette, title)
-        .color_maybe(None::<Color>)
-        .wrapping(Wrapping::None);
+    let title = inherited_label(palette, title).wrapping(Wrapping::None);
     let content = row![icon.into(), title]
         .spacing(dim.content_spacing)
         .align_y(Center);
@@ -52,25 +47,9 @@ pub(super) fn row_button<'a, M: 'a>(
     } else {
         (content.into(), padding)
     };
-    list_entry::entry(palette, selected, content, palette.foreground_secondary).padding(padding)
-}
-
-pub(crate) fn style(palette: Style, status: button::Status) -> button::Style {
-    use button::Status;
-    button::Style {
-        background: match status {
-            Status::Selected | Status::Child { selected: true } => Some(palette.control.into()),
-            Status::Hovered | Status::Pressed | Status::Child { selected: false } => {
-                Some(palette.control_hover.into())
-            }
-            Status::Idle | Status::Disabled => None,
-        },
-        text_color: if status.highlighted() {
-            palette.foreground
-        } else {
-            palette.foreground_secondary
-        },
-        border: Border::default().rounded(palette.radius),
-        ..button::Style::default()
-    }
+    button::raw(content)
+        .width(Fill)
+        .padding(padding)
+        .selected(selected)
+        .style(move |status| button::navigation_style(palette, status))
 }

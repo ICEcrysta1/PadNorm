@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::PluginInput;
+use super::manifest::ENTRY_SCRIPT;
 use crate::integrations::output::Output;
 use crate::mapping::gamepad::AxisConfig;
 
@@ -150,7 +151,7 @@ impl Session {
                 Ok(())
             })?,
         )?;
-        let path = checked_target(Some(directory), Path::new("main.lua"))
+        let path = checked_target(Some(directory), Path::new(ENTRY_SCRIPT))
             .map_err(mlua::Error::external)?;
         let source = read_bytes(&path).map_err(mlua::Error::external)?;
         let entry: Table = lua

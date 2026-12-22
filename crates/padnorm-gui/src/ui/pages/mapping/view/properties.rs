@@ -102,7 +102,7 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'static>(
     selected: Option<&T>,
     used: &[&T],
     label: impl Fn(&T) -> String + 'a,
-    on_select: Option<impl Fn(Option<T>) -> Message + 'a>,
+    on_select: impl Fn(Option<T>) -> Message + 'a,
 ) -> Element<'a, Message> {
     let options: Vec<_> = std::iter::once(None)
         .chain(
@@ -120,7 +120,7 @@ fn axis_plugin_picker<'a, T: Clone + PartialEq + 'static>(
             palette,
             &options,
             Some(selected.cloned()),
-            on_select,
+            Some(on_select),
             move |target| {
                 target
                     .as_ref()
@@ -141,7 +141,10 @@ impl Page {
         registry: &'a Registry,
         icons: &'a PluginButtonIcons,
     ) -> Element<'a, Message> {
-        if !self.selected.is_supported(self.capabilities) {
+        if !self
+            .selected
+            .is_available(self.capabilities, self.draft.touchpad_split)
+        {
             return control_layout::space().into();
         }
         view(self.into(), palette, locked, registry, icons)
@@ -188,11 +191,6 @@ fn view<'a>(
         profile,
         layer,
     } = editor;
-    let selected_binding = if let Selection::Button(button) = selection {
-        profile.binding(button).map(|binding| (button, binding))
-    } else {
-        None
-    };
     let reset = match selection {
         Selection::LeftStick | Selection::RightStick => message::mapping_reset_stick(),
         Selection::Button(button) if button.trigger_axis().is_some() => {
@@ -245,18 +243,17 @@ fn view<'a>(
             )),
         };
     }
-    if let Some((button, binding)) = selected_binding {
-        content = content.push(
-            binding_fields(
-                palette,
-                &editor,
-                binding.clone(),
-                button.into(),
-                registry,
-                icons,
-            )
-            .map(move |edit| Message::Binding(button.into(), edit)),
-        );
+    if let Selection::Button(button) = selection
+        && let Some(binding) = profile.binding(button)
+    {
+        content = content.push(binding_fields(
+            palette,
+            &editor,
+            binding,
+            button.into(),
+            registry,
+            icons,
+        ));
     } else if let Selection::Touchpad(region) = selection {
         content = content.push(touchpad_fields(palette, &editor, region, registry, icons));
     }
@@ -341,7 +338,7 @@ fn touchpad_fields<'a>(
         if !editor.capabilities.supports(source) {
             continue;
         }
-        let binding = editor.profile.binding(source).cloned();
+        let binding = editor.profile.binding(source);
         let is_mapped = binding.is_some();
         let mut behavior = control_layout::field(
             palette,
@@ -355,10 +352,9 @@ fn touchpad_fields<'a>(
             ),
         );
         if let Some(binding) = binding {
-            behavior = behavior.push(
-                binding_fields(palette, editor, binding, source, registry, icons)
-                    .map(move |edit| Message::Binding(source, edit)),
-            );
+            behavior = behavior.push(binding_fields(
+                palette, editor, binding, source, registry, icons,
+            ));
         }
         content = content.push(behavior);
     }
@@ -415,15 +411,14 @@ fn output_type(
 fn binding_fields<'a>(
     palette: Palette,
     editor: &Editor<'_>,
-    binding: ButtonBinding,
+    binding: &ButtonBinding,
     source: PressSource,
     registry: &'a Registry,
     icons: &'a PluginButtonIcons,
-) -> Element<'a, BindingEdit> {
+) -> Element<'a, Message> {
     let device = editor.device;
     let output = editor.output;
     let layer = editor.layer;
-    let output_buttons = output.output_buttons();
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
     let mut behavior =
@@ -437,28 +432,28 @@ fn binding_fields<'a>(
             binding.turbo,
             BindingEdit::Turbo(!binding.turbo),
         ));
-    }
-    if binding.turbo && !system_target {
-        behavior = behavior.push(number_fields(
-            palette,
-            &binding,
-            &[
-                NumberField::new(
-                    ButtonBinding::TURBO_INTERVAL,
-                    message::mapping_turbo_period(),
-                    1.0,
-                    time_display,
-                )
-                .with_slider_max(TURBO_SLIDER_MAX),
-                NumberField::new(
-                    ButtonBinding::TURBO_JITTER,
-                    message::mapping_turbo_jitter(),
-                    1.0,
-                    time_display,
-                ),
-            ],
-            BindingEdit::Number,
-        ));
+        if binding.turbo {
+            behavior = behavior.push(number_fields(
+                palette,
+                binding,
+                &[
+                    NumberField::new(
+                        ButtonBinding::TURBO_INTERVAL,
+                        message::mapping_turbo_period(),
+                        1.0,
+                        time_display,
+                    )
+                    .with_slider_max(TURBO_SLIDER_MAX),
+                    NumberField::new(
+                        ButtonBinding::TURBO_JITTER,
+                        message::mapping_turbo_jitter(),
+                        1.0,
+                        time_display,
+                    ),
+                ],
+                BindingEdit::Number,
+            ));
+        }
     }
     behavior = behavior.push(toggle_row(
         palette,
@@ -496,11 +491,11 @@ fn binding_fields<'a>(
             icons,
         )
     };
-    let target = match binding.target {
+    let target = match &binding.target {
         Target::Gamepad { gamepad } => select::with_icon(
             palette,
-            output_buttons,
-            Some(gamepad),
+            output.output_buttons(),
+            Some(*gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
             move |button| button_label(*button, button_model(*button, output, device)).to_owned(),
             move |button| icon(button.into()),
@@ -508,7 +503,7 @@ fn binding_fields<'a>(
         Target::Keyboard { keyboard } => select::with_icon(
             palette,
             KeyboardKey::ALL,
-            Some(keyboard),
+            Some(*keyboard),
             Some(|keyboard| BindingEdit::Target(Target::Keyboard { keyboard })),
             localized_label,
             move |keyboard| icon(Target::Keyboard { keyboard }),
@@ -516,7 +511,7 @@ fn binding_fields<'a>(
         Target::Mouse { mouse } => select::with_icon(
             palette,
             MouseAction::ALL,
-            Some(mouse),
+            Some(*mouse),
             Some(|mouse| BindingEdit::Target(Target::Mouse { mouse })),
             localized_label,
             move |mouse| icon(Target::Mouse { mouse }),
@@ -524,7 +519,7 @@ fn binding_fields<'a>(
         Target::System { system } => select::with_icon(
             palette,
             system_targets(layer),
-            Some(system),
+            Some(*system),
             Some(|system| BindingEdit::Target(Target::System { system })),
             localized_label,
             move |system| icon(Target::System { system }),
@@ -532,7 +527,7 @@ fn binding_fields<'a>(
         Target::Plugin { plugin } => select::with_icon(
             palette,
             registry.button_targets(),
-            Some(plugin),
+            Some(plugin.clone()),
             Some(|plugin| BindingEdit::Target(Target::Plugin { plugin })),
             move |target| plugin_label(target.key(), target.declaration(registry)),
             move |plugin| icon(Target::Plugin { plugin }),
@@ -546,10 +541,11 @@ fn binding_fields<'a>(
     } else {
         (output_type, target)
     };
-    column![output_type, target, behavior]
+    let fields: Element<'a, BindingEdit> = column![output_type, target, behavior]
         .spacing(SECTION_SPACING)
         .width(Fill)
-        .into()
+        .into();
+    fields.map(move |edit| Message::Binding(source, edit))
 }
 
 fn system_targets(layer: usize) -> &'static [SystemButton] {
@@ -602,7 +598,7 @@ fn stick_fields<'a>(
             config.plugin.as_ref(),
             other,
             move |target| plugin_label(target.key(), target.declaration(registry)),
-            Some(Message::StickPlugin),
+            Message::StickPlugin,
         ),
         control_layout::field(palette, message::mapping_output_mode(), fixed_output),
         curve_selector(palette, config.curve),
@@ -706,7 +702,7 @@ fn trigger_fields<'a>(
             config.plugin.as_ref(),
             other,
             move |target| plugin_label(target.key(), target.declaration(registry)),
-            Some(Message::TriggerPlugin),
+            Message::TriggerPlugin,
         ),
         control_layout::field(
             palette,

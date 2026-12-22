@@ -26,9 +26,17 @@ static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
 pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Settings {
+    pub fn path_in(directory: &Path) -> PathBuf {
+        directory.join("settings.yaml")
+    }
+
+    pub(crate) fn path() -> io::Result<PathBuf> {
+        Ok(Self::path_in(&directory()?))
+    }
+
     /// 从 EXE 同级 config 加载并补齐设备索引。
     pub fn load() -> io::Result<Self> {
-        Self::load_at(&settings_path()?)
+        Self::load_at(&Self::path()?)
     }
 
     /// 提交前检查和监护进程直接读取当前磁盘值，保留缓存和文件原样。
@@ -87,7 +95,7 @@ impl Settings {
             .insert(path.to_owned(), settings.clone());
         // 与设置提交共用写锁，按实际生效顺序通知插件。
         #[cfg(padnorm_desktop)]
-        if settings_path().is_ok_and(|runtime| runtime == path) {
+        if Self::path().is_ok_and(|runtime| runtime == path) {
             crate::settings::set_language(settings.language);
         }
         Ok(settings)
@@ -204,10 +212,6 @@ impl Settings {
             Ok(())
         })
     }
-}
-
-fn settings_path() -> io::Result<PathBuf> {
-    Ok(directory()?.join("settings.yaml"))
 }
 
 /// 所有运行配置相对于实际 EXE 定位，不依赖当前工作目录。

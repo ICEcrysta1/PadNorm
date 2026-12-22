@@ -26,8 +26,8 @@ use super::active::Active;
 use super::status::Metrics;
 use super::status::Phase;
 use super::status::Status;
-use crate::files::catalog::watch::DeviceProfile;
-use crate::files::catalog::watch::Update;
+use crate::files::catalog::Snapshot;
+use crate::files::watch::Update;
 use crate::integrations::errors::to_text;
 use crate::integrations::output::Category;
 use crate::integrations::output::Output;
@@ -57,17 +57,13 @@ pub enum Command {
 pub(crate) fn run(
     commands: Receiver<Command>,
     output: Output,
-    initial_profiles: Vec<DeviceProfile>,
+    profiles: BTreeMap<&'static str, Arc<Snapshot>>,
     mapping_updates: Receiver<Update>,
     should_stop: impl Fn() -> bool,
     wake: Wake,
 ) -> io::Result<()> {
-    let settings_path = crate::files::directory()?.join("settings.yaml");
+    let settings_path = Settings::path()?;
     let persistent = hiding::sync_persistent(&settings_path, None);
-    let profiles: BTreeMap<_, _> = initial_profiles
-        .into_iter()
-        .map(|entry| (entry.device.id, entry.profile))
-        .collect();
     // 先读代数再取快照：记录的代数不超前于实际持有的快照，期间的发布不会丢失。
     let registry_version = crate::plugins::registry_version();
     let plugin_registry = crate::plugins::registry()?;
@@ -147,7 +143,7 @@ pub(crate) fn run(
 }
 
 struct Runtime {
-    profiles: BTreeMap<&'static str, Profile>,
+    profiles: BTreeMap<&'static str, Arc<Snapshot>>,
     plugin_registry: Arc<Registry>,
     registry_version: u64,
     status: Status,
@@ -193,7 +189,7 @@ impl Runtime {
             }
             Update::Profile(next) => {
                 self.apply_profile(next.device.id, &next.profile);
-                self.profiles.insert(next.device.id, next.profile);
+                self.profiles.insert(next.device.id, next);
             }
         }
     }
@@ -364,11 +360,12 @@ impl Runtime {
             }
         };
         let id = &expected.id;
-        let Some(profile) = self.profiles.get(expected.model.id) else {
+        let Some(snapshot) = self.profiles.get(expected.model.id) else {
             self.status
                 .set_session(id, Phase::Failed(message::err_device_no_profile()), None);
             return false;
         };
+        let profile = &snapshot.profile;
         let kind = profile.output_kind(expected.model);
         let opened = Session::open(
             &expected,

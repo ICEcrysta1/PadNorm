@@ -116,8 +116,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
     manifest.buttons.clear();
     manifest.sticks.clear();
     manifest.triggers.clear();
-    let script = PluginCapabilities::of(manifest);
-    assert!(script.is_empty() && script.needs_session());
+    assert!(needs_input_session(manifest));
     manifest.themes.push(padnorm_plugin_api::ThemeDeclaration {
         id: "violet".into(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "Violet".into())].into()),
@@ -139,7 +138,7 @@ fn theme_callbacks_run_without_input_sessions_and_require_a_declared_theme() {
         },
     );
     assert_eq!(registry.themes().count(), 1);
-    assert!(!PluginCapabilities::of(&registry.manifests[0]).needs_session());
+    assert!(!needs_input_session(&registry.manifests[0]));
     let runtime = Runtime::new(&registry, Wake::new().unwrap());
     assert!(runtime.workers.iter().all(Option::is_none));
     let session = start_theme(&registry, &selection, Language::Ja).unwrap();

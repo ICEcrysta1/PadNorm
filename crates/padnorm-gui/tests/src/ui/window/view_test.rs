@@ -661,8 +661,14 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     }
     let directory =
         std::env::temp_dir().join(format!("padnorm-i18n-layout-{}", std::process::id()));
-    let mut settings =
-        padnorm_core::settings::Settings::current_at(&directory.join("settings.yaml")).unwrap();
+    let mut settings: padnorm_core::settings::Settings = serde_saphyr::from_str(
+        "devices: {dualsense: {}}
+controller_state:
+  mapped:
+    offline-controller: {name: DualSense Edge, model: dualsense_edge, targets: []}
+    another-controller: {name: Xbox 360, model: xbox_360, targets: []}
+",
+    ).unwrap();
     let device = &models::DUALSENSE;
     let snapshots = [device, &models::STEAM_CONTROLLER, &models::XBOX_360]
         .map(|model| Arc::new(default_snapshot(&directory, model)));
@@ -795,22 +801,12 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         }
         drop(pages.navigate(pages::Page::Setting));
         drop(pages.update(pages::Message::RepositoryUpdated(
-            settings.repositories.clone(),
             repository::Update::Index(repository::Index {
                 source: settings.repositories.list().remove(0),
                 plugins: Vec::new(),
                 fetched_at: Some(1),
                 error: None,
             }),
-        )));
-        drop(pages.update(pages::Message::Setting(
-            pages::setting::Message::MappingsLoaded(
-                Default::default(),
-                Ok(std::collections::BTreeMap::from([
-                    ("offline-controller".into(), "DualSense Edge".into()),
-                    ("another-controller".into(), "Xbox 360".into()),
-                ])),
-            ),
         )));
         inspect(&pages, merged, device);
         inspect(&pages, design_size, device);

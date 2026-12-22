@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
     (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
     (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
-    (err_repository_missing_main) => { "온라인 플러그인은 files에 main.lua를 선언해야 합니다" };
     (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
     (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
     (err_repository_github_name) => { "GitHub 저장소 이름은 비워 둘 수 없습니다" };

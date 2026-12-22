@@ -134,7 +134,7 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     let Update::Preview {
         source: preview_source,
         release: preview_release,
-        preview: Preview::Ready { package },
+        package,
     } = &update
     else {
         panic!("列表后应逐项补齐能力");
@@ -145,9 +145,9 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     visible.update(Update::Preview {
         source: preview_source.clone(),
         release: outdated,
-        preview: Preview::Failed,
+        package: package.clone(),
     });
-    assert!(visible.indexes[0].plugins[1].is_preview_pending());
+    assert!(visible.indexes[0].plugins[1].manifest().is_none());
     visible.update(update);
     assert!(visible.indexes[0].plugins[1].manifest().is_some());
     assert!(visible.indexes[0].plugins[0].manifest().is_none());
@@ -175,9 +175,7 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     );
     assert_eq!(events.lock().unwrap().len(), 1);
     for (before, after) in cached.iter().zip(&catalog.indexes[0].plugins) {
-        let (Preview::Ready { package: before }, Preview::Ready { package: after }) =
-            (&before.preview, &after.preview)
-        else {
+        let (Some(before), Some(after)) = (&before.preview, &after.preview) else {
             panic!("已校验预览必须复用")
         };
         assert!(Arc::ptr_eq(before, after));
@@ -192,7 +190,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
     use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png']\n";
+    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png', main.lua, MANIFEST.YAML]\n";
     let prefixes = [
         "/plain/plugin",
         "/gitlab/repo/-/raw/feature/foo/plugin",
@@ -344,10 +342,11 @@ fn download_reuses_the_previewed_manifest_without_refetching() {
         "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {{en: 示例}}\nversion: '0.1.0'\ndownload_url: {base}/plugin/manifest.yaml\n"
     );
     let mut plugin = Plugin::from(serde_saphyr::from_str::<Listing>(&yaml).unwrap());
-    plugin.load_manifest(&agent).unwrap();
+    plugin.preview = Some(plugin.release().fetch_manifest(&agent).unwrap());
     assert!(plugin.manifest().is_some());
     let root = std::env::temp_dir().join(format!("padnorm-warm-download-{}", std::process::id()));
-    download(&plugin, &root).unwrap();
+    let package = download(&plugin, &root).unwrap();
+    assert!(Arc::ptr_eq(&package, plugin.preview.as_ref().unwrap()));
     // 落盘清单与预览原文逐字一致。
     assert_eq!(
         fs::read_to_string(root.join("manifest.yaml")).unwrap(),

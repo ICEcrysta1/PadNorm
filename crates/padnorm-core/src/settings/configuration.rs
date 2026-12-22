@@ -153,17 +153,19 @@ pub struct DeviceProfiles {
     pub active: String,
 }
 
+const DEFAULT_PROFILE: &str = "default.yaml";
+
 impl Default for DeviceProfiles {
     fn default() -> Self {
         Self {
-            profiles: vec!["default.yaml".into()],
-            active: "default.yaml".into(),
+            profiles: vec![DEFAULT_PROFILE.into()],
+            active: DEFAULT_PROFILE.into(),
         }
     }
 }
 
 pub fn is_default_profile(name: &str) -> bool {
-    name.eq_ignore_ascii_case("default.yaml")
+    name.eq_ignore_ascii_case(DEFAULT_PROFILE)
 }
 
 impl Settings {

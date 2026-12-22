@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "仓库地址重复：{}" };
     (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
     (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
-    (err_repository_missing_main) => { "在线插件必须在 files 中声明 main.lua" };
     (err_repository_invalid_url) => { "仓库地址无效：{error}" };
     (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 仓库名称不能为空" };

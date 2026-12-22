@@ -3,5 +3,6 @@
 pub mod background;
 pub mod catalog;
 mod store;
+pub(crate) mod watch;
 
 pub use store::directory;

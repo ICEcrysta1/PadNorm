@@ -29,12 +29,12 @@ use tokio::sync::watch;
 
 use super::Diagnostic;
 use super::DiagnosticLevel;
-use super::PluginCapabilities;
 use super::PluginEntry;
 use super::PluginInput;
 use super::PluginItemRef;
 use super::Registry;
 use super::manifest::name_text;
+use super::manifest::needs_input_session;
 use super::protocol::ipc::Request;
 use super::protocol::ipc::Response;
 use super::protocol::ipc::WorkerEvent;
@@ -490,7 +490,7 @@ impl Registry {
         phases: &std::collections::BTreeMap<String, PluginPhase>,
     ) -> Option<PluginPhase> {
         let manifest = entry.manifest.as_ref()?;
-        if !entry.is_registered() || !PluginCapabilities::of(manifest).needs_session() {
+        if !entry.is_registered() || !needs_input_session(manifest) {
             return None;
         }
         Some(if self.enabled(&manifest.guid) {

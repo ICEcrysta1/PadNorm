@@ -429,7 +429,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "Duplicate repository URL: {}" };
     (err_repository_duplicate_guid) => { "Duplicate plugin GUID in repository: {}" };
     (err_repository_manifest_mismatch) => { "The downloaded plugin GUID or version differs from the catalog. Refresh the online plugin list and try again" };
-    (err_repository_missing_main) => { "Online plugins must declare main.lua in files" };
     (err_repository_invalid_url) => { "Invalid repository URL: {error}" };
     (err_repository_http) => { "Repository URL must use HTTP(S)" };
     (err_repository_github_name) => { "GitHub repository name must not be empty" };

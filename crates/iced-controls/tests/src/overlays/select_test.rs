@@ -14,6 +14,7 @@ use iced::window;
 
 use super::*;
 use crate::graphics::embedded_svg;
+use crate::layout::space;
 use crate::style::Dimensions;
 use crate::tests::View;
 use crate::tests::headless_renderer;
@@ -257,7 +258,7 @@ fn command_wheel_and_menu_click_send_values_to_the_caller() {
         },
         &[10_u8, 20, 30],
         Some(20),
-        Some(std::convert::identity),
+        std::convert::identity,
         |_| button::raw(space().width(100).height(30)).padding(Padding::ZERO),
         |option| {
             builds.set(builds.get() + 1);
