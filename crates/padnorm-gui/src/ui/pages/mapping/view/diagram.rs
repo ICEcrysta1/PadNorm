@@ -677,9 +677,7 @@ impl Diagram {
             let Some(frame) = self.frame.as_ref() else {
                 return space().width(Fill).height(Fill).into();
             };
-            if size.width <= 0.0 || size.height <= 0.0 {
-                return space().width(Fill).height(Fill).into();
-            }
+            // 最小化时沿用上一份布局，保留控件树里的流光进度。
             let (presented, links) = frame.presentation(size);
             let Layout { image, targets, .. } = presented.as_ref();
             let offset = Vector::new(

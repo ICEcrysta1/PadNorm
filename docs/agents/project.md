@@ -73,7 +73,7 @@ PadNorm/
 │   │   │   │   │   ├── shape.rs        选区路径、半区与四向裁剪、命中蒙版及高亮
 │   │   │   │   │   ├── hit.rs          选区指针命中与交互事件
 │   │   │   │   │   ├── texture.rs      图示样式、原色与线稿纹理、合成缓存与回收
-│   │   │   │   │   ├── glow.rs         内外发光卷积与衰减、剪影、流光轮廓与相位场
+│   │   │   │   │   ├── glow.rs         内外发光卷积与衰减、流光轮廓及相位、衰减坐标与剪影的共用纹理
 │   │   │   │   │   ├── leader.rs       引线折角、避障、共享路径与接入，按层缓存网格并绘制引线
 │   │   │   │   │   └── flow.rs         SVG 外发光、轮廓流光与选区呼吸的共用计时、GPU 纹理和软件合成缓存
 │   │   │   │   └── image/            图标、位图与配色扩散
@@ -97,7 +97,7 @@ PadNorm/
 │   │       ├── fields/input_test.rs   输入焦点、描边，以及输入框、折叠标题和导航在两种渲染器下的多缩放字形对比
 │   │       ├── components/layout_test.rs           子按钮和开关的独立点击、松手取消、悬浮与菜单展开时的整行底色、弱化图标行的交互三态，折叠高度、中途反向与重绘请求，滚动到首尾时的滑块留白
 │   │       ├── components/markdown_test.rs         验证切换主题时 Markdown 缓存内容、横向滚动条与内嵌控件的实际配色
-│   │       ├── graphics/diagram/flow_test.rs       流光渲染、GPU 模糊与颜色处理
+│   │       ├── graphics/diagram/flow_test.rs       流光计时、GPU 轮廓纹理复用与外发光合成
 │   │       ├── graphics/diagram/glow_test.rs       光效模糊、衰减与相位场
 │   │       ├── graphics/diagram/leader_test.rs     折角路径、共享行及出发方向
 │   │       ├── graphics/diagram/shape_test.rs      图示路径、裁剪与选区命中
@@ -497,7 +497,7 @@ crates/padnorm-gui/
         │   │   │   ├── page_test.rs          扳机按压与轴插件配置隔离、触摸板分区、跨层和输出模式编辑的撤销重做、草稿与外部基线冲突及逐层差异
         │   │   │   └── workspace_test.rs     按型号建草稿与消息路由、目录基线同步
         │   │   └── view/
-        │   │       ├── diagram_test.rs       设备与配置切换连续帧、旧图淘汰、布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
+        │   │       ├── diagram_test.rs       设备与配置切换连续帧、最小化时流光进度保留、旧图淘汰、布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
         │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
         │   │       ├── icons_test.rs         默认与显式输出的按键名称和图标、不支持目标的回退及触摸板分区图标优先级
         │   │       └── properties_test.rs    属性栏首帧、曲线与数值编辑、下拉菜单惰性构建和滚动隔离

@@ -5,6 +5,7 @@
 
 use resvg::tiny_skia;
 
+use super::super::glow::GlowMask;
 use super::super::glow::outer_blur_field;
 use super::super::glow::silhouette;
 use super::super::texture::SvgStyle;
@@ -108,17 +109,13 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
     let extent = width as u32;
     let size = Size::new(width as f32, width as f32);
     let bounds = Rectangle::with_size(size);
+    let mask = GlowMask {
+        width: extent,
+        height: extent,
+        pixels: mask,
+    };
     let image = SvgImage {
-        map: Arc::new(FlowMap {
-            width: extent,
-            height: extent,
-            pixels: vec![[0; 4]; len],
-        }),
-        mask: Arc::new(GlowMask {
-            width: extent,
-            height: extent,
-            pixels: mask,
-        }),
+        map: Arc::new(FlowMap::new(&mask)),
         base: image::Handle::from_rgba(extent, extent, texture.into_flattened()),
         style: SvgStyle {
             outer_glow: Color::WHITE,
@@ -157,6 +154,24 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
     assert!(alpha(84) > 55, "光晕必须延伸到半透明描边下方");
     assert_eq!(alpha(90), 0, "光晕不能进入实体内部");
 
+    // 比较最终合成的透明度，覆盖模糊场的量化、纹理采样和衰减查表。
+    let falloff = glow_falloff(
+        Color::BLACK,
+        Color::WHITE,
+        OUTER_BLUR_RADII,
+        OUTER_GLOW_OPACITY,
+    );
+    for (index, blur) in outer_blur_field(&mask).into_iter().enumerate().skip(1) {
+        if mask.pixels[index] == 0 {
+            let expected = sample_falloff(&falloff, (blur / 255.0).sqrt())[0];
+            let actual = native[index * 4 + 3];
+            assert!(
+                actual.abs_diff((expected * 255.0).round() as u8) <= 1,
+                "外发光在像素 {index} 偏离 CPU 参考"
+            );
+        }
+    }
+
     let scaled = screenshot(1.5);
     let edge = &scaled[4..8];
     assert!((1..254).contains(&edge[3]), "应采到轮廓的插值像素");
@@ -169,8 +184,8 @@ fn glow_reaches_translucent_outline_and_outline_filters_in_premultiplied_color()
 }
 
 #[test]
-#[ignore = "需要GPU的卷积数值回归"]
-fn gpu_blur_matches_the_cpu_reference() {
+#[ignore = "需要GPU的轮廓场缓存回归"]
+fn gpu_reuses_the_field_across_color_and_shape_changes() {
     let runtime =
         <crate::runtime::executor::Default as crate::runtime::executor::Executor>::new().unwrap();
     let (device, queue) = runtime.block_on(async {
@@ -187,16 +202,15 @@ fn gpu_blur_matches_the_cpu_reference() {
         tiny_skia::Transform::identity(),
         None,
     );
-    let mask = Arc::new(silhouette(&linework));
-    let expected = outer_blur_field(&mask);
+    let mask = silhouette(&linework);
+    let map = Arc::new(FlowMap::new(&mask));
     let mut pipeline =
         <FlowPipeline as shader::Pipeline>::new(&device, &queue, wgpu::TextureFormat::Rgba8Unorm);
     let mut primitive = FlowPrimitive {
-        map: Arc::new(FlowMap::new(&expected, (mask.width, mask.height))),
-        mask: mask.clone(),
+        map: map.clone(),
         image: image::Handle::from_rgba(1, 1, vec![0; 4]),
         highlight: None,
-        color: [1.0; 4],
+        color: [0.0; 4],
         falloff_colors: [Color::BLACK, Color::WHITE],
         phase: 0.0,
         breath: 1.0,
@@ -211,81 +225,17 @@ fn gpu_blur_matches_the_cpu_reference() {
     ));
     use crate::render::shader::Primitive as _;
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
-    let loaded = pipeline.loaded.front().unwrap();
-    let uploaded_mask = loaded.mask_view.texture().clone();
-    let blurred = loaded.blurred.texture().clone();
+    let uploaded = pipeline.fields[0].1.texture().clone();
     primitive.falloff_colors[1] = Color::from_rgb8(0x21, 0x43, 0x65);
-    primitive.mask = Arc::new(GlowMask {
+    primitive.map = Arc::new(FlowMap::new(&GlowMask {
         width: mask.width,
         height: mask.height,
         pixels: vec![0; mask.pixels.len()],
-    });
+    }));
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
-    assert_ne!(
-        pipeline.loaded.front().unwrap().mask_view.texture(),
-        &uploaded_mask
-    );
-    primitive.mask = mask.clone();
+    assert_ne!(pipeline.fields[0].1.texture(), &uploaded);
+    primitive.map = map;
     primitive.prepare(&mut pipeline, &device, &queue, &bounds, &viewport);
-    let loaded = pipeline.loaded.front().unwrap();
-    assert_eq!(loaded.mask_view.texture(), &uploaded_mask);
-    assert_eq!(loaded.blurred.texture(), &blurred);
-    assert_eq!(
-        pipeline.falloff.front().unwrap().0,
-        primitive.falloff_colors
-    );
-    let row_bytes = (mask.width * 4).div_ceil(256) * 256;
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (row_bytes * mask.height) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&Default::default());
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &blurred,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row_bytes),
-                rows_per_image: Some(mask.height),
-            },
-        },
-        wgpu::Extent3d {
-            width: mask.width,
-            height: mask.height,
-            depth_or_array_layers: 1,
-        },
-    );
-    let submission = queue.submit([encoder.finish()]);
-    let (sender, receiver) = std::sync::mpsc::channel();
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, move |result| {
-            sender.send(result).unwrap();
-        });
-    device
-        .poll(wgpu::PollType::Wait {
-            submission_index: Some(submission),
-            timeout: None,
-        })
-        .unwrap();
-    receiver.recv().unwrap().unwrap();
-    let data = buffer.slice(..).get_mapped_range();
-    for y in 0..mask.height as usize {
-        for x in 0..mask.width as usize {
-            let offset = y * row_bytes as usize + x * 4;
-            let actual = f32::from_le_bytes(data[offset..offset + 4].try_into().unwrap()) * 255.0;
-            assert!(
-                (actual - expected[y * mask.width as usize + x]).abs() < 0.01,
-                "GPU卷积在({x},{y})偏离CPU参考"
-            );
-        }
-    }
+    assert_eq!(pipeline.fields[0].1.texture(), &uploaded);
+    assert_eq!(pipeline.falloff[0].0, primitive.falloff_colors);
 }

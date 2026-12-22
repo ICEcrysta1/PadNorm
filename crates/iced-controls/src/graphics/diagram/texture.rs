@@ -15,7 +15,6 @@ use super::geometry::SvgError;
 use super::geometry::SvgGeometry;
 use super::glow::FlowMap;
 use super::glow::GlowMask;
-use super::glow::outer_blur_field;
 use super::glow::render_inner_glow;
 use super::glow::silhouette;
 use super::shape::HighlightColors;
@@ -105,7 +104,6 @@ pub(super) struct HighlightPatch {
 #[derive(Clone)]
 pub struct SvgImage {
     pub(super) map: Arc<FlowMap>,
-    pub(super) mask: Arc<GlowMask>,
     // GPU 需要先对预乘颜色插值，再与外发光合成。
     pub(super) base: image::Handle,
     pub(super) style: SvgStyle,
@@ -115,7 +113,7 @@ pub struct SvgImage {
 impl SvgImage {
     /// 当前图像在给定显示宽度下的单侧发光留白。
     pub fn display_padding(&self, width: f32) -> f32 {
-        let reference = self.mask.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
+        let reference = self.map.width as f32 / TEXTURE_SCALE - 2.0 * IMAGE_PADDING;
         IMAGE_PADDING * width / reference
     }
 
@@ -317,20 +315,17 @@ impl SvgGeometry {
                 Some(highlight.patch.clone())
             });
         drop(textures);
-        let (map, mask) = self.flow.get_or_init(|| {
+        let map = self.flow.get_or_init(|| {
             let artwork = self.artwork(flow_raster, [255; 3]);
             let mask = if self.line_art {
                 silhouette(&artwork)
             } else {
                 GlowMask::from_alpha(&artwork)
             };
-            let field = outer_blur_field(&mask);
-            let map = FlowMap::new(&field, (mask.width, mask.height));
-            (Arc::new(map), Arc::new(mask))
+            Arc::new(FlowMap::new(&mask))
         });
         Ok(SvgImage {
             map: map.clone(),
-            mask: mask.clone(),
             base: image,
             style,
             highlight: patch,

@@ -335,12 +335,8 @@ impl Layout {
                     lock_input(!interactive, layers)
                 },
             );
-            // 平铺器可能忽略窗口下限，窄窗口允许横向滚动。
-            if size.width < MIN_BODY_WIDTH {
-                scrollable(grid).horizontal().into()
-            } else {
-                grid
-            }
+            // 窄窗口允许横向滚动。固定层级，最小化到零宽时不重建整个工作区。
+            scrollable(grid).horizontal().into()
         });
         container(content)
             .width(Fill)

@@ -10,7 +10,6 @@ use resvg::tiny_skia;
 use resvg::usvg;
 
 use super::glow::FlowMap;
-use super::glow::GlowMask;
 use super::texture::Textures;
 use crate::layout::Point;
 use crate::layout::Rectangle;
@@ -83,7 +82,7 @@ pub struct SvgGeometry {
     pub(super) tree: usvg::Tree,
     pub(super) line_art: bool,
     pub(super) textures: Mutex<Textures>,
-    pub(super) flow: OnceLock<(Arc<FlowMap>, Arc<GlowMask>)>,
+    pub(super) flow: OnceLock<Arc<FlowMap>>,
 }
 
 impl SvgGeometry {

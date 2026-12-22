@@ -12,11 +12,10 @@ use std::time::Instant;
 use resvg::tiny_skia;
 
 use super::glow::FlowMap;
-use super::glow::GlowMask;
+use super::glow::GLOW_INSET;
 use super::glow::OUTER_BLUR_RADII;
 use super::glow::OUTER_GLOW_OPACITY;
 use super::glow::glow_falloff;
-use super::glow::outer_blur_field;
 use super::glow::sample_falloff;
 use super::texture::HighlightPatch;
 use super::texture::IMAGE_PADDING;
@@ -65,7 +64,6 @@ const FLOW_ALPHA_GAIN: f32 = 2.4;
 /// 相位一致性低于此阈值时不绘制流光；用于屏蔽方向相消处的数值噪声。
 const FLOW_COHERENCE_EPSILON: f32 = 0.000001;
 const IMAGE_PADDING_PIXELS: f32 = IMAGE_PADDING * TEXTURE_SCALE;
-const BLUR_GROUP_SIZE: u32 = 128;
 
 pub(super) fn view<'a, Message: 'a>(
     image: SvgImage,
@@ -233,10 +231,10 @@ impl SoftwareImage {
         let artwork = tiny_skia::PixmapRef::from_bytes(pixels, *width, *height)?;
         let mut base =
             tiny_skia::Pixmap::new(size.width.round() as u32, size.height.round() as u32)?;
-        let mask = &image.mask;
+        let map = &image.map;
         // 画布与线稿各自预留固定宽度的边距，对齐两者的实际轮廓。
-        let canvas_scale = size.width / mask.width as f32;
-        let scale = canvas_scale * (mask.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
+        let canvas_scale = size.width / map.width as f32;
+        let scale = canvas_scale * (map.width as f32 - 2.0 * IMAGE_PADDING_PIXELS)
             / (*width as f32 - 2.0 * IMAGE_PADDING_PIXELS);
         let offset = IMAGE_PADDING_PIXELS * (canvas_scale - scale);
         let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset, offset);
@@ -249,36 +247,37 @@ impl SoftwareImage {
         let mut samples = Vec::new();
         if outer.a > 0.0 || flow.a > 0.0 {
             let falloff = glow_falloff(background, outer, OUTER_BLUR_RADII, OUTER_GLOW_OPACITY);
-            let width = mask.width as usize;
-            let field = outer_blur_field(mask);
+            let width = map.width as usize;
             let sample = |v: u32| ((v as f32 + 0.5) / canvas_scale) as usize;
             for y in 0..base.height() {
                 let row = sample(y);
-                if !(2..mask.height as usize - 2).contains(&row) {
+                if !(GLOW_INSET..map.height as usize - GLOW_INSET).contains(&row) {
                     continue;
                 }
                 for x in 0..base.width() {
                     let col = sample(x);
-                    if !(2..width - 2).contains(&col) {
+                    if !(GLOW_INSET..width - GLOW_INSET).contains(&col) {
                         continue;
                     }
                     let index = row * width + col;
                     // 和着色器一样，轮廓内让出一个逻辑像素，照亮抗锯齿边缘。
-                    if field[index] == 0.0
-                        || (mask.pixels[index] != 0
-                            && [index - 2 * width, index + 2 * width]
+                    let [cos, sin, lookup] = map.sample(index);
+                    if lookup == 0.0
+                        || (map.inside(index)
+                            && [index - GLOW_INSET * width, index + GLOW_INSET * width]
                                 .into_iter()
-                                .all(|row| mask.pixels[row - 2] != 0 && mask.pixels[row + 2] != 0))
+                                .all(|row| {
+                                    map.inside(row - GLOW_INSET) && map.inside(row + GLOW_INSET)
+                                }))
                     {
                         continue;
                     }
-                    let [glow, strength] = sample_falloff(&falloff, field[index]);
+                    let [glow, strength] = sample_falloff(&falloff, lookup);
                     // 连峰值都不足半级透明度的模糊尾部，量化成 RGBA 时始终为零。
                     let glow = glow * outer.a;
                     if glow + strength * FLOW_ALPHA_GAIN * flow.a < 0.5 / 255.0 {
                         continue;
                     }
-                    let [cos, sin] = image.map.sample(index);
                     let coherence = (cos * cos + sin * sin).min(1.0);
                     samples.push(GlowSample {
                         index: (y * base.width() + x) as usize,
@@ -475,10 +474,9 @@ impl<Message> shader::Program<Message> for FlowView {
         let style = image.style;
         let (phase, breath) = self.animation(state);
         // 纹理高度向上取整，横纵都按完整画布宽度确定的纹理像素比例采样。
-        let pixels_per_unit = image.mask.width as f32 / self.size.width;
+        let pixels_per_unit = image.map.width as f32 / self.size.width;
         FlowPrimitive {
             map: image.map.clone(),
-            mask: image.mask.clone(),
             image: image.base.clone(),
             highlight: image.highlight.clone(),
             color: color::pack(style.flow).components(),
@@ -487,7 +485,7 @@ impl<Message> shader::Program<Message> for FlowView {
             breath,
             visible_uv: [
                 bounds.width / self.size.width,
-                bounds.height * pixels_per_unit / image.mask.height as f32,
+                bounds.height * pixels_per_unit / image.map.height as f32,
             ],
             slot: AtomicUsize::new(0),
         }
@@ -497,7 +495,6 @@ impl<Message> shader::Program<Message> for FlowView {
 #[derive(Debug)]
 struct FlowPrimitive {
     map: Arc<FlowMap>,
-    mask: Arc<GlowMask>,
     image: image::Handle,
     highlight: Option<HighlightPatch>,
     color: [f32; 4],
@@ -512,8 +509,7 @@ struct FlowPipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     // 缓存键只用于识别素材，不能让显存缓存延长 CPU 像素的寿命。
-    phases: VecDeque<(Weak<FlowMap>, wgpu::TextureView)>,
-    loaded: VecDeque<LoadedGlow>,
+    fields: VecDeque<(Weak<FlowMap>, wgpu::TextureView)>,
     falloff: VecDeque<([Color; 2], wgpu::TextureView)>,
     image: VecDeque<(image::Id, wgpu::TextureView)>,
     highlights: VecDeque<(image::Id, [wgpu::TextureView; 2])>,
@@ -521,19 +517,12 @@ struct FlowPipeline {
     draws: Vec<DrawBinding>,
     next_draw: usize,
     sampler: wgpu::Sampler,
-    blur: GlowBlur,
 }
 
 struct DrawBinding {
     uniform: wgpu::Buffer,
-    textures: [wgpu::TextureView; 7],
+    textures: [wgpu::TextureView; 5],
     group: wgpu::BindGroup,
-}
-
-struct LoadedGlow {
-    mask: Weak<GlowMask>,
-    mask_view: wgpu::TextureView,
-    blurred: wgpu::TextureView,
 }
 
 impl shader::Pipeline for FlowPipeline {
@@ -541,30 +530,19 @@ impl shader::Pipeline for FlowPipeline {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("SVG 流光"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Uint,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                texture_entry(0, true),
+                texture_entry(1, false),
                 texture_entry(2, true),
                 texture_entry(3, false),
                 texture_entry(4, false),
-                texture_entry(5, true),
-                texture_entry(7, false),
-                texture_entry(8, false),
                 wgpu::BindGroupLayoutEntry {
-                    binding: 6,
+                    binding: 5,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry {
-                    binding: 1,
+                    binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
@@ -583,18 +561,16 @@ impl shader::Pipeline for FlowPipeline {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("轮廓弧长流光"),
             source: wgpu::ShaderSource::Wgsl((format!(
-                "const FLOW_BEAM_HALF_WIDTH: f32 = {FLOW_BEAM_HALF_WIDTH};\nconst FLOW_ALPHA_GAIN: f32 = {FLOW_ALPHA_GAIN};\nconst FLOW_COHERENCE_EPSILON: f32 = {FLOW_COHERENCE_EPSILON};\nconst IMAGE_PADDING: f32 = {IMAGE_PADDING_PIXELS};\n"
+                "const FLOW_BEAM_HALF_WIDTH: f32 = {FLOW_BEAM_HALF_WIDTH};\nconst FLOW_ALPHA_GAIN: f32 = {FLOW_ALPHA_GAIN};\nconst FLOW_COHERENCE_EPSILON: f32 = {FLOW_COHERENCE_EPSILON};\nconst IMAGE_PADDING: f32 = {IMAGE_PADDING_PIXELS};\nconst INSET: i32 = {GLOW_INSET};\n"
             ) + r#"
 struct Parameters { color: vec4<f32>, glow_color: vec4<f32>, animation: vec4<f32>, highlight: vec4<f32> }
-@group(0) @binding(0) var field: texture_2d<u32>;
-@group(0) @binding(1) var<uniform> parameters: Parameters;
-@group(0) @binding(2) var mask: texture_2d<f32>;
-@group(0) @binding(3) var blurred: texture_2d<f32>;
-@group(0) @binding(4) var falloff: texture_2d<f32>;
-@group(0) @binding(5) var artwork: texture_2d<f32>;
-@group(0) @binding(6) var linear_sampler: sampler;
-@group(0) @binding(7) var highlight: texture_2d<f32>;
-@group(0) @binding(8) var unlit: texture_2d<f32>;
+@group(0) @binding(0) var field: texture_2d<f32>;
+@group(0) @binding(1) var falloff: texture_2d<f32>;
+@group(0) @binding(2) var artwork: texture_2d<f32>;
+@group(0) @binding(3) var highlight: texture_2d<f32>;
+@group(0) @binding(4) var unlit: texture_2d<f32>;
+@group(0) @binding(5) var linear_sampler: sampler;
+@group(0) @binding(6) var<uniform> parameters: Parameters;
 
 fn artwork_pixel(point: vec2<i32>, origin: vec2<i32>, extent: vec2<i32>, size: vec2<i32>) -> vec4<f32> {
     let texel = clamp(point, vec2<i32>(0), size - 1);
@@ -622,58 +598,42 @@ fn artwork_color(uv: vec2<f32>) -> vec4<f32> {
     let fraction = fract(position);
     return mix(mix(p00, p10, fraction.x), mix(p01, p11, fraction.x), fraction.y);
 }
-fn phase_at(point: vec2<i32>, size: vec2<i32>) -> vec2<f32> {
-    return unpack2x16snorm(textureLoad(field, clamp(point, vec2<i32>(0), size - 1), 0).x);
-}
 struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> }
 @vertex fn vs(@builtin(vertex_index) index: u32) -> Vertex {
     let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
     return Vertex(vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
 }
 @fragment fn fs(vertex: Vertex) -> @location(0) vec4<f32> {
-    let screen_size = vec2<i32>(textureDimensions(mask));
+    let screen_size = vec2<f32>(textureDimensions(field));
     let outline_size = vec2<f32>(textureDimensions(artwork));
     // 父布局截短留白时，纹理只取可见部分，SVG 仍使用完整画布的坐标。
     let uv = vertex.uv * parameters.animation.zw;
-    let screen_uv = uv * vec2<f32>(screen_size);
-    let ratio = (outline_size.x - 2.0 * IMAGE_PADDING) / (f32(screen_size.x) - 2.0 * IMAGE_PADDING);
+    let screen_uv = uv * screen_size;
+    let ratio = (outline_size.x - 2.0 * IMAGE_PADDING) / (screen_size.x - 2.0 * IMAGE_PADDING);
     // 先对齐SVG 轮廓，再采样各自的留白；线稿换档不改变光效坐标。
     let outline_uv = ((screen_uv - IMAGE_PADDING) * ratio + IMAGE_PADDING) / outline_size;
     let foreground = artwork_color(outline_uv);
-    if foreground.a == 1.0 { return foreground; }
-    var interior = textureSampleLevel(mask, linear_sampler, uv, 0.0).x;
+    let spatial = textureSampleLevel(field, linear_sampler, uv, 0.0);
+    if foreground.a == 1.0 || spatial.b == 0.0 { return foreground; }
+    var interior = spatial.a;
     if interior > 0.0 {
         // 双倍分辨率下退让一逻辑像素，让光覆盖描边外侧的抗锯齿边缘。
         interior = min(interior, min(
-            min(textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>(-2, -2)).x,
-                textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>( 2, -2)).x),
-            min(textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>(-2,  2)).x,
-                textureSampleLevel(mask, linear_sampler, uv, 0.0, vec2<i32>( 2,  2)).x)));
+            min(textureSampleLevel(field, linear_sampler, uv, 0.0, vec2<i32>(-INSET, -INSET)).a,
+                textureSampleLevel(field, linear_sampler, uv, 0.0, vec2<i32>( INSET, -INSET)).a),
+            min(textureSampleLevel(field, linear_sampler, uv, 0.0, vec2<i32>(-INSET,  INSET)).a,
+                textureSampleLevel(field, linear_sampler, uv, 0.0, vec2<i32>( INSET,  INSET)).a)));
     }
     let exposure = (1.0 - interior) * (1.0 - foreground.a);
     if exposure == 0.0 { return foreground; }
-    let screen_position = screen_uv - 0.5;
-    let screen_base = vec2<i32>(floor(screen_position));
-    let fraction_screen = fract(screen_position);
-    let blur_a = textureLoad(blurred, clamp(screen_base, vec2<i32>(0), screen_size - 1), 0).x;
-    let blur_b = textureLoad(blurred, clamp(screen_base + vec2<i32>(1, 0), vec2<i32>(0), screen_size - 1), 0).x;
-    let blur_c = textureLoad(blurred, clamp(screen_base + vec2<i32>(0, 1), vec2<i32>(0), screen_size - 1), 0).x;
-    let blur_d = textureLoad(blurred, clamp(screen_base + vec2<i32>(1, 1), vec2<i32>(0), screen_size - 1), 0).x;
-    let value = clamp(mix(mix(blur_a, blur_b, fraction_screen.x), mix(blur_c, blur_d, fraction_screen.x), fraction_screen.y), 0.0, 1.0);
     let last = i32(textureDimensions(falloff).x) - 1;
-    let lookup = sqrt(value) * f32(last);
+    let lookup = spatial.b * f32(last);
     let lower = i32(lookup);
     let glow = mix(textureLoad(falloff, vec2<i32>(lower, 0), 0).xy, textureLoad(falloff, vec2<i32>(min(lower + 1, last), 0), 0).xy, fract(lookup));
     let glow_alpha = glow.x * parameters.glow_color.a;
-    if glow_alpha == 0.0 && (glow.y == 0.0 || parameters.color.a == 0.0) { return foreground; }
-    let size = vec2<i32>(textureDimensions(field));
-    let a = phase_at(screen_base, size);
-    let b = phase_at(screen_base + vec2<i32>(1, 0), size);
-    let c = phase_at(screen_base + vec2<i32>(0, 1), size);
-    let d = phase_at(screen_base + vec2<i32>(1, 1), size);
-    let sample = mix(mix(a, b, fraction_screen.x), mix(c, d, fraction_screen.x), fraction_screen.y);
-    let coherence = min(dot(sample.xy, sample.xy), 1.0);
-    if coherence < FLOW_COHERENCE_EPSILON {
+    let sample = spatial.rg * (1023.0 / 511.0) - 1.0;
+    let coherence = min(dot(sample, sample), 1.0);
+    if coherence < FLOW_COHERENCE_EPSILON || parameters.color.a == 0.0 {
         return foreground + vec4<f32>(parameters.glow_color.rgb * glow_alpha, glow_alpha) * exposure;
     }
     let progress = atan2(sample.y, sample.x) / 6.28318530718;
@@ -690,8 +650,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
         Self {
             pipeline,
             layout,
-            phases: VecDeque::new(),
-            loaded: VecDeque::new(),
+            fields: VecDeque::new(),
             falloff: VecDeque::new(),
             image: VecDeque::new(),
             highlights: VecDeque::new(),
@@ -710,7 +669,6 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            blur: GlowBlur::new(device, queue),
         }
     }
 
@@ -721,8 +679,7 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
         } else {
             RESIDENT_VARIANTS.max(self.next_draw)
         };
-        self.phases.truncate(capacity);
-        self.loaded.truncate(capacity);
+        self.fields.truncate(capacity);
         self.falloff.truncate(capacity);
         self.image.truncate(capacity);
         self.highlights.truncate(capacity);
@@ -742,39 +699,20 @@ impl shader::Primitive for FlowPrimitive {
         _: &Rectangle,
         _: &shader::Viewport,
     ) {
-        if !promote(&mut pipeline.phases, |(map, _)| {
+        if !promote(&mut pipeline.fields, |(map, _)| {
             map.as_ptr() == Arc::as_ptr(&self.map)
         }) {
             let view = upload_texture(
                 device,
                 queue,
-                "固定轮廓相位",
+                "轮廓相位、衰减坐标和剪影",
                 [self.map.width, self.map.height],
-                wgpu::TextureFormat::R32Uint,
+                wgpu::TextureFormat::Rgb10a2Unorm,
                 self.map.pixels.as_flattened(),
             );
             pipeline
-                .phases
+                .fields
                 .push_front((Arc::downgrade(&self.map), view));
-        }
-        let size = [self.mask.width, self.mask.height];
-        if !promote(&mut pipeline.loaded, |entry| {
-            entry.mask.as_ptr() == Arc::as_ptr(&self.mask)
-        }) {
-            let mask = upload_texture(
-                device,
-                queue,
-                "SVG 实体剪影",
-                size,
-                wgpu::TextureFormat::R8Unorm,
-                &self.mask.pixels,
-            );
-            let blurred = pipeline.blur.render(device, queue, &mask, size);
-            pipeline.loaded.push_front(LoadedGlow {
-                mask: Arc::downgrade(&self.mask),
-                mask_view: mask,
-                blurred,
-            });
         }
 
         let colors = self.falloff_colors;
@@ -819,11 +757,8 @@ impl shader::Primitive for FlowPrimitive {
                 pipeline.empty_highlight.clone(),
             ]
         };
-        let loaded = &pipeline.loaded[0];
         let textures = [
-            &pipeline.phases[0].1,
-            &loaded.mask_view,
-            &loaded.blurred,
+            &pipeline.fields[0].1,
             &pipeline.falloff[0].1,
             &pipeline.image[0].1,
             &highlight,
@@ -850,8 +785,7 @@ impl shader::Primitive for FlowPrimitive {
                 },
                 |draw| draw.uniform.clone(),
             );
-            let mut entries: Vec<_> = [0, 2, 3, 4, 5, 7, 8]
-                .into_iter()
+            let mut entries: Vec<_> = (0..)
                 .zip(textures)
                 .map(|(binding, view)| wgpu::BindGroupEntry {
                     binding,
@@ -860,11 +794,11 @@ impl shader::Primitive for FlowPrimitive {
                 .collect();
             entries.extend([
                 wgpu::BindGroupEntry {
-                    binding: 6,
+                    binding: 5,
                     resource: wgpu::BindingResource::Sampler(&pipeline.sampler),
                 },
                 wgpu::BindGroupEntry {
-                    binding: 1,
+                    binding: 6,
                     resource: uniform.as_entire_binding(),
                 },
             ]);
@@ -969,186 +903,6 @@ fn texture_entry(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
             multisampled: false,
         },
         count: None,
-    }
-}
-
-/// 分离卷积只在剪影变化时执行，工作组共享邻域，避免每个输出像素重复读取显存。
-struct GlowBlur {
-    pipeline: wgpu::ComputePipeline,
-    layout: wgpu::BindGroupLayout,
-    parameters: [wgpu::Buffer; OUTER_BLUR_RADII.len() * 2],
-}
-
-impl GlowBlur {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("光晕卷积"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::StorageTexture {
-                        access: wgpu::StorageTextureAccess::WriteOnly,
-                        format: wgpu::TextureFormat::R32Float,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
-        });
-        let max_radius = OUTER_BLUR_RADII.into_iter().fold(0, usize::max);
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("共享邻域三次盒式模糊"),
-            source: wgpu::ShaderSource::Wgsl((format!(
-                "const GROUP_SIZE: u32 = {BLUR_GROUP_SIZE}u;\nconst MAX_RADIUS: u32 = {max_radius}u;\n"
-            ) + r#"
-struct Parameters { radius: u32, vertical: u32 }
-@group(0) @binding(0) var source: texture_2d<f32>;
-@group(0) @binding(1) var destination: texture_storage_2d<r32float, write>;
-@group(0) @binding(2) var<uniform> parameters: Parameters;
-var<workgroup> samples: array<f32, GROUP_SIZE + 2u * MAX_RADIUS>;
-@compute @workgroup_size(GROUP_SIZE)
-fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lane: u32) {
-    let size = vec2<i32>(textureDimensions(source));
-    let base = i32(group.x * GROUP_SIZE) - i32(parameters.radius);
-    for (var index = lane; index < GROUP_SIZE + 2u * parameters.radius; index += GROUP_SIZE) {
-        var point = vec2<i32>(base + i32(index), i32(group.y));
-        if parameters.vertical != 0u { point = point.yx; }
-        var value = 0.0;
-        if all(point >= vec2<i32>(0)) && all(point < size) { value = textureLoad(source, point, 0).x; }
-        samples[index] = value;
-    }
-    workgroupBarrier();
-    var point = vec2<i32>(i32(group.x * GROUP_SIZE + lane), i32(group.y));
-    if parameters.vertical != 0u { point = point.yx; }
-    if all(point < size) {
-        var sum = 0.0;
-        for (var offset = 0u; offset <= 2u * parameters.radius; offset++) { sum += samples[lane + offset]; }
-        textureStore(destination, point, vec4<f32>(sum / f32(2u * parameters.radius + 1u)));
-    }
-}
-
-"#).into()),
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
-        });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("光晕卷积"),
-            layout: Some(&pipeline_layout),
-            module: &shader,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let parameters = std::array::from_fn(|pass| {
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: 8,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let bytes =
-                [OUTER_BLUR_RADII[pass / 2] as u32, (pass % 2) as u32].map(u32::to_le_bytes);
-            queue.write_buffer(&buffer, 0, bytes.as_flattened());
-            buffer
-        });
-        Self {
-            pipeline,
-            layout,
-            parameters,
-        }
-    }
-
-    fn render(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        mask: &wgpu::TextureView,
-        size: [u32; 2],
-    ) -> wgpu::TextureView {
-        let views = [0, 1].map(|_| {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("光晕卷积缓冲"),
-                    size: wgpu::Extent3d {
-                        width: size[0],
-                        height: size[1],
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::R32Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::STORAGE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("光晕卷积"),
-        });
-        let mut source = mask;
-        for (pass, parameters) in self.parameters.iter().enumerate() {
-            let destination = &views[pass % 2];
-            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(destination),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: parameters.as_entire_binding(),
-                    },
-                ],
-            });
-            let mut compute = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: None,
-                timestamp_writes: None,
-            });
-            compute.set_pipeline(&self.pipeline);
-            compute.set_bind_group(0, &bind, &[]);
-            let dimensions = if pass % 2 == 0 {
-                size
-            } else {
-                [size[1], size[0]]
-            };
-            compute.dispatch_workgroups(dimensions[0].div_ceil(BLUR_GROUP_SIZE), dimensions[1], 1);
-            source = destination;
-        }
-        queue.submit([encoder.finish()]);
-        source.clone()
     }
 }
 

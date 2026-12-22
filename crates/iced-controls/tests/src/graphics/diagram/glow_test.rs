@@ -55,15 +55,20 @@ fn opposite_flow_phases_blend_softly_without_moving_boundary_progress() {
 #[test]
 fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
     let (width, height) = (220, 180);
-    let mut field = vec![0.0; width * height];
+    let mut pixels = vec![0; width * height];
     for y in 20..160 {
         for x in 20..200 {
             if !(80..140).contains(&x) || y < 60 {
-                field[y * width + x] = 255.0;
+                pixels[y * width + x] = 255;
             }
         }
     }
-    let contour = glow_contour(&field, width, height);
+    let mask = GlowMask {
+        width: width as u32,
+        height: height as u32,
+        pixels,
+    };
+    let contour = glow_contour(&outer_blur_field(&mask), width, height);
     assert!(
         contour
             .iter()
@@ -75,7 +80,7 @@ fn flow_progress_follows_concave_contour_distance_instead_of_center_angles() {
         .zip(contour.iter().cycle().skip(1))
         .map(|(a, b)| a.distance(*b))
         .sum();
-    let map = FlowMap::new(&field, (width as u32, height as u32));
+    let map = FlowMap::new(&mask);
     let mut distance = 0.0;
     for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
         assert!(a.distance(*b) < 1.5, "轮廓不能在角落或凹口跳跃");

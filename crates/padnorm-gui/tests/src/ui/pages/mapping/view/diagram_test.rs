@@ -1251,6 +1251,15 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &icons,
         );
         tree.diff(&view);
+        if let Some((phase, _)) = &previous {
+            // 最小化期间窗口仍会按零尺寸布局，恢复时沿用上一次绘制的相位。
+            view.as_widget_mut().layout(
+                &mut tree,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, Size::ZERO),
+            );
+            assert_eq!(SvgImage::flow_elapsed(&tree), Some(*phase));
+        }
         let node =
             view.as_widget_mut()
                 .layout(&mut tree, &renderer, &layout::Limits::new(size, size));

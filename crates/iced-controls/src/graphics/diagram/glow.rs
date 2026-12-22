@@ -13,6 +13,8 @@ use crate::style::Color;
 pub(super) const OUTER_BLUR_RADII: [usize; 3] = [17, 18, 18];
 /// 外发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
 pub(super) const OUTER_GLOW_OPACITY: f32 = 0.4;
+/// 让外发光覆盖抗锯齿描边，剪影向内退让一个逻辑像素。
+pub(super) const GLOW_INSET: usize = 2;
 /// 内发光三次盒式模糊的半径；调大会增加向选区内部扩散的宽度。
 pub(super) const INNER_BLUR_RADII: [usize; 3] = [14, 14, 15];
 /// 内发光在直线边缘处的峰值透明度，范围 0～1；调大会更亮。
@@ -40,10 +42,13 @@ pub(super) struct FlowMap {
     pub(super) pixels: Vec<[u8; 4]>,
 }
 
-/// 相位使用有符号16位归一化数；透明度由GPU实时模糊场提供，上传直接复用原始字节。
-fn flow_pixel(phase: [f32; 2]) -> [u8; 4] {
-    let phase = phase.map(|value| ((value * 32767.0).round() as i16).to_le_bytes());
-    [phase[0][0], phase[0][1], phase[1][0], phase[1][1]]
+// Rgb10a2Unorm 的 RG 存相位向量，B 存衰减表坐标，A 存二值剪影。
+// 将零向量精确映射到 (511, 511)，保证没有闭合轮廓时不会产生流光。
+fn flow_pixel(phase: [f32; 2], lookup: f32, mask: u8) -> [u8; 4] {
+    let [x, y] = phase.map(|v| ((v + 1.0) * 511.0).round() as u32);
+    let z = (lookup * 1023.0).round() as u32;
+    let alpha = u32::from(mask >> 6);
+    (x | y << 10 | z << 20 | alpha << 30).to_le_bytes()
 }
 
 #[derive(Debug)]
@@ -54,6 +59,22 @@ pub(super) struct GlowMask {
 }
 
 impl GlowMask {
+    // 四角采样会向外偏移，双线性插值再多覆盖一格。只有整片都在剪影内才能省略光晕。
+    fn fully_covered(&self, index: usize) -> bool {
+        const R: usize = GLOW_INSET + 1;
+        let width = self.width as usize;
+        let (x, y) = (index % width, index / width);
+        self.pixels[index] != 0
+            && x >= R
+            && x + R < width
+            && y >= R
+            && y + R < self.height as usize
+            && (y - R..=y + R).all(|row| {
+                let center = row * width + x;
+                self.pixels[center - R..=center + R] == [255; 2 * R + 1]
+            })
+    }
+
     pub(super) fn from_alpha(pixmap: &tiny_skia::Pixmap) -> Self {
         Self {
             width: pixmap.width(),
@@ -68,18 +89,33 @@ impl GlowMask {
 }
 
 impl FlowMap {
-    pub(super) fn sample(&self, index: usize) -> [f32; 2] {
-        let [a, b, c, d] = self.pixels[index];
-        [i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d])]
-            .map(|value| f32::from(value) / 32767.0)
+    pub(super) fn inside(&self, index: usize) -> bool {
+        self.pixels[index][3] >> 6 != 0
     }
 
-    pub(super) fn new(field: &[f32], size: (u32, u32)) -> Self {
-        let width = size.0 as usize;
-        let height = size.1 as usize;
-        let contour = glow_contour(field, width, height);
-        let mut pixels = vec![[0; 4]; width * height];
-        if !contour.is_empty() {
+    pub(super) fn sample(&self, index: usize) -> [f32; 3] {
+        let pixel = u32::from_le_bytes(self.pixels[index]);
+        let [x, y, z] = [0, 10, 20].map(|shift| ((pixel >> shift) & 1023) as f32);
+        [x / 511.0 - 1.0, y / 511.0 - 1.0, z / 1023.0]
+    }
+
+    pub(super) fn new(mask: &GlowMask) -> Self {
+        let width = mask.width as usize;
+        let height = mask.height as usize;
+        let field = outer_blur_field(mask);
+        let contour = glow_contour(&field, width, height);
+        let pixel_at = |index: usize, phase| {
+            let lookup = if mask.fully_covered(index) {
+                0.0
+            } else {
+                falloff_coordinate(field[index])
+            };
+            flow_pixel(phase, lookup, mask.pixels[index])
+        };
+        let mut pixels = Vec::with_capacity(field.len());
+        if contour.is_empty() {
+            pixels.extend((0..field.len()).map(|index| pixel_at(index, [0.0; 2])));
+        } else {
             let perimeter: f32 = contour
                 .iter()
                 .zip(contour.iter().cycle().skip(1))
@@ -127,7 +163,7 @@ impl FlowMap {
                 }
             }
             smooth_flow_phases(&mut phases, &fixed, columns);
-            for (index, pixel) in pixels.iter_mut().enumerate() {
+            for index in 0..field.len() {
                 let x = index % width;
                 let y = index / width;
                 let base = (y / FLOW_PHASE_GRID_STEP) * columns + x / FLOW_PHASE_GRID_STEP;
@@ -139,16 +175,16 @@ impl FlowMap {
                         + phases[base + columns + 1][channel] * fx;
                     top * (1.0 - fy) + bottom * fy
                 });
-                *pixel = flow_pixel(phase);
+                pixels.push(pixel_at(index, phase));
             }
             // 恢复原始像素上的弧长约束，保持主轮廓的速度和首尾连续性。
             for (index, phase) in seeds {
-                pixels[index] = flow_pixel(phase);
+                pixels[index] = pixel_at(index, phase);
             }
         }
         Self {
-            width: width as u32,
-            height: height as u32,
+            width: mask.width,
+            height: mask.height,
             pixels,
         }
     }
@@ -423,18 +459,9 @@ pub(super) fn silhouette(linework: &tiny_skia::Pixmap) -> GlowMask {
     }
 }
 
-/// 生成流光等高线需要的模糊场，与 GPU 外发光卷积使用相同的半径。
+/// 流光等高线和外发光共用同一次模糊。
 pub(super) fn outer_blur_field(mask: &GlowMask) -> Vec<f32> {
-    let mut field: Vec<f32> = mask.pixels.iter().map(|&value| value as f32).collect();
-    let mut scratch = vec![0.0; field.len()];
-    blur_field(
-        &mut field,
-        &mut scratch,
-        mask.width as usize,
-        mask.height as usize,
-        OUTER_BLUR_RADII,
-    );
-    field
+    blur_field(&mask.pixels, mask.width as usize, OUTER_BLUR_RADII)
 }
 
 /// 选区内部使用相反方向的同一个模糊场，并以原始覆盖率保留抗锯齿和孔洞。
@@ -443,30 +470,28 @@ pub(super) fn render_inner_glow(
     background: Color,
     color: Color,
 ) -> tiny_skia::Pixmap {
-    let mut field: Vec<f32> = mask.data().iter().map(|&alpha| alpha as f32).collect();
-    let mut scratch = vec![0.0; field.len()];
-    blur_field(
-        &mut field,
-        &mut scratch,
-        mask.width() as usize,
-        mask.height() as usize,
-        INNER_BLUR_RADII,
-    );
+    let field = blur_field(mask.data(), mask.width() as usize, INNER_BLUR_RADII);
     let falloff = glow_falloff(background, color, INNER_BLUR_RADII, INNER_GLOW_OPACITY);
     let [red, green, blue, _] = color.into_rgba8();
     #[expect(clippy::expect_used, reason = "像素图复用已构建遮罩的宽高")]
     let mut pixmap = tiny_skia::Pixmap::new(mask.width(), mask.height())
         .expect("内光晕遮罩的尺寸必须能用于创建图像");
     for ((pixel, &coverage), value) in pixmap.pixels_mut().iter_mut().zip(mask.data()).zip(field) {
-        let alpha =
-            (sample_falloff(&falloff, 255.0 - value)[0] * coverage as f32 * color.a).round() as u8;
+        let alpha = (sample_falloff(&falloff, falloff_coordinate(255.0 - value))[0]
+            * coverage as f32
+            * color.a)
+            .round() as u8;
         *pixel = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
     }
     pixmap
 }
 
+fn falloff_coordinate(value: f32) -> f32 {
+    (value.clamp(0.0, 255.0) / 255.0).sqrt()
+}
+
 pub(super) fn sample_falloff(falloff: &[[f32; 2]; FALLOFF_LUT_SIZE], value: f32) -> [f32; 2] {
-    let value = (value.clamp(0.0, 255.0) / 255.0).sqrt() * (FALLOFF_LUT_SIZE - 1) as f32;
+    let value = value * (FALLOFF_LUT_SIZE - 1) as f32;
     let lower = value as usize;
     let a = falloff[lower];
     let b = falloff[(lower + 1).min(FALLOFF_LUT_SIZE - 1)];
@@ -474,13 +499,10 @@ pub(super) fn sample_falloff(falloff: &[[f32; 2]; FALLOFF_LUT_SIZE], value: f32)
 }
 
 /// 三次可分离盒式模糊，内外发光共用滑动窗口计算。
-fn blur_field(
-    field: &mut [f32],
-    scratch: &mut [f32],
-    width: usize,
-    height: usize,
-    radii: [usize; 3],
-) {
+fn blur_field(alpha: &[u8], width: usize, radii: [usize; 3]) -> Vec<f32> {
+    let height = alpha.len() / width;
+    let mut field: Vec<f32> = alpha.iter().map(|&value| f32::from(value)).collect();
+    let mut scratch = vec![0.0; field.len()];
     for radius in radii {
         for y in 0..height {
             let row = y * width;
@@ -510,6 +532,7 @@ fn blur_field(
             }
         }
     }
+    field
 }
 
 #[cfg(test)]
