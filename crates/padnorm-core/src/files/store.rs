@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
 
 use fs_kit::ConfigFile;
 use fs_kit::read_text;
@@ -18,11 +20,15 @@ use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
 use crate::settings::merge_checked;
 
-static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
-    std::sync::Mutex::new(BTreeMap::new());
-// 读改写与写盘整条链由此锁串行；内存映射锁只保护短暂读写，
-// 读设置的线程不再排在序列化与 fsync 后面。
-pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static SETTINGS: Mutex<BTreeMap<PathBuf, Settings>> = Mutex::new(BTreeMap::new());
+
+/// 串行提交磁盘和缓存。插件操作可能等待设备写入接管记录，持锁时不能等待插件。
+pub(super) fn lock_settings() -> io::Result<MutexGuard<'static, ()>> {
+    static SETTINGS_WRITE: Mutex<()> = Mutex::new(());
+    SETTINGS_WRITE
+        .lock()
+        .map_err(|error| io::Error::other(error.to_string()))
+}
 
 impl Settings {
     pub fn path_in(directory: &Path) -> PathBuf {
@@ -46,9 +52,7 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         Self::cache_at(path, Self::read_disk(path, None)?)
     }
 
@@ -57,9 +61,7 @@ impl Settings {
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
         }
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         // 等待写锁期间可能已被其他线程加载；磁盘修复不持有内存锁，读线程不被 fsync 阻塞。
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
@@ -72,9 +74,7 @@ impl Settings {
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
     /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
     pub fn reload_at(path: &Path) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         let cached = Self::cached_at(path)?;
         Self::cache_at(path, Self::read_disk(path, cached)?)
     }
@@ -147,9 +147,7 @@ impl Settings {
         repair: bool,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         let cached = Self::cached_at(path)?;
         let file = ConfigFile::read(path)?;
         let (mut settings, repaired) = Self::decode(&file, cached.as_ref())?;
@@ -161,16 +159,17 @@ impl Settings {
     }
 
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
-    /// 调用方可在写盘前检查合并后的设置。
+    /// 在写锁外检查合并结果，期间磁盘变化时重新合并并检查一次。
     pub fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
         changes: PreferenceChanges,
         removed_mappings: &BTreeSet<String>,
-        prepare: impl FnOnce(&Self) -> io::Result<()>,
+        mut prepare: impl FnMut(&Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        Self::update_at(path, |settings| {
+        ConfigFile::read(path)?.load_with(|file| {
+            let (mut settings, _) = Self::decode(file, Self::cached_at(path)?.as_ref())?;
             settings.repositories = crate::plugins::repository::Sources::merge_three_way(
                 base,
                 repositories,
@@ -185,7 +184,9 @@ impl Settings {
             for id in removed_mappings {
                 settings.controller_state.set_mapping(id, None);
             }
-            prepare(settings)
+            prepare(&settings)?;
+            let _write = lock_settings()?;
+            Self::cache_at(path, settings.persist(file)?)
         })
     }
 

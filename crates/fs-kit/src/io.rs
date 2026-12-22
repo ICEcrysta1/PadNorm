@@ -216,8 +216,8 @@ impl<'a> ConfigFile<'a> {
         Ok(value)
     }
 
-    /// 自动加载遇到并发修改时重读一次。普通保存直接使用快照，冲突交给调用方。
-    pub fn load_with<T>(&self, load: impl Fn(&Self) -> io::Result<T>) -> io::Result<T> {
+    /// 允许重新合并的调用方遇到并发修改时重读一次，普通保存直接使用原快照。
+    pub fn load_with<T>(&self, mut load: impl FnMut(&Self) -> io::Result<T>) -> io::Result<T> {
         load(self).or_else(|error| {
             match error
                 .get_ref()

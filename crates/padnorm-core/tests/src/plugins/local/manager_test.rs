@@ -10,6 +10,7 @@ use padnorm_plugin_api::PhysicalControl;
 
 use super::*;
 use crate::integrations::output::Event;
+use crate::settings::Settings;
 
 fn error_text(error: io::Error) -> String {
     render_in(Language::ZhHans, &to_text(&error)).into_owned()
@@ -121,7 +122,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(source.join("settings/options.yaml"), declaration).unwrap();
         fs::write(
                 source.join("main.lua"),
-                "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
+                "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end,theme=function() return {accent=0x112233} end}",
             )
             .unwrap();
         fs::create_dir(source.join(".git")).unwrap();
@@ -502,21 +503,9 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(both.manifests().iter().all(|item| item.id == "local"));
         assert_ne!(both.button_targets()[0], both.button_targets()[1]);
         let entry = both.installed(PluginSource::Offline, GUID).unwrap();
-        set_enabled(entry, true, &commands, &wake, &output).unwrap();
-        assert!(registry().unwrap().enabled(GUID));
+        set_enabled(entry, false, &commands, &wake, &output).unwrap();
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
-        crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
-            state.mapped.insert(
-                "controller-path".into(),
-                padnorm_gamepad::discovery::RememberedDevice {
-                    name: "DualSense Edge".into(),
-                    model: "dualsense_edge".into(),
-                    targets: vec!["HID\\test".into()],
-                },
-            );
-        })
-        .unwrap();
-        let settings = crate::settings::Settings::current_at(&settings_path).unwrap();
+        let settings = Settings::current_at(&settings_path).unwrap();
         let mut plugin_language = crate::settings::subscribe_language();
         assert_eq!(*plugin_language.borrow_and_update(), settings.language);
         let language = if settings.language == Language::Fr {
@@ -524,18 +513,62 @@ fn local_install_preferences_refresh_and_uninstall() {
         } else {
             Language::Fr
         };
-        let selected = crate::settings::Settings::save_preferences_at(
-            &settings_path,
-            &settings.repositories,
-            &settings.repositories,
-            crate::settings::PreferenceChanges {
-                language: Some(language),
-                restore_mapping: Some(false),
-            },
-            &Default::default(),
-            |_| Ok(()),
-        )
-        .unwrap();
+        // 启用等待设备回执，主题等待启用。设备必须能先写完接管记录再回执。
+        let (loading, started) = mpsc::channel();
+        let (persisted, saved) = mpsc::channel();
+        let timeout = std::time::Duration::from_secs(5);
+        let selected = std::thread::scope(|scope| {
+            let (toggle, device) = mpsc::channel();
+            let (wake, output) = (&wake, &output);
+            scope.spawn(move || set_enabled(entry, true, &toggle, wake, output).unwrap());
+            let Command::PluginsChanged { complete } = device.recv_timeout(timeout).unwrap() else {
+                panic!("应收到启用命令");
+            };
+            let preferences = scope.spawn(|| {
+                Settings::save_preferences_at(
+                    &settings_path,
+                    &settings.repositories,
+                    &settings.repositories,
+                    crate::settings::PreferenceChanges {
+                        language: Some(language),
+                        restore_mapping: Some(false),
+                    },
+                    &Default::default(),
+                    |candidate| {
+                        loading.send(()).unwrap();
+                        let selection = crate::plugins::PluginItemRef {
+                            plugin: GUID.into(),
+                            id: "colors".into(),
+                        };
+                        runtime::load_theme(&selection, candidate.language, None).map(drop)
+                    },
+                )
+            });
+            started.recv_timeout(timeout).unwrap();
+            scope.spawn(|| {
+                Settings::save_controller_state_at(&settings_path, |state| {
+                    state.mapped.insert(
+                        "controller-path".into(),
+                        padnorm_gamepad::discovery::RememberedDevice {
+                            name: "DualSense Edge".into(),
+                            model: "dualsense_edge".into(),
+                            targets: vec!["HID\\test".into()],
+                        },
+                    );
+                })
+                .unwrap();
+                persisted.send(()).unwrap();
+            });
+            let recorded = saved.recv_timeout(timeout);
+            complete.send(()).unwrap();
+            recorded.expect("主题等待插件操作时不能阻塞设备写入");
+            preferences.join().unwrap().unwrap()
+        });
+        assert_eq!(
+            selected.remembered_devices()["controller-path"],
+            "DualSense Edge"
+        );
+        assert!(registry().unwrap().enabled(GUID));
         assert!(plugin_language.has_changed().unwrap());
         assert_eq!(*plugin_language.borrow_and_update(), language);
         assert_eq!(registry().unwrap().themes().count(), 1);

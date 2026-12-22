@@ -278,7 +278,7 @@ crates/padnorm-core/
 │   ├── files/
 │   │   ├── mod.rs                     目录发现与核心配置持久化入口，底层文件操作直接使用 fs-kit 包
 │   │   ├── background.rs              后台任务、保存登记、向传入的出口投递保存错误及退出等待
-│   │   ├── store.rs                   EXE 同级配置路径、按类型默认值生成 settings.yaml、合并配置顺序、核对激活项、有效设置缓存、热加载及原子保存、生效后同步插件语言
+│   │   ├── store.rs                   EXE 同级配置路径、按类型默认值生成 settings.yaml、合并配置顺序、核对激活项、写锁外校验偏好并在并发修改时重新合并、有效设置缓存、热加载及原子保存、生效后同步插件语言
 │   │   ├── catalog.rs                 枚举插件和映射文件，合并侧栏顺序，启动时补齐默认配置，激活文件缺失时回退、损坏且无法修复时备份后原地重置，统一加载和修复映射，分开核对激活路径与文件内容，处理导入导出和回滚
 │   │   └── watch.rs                   统一监听 config 与 plugins（含 offline 和 online），按变化更新列表和偏好，向界面与设备分发映射快照
 │   └── settings/
@@ -307,7 +307,7 @@ crates/padnorm-core/
         │   │   └── native_test.rs                 Linux 键盘空同步、失败释放重试与修饰键失败中止
         │   └── mouse/native_test.rs               Linux 鼠标滚轮边沿清除与重复释放
         ├── plugins/
-        │   ├── local/manager_test.rs         双来源自动发现与默认停用、清单选择与本地和在线安装、仓库归属、停机期间目录替换及回滚、强制终止子进程后的启动恢复、偏好刷新与卸载
+        │   ├── local/manager_test.rs         双来源自动发现与默认停用、清单选择与本地和在线安装、仓库归属、停机期间目录替换及回滚、强制终止子进程后的启动恢复、启用期间并发保存接管记录和加载主题、偏好刷新与卸载
         │   ├── local/preferences_test.rs     损坏偏好的可识别条目恢复
         │   ├── local/registry_test.rs        测试用内存注册、清单、控件索引、映射保留与资产路径
         │   ├── package/repository_test.rs    清单与预览 PNG 获取、数字版本比较、任意服务器下载及路径拒绝、第三方源保存

@@ -167,8 +167,12 @@ fn preferences_preserve_external_edits_and_validate_language() {
         "dualsense: {}",
         "dualsense: {profiles: [default.yaml, custom.yaml], active: custom.yaml}",
     );
-    let latest = format!("{latest}language: zh-hant\n");
-    fs::write(&path, latest).unwrap();
+    let external = if loaded.language == Language::ZhHant {
+        Language::Ja
+    } else {
+        Language::ZhHant
+    };
+    let mut checked = Vec::new();
     let saved = Settings::save_preferences_at(
         &path,
         &loaded.repositories,
@@ -178,10 +182,17 @@ fn preferences_preserve_external_edits_and_validate_language() {
             ..Default::default()
         },
         &BTreeSet::new(),
-        |_| Ok(()),
+        |candidate| {
+            checked.push(candidate.language);
+            if checked.len() == 1 {
+                fs::write(&path, format!("{latest}language: {}\n", external.code()))?;
+            }
+            Ok(())
+        },
     )
     .unwrap();
-    assert_eq!(saved.language, Language::ZhHant);
+    assert_eq!(checked, [loaded.language, external]);
+    assert_eq!(saved.language, external);
     assert!(!saved.restore_mapping);
     Settings::save_preferences_at(
         &path,

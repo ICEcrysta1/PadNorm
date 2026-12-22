@@ -19,7 +19,7 @@ use fs_kit::save_file;
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::message;
 
-use super::store::SETTINGS_WRITE;
+use super::store::lock_settings;
 use crate::integrations::errors::error_at;
 use crate::settings::DeviceProfiles;
 use crate::settings::Settings;
@@ -269,9 +269,7 @@ impl Snapshot {
     /// 将草稿与磁盘内容三方合并，草稿改过的字段优先。
     pub fn save(&self, directory: &Path, edited: &Profile) -> io::Result<Self> {
         // 检查并提交期间串行化应用内的设置写入，外部变更以当前磁盘索引为准。
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         let path = self.path.clone();
         let device = self.device;
         let file = ConfigFile::read(&path)?;
