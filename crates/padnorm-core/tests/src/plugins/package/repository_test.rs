@@ -527,8 +527,10 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/online_repo.yaml", listener.local_addr().unwrap());
     let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: {en: 示例}\n  version: '0.1.0'\n  author: 作者\n  description: {en: 简介}\n  download_url: https://example.com/manifest.yaml\n";
+    let repeated = yaml.to_ascii_lowercase().replace("0.1.0", "0.2.0");
+    let conflict = yaml.replace("id: example", "id: Example");
     let responses = [
-        (200, yaml.to_owned()),
+        (200, format!("{yaml}{yaml}{repeated}")),
         (
             200,
             yaml.replace(
@@ -541,7 +543,7 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
             ),
         ),
         (200, format!("{yaml}  default_language: fr\n")),
-        (200, format!("{yaml}{yaml}")),
+        (200, format!("{yaml}{conflict}")),
         (
             200,
             yaml.replace("019B6BAE-8FC4-49C9-AEF2-2E392D022E7E", "bad-guid"),
@@ -567,6 +569,7 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
     let plugins = fetch(&agent, &url).unwrap();
     assert_eq!(plugins.len(), 1);
     assert_eq!(plugins[0].release.id, "example");
+    assert_eq!(plugins[0].release.version, "0.1.0");
     assert_eq!(
         plugins[0].release.guid,
         "019b6bae-8fc4-49c9-aef2-2e392d022e7e"

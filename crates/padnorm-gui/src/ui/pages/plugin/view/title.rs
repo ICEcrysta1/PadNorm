@@ -105,11 +105,8 @@ fn actions<'a, M: Clone + 'a>(
                 on_message(Message::SetEnabled(Box::new(entry.clone()), enabled))
             });
         }
-        let mut uninstall = button(action::TRASH, message::plugin_uninstall(), Tone::Danger);
-        if entry.identity().is_ok() {
-            uninstall = uninstall
-                .on_press_with(move || on_message(Message::Uninstall(Box::new(entry.clone()))));
-        }
+        let uninstall = button(action::TRASH, message::plugin_uninstall(), Tone::Danger)
+            .on_press_with(move || on_message(Message::Uninstall(Box::new(entry.clone()))));
         actions = actions.push(toggle).push(uninstall);
     }
     actions.wrap().into()

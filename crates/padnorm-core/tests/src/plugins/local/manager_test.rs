@@ -40,6 +40,7 @@ fn startup_recovers_interrupted_plugin_installs() {
                 writeln!(io::stdout(), "switched")?;
                 io::stdin().read_exact(&mut [0])
             },
+            |_| Ok(()),
         )
         .unwrap();
         return;
@@ -345,7 +346,7 @@ fn local_install_preferences_refresh_and_uninstall() {
             declaration
         );
         let preference_file = preferences_path().unwrap();
-        let preferences = read_preferences(&preference_file).unwrap();
+        let preferences = read_preferences(&preference_file, |_| false).unwrap();
         let backups = || {
             fs::read_dir(preference_file.parent().unwrap())
                 .unwrap()
@@ -365,7 +366,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let corrupt = "enabled: [";
         fs::write(&preference_file, corrupt).unwrap();
         let before = registry().unwrap();
-        assert!(read_preferences(&preference_file).is_err());
+        assert!(read_preferences(&preference_file, |_| false).is_err());
         assert_eq!(backups(), [corrupt]);
         assert!(set_enabled(entry, true, &commands, &wake, &output).is_err());
         assert!(Arc::ptr_eq(&before, &registry().unwrap()));
@@ -479,6 +480,38 @@ fn local_install_preferences_refresh_and_uninstall() {
             assert_eq!(registry().unwrap().themes().count(), 1);
         }
         fs::remove_dir_all(replacement).unwrap();
+        // 坏清单不能只凭路径删除，停机时同名目录可能被换成另一份同样损坏的插件。
+        let broken = library.join("offline/broken");
+        let manifest_path = broken.join("manifest.yaml");
+        fs::create_dir(&broken).unwrap();
+        fs::write(&manifest_path, "id: [").unwrap();
+        fs::write(broken.join("main.lua"), "-- broken").unwrap();
+        refresh();
+        let broken_entry = || {
+            registry()
+                .unwrap()
+                .entries()
+                .iter()
+                .find(|entry| entry.directory == broken)
+                .unwrap()
+                .clone()
+        };
+        let stale = broken_entry();
+        assert!(stale.manifest.is_none());
+        fs::write(&manifest_path, [0xff]).unwrap();
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        fs::write(&manifest_path, "id: [").unwrap();
+        let replacement = library.join("replacement");
+        fs::create_dir(&replacement).unwrap();
+        fs::write(replacement.join("manifest.yaml"), "id: [").unwrap();
+        fs::write(replacement.join("main.lua"), "-- keep").unwrap();
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        assert_eq!(fs::read(broken.join("main.lua")).unwrap(), b"-- keep");
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        uninstall(&broken_entry(), &commands, &wake, &output).unwrap();
+        assert!(!broken.exists());
+        assert!(!library.join(".fs-kit/offline/pending").exists());
+        fs::remove_dir_all(library.join("previous")).unwrap();
         let second_source = root.join("second-source");
         fs::create_dir(&second_source).unwrap();
         fs::write(
@@ -690,6 +723,17 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::copy(source.join("main.lua"), earlier.join("main.lua")).unwrap();
         fs::write(earlier.join("settings/options.yaml"), declaration).unwrap();
         let refreshed = online.reload(&directory().unwrap(), None).unwrap();
+        // 没有目录记录时，两个同身份的副本都不能自动继承启用状态。
+        let previous = fs::read(&preference_file).unwrap();
+        let ambiguous = format!("{ONLINE_GUID}: {{id: local, enabled: true}}\n");
+        fs::write(&preference_file, &ambiguous).unwrap();
+        assert!(
+            !with_preferences(refreshed.clone())
+                .unwrap()
+                .enabled(ONLINE_GUID)
+        );
+        assert_eq!(fs::read_to_string(&preference_file).unwrap(), ambiguous);
+        fs::write(&preference_file, previous).unwrap();
         registry::publish(with_preferences(refreshed).unwrap(), &wake, &output).unwrap();
         let expected_online = online.global_config(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
@@ -742,7 +786,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert!(registry().unwrap().enabled(ONLINE_GUID));
         fs::remove_dir(&preferences).unwrap();
-        fs::rename(saved_preferences, &preferences).unwrap();
+        fs::rename(&saved_preferences, &preferences).unwrap();
         fs::write(online_directory.join("block-rollback"), "").unwrap();
         let error = online_install(&online_source).unwrap_err();
         assert!(error_text(error).contains("恢复旧插件"));
@@ -802,6 +846,9 @@ fn local_install_preferences_refresh_and_uninstall() {
             .installed(PluginSource::Online, ONLINE_GUID)
             .unwrap();
         uninstall(online_entry, &commands, &wake, &output).unwrap();
+        let saved = read_preferences(&preference_file, |_| false).unwrap();
+        assert!(!saved.contains_key(ONLINE_GUID));
+        assert!(saved[GUID].enabled);
         let remaining = registry().unwrap();
         let failed = remaining
             .installed(PluginSource::Online, ONLINE_GUID)
@@ -826,15 +873,36 @@ fn local_install_preferences_refresh_and_uninstall() {
         let second = remaining
             .installed(PluginSource::Offline, SECOND_GUID)
             .unwrap();
-        uninstall(second, &commands, &wake, &output).unwrap();
+        // 清单已损坏且提交后暂时不能清理偏好，重启只补清理，不恢复插件。
+        fs::write(second.directory.join("manifest.yaml"), [0xff, 0xfe]).unwrap();
+        refresh();
+        let broken = registry().unwrap();
+        assert!(broken.entries()[0].manifest.is_none());
+        fs::rename(&preferences, &saved_preferences).unwrap();
+        fs::create_dir(&preferences).unwrap();
+        uninstall(&broken.entries()[0], &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().entries().is_empty());
+        assert!(!second.directory.exists());
+        fs::remove_dir(&preferences).unwrap();
+        fs::rename(&saved_preferences, &preferences).unwrap();
+        assert!(
+            read_preferences(&preferences, |_| false)
+                .unwrap()
+                .contains_key(SECOND_GUID)
+        );
+        assert!(Registry::load(&library).unwrap().entries().is_empty());
+        assert!(
+            read_preferences(&preferences, |_| false)
+                .unwrap()
+                .is_empty()
+        );
         assert!(source.join("main.lua").is_file());
         assert!(target.plugin_index(&registry().unwrap()).is_none());
-        // 重新安装、控制表重排后，保留在草稿中的引用仍指向原 GUID 和控件 ID。
+        // 重装后映射引用仍可用，插件偏好和全局配置恢复默认。
         local_install(&source).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
-        assert_eq!(registry().unwrap().global_config(GUID), reset);
+        assert_eq!(registry().unwrap().global_config(GUID), expected);
         fs::write(
                 source.join("manifest.yaml"),
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",
@@ -842,8 +910,8 @@ fn local_install_preferences_refresh_and_uninstall() {
             .unwrap();
         assert!(local_install(&source).is_err());
         drop(commands);
-        // 停机时换包两次，提交时发现仓库被更改一次。提前发现冲突时不能停止插件。
-        assert_eq!(stopped.join().unwrap(), 14);
+        // 提前发现冲突时不能停止插件。
+        assert_eq!(stopped.join().unwrap(), 16);
         assert_eq!(registry().unwrap().entries().len(), 1);
         let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
         external.language = Language::Ja;

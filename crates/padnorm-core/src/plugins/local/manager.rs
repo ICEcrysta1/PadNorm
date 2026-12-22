@@ -26,6 +26,7 @@ use padnorm_plugin_api::ConfigValue;
 use padnorm_plugin_api::Manifest;
 
 use super::preferences::decode_preferences;
+use super::preferences::forget_directory;
 use super::preferences::preferences_path;
 use super::preferences::with_preferences;
 use super::preferences::write_preferences;
@@ -94,13 +95,13 @@ pub fn set_enabled(
     let manifest = entry.identity()?;
     let guid = &manifest.guid;
     let mut registry = (*registry()?).clone();
-    if enabled && registry.suspended.as_deref() == Some(guid) {
+    if enabled && registry.suspended.as_ref() == Some(&entry.directory) {
         registry = registry.recover(&directory()?)?;
     }
     registered_manifest(&registry, entry)?;
     save(registry, wake, output, |registry| {
         let preference = registry.preferences.entry(guid.clone()).or_default();
-        preference.id.clone_from(&manifest.id);
+        preference.bind(&manifest.id, entry.relative_directory());
         preference.enabled = enabled;
         Ok(())
     })?;
@@ -145,7 +146,7 @@ pub fn save_configuration(
             return Err(conflict());
         }
         let preference = registry.preferences.entry(guid).or_default();
-        preference.id.clone_from(&entry.identity()?.id);
+        preference.bind(&entry.identity()?.id, entry.relative_directory());
         let overrides = &mut preference.config;
         for (((default, current), base), edited) in defaults
             .fields
@@ -279,24 +280,36 @@ fn current_entry<'a>(
     registry: &'a Registry,
     expected: &PluginEntry,
 ) -> io::Result<&'a PluginEntry> {
-    let manifest = expected.identity()?;
+    let manifest = expected.identity().ok();
     registry
         .entries()
         .iter()
         .find(|entry| {
             entry.source == expected.source
                 && entry.directory == expected.directory
-                && entry.matches_identity(&manifest.guid, &manifest.id)
+                && match manifest {
+                    Some(item) => entry.matches_identity(&item.guid, &item.id),
+                    None => *entry == expected,
+                }
         })
         .ok_or_else(|| io::Error::other(message::err_plugin_not_listed()))
 }
 
 fn verify_identity(entry: &PluginEntry, path: &Path) -> io::Result<()> {
-    let installed = read_manifest(path)?;
-    if !entry.matches_identity(&installed.guid, &installed.id) {
-        return Err(io::Error::other(message::err_plugin_config_changed()));
+    let matches = if let Some(directory) = entry.unidentified_directory {
+        let manifest = checked_target(Some(path), Path::new(Manifest::FILE_NAME))?;
+        directory == padnorm_platform::filesystem::directory_id(path)?
+            && entry.manifest_bytes.as_deref() == ConfigFile::read(&manifest)?.bytes()
+    } else {
+        entry.identity()?;
+        let installed = read_manifest(path)?;
+        entry.matches_identity(&installed.guid, &installed.id)
+    };
+    if matches {
+        Ok(())
+    } else {
+        Err(io::Error::other(message::err_plugin_config_changed()))
     }
-    Ok(())
 }
 
 fn registered_manifest<'a>(
@@ -362,8 +375,11 @@ fn install_directory(
     validate_package(&manifest)?;
     let repository = online.map(|(url, _)| url);
     change_plugin(
-        Change::Install { source, repository },
-        &manifest,
+        Change::Install {
+            source,
+            repository,
+            manifest: &manifest,
+        },
         commands,
         wake,
         output,
@@ -376,13 +392,7 @@ pub fn uninstall(
     wake: &Wake,
     output: &Output,
 ) -> io::Result<()> {
-    change_plugin(
-        Change::Uninstall(entry),
-        entry.identity()?,
-        commands,
-        wake,
-        output,
-    )
+    change_plugin(Change::Uninstall(entry), commands, wake, output)
 }
 
 #[derive(Clone, Copy)]
@@ -390,6 +400,7 @@ enum Change<'a> {
     Install {
         source: &'a Path,
         repository: Option<&'a str>,
+        manifest: &'a Manifest,
     },
     Uninstall(&'a PluginEntry),
 }
@@ -419,7 +430,6 @@ fn install_target(
 
 fn change_plugin(
     change: Change<'_>,
-    manifest: &Manifest,
     commands: &mpsc::Sender<Command>,
     wake: &Wake,
     output: &Output,
@@ -427,7 +437,6 @@ fn change_plugin(
     let _operation = begin_operation()?;
     let library = directory()?;
     let current = registry_for_directory_change(&library, wake, output)?;
-    let guid = &manifest.guid;
     let origin = match change {
         Change::Install {
             repository: Some(_),
@@ -440,7 +449,12 @@ fn change_plugin(
     };
     let root = checked_target(Some(&library), Path::new(origin.folder()))?;
     let (existing, destination) = match change {
-        Change::Install { source, repository } => {
+        Change::Install {
+            source,
+            repository,
+            manifest,
+        } => {
+            let guid = &manifest.guid;
             if PluginSource::ALL
                 .into_iter()
                 .any(|other| other != origin && current.installed(other, guid).is_some())
@@ -476,7 +490,9 @@ fn change_plugin(
         &destination,
         |staged| {
             let action = match change {
-                Change::Install { source, .. } => {
+                Change::Install {
+                    source, manifest, ..
+                } => {
                     copy_package(source, manifest, staged)?;
                     if read_manifest(staged)? != *manifest {
                         return Err(io::Error::other(message::err_plugin_config_changed()));
@@ -502,22 +518,18 @@ fn change_plugin(
                 (None, None) => {}
                 _ => return Err(io::Error::other(message::err_plugin_config_changed())),
             }
-            let Change::Install { repository, .. } = change else {
-                let next = current.reload(&library, None)?;
-                if existing.is_none_or(|entry| !entry.is_registered()) {
-                    return with_preferences(next);
-                }
-                return save_preferences(next, |registry| {
-                    if let Some(preference) = registry.preferences.get_mut(guid)
-                        && preference.id == manifest.id
-                    {
-                        preference.enabled = false;
-                        preference.repository = None;
-                    }
-                    Ok(())
-                });
+            let mut next =
+                current.reload(&library, existing.map(|entry| entry.directory.as_path()))?;
+            let Change::Install {
+                repository,
+                manifest,
+                ..
+            } = change
+            else {
+                next.apply_preferences(current.preferences.clone());
+                return Ok(next);
             };
-            let next = current.reload(&library, existing.map(|entry| entry.directory.as_path()))?;
+            let guid = &manifest.guid;
             let installed = next
                 .installed(origin, guid)
                 .filter(|entry| entry.is_registered())
@@ -528,6 +540,7 @@ fn change_plugin(
             if installed.manifest.as_deref() != Some(manifest) {
                 return Err(io::Error::other(message::err_plugin_config_changed()));
             }
+            let directory = installed.relative_directory();
             save_preferences(next, |registry| {
                 if existing.is_some()
                     && repository
@@ -540,11 +553,12 @@ fn change_plugin(
                     preference.enabled = false;
                     preference.last_used = 0;
                 }
-                preference.id.clone_from(&manifest.id);
+                preference.bind(&manifest.id, directory);
                 preference.repository = repository.map(str::to_owned);
                 Ok(())
             })
         },
+        forget_directory,
     );
     match result {
         Ok((next, cleanup)) => {
@@ -568,7 +582,7 @@ fn change_plugin(
                 refreshed
             } else {
                 let mut suspended = (*current).clone();
-                suspended.suspended = Some(guid.clone());
+                suspended.suspended = Some(destination);
                 suspended
             };
             let restore = registry::publish(next, wake, output);

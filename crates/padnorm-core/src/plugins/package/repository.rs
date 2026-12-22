@@ -429,20 +429,25 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
         .body_mut()
         .read_to_string()
         .map_err(io::Error::other)?;
-    let mut plugins: Vec<Listing> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
-    let mut guids = BTreeSet::new();
-    for plugin in &mut plugins {
-        let language = plugin.default_language.as_deref();
-        let language = language.unwrap_or(DEFAULT_LANGUAGE);
+    let listings: Vec<Listing> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
+    let mut plugins = Vec::with_capacity(listings.len());
+    let mut guids = BTreeMap::new();
+    for mut plugin in listings {
         let release = &mut plugin.release;
-        validate_identity(&release.id, &release.guid, &plugin.name, language)?;
         release.guid.make_ascii_lowercase();
-        if !guids.insert(release.guid.clone()) {
+        if let Some(id) = guids.insert(release.guid.clone(), release.id.clone()) {
+            if id == release.id {
+                continue;
+            }
             return Err(invalid(message::err_repository_duplicate_guid(
                 &release.guid,
             )));
         }
+        let language = plugin.default_language.as_deref();
+        let language = language.unwrap_or(DEFAULT_LANGUAGE);
+        validate_identity(&release.id, &release.guid, &plugin.name, language)?;
         http_url(&release.download_url)?;
+        plugins.push(plugin);
     }
     Ok(plugins)
 }

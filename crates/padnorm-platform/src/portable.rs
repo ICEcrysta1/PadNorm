@@ -11,6 +11,14 @@ pub mod filesystem {
         false
     }
 
+    #[cfg(unix)]
+    pub fn directory_id(path: &Path) -> io::Result<(u64, u128)> {
+        use std::os::unix::fs::MetadataExt;
+
+        let metadata = std::fs::symlink_metadata(path)?;
+        Ok((metadata.dev(), metadata.ino().into()))
+    }
+
     /// 保留 LuaJIT 文件接口所需的原生路径字节。
     pub fn lua_path_bytes(path: &Path) -> io::Result<Cow<'_, [u8]>> {
         #[cfg(unix)]

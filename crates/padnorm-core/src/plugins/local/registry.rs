@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 
 use fs_kit::DirectoryRecovery;
 use fs_kit::checked_target;
-use fs_kit::read_text;
+use fs_kit::read_bytes;
 use padnorm_message::Text;
 use padnorm_message::message;
 #[cfg(padnorm_desktop)]
@@ -28,6 +28,7 @@ use padnorm_plugin_api::Manifest;
 use serde::Deserialize;
 
 use super::preferences::Preference;
+use super::preferences::forget_directory;
 use super::preferences::with_preferences;
 use crate::integrations::errors::to_text;
 #[cfg(padnorm_desktop)]
@@ -92,7 +93,7 @@ pub struct Registry {
     entries: Vec<PluginEntry>,
     cleanup_warnings: Vec<Text>,
     // 目录操作串行，切换中或回滚未完成的插件不能启动。此状态不写入用户偏好。
-    pub(super) suspended: Option<String>,
+    pub(super) suspended: Option<PathBuf>,
     installed: BTreeMap<PluginSource, BTreeMap<String, usize>>,
     pub(in crate::plugins) manifests: Vec<Arc<Manifest>>,
     buttons: Vec<ButtonTarget>,
@@ -133,8 +134,9 @@ pub struct PluginEntry {
     pub diagnostics: Vec<Diagnostic>,
     /// 已安装清单的修改时间，随注册快照读取。
     updated_at: Option<std::time::SystemTime>,
-    /// 注册成功时的清单原文；刷新时据此判断目录是否变化。
-    manifest_text: Option<String>,
+    /// 清单损坏时也保留原始字节，避免卸载时把不同的解析错误当成同一份清单。
+    pub(super) manifest_bytes: Option<Vec<u8>>,
+    pub(super) unidentified_directory: Option<(u64, u128)>,
     /// 配置文件的加载时元数据，与清单原文一起决定能否复用配置。
     configuration_stamp: Option<(std::time::SystemTime, u64)>,
 }
@@ -346,7 +348,10 @@ impl Registry {
         let mut warnings = Vec::new();
         for source in PluginSource::ALL {
             let root = directory.join(source.folder());
-            warnings.extend(cleanup_warning(&root, fs_kit::recover_directories(&root)?));
+            warnings.extend(cleanup_warning(
+                &root,
+                fs_kit::recover_directories(&root, forget_directory)?,
+            ));
         }
         let mut registry = self.reload(directory, None)?;
         registry.cleanup_warnings = warnings;
@@ -386,14 +391,17 @@ impl Registry {
                 .as_ref()
                 .ok()
                 .and_then(|path| fs::metadata(path).ok()?.modified().ok());
-            let (content, manifest) = match manifest_path.and_then(|path| read_text(&path)) {
+            let (content, manifest) = match manifest_path.and_then(|path| read_bytes(&path)) {
                 Ok(content) => {
                     let cached = prior
-                        .filter(|entry| entry.manifest_text.as_deref() == Some(content.as_str()))
+                        .filter(|entry| entry.manifest_bytes.as_ref() == Some(&content))
                         .and_then(|entry| entry.manifest.clone());
                     let manifest = match cached {
                         Some(manifest) => Ok(manifest),
-                        None => parse_manifest(&content).map(Arc::new),
+                        None => std::str::from_utf8(&content)
+                            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+                            .and_then(parse_manifest)
+                            .map(Arc::new),
                     };
                     (Some(content), manifest)
                 }
@@ -418,7 +426,8 @@ impl Registry {
                 manifest: None,
                 diagnostics: Vec::new(),
                 updated_at,
-                manifest_text: None,
+                manifest_bytes: content,
+                unidentified_directory: None,
                 configuration_stamp: None,
             };
             let result = (|| {
@@ -435,7 +444,7 @@ impl Registry {
                         message::err_plugin_guid_sources(&manifest.guid)
                     }));
                 }
-                let unchanged = owner.filter(|item| item.manifest_text == content);
+                let unchanged = owner.filter(|item| item.manifest_bytes == entry.manifest_bytes);
                 if unchanged.is_none() {
                     validate_manifest(&manifest)?;
                 }
@@ -454,7 +463,6 @@ impl Registry {
                 if let Some(owner) = owner {
                     owners.insert(manifest.guid.clone(), owner.directory.as_path());
                 }
-                entry.manifest_text = content;
                 entry.configuration_stamp = stamp;
                 Ok((manifest, configuration))
             })();
@@ -475,6 +483,13 @@ impl Registry {
                 Ok(())
             });
             if let Err(error) = result {
+                #[cfg(padnorm_desktop)]
+                if entry.identity().is_err()
+                    && (entry.manifest_bytes.is_some() || error.kind() == io::ErrorKind::NotFound)
+                {
+                    entry.unidentified_directory =
+                        padnorm_platform::filesystem::directory_id(&entry.directory).ok();
+                }
                 entry.diagnostics.push(Diagnostic {
                     plugin: entry
                         .manifest
@@ -538,15 +553,17 @@ impl Registry {
 
     #[cfg(padnorm_desktop)]
     pub(crate) fn suspend_directory(self: &mut Arc<Self>, directory: &Path) {
-        if let Some(index) = self.directories.iter().position(|path| path == directory) {
-            let guid = self.manifests[index].guid.clone();
-            Arc::make_mut(self).suspended = Some(guid);
-        }
+        Arc::make_mut(self).suspended = Some(directory.to_owned());
     }
 
     pub(crate) fn enabled(&self, guid: &str) -> bool {
-        self.suspended.as_deref() != Some(guid)
-            && self.preferences.get(guid).is_some_and(|item| item.enabled)
+        self.preferences.get(guid).is_some_and(|item| item.enabled)
+            && !self.suspended.as_ref().is_some_and(|directory| {
+                self.directories
+                    .iter()
+                    .zip(&self.manifests)
+                    .any(|(path, manifest)| path == directory && manifest.guid == guid)
+            })
     }
 
     pub(crate) fn needs_session(&self, manifest: &Manifest) -> bool {
