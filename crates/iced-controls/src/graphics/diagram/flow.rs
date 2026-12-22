@@ -55,8 +55,8 @@ use crate::style::Theme;
 const BREATH_BASE: f32 = 0.78;
 /// 呼吸亮度的正弦振幅；调大会加大明暗差异，需不大于中心倍率。
 const BREATH_AMPLITUDE: f32 = 0.22;
-/// 动画请求下一帧的间隔，单位为毫秒；调大可降低刷新频率和持续绘制开销。
-const REDRAW_INTERVAL_MS: u64 = 16;
+/// 仅限制轮廓流光的更新频率，其他控件可独立请求重绘。
+const FLOW_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000_u64.div_ceil(45));
 /// 流光的半长度，占整圈周长的比例；总长度为两倍该值，最大半长度为 0.5。
 const FLOW_BEAM_HALF_WIDTH: f32 = 0.3;
 /// 流光径向遮罩的亮度倍率；调大可增强流光，透明度最终限制在 0～1。
@@ -452,22 +452,25 @@ impl Default for FlowAnimation {
 }
 
 impl FlowAnimation {
-    fn advance(&mut self, now: Instant, status: AnimationStatus) -> bool {
+    fn advance(&mut self, now: Instant, status: AnimationStatus) -> Option<Instant> {
         let previous = self.status.replace(status).unwrap_or(status);
         if status.background.1 {
-            return false;
+            return None;
         }
         let gap = now.saturating_duration_since(self.last_frame);
-        self.last_frame = now;
         self.elapsed += if previous.background.0 != status.background.0 {
             // 跨过暂停的首帧沿用上一帧的位置和亮度。
             Duration::ZERO
+        } else if gap < FLOW_FRAME_INTERVAL {
+            // 其他控件提前重绘时，沿用当前流光帧和原定的下次更新时间。
+            return Some(self.last_frame + FLOW_FRAME_INTERVAL);
         } else if status.resizing.1 || previous.resizing.0 != status.resizing.0 {
-            gap.min(Duration::from_millis(2 * REDRAW_INTERVAL_MS))
+            gap.min(FLOW_FRAME_INTERVAL * 2)
         } else {
             gap
         };
-        true
+        self.last_frame = now;
+        Some(now + FLOW_FRAME_INTERVAL)
     }
 }
 
@@ -492,11 +495,7 @@ impl<Message> shader::Program<Message> for FlowProgram {
                     self.animation_status
                         .map_or_else(AnimationStatus::default, |read| read()),
                 )
-                .then(|| {
-                    shader::Action::request_redraw_at(
-                        *now + Duration::from_millis(REDRAW_INTERVAL_MS),
-                    )
-                })
+                .map(shader::Action::request_redraw_at)
         } else {
             None
         }

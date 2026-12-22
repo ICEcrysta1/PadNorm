@@ -13,7 +13,7 @@ use super::*;
 fn flow_resumes_at_the_frozen_phase_with_or_without_redraws_during_pause() {
     let mut flow = FlowAnimation::default();
     let start = flow.last_frame;
-    assert!(flow.advance(start + Duration::from_secs(1), AnimationStatus::default()));
+    flow.advance(start + Duration::from_secs(1), AnimationStatus::default());
     let frozen = flow.elapsed;
     // 整次拖窗都没有重绘，松手首帧应保持原位。
     let restored = start + Duration::from_secs(10);
@@ -21,17 +21,23 @@ fn flow_resumes_at_the_frozen_phase_with_or_without_redraws_during_pause() {
         background: (2, false),
         ..Default::default()
     };
-    assert!(flow.advance(restored, status));
+    assert_eq!(
+        flow.advance(restored, status),
+        Some(restored + FLOW_FRAME_INTERVAL)
+    );
     assert_eq!(flow.elapsed, frozen);
-    assert!(flow.advance(restored + Duration::from_millis(16), status));
-    assert_eq!(flow.elapsed, frozen + Duration::from_millis(16));
+    flow.advance(restored + FLOW_FRAME_INTERVAL, status);
+    assert_eq!(flow.elapsed, frozen + FLOW_FRAME_INTERVAL);
     // 暂停期间收到重绘也不能推进，恢复时仍要丢弃剩余间隔。
     let before = flow.elapsed;
     status.background = (3, true);
-    assert!(!flow.advance(restored + Duration::from_millis(100), status));
+    assert_eq!(
+        flow.advance(restored + Duration::from_millis(100), status),
+        None
+    );
     assert_eq!(flow.elapsed, before);
     status.background = (4, false);
-    assert!(flow.advance(restored + Duration::from_secs(3), status));
+    flow.advance(restored + Duration::from_secs(3), status);
     assert_eq!(flow.elapsed, before);
 }
 
@@ -40,9 +46,17 @@ fn flow_advances_under_foreground_load() {
     let mut flow = FlowAnimation::default();
     let start = flow.last_frame;
     let status = AnimationStatus::default();
+    // 更快的窗口重绘不会推进流光，也不会推迟下一帧。
+    for elapsed in [0, 8, 16, 22] {
+        assert_eq!(
+            flow.advance(start + Duration::from_millis(elapsed), status),
+            Some(start + FLOW_FRAME_INTERVAL)
+        );
+        assert_eq!(flow.elapsed, Duration::ZERO);
+    }
     // 前台慢帧仍按实际用时推进。
-    for elapsed in [0, 200, 400] {
-        assert!(flow.advance(start + Duration::from_millis(elapsed), status));
+    for elapsed in [23, 200, 400] {
+        flow.advance(start + Duration::from_millis(elapsed), status);
         assert_eq!(flow.elapsed, Duration::from_millis(elapsed));
     }
 }
@@ -52,19 +66,20 @@ fn flow_does_not_catch_up_on_a_delayed_resize_frame() {
     let mut flow = FlowAnimation::default();
     let start = flow.last_frame;
     let mut status = AnimationStatus::default();
-    assert!(flow.advance(start, status));
+    let frame = FLOW_FRAME_INTERVAL;
+    flow.advance(start, status);
     let dragging = start + Duration::from_millis(600);
     status.resizing = (1, true);
-    assert!(flow.advance(dragging, status));
-    assert_eq!(flow.elapsed, Duration::from_millis(32));
-    assert!(flow.advance(dragging + Duration::from_millis(16), status));
-    assert_eq!(flow.elapsed, Duration::from_millis(48));
+    flow.advance(dragging, status);
+    assert_eq!(flow.elapsed, frame * 2);
+    flow.advance(dragging + frame, status);
+    assert_eq!(flow.elapsed, frame * 3);
     let released = dragging + Duration::from_millis(500);
     status.resizing = (2, false);
-    assert!(flow.advance(released, status));
-    assert_eq!(flow.elapsed, Duration::from_millis(80));
-    assert!(flow.advance(released + Duration::from_millis(200), status));
-    assert_eq!(flow.elapsed, Duration::from_millis(280));
+    flow.advance(released, status);
+    assert_eq!(flow.elapsed, frame * 5);
+    flow.advance(released + Duration::from_millis(200), status);
+    assert_eq!(flow.elapsed, frame * 5 + Duration::from_millis(200));
 }
 
 #[test]
