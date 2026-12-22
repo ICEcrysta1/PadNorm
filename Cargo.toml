@@ -95,6 +95,7 @@ tokio = { version = "1", features = [
 await_holding_lock = "deny"
 disallowed_macros = "deny"
 disallowed_methods = "deny"
+self_named_module_files = "deny"
 definition_in_module_root = "deny"
 # 保留内部断言的排查信息，同时提示可能需要显式处理的失败路径。
 expect_used = "warn"

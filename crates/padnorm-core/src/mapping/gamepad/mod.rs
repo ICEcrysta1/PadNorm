@@ -1,11 +1,11 @@
 //! 手柄抽象输入、映射与原生协议边界。
 
 pub(crate) mod controls;
+#[cfg(padnorm_desktop)]
 pub(crate) mod device;
 mod mapper;
 #[cfg(any(padnorm_desktop, test))]
 pub(crate) mod outputs;
-mod target;
 
 pub use controls::NumberParameter;
 pub use controls::axes::AxisConfig;
@@ -17,6 +17,7 @@ pub use controls::axes::StickConfig;
 pub use controls::axes::TriggerConfig;
 pub use controls::axes::TriggerOutput;
 pub use controls::buttons::ButtonBinding;
+pub use controls::target::Target;
 pub use controls::touchpad::TouchpadRegionConfig;
 #[cfg(padnorm_desktop)]
 pub use device::Command;
@@ -48,4 +49,3 @@ pub use padnorm_gamepad::models;
 pub use padnorm_plugin_api::Axis;
 pub(crate) use padnorm_plugin_api::AxisInput;
 pub(crate) use padnorm_plugin_api::AxisKind;
-pub use target::Target;

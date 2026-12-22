@@ -1,19 +1,12 @@
 //! PadNorm 的编译期译文、语言代码与显示格式。
 
-#[macro_use]
-mod language;
 mod locales;
-#[expect(
-    clippy::disallowed_macros,
-    reason = "统一文案函数在此生成并检查各语言的格式参数"
-)]
-#[macro_use]
-pub mod message;
-pub mod display;
-mod render;
+mod translation;
 
-pub use language::language;
-pub use language::set_language;
+pub use locales::language;
+pub use locales::set_language;
 pub use padnorm_message::Language;
-pub use render::render;
-pub use render::render_in;
+pub use translation::display;
+pub use translation::message;
+pub use translation::render::render;
+pub use translation::render::render_in;

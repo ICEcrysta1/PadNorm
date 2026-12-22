@@ -1,4 +1,4 @@
-//! 在 Iced 窗口与无窗口渲染中统一处理图层、矩形与合成。
+//! 渲染后端选择、图层与合成，以及软件渲染的网格轮廓转换。
 
 use std::borrow::Cow;
 
@@ -17,8 +17,39 @@ use iced::advanced::graphics::mesh;
 use iced::advanced::image;
 use iced::advanced::renderer;
 use iced::advanced::svg;
+use iced::wgpu;
 
 use super::corners::Corners;
+
+/// 自动模式检查所选适配器的着色器能力，并让宿主判断当前桌面能否使用该适配器。
+pub async fn prefer_software_renderer(avoid_adapter: impl FnOnce(&str, bool) -> bool) -> bool {
+    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all())
+        & wgpu::Instance::enabled_backend_features();
+    if backends.is_empty() {
+        return true;
+    }
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends,
+        flags: wgpu::InstanceFlags::empty(),
+        ..Default::default()
+    });
+    // 与 Iced 的合成器使用相同电源偏好，检查实际选择，不能由其他适配器的能力代替。
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::from_env()
+                .unwrap_or(wgpu::PowerPreference::HighPerformance),
+            ..Default::default()
+        })
+        .await;
+    adapter.map_or(true, |adapter| {
+        let info = adapter.get_info();
+        avoid_adapter(&info.name, info.device_type == wgpu::DeviceType::Cpu)
+            || !adapter
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::SHADER_F16_IN_F32)
+    })
+}
 
 pub struct Renderer {
     pub(super) inner: NativeRenderer,
@@ -124,6 +155,27 @@ impl mesh::Renderer for Renderer {
     fn draw_mesh_cache(&mut self, cache: mesh::Cache) {
         self.flush().draw_mesh_cache(cache);
     }
+}
+
+/// 将顶点两两交错排列的连续描边转成同形状的填充轮廓。
+pub fn strip_outline(vertices: &[mesh::SolidVertex2D]) -> geometry::Path {
+    geometry::Path::new(|builder| {
+        let point = |vertex: &mesh::SolidVertex2D| {
+            let [x, y] = vertex.position;
+            iced::Point::new(x, y)
+        };
+        let (pairs, _) = vertices.as_chunks::<2>();
+        if let Some((first, rest)) = pairs.split_first() {
+            builder.move_to(point(&first[0]));
+            for pair in rest {
+                builder.line_to(point(&pair[0]));
+            }
+            for pair in pairs.iter().rev() {
+                builder.line_to(point(&pair[1]));
+            }
+            builder.close();
+        }
+    })
 }
 
 impl geometry::Renderer for Renderer {

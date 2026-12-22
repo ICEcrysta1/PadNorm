@@ -58,26 +58,24 @@ crates/padnorm-core/src/mapping/gamepad/
 ├── device/
 │   ├── mod.rs                        设备运行入口与隔离设置
 │   ├── error.rs                      设备运行、虚拟端点及原生协议错误，保留消息标识、字段及原始错误
-│   ├── runtime/
-│   │   ├── mod.rs                    设备运行时模块声明与导出
-│   │   ├── worker.rs                 消费平台推送的清单和样本、按输入型号应用共享映射快照并解析默认输出、启停映射会话、阻止重连时启动正在替换的插件、监护中断时停止映射和统计耗时
-│   │   ├── active.rs                 释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
-│   │   └── status.rs                 经设备线程传入的显示出口发布实体清单、接管阶段、电池状态、已记忆设备和插件状态的变更及结构化错误，同一连接中的未知读数保留最近有效状态
+│   ├── worker.rs                     消费平台推送的清单和样本、按输入型号应用共享映射快照并解析默认输出、启停映射会话、阻止重连时启动正在替换的插件、监护中断时停止映射和统计耗时
+│   ├── active.rs                     释放键鼠输出，逐帧衔接插件、键鼠和手柄输出
+│   ├── status.rs                     经设备线程传入的显示出口发布实体清单、接管阶段、电池状态、已记忆设备和插件状态的变更及结构化错误，同一连接中的未知读数保留最近有效状态
 │   ├── session.rs                    绑定平台首帧和虚拟手柄、键鼠端点后台挂接与释放、挂接期间的状态暂存与顺序提交、独立限频重试、切换失败回退与转发反馈
 │   └── hiding.rs                     持久隔离设置、已记忆设备与结构化诊断
 ├── mapper/
 │   ├── mod.rs                        手柄映射模块声明与导出
 │   ├── mapping.rs                    按实时输入能力启用绑定、汇总各层键鼠需求、配置热替换及输入基线恢复、逐帧映射与抽象输出、按各板活动区域决定触点直通并合并体感
 │   └── contributions.rs              插件输入帧、按键归属、停止或失败时撤销绑定、原始触点与体感共享及异步贡献
-├── target.rs                         映射目标与虚拟输出协议支持判断
+├── controls/target.rs                映射目标与虚拟输出协议支持判断
 └── outputs/
     ├── mod.rs                        宿主输出模块声明与导出
     └── viiper.rs                     打开统一虚拟端点，转换错误并处理重连清理诊断
 
 crates/padnorm-core/src/mapping/
-├── keyboard/outputs/native.rs       按修饰键顺序提交 Linux uinput 键盘边沿
-├── mouse/outputs/native.rs           提交 Linux uinput 按钮与滚轮边沿
-└── injection.rs                      Linux uinput 键鼠共用的边沿同步和结构化输出错误
+├── keyboard/native.rs               按修饰键顺序提交 Linux uinput 键盘边沿
+├── mouse/native.rs                   提交 Linux uinput 按钮与滚轮边沿
+└── shared/injection.rs               Linux uinput 键鼠共用的边沿同步和结构化输出错误
 
 crates/padnorm-gui/src/ui/
 ├── assets/gamepad/                   手柄轮廓 SVG、控件几何及四侧控件组 YAML，触摸板半区与一体式十字键四向选区共用轮廓裁剪
