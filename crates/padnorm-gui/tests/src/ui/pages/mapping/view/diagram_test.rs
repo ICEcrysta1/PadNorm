@@ -9,6 +9,7 @@ use iced_controls::render::mesh;
 use iced_controls::render::renderer;
 use iced_controls::render::widget::Tree;
 use iced_controls::style::Theme;
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
 
 use super::*;
@@ -160,7 +161,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
                 &profile,
                 &changed,
                 device.input_capabilities(),
-                device.default_output,
+                None,
                 &icons,
             );
             let mut tree = Tree::new(&view);
@@ -1249,7 +1250,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
             &draft,
             &changed,
             device.input_capabilities(),
-            device.default_output,
+            None,
             &icons,
         );
         tree.diff(&view);
@@ -1407,7 +1408,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
             &layer,
             &changed,
             device.input_capabilities(),
-            device.default_output,
+            None,
             &icons,
         );
         let mut tree = Tree::new(&view);
@@ -1604,7 +1605,7 @@ fn sample(
 fn xbox_trigger_gaps_keep_the_outer_glow() {
     use iced_controls::render::renderer::Headless;
 
-    let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(visuals(&models::XBOX_360).art.0).unwrap();
     #[expect(clippy::disallowed_methods, reason = "测试以红色通道单独测量外发光")]
     let style = iced_controls::graphics::SvgStyle {
         foreground: Color::BLACK,
@@ -1700,7 +1701,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_pro),
         (&models::STEAM_CONTROLLER, &steam),
     ] {
-        let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
+        let geometry = SvgGeometry::from_line_art(visuals(device).art.0).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.prepare(palette, width, None).unwrap().handle();
             let iced_controls::render::image::Handle::Rgba {
@@ -1739,7 +1740,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
 
 #[test]
 fn tilted_touchpad_halves_share_the_svg_axis_for_hits_and_highlights() {
-    let geometry = SvgGeometry::from_line_art(controller_art(&models::STEAM_CONTROLLER).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(visuals(&models::STEAM_CONTROLLER).art.0).unwrap();
     let style = theme::controller_style(Palette::default());
     for (id, cx, direction) in [
         ("left_touchpad_outline", 465.0, 1.0),
@@ -1792,7 +1793,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
         (&models::DUALSENSE_EDGE, 170.0, 180.0),
         (&models::DUALSHOCK_4, 180.0, 190.0),
     ] {
-        let (svg, _) = controller_art(device);
+        let (svg, _) = visuals(device).art;
         let geometry = SvgGeometry::from_line_art(svg).unwrap();
         let original: String = std::str::from_utf8(svg)
             .unwrap()
@@ -1871,7 +1872,7 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
             [385.75, 180.25],
         ),
     ] {
-        let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
+        let geometry = SvgGeometry::from_line_art(visuals(model).art.0).unwrap();
         for (id, right) in [("left_shoulder", false), ("right_shoulder", true)] {
             let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
             let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);

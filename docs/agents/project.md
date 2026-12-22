@@ -456,11 +456,11 @@ crates/padnorm-gui/
 │   │   │   │   ├── mod.rs               键鼠、系统按键、手柄及插件按键图标入口
 │   │   │   │   ├── gamepad/             手柄控件图标、本地化名称与映射目标
 │   │   │   │   │   ├── mod.rs           声明手柄图标、名称与映射目标模块
-│   │   │   │   │   ├── icons.rs         按输入型号或输出模式选择 GamepadVisuals，查询按键、摇杆和触摸板图标并换色
-│   │   │   │   │   ├── labels.rs        提供按键、触摸板分区和动作的本地化名称
-│   │   │   │   │   └── target.rs        按映射目标选择手柄、键鼠、系统按键或插件图标，输出不支持的按键沿用实体手柄型号
+│   │   │   │   │   ├── icons.rs         按手柄型号统一查找轮廓、布局和按键素材，查询按键、摇杆和触摸板图标并换色
+│   │   │   │   │   ├── labels.rs        按图标所属系列和手柄型号提供按键名称，按实体触摸板数量提供分区和动作名称
+│   │   │   │   │   └── target.rs        解析映射目标图标，手柄按键默认使用实体型号的图标和名称，仅在明确指定且输出支持该键时改用输出型号
 │   │   │   │   ├── Keyboard & Mouse/    mod.rs 声明 Vector/ 下的键盘和鼠标图标
-│   │   │   │   ├── Nintendo Switch 2/  mod.rs 按控件位置声明 Nintendo Switch 2 Pro 按键和摇杆图标
+│   │   │   │   ├── Nintendo Switch 2/  mod.rs 为两代 Switch Pro 配对各自的轮廓与布局，共用按键和摇杆图标
 │   │   │   │   ├── PlayStation Series/  mod.rs 声明 PlayStation 共用素材和 DualSense、Edge、DualShock 4 的专属按键与触摸板图标
 │   │   │   │   ├── System/              mod.rs 按层声明 Vector/ 下的 Shift0–Shift3 图标
 │   │   │   │   ├── Steam Controller/    mod.rs 使用 Steam Deck 素材声明按键、双触摸板、握把与摇杆图标
@@ -499,7 +499,7 @@ crates/padnorm-gui/
         │   │   └── view/
         │   │       ├── diagram_test.rs       设备与配置切换连续帧、旧图淘汰、布局覆盖、外部路由、近期尺寸复用、引线命中、实际手柄素材的描边、触摸板分区、高亮及外发光
         │   │       ├── positions_test.rs     四侧控件组顺序、自动排位和控件覆盖校验
-        │   │       ├── icons_test.rs         按键名称、设备图标及不支持目标的回退
+        │   │       ├── icons_test.rs         默认模式与显式指定相同输出时的按键名称、图标及不支持目标的回退
         │   │       └── properties_test.rs    属性栏首帧、曲线与数值编辑、下拉菜单惰性构建和滚动隔离
         │   ├── plugin/
         │   │   └── state/

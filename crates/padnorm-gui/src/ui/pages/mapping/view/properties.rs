@@ -30,7 +30,6 @@ use padnorm_core::mapping::SystemButton;
 use padnorm_core::mapping::Target;
 use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadRegion;
-use padnorm_core::mapping::Touchpads;
 use padnorm_core::mapping::TriggerConfig;
 use padnorm_core::mapping::TriggerOutput;
 use padnorm_core::mapping::gamepad::Axis;
@@ -47,8 +46,8 @@ use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::plugins::Registry;
 use padnorm_core::plugins::StickTarget;
 use padnorm_core::plugins::TriggerTarget;
-use padnorm_core::settings::profile::Layer;
 use padnorm_core::settings::profile::PluginSlot;
+use padnorm_core::settings::profile::Profile;
 use padnorm_i18n::display::decimal;
 use padnorm_i18n::display::milliseconds;
 use padnorm_i18n::message;
@@ -153,11 +152,9 @@ impl Page {
 
 struct Editor<'a> {
     device: &'static DeviceDefinition,
-    output: OutputKind,
     capabilities: InputCapabilities,
-    touchpad_split: Touchpads<bool>,
     selection: Selection,
-    profile: &'a Layer,
+    draft: &'a Profile,
     layer: usize,
 }
 
@@ -165,11 +162,9 @@ impl<'a> From<&'a Page> for Editor<'a> {
     fn from(page: &'a Page) -> Self {
         Self {
             device: page.device,
-            output: page.draft.output_kind(page.device),
             capabilities: page.capabilities,
-            touchpad_split: page.draft.touchpad_split,
             selection: page.selected,
-            profile: &page.draft.layers[page.layer],
+            draft: &page.draft,
             layer: page.layer,
         }
     }
@@ -184,13 +179,12 @@ fn view<'a>(
 ) -> Element<'a, Message> {
     let Editor {
         device,
-        output,
         capabilities,
-        touchpad_split,
         selection,
-        profile,
-        layer,
+        draft,
+        layer: layer_index,
     } = editor;
+    let layer = &draft.layers[layer_index];
     let reset = match selection {
         Selection::LeftStick | Selection::RightStick => message::mapping_reset_stick(),
         Selection::Button(button) if button.trigger_axis().is_some() => {
@@ -200,7 +194,7 @@ fn view<'a>(
         Selection::Touchpad(_) => message::mapping_reset_region(),
     };
     // 只有手柄图未覆盖全部输入时才需要控件选择器。
-    let available = || Selection::available(capabilities, touchpad_split);
+    let available = || Selection::available(capabilities, draft.touchpad_split);
     let layout = device.input_capabilities();
     let selected = available().any(|item| !item.is_supported(layout)).then(|| {
         select::with_icon(
@@ -215,8 +209,8 @@ fn view<'a>(
 
     let mut content = Column::new().spacing(SECTION_SPACING).width(Fill);
     if let Some(axis) = selection.axis() {
-        let others = profile.axes().filter(|(other, _)| *other != axis);
-        content = match profile.axis(axis) {
+        let others = layer.axes().filter(|(other, _)| *other != axis);
+        content = match layer.axis(axis) {
             AxisConfig::Stick(config) => content.push(stick_fields(
                 palette,
                 config,
@@ -238,13 +232,13 @@ fn view<'a>(
                         _ => None,
                     })
                     .collect::<Vec<_>>(),
-                output,
+                draft.output_kind(device),
                 registry,
             )),
         };
     }
     if let Selection::Button(button) = selection
-        && let Some(binding) = profile.binding(button)
+        && let Some(binding) = layer.binding(button)
     {
         content = content.push(binding_fields(
             palette,
@@ -260,7 +254,7 @@ fn view<'a>(
 
     let mut forms = Vec::new();
     for slot in selection.supported_slots(capabilities) {
-        let Some(target) = profile.plugin_target(slot) else {
+        let Some(target) = layer.plugin_target(slot) else {
             continue;
         };
         let label = match slot {
@@ -271,7 +265,7 @@ fn view<'a>(
             PluginSlot::Button(PressSource::Touchpad(_, action)) => touchpad_action_label(action),
             PluginSlot::Button(_) => message::mapping_press_mapping(),
         };
-        let fields: Vec<_> = profile.plugin_fields(slot, target, registry).collect();
+        let fields: Vec<_> = layer.plugin_fields(slot, target, registry).collect();
         if !fields.is_empty() {
             forms.push((slot, label, target, fields));
         }
@@ -296,7 +290,7 @@ fn view<'a>(
                 Some((device, capabilities)),
                 move |index, control| {
                     Message::PluginConfig(
-                        layer,
+                        layer_index,
                         slot,
                         target.clone(),
                         ids[index].clone(),
@@ -338,7 +332,7 @@ fn touchpad_fields<'a>(
         if !editor.capabilities.supports(source) {
             continue;
         }
-        let binding = editor.profile.binding(source);
+        let binding = editor.draft.layers[editor.layer].binding(source);
         let is_mapped = binding.is_some();
         let mut behavior = control_layout::field(
             palette,
@@ -417,7 +411,8 @@ fn binding_fields<'a>(
     icons: &'a PluginButtonIcons,
 ) -> Element<'a, Message> {
     let device = editor.device;
-    let output = editor.output;
+    let output = editor.draft.output;
+    let kind = editor.draft.output_kind(device);
     let layer = editor.layer;
     let show_labels = matches!(source, PressSource::Button(_));
     let system_target = matches!(binding.target, Target::System { .. });
@@ -478,7 +473,7 @@ fn binding_fields<'a>(
     let output_type = output_type(
         palette,
         binding.target.clone(),
-        output.default_button(source),
+        kind.default_button(source),
         layer,
         registry.button_targets().first().cloned(),
     );
@@ -494,7 +489,7 @@ fn binding_fields<'a>(
     let target = match &binding.target {
         Target::Gamepad { gamepad } => select::with_icon(
             palette,
-            output.output_buttons(),
+            kind.output_buttons(),
             Some(*gamepad),
             Some(|button: GamepadButton| BindingEdit::Target(button.into())),
             move |button| button_label(*button, button_model(*button, output, device)).to_owned(),

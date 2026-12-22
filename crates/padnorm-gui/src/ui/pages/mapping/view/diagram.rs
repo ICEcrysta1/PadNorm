@@ -35,7 +35,6 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::Touchpads;
-use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::mapping::gamepad::models::OutputKind;
@@ -50,9 +49,9 @@ use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
-use crate::assets::gamepad;
 use crate::assets::keys::PluginButtonIcons;
 use crate::assets::keys::target_icon;
+use crate::assets::keys::visuals;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
 use crate::ui::app::theme;
@@ -123,30 +122,12 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
-fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
-    if device == &models::DUALSENSE {
-        gamepad::DUALSENSE
-    } else if device == &models::DUALSENSE_EDGE {
-        gamepad::DUALSENSE_EDGE
-    } else if device == &models::DUALSHOCK_4 {
-        gamepad::DUALSHOCK_4
-    } else if device == &models::NINTENDO_SWITCH_PRO {
-        gamepad::NINTENDO_SWITCH_PRO
-    } else if device == &models::NINTENDO_SWITCH_2_PRO {
-        gamepad::NINTENDO_SWITCH_2_PRO
-    } else if device == &models::STEAM_CONTROLLER {
-        gamepad::STEAM_CONTROLLER
-    } else {
-        gamepad::XBOX_SERIES_S
-    }
-}
-
 impl Builtin {
     fn load(
         device: &'static DeviceDefinition,
         touchpad_split: Touchpads<bool>,
     ) -> io::Result<Self> {
-        let (svg, layout) = controller_art(device);
+        let (svg, layout) = visuals(device).art;
         let Definition {
             logo,
             layout,
@@ -696,7 +677,7 @@ impl Diagram {
         draft: &'a Layer,
         changed: &'a std::collections::BTreeSet<Selection>,
         capabilities: InputCapabilities,
-        output: OutputKind,
+        output: Option<OutputKind>,
         icons: &'a PluginButtonIcons,
     ) -> Element<'a, Message> {
         responsive(move |size| {
@@ -748,11 +729,7 @@ impl Diagram {
                 );
                 controls.push(pin(hit).position(image_position).into());
             }
-            let stick_model = if output == self.device.default_output {
-                self.device
-            } else {
-                output.model()
-            };
+            let stick_model = output.map_or(self.device, OutputKind::model);
             for target in targets {
                 let enabled = selectable(target);
                 let foreground = if !enabled && target.selection.axis().is_some() {

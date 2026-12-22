@@ -3,10 +3,14 @@
     reason = "在素材目录内按抽象控件声明图标"
 )]
 
+use super::Family;
 use super::GamepadVisuals;
+use crate::assets::gamepad;
 use crate::assets::navigation;
 
 pub(super) const STEAM_CONTROLLER: GamepadVisuals = GamepadVisuals {
+    art: gamepad::STEAM_CONTROLLER,
+    family: Family::Steam,
     south: include_str!("Vector/steamdeck_button_a.svg"),
     east: include_str!("Vector/steamdeck_button_b.svg"),
     west: include_str!("Vector/steamdeck_button_x.svg"),

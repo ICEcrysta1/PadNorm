@@ -61,11 +61,14 @@ fn edge_to_ds4_keeps_only_unavailable_targets_in_the_input_model() {
             Misc1 | LeftPaddle1 | RightPaddle1 | LeftPaddle2 | RightPaddle2 => DualSenseEdge,
             _ => DualShock4,
         };
-        assert_eq!(button_model(button, DualShock4, device), expected.model());
+        assert_eq!(
+            button_model(button, Some(DualShock4), device),
+            expected.model()
+        );
         let Icon::Svg(icon) = target_icon(
             palette.mapping_icon_foreground,
             &button.into(),
-            DualShock4,
+            Some(DualShock4),
             device,
             &icons,
         ) else {
@@ -101,18 +104,22 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
 
     let palette = Palette::default();
     let icons = Default::default();
-    let expected_id = |svg| recolor_icon(svg, palette.mapping_icon_foreground).id();
+    let foreground = palette.mapping_icon_foreground;
+    let expected_id = |svg| recolor_icon(svg, foreground).id();
+    let mapped_id = |button: GamepadButton, output, device| {
+        let Icon::Svg(icon) = target_icon(foreground, &button.into(), output, device, &icons)
+        else {
+            panic!("手柄目标使用内置 SVG 图标");
+        };
+        icon.id()
+    };
     for (button, output, expected) in [
         (
             South,
             DualSenseEdge,
             asset!("PlayStation Series/Vector/playstation_button_cross"),
         ),
-        (
-            South,
-            models::STANDARD_GAMEPAD.default_output,
-            asset!("Xbox Series/Vector/xbox_button_a"),
-        ),
+        (South, Xbox360, asset!("Xbox Series/Vector/xbox_button_a")),
         (
             South,
             NintendoSwitch2Pro,
@@ -232,18 +239,15 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             asset!("PlayStation Series/Vector/playstation5_elite_fn_r"),
         ),
     ] {
-        let Icon::Svg(icon) = target_icon(
-            palette.mapping_icon_foreground,
-            &button.into(),
-            output,
-            &models::STANDARD_GAMEPAD,
-            &icons,
-        ) else {
-            panic!("手柄目标使用内置 SVG 图标");
-        };
-        assert_eq!(icon.id(), expected_id(expected), "{output:?} {button:?}");
+        assert_eq!(
+            mapped_id(button, Some(output), &models::STANDARD_GAMEPAD),
+            expected_id(expected),
+            "{output:?} {button:?}"
+        );
     }
-    for (button, expected) in [
+    let steam = &models::STEAM_CONTROLLER;
+    let xbox = Some(Xbox360);
+    for (button, native) in [
         (South, asset!("Steam Controller/Vector/steamdeck_button_a")),
         (East, asset!("Steam Controller/Vector/steamdeck_button_b")),
         (West, asset!("Steam Controller/Vector/steamdeck_button_x")),
@@ -253,23 +257,29 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             asset!("Steam Controller/Vector/steamdeck_button_guide"),
         ),
         (
-            RightPaddle2,
-            asset!("Steam Controller/Vector/steamdeck_button_r5"),
+            LeftStick,
+            asset!("Steam Controller/Vector/steamdeck_stick_side_l"),
         ),
     ] {
-        let device = &models::STEAM_CONTROLLER;
-        assert_eq!(button_model(button, Xbox360, device), device);
-        let Icon::Svg(icon) = target_icon(
-            palette.mapping_icon_foreground,
-            &button.into(),
-            Xbox360,
-            device,
-            &icons,
-        ) else {
-            panic!()
-        };
-        assert_eq!(icon.id(), expected_id(expected));
+        assert_eq!(mapped_id(button, None, steam), expected_id(native));
+        assert_eq!(
+            mapped_id(button, xbox, steam),
+            expected_id(visuals(Xbox360.model()).button(button))
+        );
     }
+    let steam_label = |button, output| button_label(button, button_model(button, output, steam));
+    for output in [None, xbox] {
+        assert_eq!(
+            mapped_id(RightPaddle2, output, steam),
+            expected_id(asset!("Steam Controller/Vector/steamdeck_button_r5"))
+        );
+        assert_eq!(steam_label(RightPaddle2, output), "R5");
+    }
+    assert_eq!(steam_label(Guide, None), "Steam");
+    assert_eq!(
+        steam_label(Guide, xbox),
+        padnorm_i18n::message::gamepad_button_xbox()
+    );
     for (selection, output, expected) in [
         (
             Selection::LeftStick,
@@ -310,5 +320,18 @@ fn mapped_button_icons_follow_output_and_keep_unavailable_buttons() {
             expected_id(expected),
             "{output:?} {selection:?}"
         );
+    }
+}
+
+#[test]
+fn default_and_explicit_output_keep_distinct_button_models() {
+    for &device in models::DEVICES {
+        for &button in device.input_buttons {
+            assert_eq!(button_model(button, None, device), device);
+        }
+        let kind = device.default_output;
+        for &button in kind.output_buttons() {
+            assert_eq!(button_model(button, Some(kind), device), kind.model());
+        }
     }
 }

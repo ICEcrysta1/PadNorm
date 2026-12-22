@@ -47,7 +47,7 @@ impl Page {
             &visible.draft.layers[visible.layer],
             visible.layer_changes(),
             visible.capabilities,
-            visible.draft.output_kind(visible.device),
+            visible.draft.output,
             icons,
         );
         let diagram = self.diagram.observe(

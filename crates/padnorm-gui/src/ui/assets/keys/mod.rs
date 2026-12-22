@@ -14,7 +14,8 @@ mod system;
 #[path = "Xbox Series/mod.rs"]
 mod xbox;
 
-pub(crate) use gamepad::icons::GamepadVisuals;
+use gamepad::icons::Family;
+use gamepad::icons::GamepadVisuals;
 #[cfg(test)]
 pub(crate) use gamepad::icons::button_icon;
 pub(crate) use gamepad::icons::recolor_icon;

@@ -158,8 +158,8 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         ))
         .unwrap();
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
-    let mut layer = Layer::default();
-    let AxisConfig::Stick(config) = layer.edit_axis(Axis::LeftStick) else {
+    let mut draft = Profile::default();
+    let AxisConfig::Stick(config) = draft.layers[0].edit_axis(Axis::LeftStick) else {
         unreachable!()
     };
     config.curve = Curve::Custom;
@@ -176,11 +176,9 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         let mut editor = view(
             Editor {
                 device,
-                output: device.default_output,
                 capabilities: device.input_capabilities(),
-                touchpad_split: Default::default(),
                 selection: Selection::LeftStick,
-                profile: &layer,
+                draft: &draft,
                 layer: 0,
             },
             palette,
@@ -546,7 +544,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let size = Size::new(400.0, 740.0);
     let bounds = Rectangle::with_size(size);
-    let mut profile = Layer::default();
+    let mut draft = Profile::default();
     let mut tree = widget::Tree::empty();
     let palette = theme::Palette::default();
     for (selection, curve) in [
@@ -556,12 +554,12 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         (Selection::LeftStick, Curve::Custom),
         (Selection::Button(GamepadButton::LeftTrigger), Curve::Custom),
     ] {
-        let AxisConfig::Stick(stick) = profile.edit_axis(Axis::LeftStick) else {
+        let AxisConfig::Stick(stick) = draft.layers[0].edit_axis(Axis::LeftStick) else {
             panic!("左摇杆应使用摇杆配置");
         };
         stick.curve = curve;
         stick.curve_parameters.set_point_count(5);
-        let AxisConfig::Trigger(trigger) = profile.edit_axis(Axis::LeftTrigger) else {
+        let AxisConfig::Trigger(trigger) = draft.layers[0].edit_axis(Axis::LeftTrigger) else {
             panic!("左扳机应使用扳机配置");
         };
         trigger.curve = curve;
@@ -570,15 +568,13 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         let mut view = view(
             Editor {
                 device,
-                output: device.default_output,
                 capabilities: InputCapabilities::new(
                     GamepadButton::ALL,
                     Axis::ALL,
                     padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS,
                 ),
-                touchpad_split: Default::default(),
                 selection,
-                profile: &profile,
+                draft: &draft,
                 layer: 0,
             },
             palette,

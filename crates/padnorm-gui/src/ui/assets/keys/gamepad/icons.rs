@@ -1,4 +1,4 @@
-//! 由输入型号或映射输出选择按键、摇杆和触摸板图标。
+//! 按手柄型号选择轮廓布局、按键图标和名称系列。
 
 use iced_controls::graphics::recolored_svg;
 use iced_controls::render::svg_renderer as svg;
@@ -7,9 +7,8 @@ use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::TouchpadId;
 use padnorm_core::mapping::TouchpadRegion;
 use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::OutputKind;
-use padnorm_core::mapping::gamepad::models::STEAM_CONTROLLER;
 
 use super::super::nintendo_switch;
 use super::super::playstation;
@@ -17,8 +16,17 @@ use super::super::steam;
 use super::super::xbox;
 use crate::assets::navigation;
 
-/// 所有模式按同一组抽象控件取图，按压使用摇杆侧视图，轴使用俯视图。
+pub(in crate::assets::keys) enum Family {
+    Xbox,
+    PlayStation,
+    NintendoSwitch,
+    Steam,
+}
+
+/// 轮廓、布局和按键素材归属同一型号。摇杆按压使用侧视图，轴使用俯视图。
 pub(crate) struct GamepadVisuals {
+    pub(crate) art: (&'static [u8], &'static str),
+    pub(in crate::assets::keys) family: Family,
     pub(in crate::assets::keys) south: &'static str,
     pub(in crate::assets::keys) east: &'static str,
     pub(in crate::assets::keys) west: &'static str,
@@ -53,16 +61,25 @@ pub(crate) struct GamepadVisuals {
 }
 
 pub(crate) fn visuals(device: &DeviceDefinition) -> &'static GamepadVisuals {
-    if device == &STEAM_CONTROLLER {
-        return &steam::STEAM_CONTROLLER;
-    }
-    match device.default_output {
-        OutputKind::DualSense => &playstation::DUALSENSE,
-        OutputKind::DualSenseEdge => &playstation::DUALSENSE_EDGE,
-        OutputKind::DualShock4 => &playstation::DUALSHOCK_4,
-        OutputKind::NintendoSwitch2Pro => &nintendo_switch::NINTENDO_SWITCH_2_PRO,
-        OutputKind::Xbox360 => &xbox::XBOX_360,
-    }
+    const MODELS: &[(&DeviceDefinition, &GamepadVisuals)] = &[
+        (&models::DUALSHOCK_4, &playstation::DUALSHOCK_4),
+        (&models::DUALSENSE, &playstation::DUALSENSE),
+        (&models::DUALSENSE_EDGE, &playstation::DUALSENSE_EDGE),
+        (
+            &models::NINTENDO_SWITCH_PRO,
+            &nintendo_switch::NINTENDO_SWITCH_PRO,
+        ),
+        (
+            &models::NINTENDO_SWITCH_2_PRO,
+            &nintendo_switch::NINTENDO_SWITCH_2_PRO,
+        ),
+        (&models::STEAM_CONTROLLER, &steam::STEAM_CONTROLLER),
+    ];
+    // Xbox 各代和通用手柄共用 Xbox 素材。
+    MODELS
+        .iter()
+        .find_map(|(model, set)| (model.id == device.id).then_some(*set))
+        .unwrap_or(&xbox::XBOX_360)
 }
 
 impl GamepadVisuals {

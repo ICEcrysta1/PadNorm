@@ -21,23 +21,22 @@ use crate::assets::navigation;
 
 pub(crate) type PluginButtonIcons = BTreeMap<ButtonTarget, image::Handle>;
 
-/// 切换输出后保留旧绑定。输出没有对应按键时，沿用实体手柄的图标和名称。
+/// 默认沿用实体手柄的图标和名称。只有显式指定且支持此键的输出才替换它们。
 pub(crate) fn button_model(
     button: GamepadButton,
-    output: OutputKind,
+    output: Option<OutputKind>,
     device: &DeviceDefinition,
 ) -> &DeviceDefinition {
-    if output.supports_button(button) && output != device.default_output {
-        output.model()
-    } else {
-        device
+    match output {
+        Some(kind) if kind.supports_button(button) => kind.model(),
+        _ => device,
     }
 }
 
 pub(crate) fn target_icon(
     foreground: Color,
     target: &Target,
-    output: OutputKind,
+    output: Option<OutputKind>,
     device: &DeviceDefinition,
     icons: &PluginButtonIcons,
 ) -> Icon {
