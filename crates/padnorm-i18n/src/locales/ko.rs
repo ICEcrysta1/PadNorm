@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "초기화" };
     (profile_delete) => { "삭제" };
     (profile_copy_name) => { "{name} - 복사본" };
-    (err_mapping_registered) => { "등록된 프로필만 변경할 수 있습니다" };
+    (err_mapping_registered) => { "장치 폴더에서 프로필 파일을 찾을 수 없습니다" };
     (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
     (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
     (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "장치 {device}: {error}" };
     (err_settings_yaml_profile) => { "장치 {device}의 프로필은 .yaml 파일이어야 합니다: {name}" };
     (err_settings_duplicate_profile) => { "장치 {device}의 프로필 파일 중복: {name}" };
-    (err_settings_active_profile) => { "장치 {device}의 활성 프로필 {}은 비어 있지 않은 profiles 목록에 있어야 합니다" };
+    (err_settings_active_profile) => { "장치 {device}의 활성 프로필 파일 이름 ‘{}’이 올바르지 않습니다" };
     (err_settings_missing_device) => { "settings.yaml에 장치 프로필이 등록되지 않았습니다: {device}" };
     (err_settings_invalid_name) => { "잘못된 장치 디렉터리 또는 프로필 파일 이름: {name}" };
     (err_settings_exe_directory) => { "EXE 디렉터리를 찾을 수 없습니다" };

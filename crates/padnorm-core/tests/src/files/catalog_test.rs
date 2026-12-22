@@ -76,28 +76,38 @@ fn editor_delete_keeps_active_profile_valid_and_rolls_back_failed_file_removal()
         .unwrap()
         .create(&directory, "唯一配置")
         .unwrap();
-    Settings::update_at(&settings_path, |current| {
-        current
-            .devices
-            .get_mut(device().id)
-            .unwrap()
-            .profiles
-            .retain(|name| name != "default.yaml");
-        Ok(())
-    })
-    .unwrap();
+    fs::remove_file(&fallback).unwrap();
     let only = Snapshot::read(&directory, device()).unwrap();
     assert!(only.delete(&directory, "唯一配置.yaml").is_err());
     let second = only.create(&directory, "另一配置").unwrap();
     let restored = second.delete(&directory, "另一配置.yaml").unwrap();
     assert_eq!(restored.path, only.path);
-    fs::remove_file(&fallback).unwrap();
     let added = restored.create(&directory, "default.YAML").unwrap();
     assert_eq!(added.catalog.profiles, ["default.YAML", "唯一配置.yaml"]);
     assert_eq!(
         added.activate(&directory, "唯一配置.yaml").unwrap().path,
         only.path
     );
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn only_startup_restores_default_after_recreating_the_model_directory() {
+    let directory = std::env::temp_dir().join(format!("padnorm-recreate-{}", std::process::id()));
+    let settings_path = Settings::path_in(&directory);
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let model = device();
+    let original = load_startup(&directory, &mut settings, model).unwrap();
+    fs::remove_dir_all(directory.join(model.id)).unwrap();
+    let target = original.create(&directory, "目标").unwrap();
+    assert_eq!(target.catalog.profiles, ["目标.yaml"]);
+    assert!(!original.path.exists());
+
+    let mut settings = Settings::load_at(&settings_path).unwrap();
+    let restarted = load_startup(&directory, &mut settings, model).unwrap();
+    assert_eq!(restarted.catalog.profiles, ["default.yaml", "目标.yaml"]);
+    assert_eq!(restarted.path, target.path);
+    assert_eq!(read_at(&original.path).unwrap().1, Profile::default());
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -145,7 +155,10 @@ fn editor_creates_profiles_without_overwriting_files_or_other_device_catalogs() 
     assert!(!directory.join(model.id).join("过期.yaml").exists());
     let restored = created.activate(&directory, "default.yaml").unwrap();
     assert!(restored.create(&directory, "精准瞄准.YAML").is_err());
-    assert_eq!(restored.catalog.profiles.len(), 2);
+    assert_eq!(
+        restored.catalog.profiles,
+        ["default.yaml", "已有.yaml", "精准瞄准.yaml"]
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -170,13 +183,15 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
     catalog.profiles.rotate_left(1);
     catalog.profiles[3] = "DEFAULT.yaml".into();
     fs::write(&settings_path, serde_saphyr::to_string(&reordered).unwrap()).unwrap();
-    let normalized = Settings::reload_at(&settings_path).unwrap();
+    let mut normalized = Settings::reload_at(&settings_path).unwrap();
     assert_eq!(
         normalized.devices[model.id].profiles,
         ["DEFAULT.yaml", "A.yaml", "B.yaml", "C.yaml"]
     );
 
     let snapshot = Snapshot::read(&directory, model).unwrap();
+    normalized.devices.get_mut(model.id).unwrap().profiles[0] = "default.yaml".into();
+    assert_eq!(snapshot.catalog, normalized.devices[model.id]);
     // 排序与映射文件内容无关，外部编辑后仍可提交目录顺序。
     let active_text = format!("{}\n# 外部编辑\n", read_text(&snapshot.path).unwrap());
     fs::write(&snapshot.path, &active_text).unwrap();
@@ -186,7 +201,7 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
     let settings = Settings::parse(&read_text(&settings_path).unwrap()).unwrap();
     assert_eq!(
         settings.devices[model.id].profiles,
-        ["DEFAULT.yaml", "B.yaml", "C.yaml", "A.yaml"]
+        ["default.yaml", "B.yaml", "C.yaml", "A.yaml"]
     );
     assert_eq!(settings.devices[model.id].active, "C.yaml");
     assert_eq!(moved.path, snapshot.path);
@@ -217,6 +232,17 @@ fn moving_profiles_keeps_default_first_and_only_changes_catalog_order() {
     assert_eq!(
         Settings::read_existing_at(&settings_path).unwrap(),
         normalized
+    );
+    fs::write(moved.path.with_file_name("😭.yaml"), "未激活").unwrap();
+    fs::remove_file(moved.path.with_file_name("B.yaml")).unwrap();
+    let moved = moved.move_profile(&directory, "A.yaml", "C.yaml").unwrap();
+    assert_eq!(
+        moved.catalog.profiles,
+        ["default.yaml", "C.yaml", "A.yaml", "😭.yaml"]
+    );
+    assert_eq!(
+        Snapshot::read(&directory, model).unwrap().catalog,
+        moved.catalog
     );
 
     fs::remove_dir_all(directory).unwrap();
@@ -587,8 +613,7 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
         Snapshot::read(&directory, standard).unwrap().path,
         other.path
     );
-    // 外部修改设备索引：统一为磁盘权威+冲突检测（与 profile 结构性冲突一致），
-    // 激活被拒绝而非静默覆盖外部索引，外部添加的条目保留在磁盘。
+    // 排序中不存在的文件不会被带回，手动复制的文件可直接切换，保存不受影响。
     settings
         .devices
         .get_mut(edge.id)
@@ -603,14 +628,20 @@ fn editor_keeps_other_device_activation_when_saving_and_switching() {
         ),
     )
     .unwrap();
-    assert!(activated.save(&directory, &edited).is_err());
-    assert!(activated.activate(&directory, "default.yaml").is_err());
-    let disk = Settings::parse(&fs::read_to_string(&settings_path).unwrap()).unwrap();
-    assert!(
-        disk.devices[edge.id]
-            .profiles
-            .contains(&"another.yaml".to_owned())
+    fs::copy(
+        &activated.path,
+        activated.path.with_file_name("手动复制.yaml"),
+    )
+    .unwrap();
+    let saved = activated.save(&directory, &edited).unwrap();
+    assert_eq!(
+        saved.catalog.profiles,
+        ["default.yaml", "custom.yaml", "手动复制.yaml"]
     );
+    let switched = saved.activate(&directory, "手动复制.yaml").unwrap();
+    let disk = Settings::parse(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+    assert_eq!(disk.devices[edge.id], switched.catalog);
+    assert_eq!(disk.devices[standard.id], settings.devices[standard.id]);
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -643,7 +674,7 @@ fn active_profiles_and_device_directories_stay_separate() {
             .profile,
         custom
     );
-    assert!(!directory.join("dualsense_edge/default.yaml").exists());
+    assert!(directory.join("dualsense_edge/default.yaml").is_file());
     // 其他设备的同名配置保持独立，不由 Edge 后端解析或创建。
     settings
         .devices

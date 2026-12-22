@@ -346,27 +346,16 @@ impl Registry {
     ) -> io::Result<Self> {
         let mut paths = Vec::new();
         for source in PluginSource::ALL {
-            let root = directory.join(source.folder());
-            let entries = match checked_target(Some(directory), Path::new(source.folder()))
-                .and_then(fs::read_dir)
-            {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    return Err(io::Error::new(
+            let entries = crate::files::discover(directory, source.folder(), |kind| kind.is_dir())
+                .map_err(|error| {
+                    let root = directory.join(source.folder());
+                    io::Error::new(
                         error.kind(),
                         message::err_plugin_directory(&root, &to_text(&error)).with_source(error),
-                    ));
-                }
-            };
-            for entry in entries {
-                let entry = entry?;
-                if entry.file_type()?.is_dir() {
-                    paths.push((source, entry.path()));
-                }
-            }
+                    )
+                })?;
+            paths.extend(entries.into_iter().map(|path| (source, path)));
         }
-        paths.sort_by(|a, b| a.1.cmp(&b.1));
         // 注册前先发现跨来源 GUID 冲突，避免扫描顺序决定哪个插件能够运行。
         let mut declarations = Vec::new();
         let mut origins = BTreeMap::new();

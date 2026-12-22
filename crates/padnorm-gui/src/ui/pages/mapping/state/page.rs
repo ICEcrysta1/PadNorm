@@ -141,15 +141,15 @@ impl Page {
             LayerDiff::between(&self.draft.layers[layer], &baseline.profile.layers[layer]);
     }
 
-    /// 基线刷新：按草稿原始基线 saved 判脏（而非 Catalog 旧快照，避免连续外部修改
-    /// 恰好等于草稿时误判未脏）。未脏则跟随新基线；脏草稿保留，仅当本次同步改变路径或
-    /// 内容才报外部修改冲突（仅目录索引变化不报），草稿始终不被覆盖。
+    /// 仅目录增删或排序不影响编辑；外部改动与草稿一致时推进合并基线，保留草稿和历史。
     pub(in crate::ui) fn sync_baseline(&mut self, old: &Snapshot, new: &Snapshot) {
-        if self.draft == self.saved.profile {
+        if old.path == new.path && old.profile == new.profile {
+            return;
+        }
+        if !self.dirty() && (!self.conflict || old.path != new.path) {
             self.replace_draft(new.clone());
             return;
         }
-        let mut profile_changed = fields_differ(&old.profile, &new.profile);
         self.profile_fields_changed = fields_differ(&self.draft, &new.profile);
         for (index, (old_layer, new_layer)) in old
             .profile
@@ -159,20 +159,19 @@ impl Page {
             .enumerate()
         {
             if old_layer != new_layer {
-                profile_changed = true;
                 self.differences[index] = LayerDiff::between(&self.draft.layers[index], new_layer);
             }
         }
-        if new.path != old.path || profile_changed {
+        if self.saved.path == new.path && !self.dirty() {
+            self.saved.clone_from(new);
+        } else if new.path != old.path || !self.conflict {
             self.history.clear();
-            // 保留草稿原始基线（saved 不动），保存时以此为 base 三方合并外部修改。
-            // 冲突只通知一次，避免每次基线刷新重复弹窗。
-            if !self.conflict {
-                self.output
-                    .warning(Category::Mapping, message::profile_external_change());
-            }
-            self.conflict = true;
         }
+        if !self.conflict {
+            self.output
+                .warning(Category::Mapping, message::profile_external_change());
+        }
+        self.conflict = true;
     }
 
     pub(in crate::ui) fn update(
@@ -181,7 +180,7 @@ impl Page {
         baseline: &Snapshot,
         registry: &Registry,
     ) -> Task<Message> {
-        let matched_external = self.conflict && !self.dirty() && self.saved.path == baseline.path;
+        let was_dirty = self.dirty();
         match message {
             Message::DiagramRequested(request) => return self.diagram.request(*request),
             Message::DiagramReady(result) => return self.diagram.ready(result, &self.output),
@@ -237,8 +236,8 @@ impl Page {
                 self.profile_fields_changed = fields_differ(&self.draft, &baseline.profile);
             }
         }
-        // 草稿与外部版本一致后，下一次实际编辑从该版本开始，改回旧值也算修改。
-        if matched_external && self.dirty() {
+        // 编辑或撤销到外部版本时，也按该版本继续合并。
+        if self.conflict && self.saved.path == baseline.path && was_dirty != self.dirty() {
             self.saved.clone_from(baseline);
             self.conflict = false;
         }

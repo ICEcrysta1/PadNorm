@@ -15,10 +15,8 @@ use fs_kit::FileError;
 use fs_kit::checked_target;
 use fs_kit::read_text;
 use fs_kit::replace_directory;
-use fs_kit::watch::Refresh;
 use padnorm_message::Text;
 use padnorm_message::message;
-use padnorm_platform::directory_watch::ChangeWatch;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigForm;
 use padnorm_plugin_api::ConfigScope;
@@ -45,6 +43,7 @@ use crate::plugins::package::manifest::validate_manifest;
 use crate::plugins::package::manifest::validate_package;
 use crate::plugins::repository;
 use crate::plugins::runtime;
+use crate::settings::merge_checked;
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 
@@ -144,21 +143,28 @@ pub fn save_configuration(
     }
     save(registry, wake, output, |registry| {
         let current = registry.global_config(&guid);
-        if &current != expected || current.fields.len() != configuration.fields.len() {
+        if current.fields.len() != expected.fields.len()
+            || current.fields.len() != configuration.fields.len()
+        {
             return Err(conflict());
         }
         let overrides = &mut registry.preferences.entry(guid).or_default().config;
-        for ((default, current), edited) in defaults
+        for (((default, current), base), edited) in defaults
             .fields
             .into_iter()
             .filter(|field| field.scope == ConfigScope::Global)
             .zip(current.fields)
+            .zip(&expected.fields)
             .zip(configuration.fields)
         {
-            if current == edited {
+            if base.id != current.id || edited.id != current.id {
+                return Err(conflict());
+            }
+            let merged = merge_checked(base, &edited, &current).ok_or_else(conflict)?;
+            if &current == merged {
                 continue;
             }
-            let value = ConfigValue::from(&edited.control);
+            let value = ConfigValue::from(&merged.control);
             let mut verified = current;
             if !verified.control.apply_value(&value) || verified != edited {
                 return Err(conflict());
@@ -200,49 +206,25 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
 }
 
 /// 本地插件直接放在 offline 的子目录。只发布有效变化，避免日志写入反复重建设备会话。
-pub(crate) fn watch_offline(
-    library: &Path,
-    wake: &Wake,
-    output: &Output,
-    should_stop: impl Fn() -> bool,
-) {
+pub(crate) fn refresh_offline(library: &Path, wake: &Wake, output: &Output) -> io::Result<()> {
     let offline = library.join(PluginSource::Offline.folder());
-    let mut failure = None;
-    fs_kit::watch::directory::<ChangeWatch>(&offline, should_stop, || {
-        let refresh = || -> io::Result<()> {
-            // 与启停、保存和卸载串行，在锁内取得最新快照，保留既有 GUID 归属。
-            let _operation = begin_operation()?;
-            let current = registry_for_directory_change(library, wake, output)?;
-            if !offline.try_exists()?
-                && current
-                    .entries()
-                    .iter()
-                    .all(|entry| entry.source != PluginSource::Offline)
-            {
-                return Ok(());
-            }
-            let mut next = current.reload(library, None)?;
-            if current.entries() != next.entries() {
-                next.preferences.clone_from(&current.preferences);
-                registry::publish(next, wake, output)?;
-            }
-            Ok(())
-        };
-        match refresh() {
-            Ok(()) => {
-                failure = None;
-                Refresh::Ready
-            }
-            Err(error) => {
-                let error = to_text(&error);
-                if failure.as_ref() != Some(&error) {
-                    output.error(Category::Plugin, error.clone());
-                    failure = Some(error);
-                }
-                Refresh::Retry
-            }
-        }
-    });
+    // 与启停、保存和卸载串行，在锁内取得最新快照，保留既有 GUID 归属。
+    let _operation = begin_operation()?;
+    let current = registry_for_directory_change(library, wake, output)?;
+    if !offline.try_exists()?
+        && current
+            .entries()
+            .iter()
+            .all(|entry| entry.source != PluginSource::Offline)
+    {
+        return Ok(());
+    }
+    let mut next = current.reload(library, None)?;
+    if current.entries() != next.entries() {
+        next.preferences.clone_from(&current.preferences);
+        registry::publish(next, wake, output)?;
+    }
+    Ok(())
 }
 
 /// 从用户选中的插件清单安装本地插件。

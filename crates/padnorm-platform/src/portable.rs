@@ -64,8 +64,8 @@ pub mod directory_watch {
             match *self {}
         }
 
-        pub fn wait(&mut self, _: Duration) -> io::Result<Option<()>> {
-            match *self {}
+        pub fn wait_any(_: &mut [impl AsMut<Self>], _: Duration) -> io::Result<Option<usize>> {
+            Err(io::ErrorKind::Unsupported.into())
         }
 
         pub fn cancel(&mut self) {

@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "重置" };
     (profile_delete) => { "删除" };
     (profile_copy_name) => { "{name} - 副本" };
-    (err_mapping_registered) => { "只能操作已登记的配置" };
+    (err_mapping_registered) => { "在设备目录中找不到该配置文件" };
     (err_mapping_rename_default) => { "不能重命名默认配置" };
     (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
     (profile_external_change) => { "配置已被外部修改，当前草稿已保留，请撤销修改并重新加载后再编辑" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "设备 {device}：{error}" };
     (err_settings_yaml_profile) => { "设备 {device} 的配置必须是 .yaml 文件：{name}" };
     (err_settings_duplicate_profile) => { "设备 {device} 的配置文件重复：{name}" };
-    (err_settings_active_profile) => { "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表" };
+    (err_settings_active_profile) => { "设备 {device} 的激活配置文件名“{}”无效" };
     (err_settings_missing_device) => { "settings.yaml 未登记设备配置：{device}" };
     (err_settings_invalid_name) => { "无效的设备目录或配置文件名：{name}" };
     (err_settings_exe_directory) => { "无法定位 EXE 目录" };

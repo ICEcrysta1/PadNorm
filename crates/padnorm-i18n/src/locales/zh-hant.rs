@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "重設" };
     (profile_delete) => { "刪除" };
     (profile_copy_name) => { "{name} - 複本" };
-    (err_mapping_registered) => { "只能操作已登記的設定檔" };
+    (err_mapping_registered) => { "在裝置目錄中找不到此設定檔" };
     (err_mapping_rename_default) => { "無法重新命名預設設定檔" };
     (err_mapping_rename_rollback) => { "重新命名失敗：{error}；還原原設定檔失敗：{rollback}" };
     (profile_external_change) => { "設定檔已被外部修改，目前草稿已保留，請復原修改並重新載入後再編輯" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "裝置 {device}：{error}" };
     (err_settings_yaml_profile) => { "裝置 {device} 的設定檔必須是 .yaml 檔案：{name}" };
     (err_settings_duplicate_profile) => { "裝置 {device} 的設定檔重複：{name}" };
-    (err_settings_active_profile) => { "裝置 {device} 的使用中設定檔 {} 必須屬於非空的 profiles 清單" };
+    (err_settings_active_profile) => { "裝置 {device} 目前使用的設定檔名稱「{}」無效" };
     (err_settings_missing_device) => { "settings.yaml 未登記裝置設定檔：{device}" };
     (err_settings_invalid_name) => { "無效的裝置目錄或設定檔名稱：{name}" };
     (err_settings_exe_directory) => { "無法定位 EXE 目錄" };

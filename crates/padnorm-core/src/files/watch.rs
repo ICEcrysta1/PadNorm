@@ -1,4 +1,4 @@
-//! 监视配置目录，修复并向界面与设备线程发布已应用的配置。
+//! 统一监视映射与本地插件目录，向界面与设备线程发布已应用的配置。
 
 use std::collections::BTreeMap;
 use std::io;
@@ -10,14 +10,15 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use fs_kit::read_text;
 use fs_kit::watch::Refresh;
 use padnorm_gamepad::models::DeviceDefinition;
 use padnorm_message::Text;
 use padnorm_platform::directory_watch::ChangeWatch;
 
 use super::catalog::Snapshot;
-use super::catalog::load_active;
+use super::catalog::active_text;
+use super::catalog::load_startup;
+use super::catalog::lock_catalog;
 use super::catalog::parse_or_repair_profile;
 use crate::integrations::errors::error_at;
 use crate::integrations::output::Category;
@@ -63,10 +64,10 @@ impl ProfileWatch {
     fn read(&self, directory: &Path, settings: &Settings) -> io::Result<Option<Snapshot>> {
         let device = self.device;
         let (catalog, path) = settings.active_profile(directory, device.id)?;
-        let text = read_text(&path)?;
+        let text = active_text(&path, self.current.as_deref())?;
         let unchanged = |text: &str| {
             self.current.as_ref().is_some_and(|current| {
-                current.path == path && current.profile_text == text && &current.catalog == catalog
+                current.path == path && current.profile_text == text && current.catalog == catalog
             })
         };
         if unchanged(&text) {
@@ -87,7 +88,7 @@ impl ProfileWatch {
         };
         Ok((!unchanged(&profile_text)).then(|| Snapshot {
             device,
-            catalog: catalog.clone(),
+            catalog,
             path,
             profile,
             profile_text,
@@ -105,7 +106,7 @@ impl CatalogWatch {
     /// 按型号加载后立即发布同一份启动快照，避免界面等待其余型号或再次解析。
     pub(crate) fn load(
         directory: PathBuf,
-        settings: Settings,
+        mut settings: Settings,
         output: &Output,
         revision: &AtomicU64,
     ) -> Self {
@@ -114,8 +115,11 @@ impl CatalogWatch {
             .map(|&device| {
                 let revision = revision.load(Ordering::Relaxed);
                 let started = Instant::now();
-                let profile =
-                    ProfileWatch::seed(device, load_active(&directory, &settings, device), output);
+                let profile = ProfileWatch::seed(
+                    device,
+                    load_startup(&directory, &mut settings, device),
+                    output,
+                );
                 if let Some(snapshot) = &profile.current {
                     output.emit(Event::Profile {
                         revision,
@@ -140,12 +144,14 @@ impl CatalogWatch {
             .collect()
     }
 
-    /// 沿用已发布的启动快照，通过单个目录监视器增量刷新两个消费方。
+    /// 同一线程等待两个目录，变更只刷新命中的列表。
     pub(crate) fn run(
         self,
         updates: Sender<Update>,
-        output: Output,
-        revision: Arc<AtomicU64>,
+        output: &Output,
+        revision: &AtomicU64,
+        offline: &Path,
+        mut refresh_plugins: impl FnMut() -> io::Result<()>,
         should_stop: impl Fn() -> bool,
     ) {
         let Self {
@@ -155,17 +161,25 @@ impl CatalogWatch {
         } = self;
         let settings_path = Settings::path_in(&directory);
         let mut settings_error = None;
-        fs_kit::watch::directory::<ChangeWatch>(&directory, should_stop, || {
+        let mut plugin_error = None;
+        fs_kit::watch::directories::<ChangeWatch>(&[&directory, offline], should_stop, |root| {
+            if root == offline {
+                let error = refresh_plugins().err();
+                report_reload_error(output, Category::Plugin, &mut plugin_error, error);
+                return if plugin_error.is_some() {
+                    Refresh::Retry
+                } else {
+                    Refresh::Ready
+                };
+            }
+            let catalog = lock_catalog();
             let rev = revision.load(Ordering::Relaxed);
             let started = Instant::now();
             let settings = match Settings::reload_at(&settings_path) {
-                Ok(settings) => {
-                    report_reload_error(&output, Category::Settings, &mut settings_error, None);
-                    settings
-                }
+                Ok(settings) => settings,
                 Err(error) => {
                     report_reload_error(
-                        &output,
+                        output,
                         Category::Settings,
                         &mut settings_error,
                         Some(error_at(&settings_path, error)),
@@ -184,11 +198,12 @@ impl CatalogWatch {
                 || previous_settings.controller_state.mapped != settings.controller_state.mapped
                 || previous_settings.restore_mapping != settings.restore_mapping;
             let mut changed = Vec::new();
+            let mut orders = Vec::new();
             let mut retry = false;
             for profile in &mut profiles {
                 match profile.read(&directory, &settings) {
                     Ok(next) => {
-                        report_reload_error(&output, Category::Mapping, &mut profile.error, None);
+                        report_reload_error(output, Category::Mapping, &mut profile.error, None);
                         if let Some(snapshot) = next {
                             let snapshot = Arc::new(snapshot);
                             if profile
@@ -206,10 +221,15 @@ impl CatalogWatch {
                                 snapshot,
                             });
                         }
+                        if let Some(current) = &profile.current
+                            && settings.devices[profile.device.id] != current.catalog
+                        {
+                            orders.push((profile.device.id, current.catalog.clone()));
+                        }
                     }
                     Err(error) => {
                         report_reload_error(
-                            &output,
+                            output,
                             Category::Mapping,
                             &mut profile.error,
                             Some(error),
@@ -218,6 +238,20 @@ impl CatalogWatch {
                     }
                 }
             }
+            // 一批目录变更只写一次排序，期间其他操作提交的新顺序留给下一轮重新读取。
+            let error = if orders.is_empty() {
+                None
+            } else {
+                Settings::update_at(&settings_path, |latest| {
+                    for (device, catalog) in orders {
+                        latest.apply_catalog(device, &settings.devices[device], &catalog)?;
+                    }
+                    Ok(())
+                })
+                .err()
+            };
+            drop(catalog);
+            report_reload_error(output, Category::Settings, &mut settings_error, error);
             if global_changed {
                 output.emit(Event::SettingsChanged);
             }
@@ -225,7 +259,7 @@ impl CatalogWatch {
                 output.emit(event);
             }
             previous_settings = settings;
-            if retry {
+            if retry || settings_error.is_some() {
                 Refresh::Retry
             } else {
                 Refresh::Ready

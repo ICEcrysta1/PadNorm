@@ -198,13 +198,32 @@ fn local_install_preferences_refresh_and_uninstall() {
             let (stop, stopped_watch) = mpsc::channel::<()>();
             let watch_output = &watch_output;
             let watch_wake = wake.clone();
+            let config = root.join("config");
+            let settings =
+                crate::settings::Settings::load_at(&config.join("settings.yaml")).unwrap();
+            let revision = std::sync::atomic::AtomicU64::new(0);
+            let catalogs = crate::files::watch::CatalogWatch::load(
+                config.clone(),
+                settings,
+                &Output::discard(),
+                &revision,
+            );
+            let (updates, _receiver) = mpsc::channel();
+            let offline = offline.as_path();
             let watch = scope.spawn(move || {
-                watch_offline(&library, &watch_wake, watch_output, || {
-                    matches!(
-                        stopped_watch.try_recv(),
-                        Err(mpsc::TryRecvError::Disconnected)
-                    )
-                })
+                catalogs.run(
+                    updates,
+                    watch_output,
+                    &revision,
+                    offline,
+                    || refresh_offline(&library, &watch_wake, watch_output),
+                    || {
+                        matches!(
+                            stopped_watch.try_recv(),
+                            Err(mpsc::TryRecvError::Disconnected)
+                        )
+                    },
+                )
             });
             let target = offline.join("manual");
             let next = || {
@@ -222,6 +241,11 @@ fn local_install_preferences_refresh_and_uninstall() {
             assert!(entry.is_registered());
             assert!(!discovered.entry_enabled(entry));
             assert_eq!(discovered.themes().count(), 0);
+            fs::write(config.join("dualsense/侧栏.yaml"), "未激活").unwrap();
+            assert!(matches!(
+                changes.recv_timeout(std::time::Duration::from_secs(5)).unwrap(),
+                Event::Profile { snapshot, .. } if snapshot.catalog.profiles == ["default.yaml", "侧栏.yaml"]
+            ));
             set_enabled(GUID, true, &commands, &wake, watch_output).unwrap();
             assert!(next().enabled(GUID));
             set_enabled(GUID, false, &commands, &wake, watch_output).unwrap();
@@ -325,16 +349,22 @@ fn local_install_preferences_refresh_and_uninstall() {
                 .collect::<Vec<_>>(),
             ["activation", "enabled", "strength"]
         );
-        assert!(
-            save_configuration(
-                installed_directory,
-                &expected,
-                expected.clone(),
-                &wake,
-                &output
-            )
-            .is_err()
-        );
+        // 提交时按字段合并，未动的字段保留磁盘值，同一滑块的冲突不可静默覆盖。
+        let mut stale = expected.clone();
+        let ConfigControl::Slider { value, .. } = &mut stale.fields[1].control else {
+            panic!("应为滑块");
+        };
+        *value = 30.0;
+        assert!(save_configuration(installed_directory, &expected, stale, &wake, &output).is_err());
+        save_configuration(
+            installed_directory,
+            &expected,
+            expected.clone(),
+            &wake,
+            &output,
+        )
+        .unwrap();
+        assert_eq!(registry().unwrap().global_config(GUID), configuration);
         let damaged = fs::read_to_string(&preference_file)
             .unwrap()
             .replace(GUID, &GUID.to_ascii_uppercase());

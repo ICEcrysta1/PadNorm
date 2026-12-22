@@ -8,11 +8,13 @@ use std::thread;
 use std::time::Duration;
 
 use fs_kit::WriteMode;
+use fs_kit::read_text;
 use fs_kit::save_file;
 use padnorm_gamepad::inputs::RawInput;
 use padnorm_plugin_api::ButtonState;
 
 use super::*;
+use crate::files::catalog::load_active;
 use crate::mapping::GamepadButton;
 use crate::mapping::Mapper;
 
@@ -39,12 +41,20 @@ fn watch(
             },
         })
         .collect();
+    let offline = directory.join("offline");
     CatalogWatch {
         directory,
         settings,
         profiles,
     }
-    .run(updates, output, Arc::new(AtomicU64::new(0)), should_stop);
+    .run(
+        updates,
+        &output,
+        &AtomicU64::new(0),
+        &offline,
+        || Ok(()),
+        should_stop,
+    );
 }
 
 fn device() -> &'static DeviceDefinition {
@@ -461,6 +471,172 @@ fn watch_converges_under_rapid_atomic_rewrites_and_stops_with_pending_notificati
     fs::remove_dir_all(directory).unwrap();
 }
 
+#[test]
+fn startup_recovers_only_the_missing_active_profile() {
+    let directory = std::env::temp_dir().join(format!("padnorm-fallback-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let path = Settings::path_in(&directory);
+    let model = device();
+    let other = padnorm_gamepad::models::find("xbox_360").unwrap();
+    let mut settings = Settings::update_at(&path, |settings| {
+        let catalog = settings.devices.get_mut(model.id).unwrap();
+        catalog.profiles = vec![
+            "Default.YAML".into(),
+            "丢失.yaml".into(),
+            "备用.yaml".into(),
+        ];
+        catalog.active = "丢失.yaml".into();
+        let catalog = settings.devices.get_mut(other.id).unwrap();
+        catalog.profiles = vec!["旧配置.yaml".into()];
+        catalog.active = "旧配置.yaml".into();
+        Ok(())
+    })
+    .unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    let default = directory.join(model.id).join("Default.YAML");
+    let missing = default.with_file_name("丢失.yaml");
+    // 读取失败不能当成缺失，默认配置无法解析时也不能先切换索引。
+    fs::create_dir_all(&missing).unwrap();
+    assert!(load_startup(&directory, &mut settings, model).is_err());
+    assert!(default.with_file_name("default.yaml").is_file());
+    fs::remove_file(default.with_file_name("default.yaml")).unwrap();
+    fs::remove_dir(&missing).unwrap();
+    fs::write(&default, "layers: [").unwrap();
+    assert!(load_startup(&directory, &mut settings, model).is_err());
+    assert_eq!(read_text(&path).unwrap(), original);
+    assert_eq!(read_text(&default).unwrap(), "layers: [");
+
+    let mut custom = Profile::default();
+    custom.layers[0]
+        .binding_mut(GamepadButton::South)
+        .unwrap()
+        .turbo = true;
+    fs::write(&default, custom.to_yaml().unwrap()).unwrap();
+    fs::write(default.with_file_name("备用.yaml"), "尚未激活").unwrap();
+    fs::write(default.with_file_name("新配置.yaml"), "尚未激活").unwrap();
+    let (output, events) = Output::capture();
+    let watch = CatalogWatch::load(directory.clone(), settings, &output, &AtomicU64::new(0));
+    let profiles = watch.initial_profiles();
+    let restored = &profiles[model.id];
+    assert_eq!(restored.path, default);
+    assert_eq!(restored.profile, custom);
+    assert_eq!(restored.catalog.active, "Default.YAML");
+    assert_eq!(
+        restored.catalog.profiles,
+        ["Default.YAML", "备用.yaml", "新配置.yaml"]
+    );
+    assert!(!missing.exists());
+    assert!(events.try_iter().any(|event| matches!(event,
+        Event::Profile { snapshot, .. } if Arc::ptr_eq(&snapshot, restored)
+    )));
+    assert_eq!(profiles[other.id].catalog, Default::default());
+    assert!(profiles[other.id].path.is_file());
+    assert_eq!(Settings::read_existing_at(&path).unwrap(), watch.settings);
+    assert_eq!(
+        Snapshot::read(&directory, model).unwrap().catalog,
+        restored.catalog
+    );
+    assert!(fs::read_dir(&directory).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        path.extension().is_some_and(|ext| ext == "bac") && read_text(&path).unwrap() == original
+    }));
+    restored.create(&directory, "丢失").unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn watch_discovers_profile_changes_and_keeps_missing_active_mapping() {
+    use std::sync::mpsc;
+
+    let directory = std::env::temp_dir().join(format!("padnorm-discovery-{}", std::process::id()));
+    let settings_path = Settings::path_in(&directory);
+    let settings = Settings::load_at(&settings_path).unwrap();
+    let mut initial = Vec::new();
+    for model in padnorm_gamepad::models::DEVICES {
+        let snapshot = load_active(&directory, &settings, model).unwrap();
+        initial.push(if model.id == device().id {
+            snapshot.create(&directory, "B").unwrap()
+        } else {
+            snapshot
+        });
+    }
+
+    let (sender, receiver) = mpsc::channel();
+    let (output, events) = Output::capture();
+    let (stop, stopped) = mpsc::channel::<()>();
+    let (done, finished) = mpsc::channel();
+    let watched = directory.clone();
+    let worker = thread::spawn(move || {
+        watch(watched, initial, sender, output, || {
+            matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Disconnected))
+        });
+        let _ = done.send(());
+    });
+    let active = directory.join(device().id).join("B.yaml");
+    let next = || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let event = events
+                .recv_timeout(deadline.checked_duration_since(Instant::now()).unwrap())
+                .unwrap();
+            if let Event::Profile { snapshot, .. } = event
+                && snapshot.device.id == device().id
+            {
+                assert_eq!(snapshot.catalog.active, "B.yaml");
+                assert_eq!(snapshot.path, active);
+                return snapshot;
+            }
+        }
+    };
+    let apply = |target: GamepadButton| {
+        let mut profile = Profile::default();
+        profile.layers[0]
+            .binding_mut(GamepadButton::South)
+            .unwrap()
+            .target = target.into();
+        save_file(&active, &profile.to_yaml().unwrap(), WriteMode::Overwrite).unwrap();
+        let snapshot = next();
+        assert_eq!(snapshot.profile, profile);
+        assert!(matches!(
+            receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Update::Profile(applied) if Arc::ptr_eq(&applied, &snapshot)
+        ));
+    };
+    apply(GamepadButton::East);
+
+    let yaml = Profile::default().to_yaml().unwrap();
+    for name in ["B.yaml.0123456789abcdef.bac", "C.yaml.tmp", "C.yaml"] {
+        fs::write(active.with_file_name(name), &yaml).unwrap();
+    }
+    assert_eq!(
+        next().catalog.profiles,
+        ["default.yaml", "B.yaml", "C.yaml"]
+    );
+    fs::remove_file(active.with_file_name("C.yaml")).unwrap();
+    let removed = next();
+    assert_eq!(removed.catalog.profiles, ["default.yaml", "B.yaml"]);
+
+    // 仅目录增删和激活文件暂时缺失都不应重置设备映射。
+    fs::remove_file(&active).unwrap();
+    let missing = next();
+    assert_eq!(missing.catalog.profiles, ["default.yaml"]);
+    assert_eq!(missing.profile, removed.profile);
+    assert_eq!(
+        removed.refresh(&directory).unwrap().catalog,
+        missing.catalog
+    );
+    assert!(receiver.try_recv().is_err());
+    assert!(!active.exists());
+    let current = Settings::read_existing_at(&settings_path).unwrap();
+    assert_eq!(current.devices[device().id], missing.catalog);
+    apply(GamepadButton::West);
+
+    drop(stop);
+    finished.recv_timeout(Duration::from_secs(2)).unwrap();
+    worker.join().unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}
+
 /// 同一个监视器发布起始界面基线，并把实际变更同时交给设备与界面。
 #[test]
 fn watch_directory_syncs_external_changes_and_stops_promptly() {
@@ -507,9 +683,15 @@ fn watch_directory_syncs_external_changes_and_stops_promptly() {
     assert_eq!(baseline.profile, Profile::default());
     let watch_revision = revision.clone();
     let handle = thread::spawn(move || {
-        catalog.run(sender, output, watch_revision, || {
-            STOP.load(Ordering::Relaxed)
-        });
+        let offline = catalog.directory.join("offline");
+        catalog.run(
+            sender,
+            &output,
+            &watch_revision,
+            &offline,
+            || Ok(()),
+            || STOP.load(Ordering::Relaxed),
+        );
         let _ = done_tx.send(());
     });
     // 已发布的启动基线不再给设备线程和显示端重复投递。

@@ -68,22 +68,47 @@ impl PollTimer {
 }
 
 pub(crate) fn wait_readable(fd: BorrowedFd<'_>, timeout: Duration) -> io::Result<bool> {
-    let started = Instant::now();
-    let mut descriptor = libc::pollfd {
+    Ok(wait_any_readable(&mut [readable(fd)], timeout)?.is_some())
+}
+
+pub(crate) fn readable(fd: BorrowedFd<'_>) -> libc::pollfd {
+    libc::pollfd {
         fd: fd.as_raw_fd(),
         events: libc::POLLIN,
         revents: 0,
-    };
+    }
+}
+
+pub(crate) fn wait_any_readable(
+    descriptors: &mut [libc::pollfd],
+    timeout: Duration,
+) -> io::Result<Option<usize>> {
+    if descriptors.is_empty() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let started = Instant::now();
     loop {
         let remaining = timeout.saturating_sub(started.elapsed());
         let duration = libc::timespec {
             tv_sec: libc::time_t::try_from(remaining.as_secs()).unwrap_or(libc::time_t::MAX),
             tv_nsec: remaining.subsec_nanos().into(),
         };
-        match unsafe { libc::ppoll(&mut descriptor, 1, &duration, std::ptr::null()) } {
-            0 => return Ok(false),
-            1 if descriptor.revents & (libc::POLLIN | libc::POLLHUP) != 0 => return Ok(true),
-            1 => return Err(io::Error::other("文件描述符无法继续等待")),
+        match unsafe {
+            libc::ppoll(
+                descriptors.as_mut_ptr(),
+                descriptors.len() as libc::nfds_t,
+                &duration,
+                std::ptr::null(),
+            )
+        } {
+            0 => return Ok(None),
+            n if n > 0 => {
+                return descriptors
+                    .iter()
+                    .position(|fd| fd.revents & (libc::POLLIN | libc::POLLHUP) != 0)
+                    .map(Some)
+                    .ok_or_else(|| io::Error::other("文件描述符无法继续等待"));
+            }
             _ => {
                 let error = io::Error::last_os_error();
                 if error.kind() != io::ErrorKind::Interrupted {

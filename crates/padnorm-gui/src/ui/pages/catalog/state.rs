@@ -152,9 +152,11 @@ impl Catalog {
                 let Some(saved) = self.selected_snapshot() else {
                     return Task::none();
                 };
-                if name == saved.catalog.active {
+                if name == saved.catalog.active || !saved.catalog.profiles.contains(&name) {
                     return Task::none();
                 }
+                // 点击后目标可能已被移走，操作结束后核对实际目录。
+                self.pending.insert(saved.device.id);
                 return self.run_operation(OperationKind::Exclusive, move |directory| {
                     saved.activate(&directory, &name).map(Some)
                 });
@@ -345,13 +347,17 @@ impl Catalog {
             return Task::none();
         };
         let directory = self.directory.clone();
-        let revision = self.revision.clone();
+        // 补读可能沿用缓存中的映射，代际和时间必须与捕获的快照一致。
+        let revision = self.revision.load(Ordering::Relaxed);
+        let started = Instant::now();
+        let current = self.snapshots.get(id).cloned();
         background_task(
             Background::Refresh(delay),
             move || {
-                let revision = revision.load(Ordering::Relaxed);
-                let started = Instant::now();
-                let snapshot = Snapshot::read(&directory, device)?;
+                let snapshot = match current {
+                    Some(current) => current.refresh(&directory)?,
+                    None => Snapshot::read(&directory, device)?,
+                };
                 Ok((revision, started, Arc::new(snapshot)))
             },
             move |result| match result {

@@ -18,6 +18,7 @@ use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
+use crate::settings::merge_checked;
 
 static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
     std::sync::Mutex::new(BTreeMap::new());
@@ -138,6 +139,14 @@ impl Settings {
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
+        Self::write_at(path, false, update)
+    }
+
+    pub(super) fn write_at(
+        path: &Path,
+        repair: bool,
+        update: impl FnOnce(&mut Self) -> io::Result<()>,
+    ) -> io::Result<Self> {
         let _write = SETTINGS_WRITE
             .lock()
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -147,7 +156,7 @@ impl Settings {
             |text| {
                 let (mut settings, repaired) = Self::decode(text, cached)?;
                 update(&mut settings)?;
-                Ok((settings, repaired))
+                Ok((settings, repaired || repair))
             },
             Self::validate,
             |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
@@ -196,21 +205,34 @@ impl Settings {
         .map(|settings| settings.controller_state)
     }
 
-    /// 同型号目录的基线比较与替换必须处于同一把设置写锁内，回滚也不能覆盖后续修改。
-    pub(crate) fn save_device_profiles_at(
+    /// 目录发现、主动操作和回滚都在设置写锁内核对激活路径并合并排序。
+    pub(super) fn apply_catalog(
+        &mut self,
+        device: &str,
+        expected: &DeviceProfiles,
+        catalog: &DeviceProfiles,
+    ) -> io::Result<()> {
+        let conflict = || io::Error::other(message::err_mapping_external_change());
+        let current = self
+            .devices
+            .get_mut(device)
+            .filter(|current| current.active == expected.active)
+            .ok_or_else(conflict)?;
+        current.profiles = merge_checked(&expected.profiles, &catalog.profiles, &current.profiles)
+            .ok_or_else(conflict)?
+            .clone();
+        current.active.clone_from(&catalog.active);
+        Ok(())
+    }
+
+    pub(super) fn save_device_profiles_at(
         path: &Path,
         device: &str,
         expected: &DeviceProfiles,
         catalog: &DeviceProfiles,
     ) -> io::Result<()> {
         Self::update_at(path, |settings| {
-            let current = settings
-                .devices
-                .get_mut(device)
-                .filter(|current| *current == expected)
-                .ok_or_else(|| io::Error::other(message::err_mapping_external_change()))?;
-            current.clone_from(catalog);
-            Ok(())
+            settings.apply_catalog(device, expected, catalog)
         })
         .map(drop)
     }

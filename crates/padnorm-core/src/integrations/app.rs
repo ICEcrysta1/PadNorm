@@ -132,22 +132,25 @@ pub fn run(
             let profiles = catalog.initial_profiles();
             thread::scope(|scope| {
                 let _stop_on_exit = stop_on_exit;
-                let plugin_output = worker_output.clone();
-                let plugin_shutdown = device_shutdown.clone();
-                scope.spawn(move || {
-                    crate::plugins::manager::watch_offline(
-                        &plugin_directory,
-                        &plugin_shutdown.wake,
-                        &plugin_output,
-                        || plugin_shutdown.should_stop(),
-                    )
-                });
                 let catalog_output = worker_output.clone();
                 let catalog_shutdown = device_shutdown.clone();
                 scope.spawn(move || {
-                    catalog.run(mapping_sender, catalog_output, worker_revision, || {
-                        catalog_shutdown.should_stop()
-                    })
+                    let offline =
+                        plugin_directory.join(crate::plugins::PluginSource::Offline.folder());
+                    catalog.run(
+                        mapping_sender,
+                        &catalog_output,
+                        &worker_revision,
+                        &offline,
+                        || {
+                            crate::plugins::manager::refresh_offline(
+                                &plugin_directory,
+                                &catalog_shutdown.wake,
+                                &catalog_output,
+                            )
+                        },
+                        || catalog_shutdown.should_stop(),
+                    )
                 });
                 // 设备会话的创建、转发与释放均在此线程完成。
                 mapping::gamepad::run(

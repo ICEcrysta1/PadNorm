@@ -4,7 +4,6 @@
 )]
 
 use std::fs;
-use std::path::Path;
 
 use super::DeviceProfiles;
 use super::Language;
@@ -150,7 +149,7 @@ devices:
         "DualSense Edge"
     );
     assert_eq!(repaired.devices["dualsense_edge"].profiles, ["custom.yaml"]);
-    assert_eq!(repaired.devices["dualsense_edge"].active, "custom.yaml");
+    assert_eq!(repaired.devices["dualsense_edge"].active, "missing.yaml");
     assert_eq!(repaired.devices["dualsense"], DeviceProfiles::default());
     assert!(!repaired.devices.contains_key("DUALSENSE"));
     assert!(!repaired.devices.contains_key("retired_model"));
@@ -164,43 +163,30 @@ devices:
 }
 
 #[test]
-fn device_catalogs_select_profiles_in_separate_directories() {
+fn device_catalogs_keep_active_names_independent_of_profile_order() {
     let settings = Settings::parse(
         r#"devices:
   dualsense_edge:
     profiles: [default.yaml, 自定义.yaml]
-    active: 自定义.yaml
-  dualsense: {}
+    active: 临时移走.yaml
+  dualsense: {profiles: []}
   xbox_one_s: {}
 "#,
     )
     .unwrap();
     assert_eq!(settings.devices.len(), 3);
-    assert_eq!(settings.devices["dualsense_edge"].profiles.len(), 2);
-    assert_eq!(settings.devices["xbox_one_s"].profiles, ["default.yaml"]);
-    let root = Path::new("config");
-    assert_eq!(
-        settings.active_profile(root, "dualsense_edge").unwrap(),
-        (
-            &settings.devices["dualsense_edge"],
-            root.join("dualsense_edge/自定义.yaml")
-        )
-    );
-    assert_eq!(
-        settings.active_profile(root, "dualsense").unwrap(),
-        (
-            &settings.devices["dualsense"],
-            root.join("dualsense/default.yaml")
-        )
-    );
-    assert!(settings.active_profile(root, "missing").is_err());
+    let edge = &settings.devices["dualsense_edge"];
+    assert_eq!(edge.profiles, ["default.yaml", "自定义.yaml"]);
+    assert_eq!(edge.active, "临时移走.yaml");
+    assert!(settings.devices["dualsense"].profiles.is_empty());
+    assert_eq!(settings.devices["dualsense"].active, "default.yaml");
+    assert_eq!(settings.devices["xbox_one_s"], DeviceProfiles::default());
 }
 
 #[test]
-fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
+fn catalogs_reject_invalid_paths_duplicates_and_invalid_active_names() {
     let initial = Settings::defaults();
     for names in [
-        vec![],
         vec!["default.yaml", "DEFAULT.yaml"],
         vec!["../default.yaml"],
         vec!["nested/default.yaml"],
@@ -211,12 +197,16 @@ fn catalogs_reject_invalid_paths_duplicates_and_missing_active_profiles() {
         vec!["default.yaml "],
         vec!["default.json"],
         vec![".yaml"],
-        vec!["other.yaml"],
     ] {
         let mut settings = initial.clone();
         settings.devices.get_mut("dualsense_edge").unwrap().profiles =
             names.into_iter().map(String::from).collect();
         assert!(Settings::parse(&serde_saphyr::to_string(&settings).unwrap()).is_err());
+    }
+    for active in ["", "../escape.yaml", "con.yaml", "default.json", ".yaml"] {
+        let mut settings = initial.clone();
+        settings.devices.get_mut("dualsense_edge").unwrap().active = active.into();
+        assert!(settings.validate().is_err());
     }
     for device in ["../edge", "", "AUX", "edge.", "DUALSENSE_EDGE"] {
         let mut settings = initial.clone();

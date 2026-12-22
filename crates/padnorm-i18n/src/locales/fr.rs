@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "Réinitialiser" };
     (profile_delete) => { "Supprimer" };
     (profile_copy_name) => { "{name} - Copie" };
-    (err_mapping_registered) => { "Seuls les profils enregistrés peuvent être modifiés" };
+    (err_mapping_registered) => { "Le fichier de profil est introuvable dans le dossier de l’appareil" };
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
     (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "Périphérique {device} : {error}" };
     (err_settings_yaml_profile) => { "Les profils de {device} doivent être des fichiers .yaml : {name}" };
     (err_settings_duplicate_profile) => { "Fichier de profil en double pour {device} : {name}" };
-    (err_settings_active_profile) => { "Le profil actif {} de {device} doit appartenir à une liste profiles non vide" };
+    (err_settings_active_profile) => { "Le nom de fichier « {} » du profil actif de l’appareil {device} est invalide" };
     (err_settings_missing_device) => { "Profil de périphérique absent de settings.yaml : {device}" };
     (err_settings_invalid_name) => { "Nom de dossier de périphérique ou de profil invalide : {name}" };
     (err_settings_exe_directory) => { "Impossible de localiser le dossier de l'exécutable" };

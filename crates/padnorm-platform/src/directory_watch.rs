@@ -13,6 +13,12 @@ use crate::portable::directory_watch::ChangeWatch as Backend;
 
 pub struct ChangeWatch(Backend);
 
+impl AsMut<Backend> for ChangeWatch {
+    fn as_mut(&mut self) -> &mut Backend {
+        &mut self.0
+    }
+}
+
 impl DirectoryNotifications for ChangeWatch {
     fn open(directory: &Path) -> io::Result<Self> {
         Backend::new(directory).map(Self)
@@ -22,8 +28,8 @@ impl DirectoryNotifications for ChangeWatch {
         self.0.arm()
     }
 
-    fn wait(&mut self, timeout: Duration) -> io::Result<Option<()>> {
-        self.0.wait(timeout)
+    fn wait_any(watches: &mut [&mut Self], timeout: Duration) -> io::Result<Option<usize>> {
+        Backend::wait_any(watches, timeout)
     }
 
     fn cancel(&mut self) {

@@ -11,7 +11,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::wait::wait_readable;
+use crate::wait::readable;
+use crate::wait::wait_any_readable;
 
 pub struct ChangeWatch {
     directory: PathBuf,
@@ -33,17 +34,25 @@ impl ChangeWatch {
         self.pending.is_some()
     }
 
-    pub fn wait(&mut self, timeout: Duration) -> io::Result<Option<()>> {
-        let Some(fd) = &self.pending else {
-            return Err(io::ErrorKind::InvalidInput.into());
-        };
-        if wait_readable(fd.as_fd(), timeout)? {
-            // 调用方将在重读配置前重新监听，届时会纳入新建或移入的子目录。
-            self.cancel();
-            Ok(Some(()))
-        } else {
-            Ok(None)
+    pub fn wait_any(
+        watches: &mut [impl AsMut<Self>],
+        timeout: Duration,
+    ) -> io::Result<Option<usize>> {
+        let mut descriptors = Vec::with_capacity(watches.len());
+        for watch in watches.iter_mut() {
+            let fd = watch
+                .as_mut()
+                .pending
+                .as_ref()
+                .ok_or(io::ErrorKind::InvalidInput)?;
+            descriptors.push(readable(fd.as_fd()));
         }
+        let ready = wait_any_readable(&mut descriptors, timeout)?;
+        if let Some(index) = ready {
+            // 调用方将在重读配置前重新监听，届时会纳入新建或移入的子目录。
+            watches[index].as_mut().cancel();
+        }
+        Ok(ready)
     }
 
     pub fn cancel(&mut self) {

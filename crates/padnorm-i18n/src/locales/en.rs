@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "Reset" };
     (profile_delete) => { "Delete" };
     (profile_copy_name) => { "{name} - Copy" };
-    (err_mapping_registered) => { "Only registered profiles can be modified" };
+    (err_mapping_registered) => { "The profile file was not found in the device folder" };
     (err_mapping_rename_default) => { "The default profile cannot be renamed" };
     (err_mapping_rename_rollback) => { "Failed to rename profile: {error}; failed to restore original profile: {rollback}" };
     (profile_external_change) => { "Profile changed externally; draft kept. Revert & reload before editing" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "Device {device}: {error}" };
     (err_settings_yaml_profile) => { "Profiles for device {device} must be .yaml files: {name}" };
     (err_settings_duplicate_profile) => { "Duplicate profile file for device {device}: {name}" };
-    (err_settings_active_profile) => { "Active profile {} for device {device} must belong to a nonempty profiles list" };
+    (err_settings_active_profile) => { "The active profile filename “{}” is invalid for device {device}" };
     (err_settings_missing_device) => { "Device profile is not registered in settings.yaml: {device}" };
     (err_settings_invalid_name) => { "Invalid device directory or profile filename: {name}" };
     (err_settings_exe_directory) => { "Cannot locate the EXE directory" };

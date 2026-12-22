@@ -146,6 +146,38 @@ fn synced_refreshes_baseline_without_mapping_page() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+#[test]
+fn failed_activation_refreshes_the_list_even_when_active_file_is_missing() {
+    let (directory, device, default) = setup();
+    let active = default
+        .create(&directory, "B")
+        .unwrap()
+        .copy(&directory, "B.yaml", |_| "C".into())
+        .unwrap();
+    let mut catalog = Catalog::new_test(directory.clone());
+    loaded(&mut catalog, device, active.clone());
+
+    // 点击时 C 已被移走，监视通知还未到达。
+    std::fs::remove_file(active.path.with_file_name("C.yaml")).unwrap();
+    drop(catalog.update(Message::Activate("C.yaml".into())));
+    assert!(catalog.busy());
+    assert!(active.activate(&directory, "C.yaml").is_err());
+    assert!(catalog.update(Message::Finished(None)).units() > 0);
+
+    // 补读之前 B 和默认文件也被移走。保留内存映射，侧栏按空目录渲染。
+    std::fs::remove_file(&active.path).unwrap();
+    std::fs::remove_file(default.path).unwrap();
+    loaded(&mut catalog, device, active.refresh(&directory).unwrap());
+    let current = catalog.snapshot(device.id).unwrap();
+    assert_eq!(current.catalog.active, "B.yaml");
+    assert_eq!(current.profile, active.profile);
+    assert!(current.catalog.profiles.is_empty());
+    drop(catalog.profiles(crate::ui::app::theme::Palette::default(), device.id, false));
+    drop(catalog.update(Message::Activate("C.yaml".into())));
+    assert!(!catalog.busy());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 配置操作语义回归：busy/profile_edit 守卫与写回基线语义与原映射页一致。
 #[test]
 fn profile_operations_keep_busy_guards_and_baseline_semantics() {

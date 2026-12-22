@@ -3,8 +3,6 @@
     reason = "测试直接构造外部写入或独立核对磁盘内容"
 )]
 
-use padnorm_core::settings::Settings;
-
 use super::*;
 use crate::ui::test_helpers::capture_output;
 use crate::ui::test_helpers::default_snapshot;
@@ -42,7 +40,15 @@ fn undo_groups_drags_and_tracks_changes_across_layers_and_output() {
     assert_eq!(page.draft, snapshot.profile);
     assert!(!page.dirty());
     assert!(!page.history.can_undo());
-    send(&mut page, Message::Redo);
+    let copied = snapshot
+        .copy(&directory, "default.yaml", |_| "副本".into())
+        .unwrap();
+    page.sync_baseline(&snapshot, &copied);
+    assert!(page.history.can_redo());
+    drop(page.update(Message::Redo, &copied, &registry));
+    let removed = copied.delete(&directory, "副本.yaml").unwrap();
+    page.sync_baseline(&copied, &removed);
+    assert!(page.history.can_undo());
     assert_eq!(page.draft, first);
     assert!(page.dirty());
     assert!(page.layer_changes().is_empty());
@@ -133,6 +139,16 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     assert_eq!(notice.category, Category::Mapping);
     assert_eq!(notice.level, Level::Warning);
     assert_eq!(notice.message, message::profile_external_change());
+
+    // 仅目录变化不报冲突，也不改变三方合并基线。
+    let index_only = conflict
+        .copy(&directory, "default.yaml", |_| "副本".into())
+        .unwrap();
+    page.conflict = false;
+    page.sync_baseline(&conflict, &index_only);
+    assert_eq!(page.draft, draft);
+    assert!(!page.conflict);
+    assert!(events.try_recv().is_err());
     // 草稿原始基线不被外部刷新覆盖；保存以原始基线为 base 三方合并，
     // 草稿改过的字段（East）与外部改动（West）都保留，不再整份覆盖或拒绝。
     assert_eq!(page.saved.profile, changed.profile);
@@ -160,31 +176,8 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
             .unwrap()
             .turbo
     );
-    // 恢复外部修改后的磁盘内容，隔离后续“仅索引变化不报冲突”用例。
+    // 恢复外部修改后的磁盘内容。
     std::fs::write(&baseline.path, further.to_yaml().unwrap()).unwrap();
-
-    // 脏但激活文件路径与内容未变（仅目录索引变化）不报冲突。
-    let settings_path = directory.join("settings.yaml");
-    let mut settings = Settings::current_at(&settings_path).unwrap();
-    settings
-        .devices
-        .get_mut(device.id)
-        .unwrap()
-        .profiles
-        .push("未登记.yaml".into());
-    fs_kit::save_file(
-        &settings_path,
-        &serde_saphyr::to_string(&settings).unwrap(),
-        fs_kit::WriteMode::Overwrite,
-    )
-    .unwrap();
-    Settings::reload_at(&settings_path).unwrap();
-    let index_only = Snapshot::read(&directory, device).unwrap();
-    page.conflict = false;
-    page.sync_baseline(&conflict, &index_only);
-    assert_eq!(page.draft, draft);
-    assert!(!page.conflict);
-    assert!(events.try_recv().is_err());
 
     // 放弃草稿回到基线：内存权威，不再读盘。
     drop(page.update(Message::Discard, &index_only, &Registry::default()));
@@ -199,6 +192,13 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     let follow_device = page.saved.save(&directory, &page.draft).unwrap();
     assert_eq!(follow_device.profile.output, None);
     assert_eq!(follow_device.profile.layers, index_only.profile.layers);
+
+    // 即使两个文件原来内容相同，切换激活项后也不能将旧草稿写进副本。
+    let switched = follow_device.activate(&directory, "副本.yaml").unwrap();
+    page.sync_baseline(&index_only, &switched);
+    assert_eq!(page.saved.path, index_only.path);
+    assert!(page.saved.save(&directory, &page.draft).is_err());
+    assert_eq!(Snapshot::read(&directory, device).unwrap().profile, further);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -464,8 +464,7 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// 连续两次外部修改不得替换脏草稿：脏判断按草稿原始基线 saved，即便外部第一次
-/// 修改恰好等于草稿内容，第二次修改也不能把草稿误判未脏而跟随走。
+/// 外部先写入与草稿相同的 B 再写 C，编辑时机不能影响合并结果。
 #[test]
 fn consecutive_external_changes_preserve_dirty_draft() {
     let unique = std::time::SystemTime::now()
@@ -495,12 +494,13 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     );
     assert!(page.differences[1..].iter().all(|layer| !layer.dirty));
 
-    // 外部第一次改成 B（与草稿同内容）：old=A new=B，草稿相对 saved A 仍脏，保留。
+    // 外部第一次改成 B，立即接纳相同内容作为合并基线，保留编辑历史。
     std::fs::write(&baseline.path, draft_b.to_yaml().unwrap()).unwrap();
     let external_b = Snapshot::read(&directory, device).unwrap();
     page.sync_baseline(&baseline, &external_b);
     assert_eq!(page.draft, draft_b);
-    assert_eq!(page.saved.profile, baseline.profile);
+    assert_eq!(page.saved.profile, draft_b);
+    assert!(page.history.can_undo());
     assert!(!page.dirty());
     assert!(page.differences[0].selections.is_empty());
 
@@ -515,7 +515,7 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     assert!(!edited.conflict);
     assert!(edited.history.can_undo());
 
-    // 外部第二次改成 C：old=B new=C，草稿相对 saved A 仍脏，不得被跟随成 C。
+    // 外部第二次改成 C，保留 B 和撤销历史。
     let mut profile_c = draft_b.clone();
     let west = padnorm_core::mapping::GamepadButton::West;
     profile_c.layers[0].binding_mut(west).unwrap().turbo = true;
@@ -523,13 +523,25 @@ fn consecutive_external_changes_preserve_dirty_draft() {
     let external_c = Snapshot::read(&directory, device).unwrap();
     page.sync_baseline(&external_b, &external_c);
     assert_eq!(page.draft, draft_b);
-    assert_eq!(page.saved.profile, baseline.profile);
+    assert_eq!(page.saved.profile, draft_b);
     assert!(page.dirty());
     assert_eq!(
         page.differences[0].selections,
         [Selection::Button(west)].into()
     );
-    edited.saved.save(&directory, &edited.draft).unwrap();
+    let registry = Registry::default();
+    drop(page.update(Message::Undo, &external_c, &registry));
+    assert_eq!(page.draft, baseline.profile);
+    drop(page.update(Message::Redo, &external_c, &registry));
+    assert_eq!(page.draft, draft_b);
+    drop(page.update(
+        Message::Binding(south.into(), BindingEdit::Turbo(false)),
+        &external_c,
+        &registry,
+    ));
+    assert_eq!(page.draft, edited.draft);
+    assert_eq!(page.saved.profile, edited.saved.profile);
+    page.saved.save(&directory, &page.draft).unwrap();
     let saved = Snapshot::read(&directory, device).unwrap();
     assert!(!saved.profile.layers[0].binding(south).unwrap().turbo);
     assert!(saved.profile.layers[0].binding(west).unwrap().turbo);

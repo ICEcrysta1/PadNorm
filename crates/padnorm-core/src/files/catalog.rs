@@ -1,12 +1,17 @@
-//! 按型号管理映射配置快照、跨文件冲突与回滚。
+//! 发现插件和配置条目，按型号管理映射快照、跨文件冲突与回滚。
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
 
 use fs_kit::WriteMode;
+use fs_kit::read_if_present;
 use fs_kit::read_or_create_text;
 use fs_kit::read_text;
 use fs_kit::repair_file;
@@ -23,23 +28,142 @@ use crate::settings::is_default_profile;
 use crate::settings::profile::Profile;
 use crate::settings::profile_stem;
 
+/// 避免监视器把创建、重命名或回滚的中间文件写入排序。先锁目录，再锁设置。
+pub(super) fn lock_catalog() -> MutexGuard<'static, ()> {
+    static CATALOG: Mutex<()> = Mutex::new(());
+    CATALOG.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 插件和映射只发现直属条目。目录缺失视为空，其余读取错误交给监视器重试。
+pub(crate) fn discover(
+    directory: &Path,
+    folder: &str,
+    include: impl Fn(fs::FileType) -> bool,
+) -> io::Result<Vec<PathBuf>> {
+    let root = fs_kit::checked_target(Some(directory), Path::new(folder))?;
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if include(entry.file_type()?) {
+            paths.push(entry.path());
+        }
+    }
+    paths.sort_unstable();
+    Ok(paths)
+}
+
+impl Settings {
+    /// 只枚举文件名，未激活的映射在用户选中时才解析。
+    pub(super) fn active_profile(
+        &self,
+        directory: &Path,
+        device: &str,
+    ) -> io::Result<(DeviceProfiles, PathBuf)> {
+        let order = self.devices.get(device).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                message::err_settings_missing_device(&device),
+            )
+        })?;
+        let mut files = BTreeMap::new();
+        for path in discover(directory, device, |kind| kind.is_file())? {
+            if let Some(name) = path.file_name().and_then(|name| name.to_str())
+                && DeviceProfiles::valid_name(name)
+            {
+                let key = name.to_lowercase();
+                if name == order.active {
+                    files.insert(key, name.to_owned());
+                } else {
+                    files.entry(key).or_insert_with(|| name.to_owned());
+                }
+            }
+        }
+        let mut profiles: Vec<_> = order
+            .profiles
+            .iter()
+            .filter_map(|name| files.remove(&name.to_lowercase()))
+            .collect();
+        profiles.extend(files.into_values());
+        let mut catalog = DeviceProfiles {
+            profiles,
+            active: order.active.clone(),
+        };
+        catalog.pin_default();
+        if let Some(name) = catalog.profiles.iter().find(|name| {
+            (padnorm_platform::filesystem::case_insensitive() || is_default_profile(&order.active))
+                && name.eq_ignore_ascii_case(&order.active)
+        }) {
+            catalog.active.clone_from(name);
+        }
+        let path =
+            fs_kit::checked_target(Some(&directory.join(device)), Path::new(&catalog.active))?;
+        Ok((catalog, path))
+    }
+}
+
 pub(super) fn load_active(
     directory: &Path,
     settings: &Settings,
     device: &'static DeviceDefinition,
 ) -> io::Result<Snapshot> {
-    let (catalog, path) = settings.active_profile(directory, device.id)?;
-    let text = if is_default_profile(&catalog.active) {
-        read_or_create_text(&path, || Profile::default().to_yaml())?
-    } else {
-        read_text(&path)?
+    let (mut catalog, path) = settings.active_profile(directory, device.id)?;
+    if !catalog.profiles.iter().any(|name| is_default_profile(name)) {
+        let name = if is_default_profile(&catalog.active) {
+            catalog.active.clone()
+        } else {
+            DeviceProfiles::default().active
+        };
+        let default = fs_kit::checked_target(Some(&directory.join(device.id)), Path::new(&name))?;
+        read_or_create_text(&default, || Profile::default().to_yaml())?;
+        catalog.profiles.insert(0, name);
+    }
+    load_profile(device, catalog, path)
+}
+
+/// 启动时补齐默认配置，仅在指定文件缺失时切换到默认项。
+pub(super) fn load_startup(
+    directory: &Path,
+    settings: &mut Settings,
+    device: &'static DeviceDefinition,
+) -> io::Result<Snapshot> {
+    let error = match load_active(directory, settings, device) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => error,
+        result => return result,
     };
+    let (mut catalog, missing) = settings.active_profile(directory, device.id)?;
+    if is_default_profile(&catalog.active) {
+        return Err(error);
+    }
+    catalog.activate_default();
+    let path =
+        fs_kit::checked_target(Some(&directory.join(device.id)), Path::new(&catalog.active))?;
+    let snapshot = load_profile(device, catalog, path)?;
+    *settings = Settings::write_at(&Settings::path_in(directory), true, |latest| {
+        if missing.try_exists()? {
+            return Err(io::Error::other(message::err_mapping_external_change()));
+        }
+        latest.apply_catalog(device.id, &settings.devices[device.id], &snapshot.catalog)
+    })?;
+    Ok(snapshot)
+}
+
+fn load_profile(
+    device: &'static DeviceDefinition,
+    catalog: DeviceProfiles,
+    path: PathBuf,
+) -> io::Result<Snapshot> {
+    let text = read_text(&path)?;
     // 启动时只抢救可识别的内容，无法解析时保留原文件。
     let (text, profile) =
         parse_or_repair_profile(&path, text, |text| Profile::repair(text)?.to_yaml())?;
     Ok(Snapshot {
         device,
-        catalog: catalog.clone(),
+        catalog,
         path,
         profile_text: text,
         profile,
@@ -50,6 +174,19 @@ fn read_at(path: &Path) -> io::Result<(String, Profile)> {
     let text = read_text(path)?;
     let profile = parse_at(path, &text)?;
     Ok((text, profile))
+}
+
+/// 运行中只允许同一路径暂用内存原文，其他读取失败仍上报。
+pub(super) fn active_text(path: &Path, previous: Option<&Snapshot>) -> io::Result<String> {
+    match read_text(path) {
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && let Some(previous) = previous.filter(|previous| previous.path == path) =>
+        {
+            Ok(previous.profile_text.clone())
+        }
+        result => result,
+    }
 }
 
 fn parse_at(path: &Path, text: &str) -> io::Result<Profile> {
@@ -95,7 +232,35 @@ impl Snapshot {
         let (profile_text, profile) = read_at(&path)?;
         Ok(Self {
             device,
-            catalog: catalog.clone(),
+            catalog,
+            path,
+            profile,
+            profile_text,
+        })
+    }
+
+    /// 操作期间错过监视快照时，按相同的缺失处理规则补读。
+    pub fn refresh(&self, directory: &Path) -> io::Result<Self> {
+        let settings = Settings::current_at(&Settings::path_in(directory))?;
+        let (catalog, path) = settings.active_profile(directory, self.device.id)?;
+        self.with_catalog(catalog, path, None)
+    }
+
+    fn with_catalog(
+        &self,
+        catalog: DeviceProfiles,
+        path: PathBuf,
+        created: Option<(&str, Profile)>,
+    ) -> io::Result<Self> {
+        let profile_text = active_text(&path, Some(self))?;
+        let profile = match created {
+            Some((content, profile)) if content == profile_text => profile,
+            _ if profile_text == self.profile_text => self.profile.clone(),
+            _ => parse_at(&path, &profile_text)?,
+        };
+        Ok(Self {
+            device: self.device,
+            catalog,
             path,
             profile,
             profile_text,
@@ -129,19 +294,16 @@ impl Snapshot {
             |profile| {
                 let content = profile.to_yaml()?;
                 let settings = Settings::read_existing_at(&Settings::path_in(directory))?;
-                // 尽量靠近提交读取激活项和索引，拒绝将草稿写入已失效的基线。
-                // 目录顺序变化不改变映射草稿所属的配置。
+                // 文件增删和排序不改变草稿归属，只有激活路径变化才拒绝保存。
                 let (current, active) = settings.active_profile(directory, device.id)?;
-                if active != path
-                    || current.profiles.len() != catalog.profiles.len()
-                    || !current
-                        .profiles
-                        .iter()
-                        .all(|name| catalog.profiles.contains(name))
-                {
+                if active != path {
                     return Err(io::Error::other(message::err_mapping_external_change()));
                 }
-                catalog.clone_from(current);
+                catalog = current;
+                if !catalog.profiles.contains(&catalog.active) {
+                    catalog.profiles.push(catalog.active.clone());
+                    catalog.pin_default();
+                }
                 Ok(content)
             },
         )?;
@@ -165,14 +327,34 @@ impl Snapshot {
         if source == target || is_default_profile(source) || is_default_profile(target) {
             return Ok(self.clone());
         }
-        let mut catalog = self.catalog.clone();
+        let _catalog = lock_catalog();
+        let settings_path = Settings::path_in(directory);
+        let settings = Settings::read_existing_at(&settings_path)?;
+        let (mut catalog, path) = settings.active_profile(directory, self.device.id)?;
+        // 增删其他文件不妨碍拖动，已有项被并发重排时才拒绝覆盖。
+        let prior: BTreeMap<_, _> = self
+            .catalog
+            .profiles
+            .iter()
+            .enumerate()
+            .map(|(position, name)| (name, position))
+            .collect();
+        if path != self.path
+            || !catalog
+                .profiles
+                .iter()
+                .filter_map(|name| prior.get(name))
+                .is_sorted()
+        {
+            return Err(io::Error::other(message::err_mapping_external_change()));
+        }
         let (from, to) = (catalog.index(source)?, catalog.index(target)?);
         let profile = catalog.profiles.remove(from);
         catalog.profiles.insert(to, profile);
         Settings::save_device_profiles_at(
-            &Settings::path_in(directory),
+            &settings_path,
             self.device.id,
-            &self.catalog,
+            &settings.devices[self.device.id],
             &catalog,
         )?;
         Ok(Self {
@@ -238,6 +420,7 @@ impl Snapshot {
     }
 
     pub fn rename(&self, directory: &Path, source: &str, name: &str) -> io::Result<Self> {
+        let _catalog = lock_catalog();
         let mut current = self.check_current(directory)?;
         let index = current.catalog.index(source)?;
         let source_path = directory.join(self.device.id).join(source);
@@ -249,7 +432,7 @@ impl Snapshot {
         }
         let name = profile_filename(name)?;
         if source == name {
-            return Self::read(directory, self.device);
+            return self.refresh(directory);
         }
         let catalog = &mut current.catalog;
         catalog.profiles[index] = name.clone();
@@ -267,6 +450,7 @@ impl Snapshot {
         } else {
             save_file(&path, &content, WriteMode::CreateNew)?;
         }
+        let previous = current.expected.clone();
         let result = current.publish_active(directory, None);
         let updated = match result {
             Ok(updated) => updated,
@@ -294,7 +478,7 @@ impl Snapshot {
                 &Settings::path_in(directory),
                 self.device.id,
                 &updated.catalog,
-                &self.catalog,
+                &previous,
             )
             .and_then(|_| fs::remove_file(&path));
             return crate::with_cleanup(Err(error), rollback, crate::Cleanup::ProfileRename);
@@ -311,10 +495,11 @@ impl Snapshot {
             &Profile::default().to_yaml()?,
             WriteMode::IfUnchanged(&content),
         )?;
-        Self::read(directory, self.device)
+        self.refresh(directory)
     }
 
     pub fn delete(&self, directory: &Path, name: &str) -> io::Result<Self> {
+        let _catalog = lock_catalog();
         let mut current = self.check_current(directory)?;
         let catalog = &mut current.catalog;
         let index = catalog.index(name)?;
@@ -330,30 +515,33 @@ impl Snapshot {
             catalog.active = catalog.profiles[0].clone();
         }
         // 先验证并发布仍然有效的激活项，再删除文件，热加载不会读取到已删除的激活文件。
+        let previous = current.expected.clone();
         let updated = current.publish_active(directory, None)?;
         if let Err(error) = fs::remove_file(directory.join(self.device.id).join(name)) {
             let rollback = Settings::save_device_profiles_at(
                 &Settings::path_in(directory),
                 self.device.id,
                 &updated.catalog,
-                &self.catalog,
+                &previous,
             );
             return crate::with_cleanup(Err(error), rollback, crate::Cleanup::ProfileDelete);
         }
         Ok(updated)
     }
 
-    /// 冲突检查只比较设置索引与激活文件原文，不解析映射内容；
-    /// 操作别的文件时不再全量重解析激活配置。
+    /// 以最新目录执行操作。激活文件移走后仍允许切换到其他有效配置。
     fn check_current(&self, directory: &Path) -> io::Result<Baseline<'_>> {
         let settings = Settings::read_existing_at(&Settings::path_in(directory))?;
         let (catalog, path) = settings.active_profile(directory, self.device.id)?;
-        if catalog != &self.catalog || path != self.path || read_text(&path)? != self.profile_text {
+        if path != self.path
+            || read_if_present(&path)?.is_some_and(|text| text != self.profile_text)
+        {
             return Err(io::Error::other(message::err_mapping_external_change()));
         }
         Ok(Baseline {
             snapshot: self,
-            catalog: catalog.clone(),
+            expected: settings.devices[self.device.id].clone(),
+            catalog,
         })
     }
 }
@@ -375,6 +563,7 @@ impl DeviceProfiles {
 /// 目录操作的已检查基线；提交激活项时才解析目标文件。
 struct Baseline<'a> {
     snapshot: &'a Snapshot,
+    expected: DeviceProfiles,
     catalog: DeviceProfiles,
 }
 
@@ -410,6 +599,7 @@ impl<'a> Baseline<'a> {
         content: &str,
         activate: Option<Profile>,
     ) -> io::Result<Snapshot> {
+        let _catalog = lock_catalog();
         let name = profile_filename(name)?;
         let device = self.snapshot.device;
         let path = directory.join(device.id).join(&name);
@@ -446,26 +636,14 @@ impl<'a> Baseline<'a> {
         // 原目录可以没有默认项，新建或重命名补回它时，写盘顺序应与加载时一致。
         self.catalog.pin_default();
         let path = directory.join(device.id).join(&self.catalog.active);
-        // 目标文件必须完整有效，不能先切换目录索引再发现配置损坏。
-        let profile_text = read_text(&path)?;
-        let profile = match created {
-            Some((content, profile)) if content == profile_text => profile,
-            _ if profile_text == self.snapshot.profile_text => self.snapshot.profile.clone(),
-            _ => parse_at(&path, &profile_text)?,
-        };
+        let updated = self.snapshot.with_catalog(self.catalog, path, created)?;
         Settings::save_device_profiles_at(
             &Settings::path_in(directory),
             device.id,
-            &self.snapshot.catalog,
-            &self.catalog,
+            &self.expected,
+            &updated.catalog,
         )?;
-        Ok(Snapshot {
-            device,
-            catalog: self.catalog,
-            path,
-            profile,
-            profile_text,
-        })
+        Ok(updated)
     }
 }
 
