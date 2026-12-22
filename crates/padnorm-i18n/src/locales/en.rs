@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation must be a finite percentage in 0..=100 or null" };
     (err_mapping_deadzone) => { "Deadzones must be finite percentages with 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "Enter a profile name" };
-    (err_mapping_delete_registered) => { "Only registered profiles can be deleted" };
     (err_mapping_delete_default) => { "The default or last remaining profile cannot be deleted" };
     (err_mapping_delete_rollback) => { "Failed to delete profile: {error}; failed to restore profile list: {rollback}" };
-    (err_mapping_switch_registered) => { "Only profiles registered in settings.yaml can be selected" };
     (err_mapping_external_change) => { "Profile changed externally. Reload before saving or switching" };
     (err_mapping_target_syntax) => { "{gamepad: button}, {keyboard: key}, {mouse: action}, {system: shift1} or {plugin: {plugin: GUID, id: button_ID}}" };
     (err_mapping_axis_kind) => { "Axis type does not match {axis}" };
@@ -429,7 +427,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "Duplicate repository URL: {}" };
     (err_repository_duplicate_guid) => { "Duplicate plugin GUID in repository: {}" };
     (err_repository_manifest_mismatch) => { "The downloaded plugin GUID or version differs from the catalog. Refresh the online plugin list and try again" };
-    (err_repository_missing_main) => { "Online plugins must declare main.lua in files" };
     (err_repository_invalid_url) => { "Invalid repository URL: {error}" };
     (err_repository_http) => { "Repository URL must use HTTP(S)" };
     (err_repository_github_name) => { "GitHub repository name must not be empty" };

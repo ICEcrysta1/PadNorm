@@ -7,7 +7,6 @@ use std::io;
 use iced_controls::graphics::decode_png;
 use iced_controls::render::image;
 use iced_controls::runtime::Task;
-use padnorm_core::files::background::Background;
 use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::plugins::repository;
@@ -18,7 +17,7 @@ use padnorm_message::message;
 
 use super::Message;
 use crate::ui::app::task::Operation;
-use crate::ui::app::task::background_task;
+use crate::ui::app::task::progress_task;
 
 /// 两个页面共用的在线仓库目录及正在进行的刷新。
 #[derive(Clone)]
@@ -27,7 +26,8 @@ pub(super) struct OnlineCatalog {
     sources: Sources,
     pub(super) catalog: repository::Catalog,
     pub(super) logos: BTreeMap<repository::Release, image::Handle>,
-    pub(super) refresh: Operation,
+    // 同时只有一次刷新，进度与完成消息按序到达，共用启动时的来源。
+    pub(super) refresh: Operation<Sources>,
 }
 
 impl OnlineCatalog {
@@ -55,18 +55,16 @@ impl OnlineCatalog {
     }
 
     pub(super) fn refresh(&mut self) -> Task<Message> {
-        self.refresh.run((), || {
-            let sources = self.sources.clone();
-            let request = sources.clone();
+        self.refresh.run(self.sources.clone(), || {
+            let sources = self.sources.list();
             let mut catalog = self.catalog.clone();
             let output = self.output.clone();
             let cached_logos = self.logos.clone();
-            background_task(
-                Background::Detached,
+            progress_task(
                 move |publish| {
                     catalog.refresh(
-                        &request.list(),
-                        |update| publish(Message::RepositoryUpdated(request.clone(), update)),
+                        &sources,
+                        |update| publish(Message::RepositoryUpdated(update)),
                         |fetch_logo, source, plugin| {
                             let release = plugin.release();
                             let logo = if let Some(cached) = cached_logos.get(release) {
@@ -76,7 +74,6 @@ impl OnlineCatalog {
                             };
                             match logo {
                                 Ok(Some(logo)) => publish(Message::RepositoryLogo(
-                                    request.clone(),
                                     source.to_owned(),
                                     release.clone(),
                                     logo,
@@ -92,21 +89,25 @@ impl OnlineCatalog {
                     );
                     Ok(catalog)
                 },
-                move |result| Message::RepositoriesRefreshed(sources, result),
+                Message::RepositoriesRefreshed,
             )
         })
     }
 
-    pub(super) fn apply(&mut self, sources: &Sources, update: Update) {
-        if sources != &self.sources {
+    pub(super) fn apply(&mut self, update: Update) {
+        if self.refresh.active() != Some(&self.sources) {
             return;
         }
+        // 单个清单预览不会改变索引顺序或淘汰图标。
+        let index_changed = matches!(update, Update::Index(_));
         self.catalog.update(update);
-        let order = self.sources.list();
-        self.catalog
-            .indexes
-            .sort_by_key(|index| order.iter().position(|source| source == &index.source));
-        self.retain_logos();
+        if index_changed {
+            let order = self.sources.list();
+            self.catalog
+                .indexes
+                .sort_by_key(|index| order.iter().position(|source| source == &index.source));
+            self.retain_logos();
+        }
     }
 
     fn retain_logos(&mut self) {
@@ -124,12 +125,11 @@ impl OnlineCatalog {
 
     pub(super) fn apply_logo(
         &mut self,
-        sources: &Sources,
         source: &str,
         release: repository::Release,
         logo: image::Handle,
     ) {
-        if sources == &self.sources
+        if self.refresh.active() == Some(&self.sources)
             && self.catalog.indexes.iter().any(|index| {
                 index.source.enabled
                     && index.source.url == source
@@ -145,11 +145,11 @@ impl OnlineCatalog {
 
     pub(super) fn complete(
         &mut self,
-        sources: Sources,
         result: Result<repository::Catalog, Text>,
     ) -> Task<Message> {
+        let current = self.refresh.active() == Some(&self.sources);
         self.refresh.finish();
-        if sources != self.sources {
+        if !current {
             return self.refresh();
         }
         match result {

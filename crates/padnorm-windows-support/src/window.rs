@@ -139,9 +139,9 @@ static WINDOW_HWND: AtomicIsize = AtomicIsize::new(0);
 static MOVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static RESIZE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// Windows 沿用渲染器的适配器能力检查。
-pub fn avoid_adapter(_: &str, _: bool) -> bool {
-    false
+/// 跳过 WARP 等软件适配器，让其他后端先尝试硬件加速。
+pub fn avoid_adapter(_: &str, is_cpu: bool) -> bool {
+    is_cpu
 }
 
 pub fn move_state() -> (u64, bool) {

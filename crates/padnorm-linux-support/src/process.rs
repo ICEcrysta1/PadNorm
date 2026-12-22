@@ -12,7 +12,6 @@ use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
-use std::process::ExitCode;
 use std::process::Stdio;
 
 use tokio::net::UnixListener;
@@ -26,11 +25,6 @@ pub fn prepare_desktop() -> io::Result<()> {
         return Err(current_command()?.env_remove("DISPLAY").exec());
     }
     Ok(())
-}
-
-/// 保留启动参数，替换当前进程映像。
-pub fn relaunch_with_env(key: &str, value: &str) -> io::Result<ExitCode> {
-    Err(current_command()?.env(key, value).exec())
 }
 
 fn current_command() -> io::Result<Command> {

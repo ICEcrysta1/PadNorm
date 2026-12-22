@@ -3,10 +3,14 @@
     reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
+use super::Family;
 use super::GamepadVisuals;
+use crate::assets::gamepad;
 use crate::assets::navigation;
 
 pub(super) const DUALSENSE: GamepadVisuals = GamepadVisuals {
+    art: gamepad::DUALSENSE,
+    family: Family::PlayStation,
     south: include_str!("Vector/playstation_button_cross.svg"),
     east: include_str!("Vector/playstation_button_circle.svg"),
     west: include_str!("Vector/playstation_button_square.svg"),
@@ -44,12 +48,14 @@ pub(super) const DUALSENSE: GamepadVisuals = GamepadVisuals {
 };
 
 pub(super) const DUALSENSE_EDGE: GamepadVisuals = GamepadVisuals {
+    art: gamepad::DUALSENSE_EDGE,
     left_paddle2: include_str!("Vector/playstation5_elite_fn_l.svg"),
     right_paddle2: include_str!("Vector/playstation5_elite_fn_r.svg"),
     ..DUALSENSE
 };
 
 pub(super) const DUALSHOCK_4: GamepadVisuals = GamepadVisuals {
+    art: gamepad::DUALSHOCK_4,
     back: include_str!("Vector/playstation4_button_share.svg"),
     start: include_str!("Vector/playstation4_button_options.svg"),
     misc1: navigation::GAMEPAD,

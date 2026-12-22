@@ -5,54 +5,23 @@ use padnorm_core::mapping::TouchpadAction;
 use padnorm_core::mapping::TouchpadId;
 use padnorm_core::mapping::TouchpadRegion;
 use padnorm_core::mapping::TouchpadSide;
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
-use padnorm_core::mapping::gamepad::models::OutputKind;
-use padnorm_core::mapping::gamepad::models::STEAM_CONTROLLER;
 use padnorm_i18n::message;
 
-enum Family {
-    Xbox,
-    PlayStation,
-    NintendoSwitch,
-}
-
-fn family(model: OutputKind) -> Family {
-    match model {
-        OutputKind::DualSense | OutputKind::DualSenseEdge | OutputKind::DualShock4 => {
-            Family::PlayStation
-        }
-        OutputKind::NintendoSwitch2Pro => Family::NintendoSwitch,
-        // 与未识别手柄的默认输出保持一致。
-        _ => Family::Xbox,
-    }
-}
+use super::icons::Family;
+use super::icons::visuals;
 
 pub(crate) fn button_label(button: GamepadButton, device: &DeviceDefinition) -> &'static str {
     use Family::*;
     use GamepadButton::*;
 
-    if device == &STEAM_CONTROLLER {
-        match button {
-            Guide => return "Steam",
-            Misc1 => return message::gamepad_quick_access(),
-            Misc3 => return message::gamepad_left_stick_touch(),
-            Misc4 => return message::gamepad_right_stick_touch(),
-            Misc5 => return message::gamepad_left_grip_touch(),
-            Misc6 => return message::gamepad_right_grip_touch(),
-            LeftPaddle1 => return "L4",
-            RightPaddle1 => return "R4",
-            LeftPaddle2 => return "L5",
-            RightPaddle2 => return "R5",
-            _ => {}
-        }
-    }
-    let model = device.default_output;
-    match (button, family(model)) {
-        (South, Xbox) | (East, NintendoSwitch) => message::gamepad_button_a(),
-        (East, Xbox) | (South, NintendoSwitch) => message::gamepad_button_b(),
-        (West, Xbox) | (North, NintendoSwitch) => message::gamepad_button_x(),
-        (North, Xbox) | (West, NintendoSwitch) => message::gamepad_button_y(),
+    match (button, &visuals(device).family) {
+        (South, Xbox | Steam) | (East, NintendoSwitch) => message::gamepad_button_a(),
+        (East, Xbox | Steam) | (South, NintendoSwitch) => message::gamepad_button_b(),
+        (West, Xbox | Steam) | (North, NintendoSwitch) => message::gamepad_button_x(),
+        (North, Xbox | Steam) | (West, NintendoSwitch) => message::gamepad_button_y(),
         (South, PlayStation) => message::gamepad_button_cross(),
         (East, PlayStation) => message::gamepad_button_circle(),
         (West, PlayStation) => message::gamepad_button_square(),
@@ -67,27 +36,37 @@ pub(crate) fn button_label(button: GamepadButton, device: &DeviceDefinition) -> 
         (RightTrigger, _) => message::gamepad_right_trigger(),
         (LeftStick, _) => message::gamepad_left_stick_press(),
         (RightStick, _) => message::gamepad_right_stick_press(),
-        (Back, Xbox) => message::gamepad_back(),
-        (Back, PlayStation) if model == OutputKind::DualShock4 => message::gamepad_button_share(),
+        (Back, Xbox | Steam) => message::gamepad_back(),
+        (Back, PlayStation) if device == &models::DUALSHOCK_4 => message::gamepad_button_share(),
         (Back, PlayStation) => message::gamepad_create(),
         (Back, NintendoSwitch) => message::gamepad_button_minus(),
-        (Start, Xbox) => message::gamepad_start(),
+        (Start, Xbox | Steam) => message::gamepad_start(),
         (Start, PlayStation) => message::gamepad_options(),
         (Start, NintendoSwitch) => message::gamepad_button_plus(),
         (Guide, Xbox) => message::gamepad_button_xbox(),
+        (Guide, Steam) => "Steam",
         (Guide, PlayStation) => message::gamepad_button_ps(),
         (Guide, NintendoSwitch) => message::gamepad_button_home(),
-        (Misc1, PlayStation) if model.supports_button(Misc1) => message::gamepad_mute(),
+        (Misc1, PlayStation) if device.input_buttons.contains(&Misc1) => message::gamepad_mute(),
         (Misc1, NintendoSwitch) => message::gamepad_capture(),
         (Misc2, NintendoSwitch) => message::gamepad_button_c(),
+        (Misc1, Steam) => message::gamepad_quick_access(),
+        (Misc3, Steam) => message::gamepad_left_stick_touch(),
+        (Misc4, Steam) => message::gamepad_right_stick_touch(),
+        (Misc5, Steam) => message::gamepad_left_grip_touch(),
+        (Misc6, Steam) => message::gamepad_right_grip_touch(),
         (Misc1 | Misc2 | Misc3 | Misc4 | Misc5 | Misc6, _) => button.name(),
         (Touchpad, _) => message::gamepad_touchpad_press(),
         (LeftPaddle1, NintendoSwitch) => message::gamepad_button_gl(),
         (RightPaddle1, NintendoSwitch) => message::gamepad_button_gr(),
+        (LeftPaddle1, Steam) => "L4",
+        (RightPaddle1, Steam) => "R4",
+        (LeftPaddle2, Steam) => "L5",
+        (RightPaddle2, Steam) => "R5",
         (LeftPaddle1, _) => message::gamepad_left_paddle1(),
         (RightPaddle1, _) => message::gamepad_right_paddle1(),
-        (LeftPaddle2, _) if model == OutputKind::DualSenseEdge => message::gamepad_left_fn(),
-        (RightPaddle2, _) if model == OutputKind::DualSenseEdge => message::gamepad_right_fn(),
+        (LeftPaddle2, _) if device == &models::DUALSENSE_EDGE => message::gamepad_left_fn(),
+        (RightPaddle2, _) if device == &models::DUALSENSE_EDGE => message::gamepad_right_fn(),
         (LeftPaddle2, _) => message::gamepad_left_paddle2(),
         (RightPaddle2, _) => message::gamepad_right_paddle2(),
     }

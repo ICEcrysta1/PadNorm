@@ -33,7 +33,7 @@ impl Catalog {
             // 无快照（首载在途/失败）不内联报错，错误经 messages 原生弹窗投递。
             return space().into();
         };
-        let catalog = &snapshot.settings.devices[snapshot.device.id];
+        let catalog = &snapshot.catalog;
         let device = snapshot.device.id;
         let pinned = usize::from(
             catalog

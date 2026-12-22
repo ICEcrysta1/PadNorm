@@ -10,6 +10,7 @@ use padnorm_core::integrations::output::Output;
 use padnorm_i18n::message;
 use padnorm_platform::dialogs::Filter;
 use padnorm_platform::dialogs::select_file;
+use padnorm_plugin_api::Manifest;
 
 /// 只在用户点击时交给系统浏览器，插件正文不能启动文件或自定义协议。
 pub(in crate::ui) fn open_link<M: Send + 'static>(url: String, output: Output) -> Task<M> {
@@ -18,7 +19,7 @@ pub(in crate::ui) fn open_link<M: Send + 'static>(url: String, output: Output) -
     }
     super::task::background_task(
         Background::Detached,
-        move |_| padnorm_platform::dialogs::open_url(&url),
+        move || padnorm_platform::dialogs::open_url(&url),
         move |result| {
             if let Err(error) = result {
                 output.error(Category::App, error);
@@ -38,8 +39,8 @@ pub(crate) fn choose_manifest() -> io::Result<Option<PathBuf>> {
     import_file(
         message::err_plugin_select_manifest(),
         Filter {
-            label: "manifest.yaml",
-            patterns: &["manifest.yaml"],
+            label: Manifest::FILE_NAME,
+            patterns: &[Manifest::FILE_NAME],
         },
     )
 }

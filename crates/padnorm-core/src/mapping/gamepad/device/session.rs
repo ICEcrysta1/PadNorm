@@ -43,14 +43,14 @@ use crate::mapping::GamepadOutput;
 use crate::mapping::Mapper;
 use crate::mapping::gamepad::DeviceError;
 use crate::mapping::gamepad::outputs;
+#[cfg(padnorm_uinput)]
+use crate::mapping::keyboard::KeyboardOutput;
 #[cfg(not(padnorm_uinput))]
 use crate::mapping::keyboard::State as KeyboardState;
 #[cfg(padnorm_uinput)]
-use crate::mapping::keyboard::outputs::KeyboardOutput;
+use crate::mapping::mouse::MouseOutput;
 #[cfg(not(padnorm_uinput))]
 use crate::mapping::mouse::State as MouseState;
-#[cfg(padnorm_uinput)]
-use crate::mapping::mouse::outputs::MouseOutput;
 
 pub(super) struct Session {
     events: Output,

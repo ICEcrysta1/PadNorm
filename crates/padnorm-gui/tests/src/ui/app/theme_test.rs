@@ -325,11 +325,16 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
             .id()
     );
     let dpad_icon = |palette: Palette| {
-        crate::assets::keys::button_icon(
-            padnorm_core::mapping::GamepadButton::DpadUp,
-            &padnorm_core::mapping::gamepad::models::DUALSENSE_EDGE,
+        let iced_controls::graphics::Icon::Svg(icon) = crate::assets::keys::target_icon(
             palette.mapping_icon_foreground,
-        )
+            &padnorm_core::mapping::GamepadButton::DpadUp.into(),
+            None,
+            &padnorm_core::mapping::gamepad::models::DUALSENSE_EDGE,
+            &Default::default(),
+        ) else {
+            panic!("手柄目标使用内置 SVG 图标");
+        };
+        icon
     };
     let original_icon = dpad_icon(palette);
     let selected_theme = from_plugin(ThemeAppearance {
@@ -446,9 +451,7 @@ fn theme_changes_refresh_controller_textures_and_restore_default_colors() {
     };
     let mut page = crate::ui::pages::setting::Page::new(
         "unused".into(),
-        Default::default(),
-        padnorm_core::settings::Language::En,
-        true,
+        &serde_saphyr::from_str("language: en\ndevices: {dualsense_edge: {}}").unwrap(),
         &crate::ui::app::configuration::GuiSettings {
             theme: Some(selection),
             ..Default::default()

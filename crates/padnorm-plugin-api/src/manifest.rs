@@ -1,6 +1,7 @@
 //! 插件清单、显示文字和能力声明。
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 /// 缺少当前语言译文且插件未指定默认语言时使用的语言代码。
 pub const DEFAULT_LANGUAGE: &str = "en";
@@ -121,6 +122,18 @@ pub enum ControlKind {
 }
 
 impl Manifest {
+    pub const FILE_NAME: &str = "manifest.yaml";
+
+    /// 安装包先包含清单本身，再按声明顺序列出其余文件，同一路径只处理一次。
+    pub fn package_files(&self) -> impl Iterator<Item = &str> {
+        let mut seen = BTreeSet::new();
+        std::iter::once(Self::FILE_NAME).chain(
+            self.files.iter().map(String::as_str).filter(move |&file| {
+                !file.eq_ignore_ascii_case(Self::FILE_NAME) && seen.insert(file)
+            }),
+        )
+    }
+
     /// 三类控件共享 ID 空间，按类别和各自的声明顺序枚举。
     pub fn controls(&self) -> impl Iterator<Item = (ControlKind, &ControlDeclaration)> {
         [

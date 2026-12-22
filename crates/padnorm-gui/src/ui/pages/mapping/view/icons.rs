@@ -1,14 +1,19 @@
 //! 映射选区的控件名称和图标。
 
+use iced_controls::graphics::Icon;
 use iced_controls::render::svg_renderer as svg;
 use iced_controls::style::Color;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::mapping::gamepad::models::OutputKind;
 use padnorm_i18n::message;
 
 use super::super::Selection;
+use super::layout::Editor;
+use crate::assets::keys::PluginButtonIcons;
 use crate::assets::keys::button_label;
 use crate::assets::keys::recolor_icon;
+use crate::assets::keys::target_icon;
 use crate::assets::keys::touchpad_label;
 use crate::assets::keys::visuals;
 
@@ -35,6 +40,32 @@ impl Selection {
             Self::RightStick => icons.right_stick,
         };
         recolor_icon(source, foreground)
+    }
+
+    pub(super) fn mapped_icon(
+        self,
+        foreground: Color,
+        editor: &Editor<'_>,
+        icons: &PluginButtonIcons,
+    ) -> Icon {
+        let device = editor.device;
+        let output = editor.draft.output;
+        let binding = match self {
+            Self::Button(button) => editor.draft.layers[editor.layer].binding(button),
+            // 轻触优先于按压。映射回触摸板自身时，继续查找其他目标。
+            Self::Touchpad(_) => editor.bindings(self).find_map(|(source, binding)| {
+                binding.filter(|binding| binding.target != source.output_button().into())
+            }),
+            Self::LeftStick | Self::RightStick => {
+                return self
+                    .icon(foreground, output.map_or(device, OutputKind::model))
+                    .into();
+            }
+        };
+        match binding {
+            Some(binding) => target_icon(foreground, &binding.target, output, device, icons),
+            None => self.icon(foreground, device).into(),
+        }
     }
 }
 

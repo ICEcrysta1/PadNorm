@@ -49,15 +49,7 @@ pub fn launch() -> ExitCode {
 
 fn launch_desktop(display: Display) -> io::Result<ExitCode> {
     process::prepare_desktop()?;
-    if std::env::var_os("ICED_BACKEND").is_none_or(|backend| backend.is_empty())
-        && tokio::runtime::Builder::new_current_thread()
-            .build()?
-            .block_on(iced_controls::render::prefer_software_renderer(
-                padnorm_platform::window::avoid_adapter,
-            ))
-    {
-        return process::relaunch_with_env("ICED_BACKEND", "tiny-skia");
-    }
+    iced_controls::render::set_adapter_filter(padnorm_platform::window::avoid_adapter);
 
     let output = &display.output;
     display.messages.with_consumer(|| {

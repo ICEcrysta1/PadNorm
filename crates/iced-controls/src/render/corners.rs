@@ -7,6 +7,7 @@ use iced::Color;
 use iced::Gradient;
 use iced::Rectangle;
 use iced::Renderer;
+use iced::Size;
 use iced::Vector;
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry;
@@ -149,7 +150,7 @@ impl Corners {
         }
     }
 
-    pub(super) fn flush(&mut self, renderer: &mut Renderer) {
+    pub(super) fn flush(&mut self, renderer: &mut Renderer, viewport: Size) {
         let Some(bounds) = self
             .pending
             .iter()
@@ -169,11 +170,19 @@ impl Corners {
             std::mem::swap(&mut batch.quads, &mut self.pending);
         }
         self.pending.clear();
-        renderer.draw_geometry(batch.cache.draw_with_bounds(renderer, bounds, |frame| {
+        let geometry = batch.cache.draw_with_bounds(renderer, bounds, |frame| {
             for &(quad, background) in &batch.quads {
                 draw(frame, quad, background);
             }
-        }));
+        });
+        type Geometry = <Renderer as geometry::Renderer>::Geometry;
+        if let Geometry::Primary(iced_wgpu::Geometry::Cached(cache)) = &geometry
+            && let Some(meshes) = &cache.meshes
+        {
+            super::mesh_cache::draw(renderer, meshes.clone(), viewport);
+        } else {
+            renderer.draw_geometry(geometry);
+        }
     }
 }
 

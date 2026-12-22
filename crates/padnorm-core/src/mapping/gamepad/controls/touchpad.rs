@@ -3,12 +3,12 @@
 use serde::Deserialize;
 use serde::Serialize;
 
-use super::super::TouchpadAction;
-use super::super::TouchpadSide;
 use crate::mapping::gamepad::ButtonBinding;
+use crate::mapping::gamepad::TouchpadAction;
+use crate::mapping::gamepad::TouchpadSide;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub struct TouchpadRegionConfig {
+pub(crate) struct TouchpadRegionConfig {
     pub(crate) touch: Option<ButtonBinding>,
     pub(crate) press: Option<ButtonBinding>,
 }

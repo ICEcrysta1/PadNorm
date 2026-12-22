@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation은 0..=100 범위의 유한한 백분율 또는 null이어야 합니다" };
     (err_mapping_deadzone) => { "데드존은 유한한 백분율이며 0 <= inner_deadzone < outer_deadzone <= 100이어야 합니다" };
     (err_mapping_profile_name) => { "프로필 이름을 입력하세요" };
-    (err_mapping_delete_registered) => { "등록된 프로필만 삭제할 수 있습니다" };
     (err_mapping_delete_default) => { "기본 프로필이나 마지막 프로필은 삭제할 수 없습니다" };
     (err_mapping_delete_rollback) => { "프로필 삭제 실패: {error}; 프로필 목록 복원 실패: {rollback}" };
-    (err_mapping_switch_registered) => { "settings.yaml에 등록된 프로필만 선택할 수 있습니다" };
     (err_mapping_external_change) => { "프로필이 외부에서 변경되었습니다. 다시 불러온 후 저장하거나 전환하세요" };
     (err_mapping_target_syntax) => { "{gamepad: 버튼명}, {keyboard: 키명}, {mouse: 동작}, {system: shift1} 또는 {plugin: {plugin: GUID, id: 버튼ID}}" };
     (err_mapping_axis_kind) => { "{axis}의 축 유형이 일치하지 않습니다" };
@@ -429,7 +427,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
     (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
     (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
-    (err_repository_missing_main) => { "온라인 플러그인은 files에 main.lua를 선언해야 합니다" };
     (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
     (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
     (err_repository_github_name) => { "GitHub 저장소 이름은 비워 둘 수 없습니다" };

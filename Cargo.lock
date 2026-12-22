@@ -1153,6 +1153,7 @@ dependencies = [
  "deunicode",
  "fs-kit",
  "iced",
+ "iced_wgpu",
  "resvg",
  "serde",
 ]

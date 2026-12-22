@@ -9,7 +9,9 @@ use iced_controls::render::mesh;
 use iced_controls::render::renderer;
 use iced_controls::render::widget::Tree;
 use iced_controls::style::Theme;
+use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DEVICES;
+use padnorm_core::settings::profile::Profile;
 
 use super::*;
 
@@ -94,7 +96,10 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let changed = Default::default();
     for (device, touchpad_split) in layouts() {
         let mut diagram = Diagram::new(device);
-        let profile = Layer::default();
+        let draft = Profile {
+            touchpad_split,
+            ..Profile::default()
+        };
         {
             let size = SIZES[0];
             let mut view = diagram.observe(
@@ -155,12 +160,14 @@ fn stick_rings_and_touchpad_slots_select_independently() {
             );
             let mut view = diagram.view(
                 palette,
-                Selection::LeftStick,
-                touchpad_split,
-                &profile,
+                Editor {
+                    device,
+                    capabilities: device.input_capabilities(),
+                    selection: Selection::LeftStick,
+                    draft: &draft,
+                    layer: 0,
+                },
                 &changed,
-                device.input_capabilities(),
-                device.default_output,
                 &icons,
             );
             let mut tree = Tree::new(&view);
@@ -534,6 +541,21 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
                 );
                 assert!(highlighted, "{} DPI={dpi} 首帧必须包含局部高亮", device.id);
             }
+        }
+    }
+}
+
+#[test]
+fn switch_generations_keep_the_same_image_and_shared_buttons() {
+    let [first, second] = [&models::NINTENDO_SWITCH_PRO, &models::NINTENDO_SWITCH_2_PRO]
+        .map(|device| Builtin::load(device, Touchpads::default()).unwrap());
+    for size in [Size::new(1035.0, 642.0)].into_iter().chain(SIZES) {
+        let a = first.routed_layout(size);
+        let b = second.routed_layout(size);
+        assert_eq!(a.image, b.image, "{size:?}");
+        for target in &a.targets {
+            let other = b.targets.iter().find(|t| t.selection == target.selection).unwrap();
+            assert_eq!(target.button, other.button, "{size:?} {:?}", target.selection);
         }
     }
 }
@@ -1100,7 +1122,6 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
         }
         drop(workspace.update(
             CatalogEvent(catalog::Message::Synced(
-                device.id,
                 0,
                 std::time::Instant::now(),
                 Arc::new(default_snapshot(&directory, device)),
@@ -1208,7 +1229,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     }
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let draft = Layer::default();
+    let mut draft = Profile::default();
     let changed = Default::default();
     let icons = Default::default();
     let mut tree = Tree::empty();
@@ -1226,33 +1247,34 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
         (Selection::RightStick, false, false),
         (Selection::RightStick, false, true),
     ] {
+        draft.touchpad_split.first = split;
         if ready {
-            let request = Request::for_view(
-                size,
-                selected,
-                palette,
-                Touchpads {
-                    first: split,
-                    ..Default::default()
-                },
-            );
+            let request = Request::for_view(size, selected, palette, draft.touchpad_split);
             let frame = Prepared::build(device, request, diagram.frame.clone()).unwrap();
             diagram.frame = Some(frame);
         }
         let mut view = diagram.view(
             palette,
-            selected,
-            Touchpads {
-                first: split,
-                ..Default::default()
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection: selected,
+                draft: &draft,
+                layer: 0,
             },
-            &draft,
             &changed,
-            device.input_capabilities(),
-            device.default_output,
             &icons,
         );
         tree.diff(&view);
+        if let Some((phase, _)) = &previous {
+            // 最小化期间窗口仍会按零尺寸布局，恢复时沿用上一次绘制的相位。
+            view.as_widget_mut().layout(
+                &mut tree,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, Size::ZERO),
+            );
+            assert_eq!(SvgImage::flow_elapsed(&tree), Some(*phase));
+        }
         let node =
             view.as_widget_mut()
                 .layout(&mut tree, &renderer, &layout::Limits::new(size, size));
@@ -1363,7 +1385,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         .unwrap();
     let device = DEVICES[0];
     let mut diagram = Diagram::new(device);
-    let layer = Layer::default();
+    let draft = Profile::default();
     let changed = Default::default();
     let icons = Default::default();
     for (prepared_size, size) in SIZES
@@ -1402,12 +1424,14 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
         };
         let mut view = diagram.view(
             palette,
-            selected,
-            Touchpads::default(),
-            &layer,
+            Editor {
+                device,
+                capabilities: device.input_capabilities(),
+                selection: selected,
+                draft: &draft,
+                layer: 0,
+            },
             &changed,
-            device.input_capabilities(),
-            device.default_output,
             &icons,
         );
         let mut tree = Tree::new(&view);
@@ -1604,7 +1628,7 @@ fn sample(
 fn xbox_trigger_gaps_keep_the_outer_glow() {
     use iced_controls::render::renderer::Headless;
 
-    let geometry = SvgGeometry::from_line_art(controller_art(&models::XBOX_360).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(visuals(&models::XBOX_360).art.0).unwrap();
     #[expect(clippy::disallowed_methods, reason = "测试以红色通道单独测量外发光")]
     let style = iced_controls::graphics::SvgStyle {
         foreground: Color::BLACK,
@@ -1700,7 +1724,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
         (&models::NINTENDO_SWITCH_2_PRO, &nintendo_switch_pro),
         (&models::STEAM_CONTROLLER, &steam),
     ] {
-        let geometry = SvgGeometry::from_line_art(controller_art(device).0).unwrap();
+        let geometry = SvgGeometry::from_line_art(visuals(device).art.0).unwrap();
         for width in [300.0, 600.0, 900.0] {
             let image = geometry.prepare(palette, width, None).unwrap().handle();
             let iced_controls::render::image::Handle::Rgba {
@@ -1739,7 +1763,7 @@ fn button_symbols_keep_their_stroke_width_at_different_sizes() {
 
 #[test]
 fn tilted_touchpad_halves_share_the_svg_axis_for_hits_and_highlights() {
-    let geometry = SvgGeometry::from_line_art(controller_art(&models::STEAM_CONTROLLER).0).unwrap();
+    let geometry = SvgGeometry::from_line_art(visuals(&models::STEAM_CONTROLLER).art.0).unwrap();
     let style = theme::controller_style(Palette::default());
     for (id, cx, direction) in [
         ("left_touchpad_outline", 465.0, 1.0),
@@ -1792,7 +1816,7 @@ fn touchpad_regions_follow_their_top_edges_without_changing_the_display() {
         (&models::DUALSENSE_EDGE, 170.0, 180.0),
         (&models::DUALSHOCK_4, 180.0, 190.0),
     ] {
-        let (svg, _) = controller_art(device);
+        let (svg, _) = visuals(device).art;
         let geometry = SvgGeometry::from_line_art(svg).unwrap();
         let original: String = std::str::from_utf8(svg)
             .unwrap()
@@ -1871,7 +1895,7 @@ fn shoulder_highlights_follow_the_controller_top_edge() {
             [385.75, 180.25],
         ),
     ] {
-        let geometry = SvgGeometry::from_line_art(controller_art(model).0).unwrap();
+        let geometry = SvgGeometry::from_line_art(visuals(model).art.0).unwrap();
         for (id, right) in [("left_shoulder", false), ("right_shoulder", true)] {
             let shape = geometry.shape(&[id.into()], None).unwrap().unwrap();
             let point = |[x, y]: [f32; 2]| Point::new(if right { 1200.0 - x } else { x }, y);

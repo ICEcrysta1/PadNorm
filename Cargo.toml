@@ -68,6 +68,8 @@ iced = { version = "0.14", default-features = false, features = [
     "wayland",
     "x11",
 ] }
+# 复用 Iced 的 GPU 合成器，按探测结果只初始化选中的图形后端。
+iced_wgpu = { version = "0.14", default-features = false }
 mlua = { version = "=0.12.2", features = [
     "luajit",
     "vendored",
@@ -95,6 +97,7 @@ tokio = { version = "1", features = [
 await_holding_lock = "deny"
 disallowed_macros = "deny"
 disallowed_methods = "deny"
+self_named_module_files = "deny"
 definition_in_module_root = "deny"
 # 保留内部断言的排查信息，同时提示可能需要显式处理的失败路径。
 expect_used = "warn"

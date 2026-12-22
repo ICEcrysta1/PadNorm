@@ -13,6 +13,7 @@ test-support = []
 deunicode = { workspace = true }
 fs-kit = { workspace = true }
 iced = { workspace = true }
+iced_wgpu = { workspace = true }
 resvg = { workspace = true, features = ["text", "system-fonts", "raster-images"] }
 serde = { workspace = true }
 

@@ -35,24 +35,20 @@ use padnorm_core::integrations::output::Category;
 use padnorm_core::integrations::output::Output;
 use padnorm_core::mapping::GamepadButton;
 use padnorm_core::mapping::Touchpads;
-use padnorm_core::mapping::gamepad::models;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
-use padnorm_core::mapping::gamepad::models::InputCapabilities;
-use padnorm_core::mapping::gamepad::models::OutputKind;
-use padnorm_core::settings::profile::Layer;
 use padnorm_message::Text;
 use padnorm_message::message;
 use serde::Deserialize;
 
 use super::super::Message;
 use super::super::Selection;
+use super::layout::Editor;
 use super::positions::BUTTON_PITCH;
 use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
-use crate::assets::gamepad;
 use crate::assets::keys::PluginButtonIcons;
-use crate::assets::keys::target_icon;
+use crate::assets::keys::visuals;
 use crate::ui::app::task::Operation;
 use crate::ui::app::task::background_task;
 use crate::ui::app::theme;
@@ -123,30 +119,12 @@ struct Builtin {
     layouts: Mutex<VecDeque<Arc<Layout>>>,
 }
 
-fn controller_art(device: &DeviceDefinition) -> (&'static [u8], &'static str) {
-    if device == &models::DUALSENSE {
-        gamepad::DUALSENSE
-    } else if device == &models::DUALSENSE_EDGE {
-        gamepad::DUALSENSE_EDGE
-    } else if device == &models::DUALSHOCK_4 {
-        gamepad::DUALSHOCK_4
-    } else if device == &models::NINTENDO_SWITCH_PRO {
-        gamepad::NINTENDO_SWITCH_PRO
-    } else if device == &models::NINTENDO_SWITCH_2_PRO {
-        gamepad::NINTENDO_SWITCH_2_PRO
-    } else if device == &models::STEAM_CONTROLLER {
-        gamepad::STEAM_CONTROLLER
-    } else {
-        gamepad::XBOX_SERIES_S
-    }
-}
-
 impl Builtin {
     fn load(
         device: &'static DeviceDefinition,
         touchpad_split: Touchpads<bool>,
     ) -> io::Result<Self> {
-        let (svg, layout) = controller_art(device);
+        let (svg, layout) = visuals(device).art;
         let Definition {
             logo,
             layout,
@@ -432,75 +410,59 @@ impl Layout {
             }
         }
         // 紧凑画布先收缩外围留白，给固定大小的按钮留出原有的列间距。
-        let button = self.targets[0].button.size();
-        let min_scale = button.height / BUTTON_PITCH;
+        let button = theme::MAPPING_BUTTON_SIZE;
+        let min_scale = button / BUTTON_PITCH;
         let scale = if last > first {
-            let max_rows = (size.height - button.height) / (last - first);
-            let max_width = (size.width - 2.0 * button.width) / self.image.width;
+            let max_rows = (size.height - button) / (last - first);
+            let max_width = (size.width - 2.0 * button) / self.image.width;
             fit.max(min_scale.min(max_rows).min(max_width))
         } else {
             fit
         };
         let mut offset_y = (size.height - self.size.height * scale) / 2.0;
         if first <= last {
-            let min_y = button.height / 2.0 - first * scale;
-            let max_y = size.height - button.height / 2.0 - last * scale;
+            let min_y = button / 2.0 - first * scale;
+            let max_y = size.height - button / 2.0 - last * scale;
             offset_y = offset_y.max(min_y).min(max_y);
         }
-        let offset = Point::new((size.width - self.size.width * scale) / 2.0, offset_y);
-        let center = offset + (self.image.center() - Point::ORIGIN) * scale;
-        let mut image_scale = scale;
-        let mut targets = self.targets.clone();
-        // 顶部间距由图层栏提供，画布只在左右和底部留白。
+        let center = Point::new(size.width / 2.0, offset_y + self.image.center_y() * scale);
         let canvas = self.size * scale;
-        for target in &mut targets {
-            let bounds = &mut target.button;
-            let (available, span, image, thickness) = match target.side {
-                Side::Left => (center.x, canvas.width, self.image.width, bounds.width),
-                Side::Right => (
-                    size.width - center.x,
-                    canvas.width,
-                    self.image.width,
-                    bounds.width,
-                ),
-                Side::Top => (center.y, canvas.height, self.image.height, bounds.height),
-                Side::Bottom => (
-                    size.height - center.y,
-                    canvas.height,
-                    self.image.height,
-                    bounds.height,
-                ),
-            };
-            let room = (available - thickness - GAP).max(0.0);
-            let padding = match target.side {
-                Side::Top => 0.0,
-                Side::Left | Side::Right | Side::Bottom => theme::PANEL_PADDING,
-            };
-            let desired = (span - 2.0 * (padding + thickness + GAP)) / image;
+        // 四边始终参与手柄缩放，空的按钮组也保留相同空间。顶部间距由图层栏提供。
+        let edge = |available: f32, span: f32, image: f32, padding: f32| {
+            let room = (available - button - GAP).max(0.0);
+            let desired = (span - 2.0 * (padding + button + GAP)) / image;
             let projected = desired.max(min_scale).min(2.0 * room / image);
-            image_scale = image_scale.min(projected);
             let inset = (room - image * projected * 0.5).max(0.0);
-            match target.side {
-                Side::Left => bounds.x = inset,
-                Side::Right => bounds.x = (size.width - bounds.width - inset).max(0.0),
-                Side::Top => bounds.y = inset,
-                Side::Bottom => bounds.y = (size.height - bounds.height - inset).max(0.0),
-            }
-        }
+            (projected, inset)
+        };
+        let (horizontal, side) = edge(center.x, canvas.width, self.image.width, theme::PANEL_PADDING);
+        let (top_scale, top) = edge(center.y, canvas.height, self.image.height, 0.0);
+        let (bottom_scale, bottom) = edge(
+            size.height - center.y,
+            canvas.height,
+            self.image.height,
+            theme::PANEL_PADDING,
+        );
+        let image_scale = scale.min(horizontal).min(top_scale).min(bottom_scale);
 
         // 组内中心距与手柄共用缩放比例，紧凑布局下保留按钮防重叠下限。
         let pitch_scale = image_scale.max(min_scale).min(scale);
         let point = |p: Point| center + (p - self.image.center()) * image_scale;
         let rect =
             |rect: Rectangle| Rectangle::new(point(rect.position()), rect.size() * image_scale);
+        let mut targets = self.targets.clone();
         let mut routes = Vec::with_capacity(targets.len());
         for (target, route) in targets.iter_mut().zip(&self.routes) {
             let bounds = &mut target.button;
             let position = center + (bounds.center() - self.image.center()) * pitch_scale;
-            match target.side {
-                Side::Top | Side::Bottom => bounds.x = position.x - bounds.width / 2.0,
-                Side::Left | Side::Right => bounds.y = position.y - bounds.height / 2.0,
-            }
+            let x = position.x - bounds.width / 2.0;
+            let y = position.y - bounds.height / 2.0;
+            (bounds.x, bounds.y) = match target.side {
+                Side::Left => (side, y),
+                Side::Right => ((size.width - bounds.width - side).max(0.0), y),
+                Side::Top => (x, top),
+                Side::Bottom => (x, (size.height - bounds.height - bottom).max(0.0)),
+            };
             target.anchor = point(target.anchor);
             target.face_radius = target.face_radius.map(|radius| radius * image_scale);
             target.source = match target.source {
@@ -629,7 +591,7 @@ impl Diagram {
             let previous = prepared.or_else(|| self.frame.clone());
             background_task(
                 padnorm_core::files::background::Background::Detached,
-                move |_| Prepared::build(device, request, previous),
+                move || Prepared::build(device, request, previous),
                 Message::DiagramReady,
             )
         })
@@ -687,16 +649,11 @@ impl Diagram {
             .into()
     }
 
-    #[expect(clippy::too_many_arguments, reason = "分别传入实体能力和虚拟输出型号")]
     pub(super) fn view<'a>(
         &'a self,
         palette: Palette,
-        selected: Selection,
-        touchpad_split: Touchpads<bool>,
-        draft: &'a Layer,
+        editor: Editor<'a>,
         changed: &'a std::collections::BTreeSet<Selection>,
-        capabilities: InputCapabilities,
-        output: OutputKind,
         icons: &'a PluginButtonIcons,
     ) -> Element<'a, Message> {
         responsive(move |size| {
@@ -704,9 +661,7 @@ impl Diagram {
             let Some(frame) = self.frame.as_ref() else {
                 return space().width(Fill).height(Fill).into();
             };
-            if size.width <= 0.0 || size.height <= 0.0 {
-                return space().width(Fill).height(Fill).into();
-            }
+            // 最小化时沿用上一份布局，保留控件树里的流光进度。
             let (presented, links) = frame.presentation(size);
             let Layout { image, targets, .. } = presented.as_ref();
             let offset = Vector::new(
@@ -727,8 +682,9 @@ impl Diagram {
                 draw_links(links.overlay),
             ];
             let selectable = |target: &Target| {
-                target.selection.is_supported(capabilities)
-                    && target.selection.is_active(touchpad_split)
+                target
+                    .selection
+                    .is_available(editor.capabilities, editor.draft.touchpad_split)
             };
             // 同心轮廓的大区域先入栈，小区域优先命中，外圈仍可选择按压项。
             let mut hits: Vec<_> = targets
@@ -750,11 +706,6 @@ impl Diagram {
                 );
                 controls.push(pin(hit).position(image_position).into());
             }
-            let stick_model = if output == self.device.default_output {
-                self.device
-            } else {
-                output.model()
-            };
             for target in targets {
                 let enabled = selectable(target);
                 let foreground = if !enabled && target.selection.axis().is_some() {
@@ -762,19 +713,11 @@ impl Diagram {
                 } else {
                     palette.mapping_icon_foreground
                 };
-                let icon = match target.selection {
-                    Selection::Button(source) => {
-                        #[expect(clippy::expect_used, reason = "统一映射草稿包含全部按键")]
-                        let binding = draft.binding(source).expect("映射草稿包含图中的按钮绑定");
-                        target_icon(foreground, &binding.target, output, self.device, icons)
-                    }
-                    Selection::Touchpad(_) => target.selection.icon(foreground, self.device).into(),
-                    _ => target.selection.icon(foreground, stick_model).into(),
-                };
+                let icon = target.selection.mapped_icon(foreground, &editor, icons);
                 let control = button::mapping(
                     palette,
                     icon,
-                    selected == target.selection,
+                    editor.selection == target.selection,
                     changed.contains(&target.selection),
                     enabled.then_some(Message::Select(target.selection)),
                 );

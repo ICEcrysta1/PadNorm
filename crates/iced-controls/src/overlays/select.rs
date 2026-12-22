@@ -41,10 +41,10 @@ use crate::graphics::Arrow;
 use crate::graphics::Graphic;
 use crate::graphics::Icon;
 use crate::layout::Column;
-use crate::layout::space;
 use crate::render::Renderer;
 use crate::style::Style;
 use crate::text::clip_horizontal;
+use crate::text::inherited_label;
 
 /// 文本下拉共用锚定弹层，调用方为当前值与展开选项提供标签。
 pub fn view<'a, T, Message>(
@@ -98,52 +98,45 @@ where
     T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
-    let dim = palette.dimensions;
     let leading = move |value| {
-        icon(value).map(|image| {
-            Graphic::square(image, dim.icon_size)
-                .fit_svg_content()
-                .inherit_foreground()
-        })
-    };
-    let content = move |value: String| {
-        crate::text::label(palette, value)
-            .wrapping(text::Wrapping::None)
-            .color_maybe(None::<Color>)
-            .width(Fill)
+        icon(value).map(|image| Graphic::select_icon(image, palette.dimensions.icon_size))
     };
     let image = selected.clone().and_then(&leading);
-    let value = content(selected.as_ref().map(&label).unwrap_or_default());
-    let header = move |arrow: Option<Graphic>| {
-        button::raw(
-            row![image, clip_horizontal(value), arrow]
-                .spacing(dim.select_spacing)
-                .height(Fill)
-                .align_y(iced::Center),
-        )
-        .width(Fill)
-        .height(dim.control_height)
-        .padding(dim.select_padding)
-        .clip(true)
+    let value = selected.as_ref().map(&label).unwrap_or_default();
+    let Some(on_select) = on_select.filter(|_| !options.is_empty()) else {
+        return select_button(palette, value, image, None)
+            .style(move |status| trigger_style(palette, status))
+            .into();
     };
+    let header = move |arrow| select_button(palette, value, image, arrow);
     let row = move |option: &T| {
         let label = label(option);
-        let row = button::raw(
-            row![
-                leading(option.clone()),
-                clip_horizontal(content(label.clone()))
-            ]
-            .spacing(dim.select_spacing)
-            .height(Fill)
-            .align_y(iced::Center),
-        )
-        .width(Fill)
-        .height(dim.control_height)
-        .padding(dim.select_padding)
-        .clip(true);
+        let row = select_button(palette, label.clone(), leading(option.clone()), None);
         (label, row)
     };
     dropdown(palette, options, selected, on_select, header, row)
+}
+
+fn select_button<'a, Message: 'a>(
+    palette: Style,
+    label: String,
+    image: Option<Graphic>,
+    arrow: Option<Graphic>,
+) -> Button<'a, Message> {
+    let dim = palette.dimensions;
+    let value = inherited_label(palette, label)
+        .wrapping(text::Wrapping::None)
+        .width(Fill);
+    button::raw(
+        row![image, clip_horizontal(value), arrow]
+            .spacing(dim.select_spacing)
+            .height(Fill)
+            .align_y(iced::Center),
+    )
+    .width(Fill)
+    .height(dim.control_height)
+    .padding(dim.select_padding)
+    .clip(true)
 }
 
 fn trigger_style(palette: Style, status: button::Status) -> button::Style {
@@ -163,11 +156,7 @@ fn trigger_style(palette: Style, status: button::Status) -> button::Style {
     button::Style {
         background: background.map(Into::into),
         border,
-        text_color: if status.highlighted() {
-            palette.foreground
-        } else {
-            palette.foreground_secondary
-        },
+        text_color: status.foreground(palette),
         ..button::Style::default()
     }
 }
@@ -294,7 +283,7 @@ fn dropdown<'a, T, Message>(
     palette: Style,
     options: &[T],
     selected: Option<T>,
-    on_select: Option<impl Fn(T) -> Message + 'a>,
+    on_select: impl Fn(T) -> Message + 'a,
     header: impl FnOnce(Option<Graphic>) -> Button<'a, ()>,
     row: impl Fn(&T) -> (String, Button<'a, Message>) + 'a,
 ) -> Element<'a, Message>
@@ -302,34 +291,23 @@ where
     T: Clone + PartialEq + 'static,
     Message: Clone + 'a,
 {
-    let enabled = on_select.is_some() && !options.is_empty();
     let arrow_progress = Rc::new(Cell::new(0.0));
-    let arrow = if enabled {
-        Arrow::Dropdown.view(palette, &arrow_progress)
-    } else {
-        None
-    };
+    let arrow = Arrow::Dropdown.view(palette, &arrow_progress);
     let header = header(arrow).style(move |status| trigger_style(palette, status));
-    let options: Rc<[T]> = Rc::from(if enabled { options } else { &[] });
+    let options: Rc<[T]> = Rc::from(options);
     let selected = selected
         .as_ref()
         .and_then(|value| options.iter().position(|option| option == value));
     let menu_options = Rc::clone(&options);
-    let on_select = on_select.map(Rc::new);
-    let menu_select = on_select.clone();
+    let on_select = Rc::new(on_select);
+    let menu_select = Rc::clone(&on_select);
     let build_menu = move |anchor: Anchor| {
-        let Some(menu_select) = &menu_select else {
-            return Content {
-                element: space().into(),
-                dropdown: None,
-            };
-        };
         let focus = Rc::new(Cell::new(None));
         let opacity = Rc::new(Cell::new(anchor.opacity));
         let mut labels = Vec::with_capacity(menu_options.len());
         let rows = menu_options.iter().enumerate().map(|(index, option)| {
             let options = Rc::clone(&menu_options);
-            let select = Rc::clone(menu_select);
+            let select = Rc::clone(&menu_select);
             let (label, row) = row(option);
             labels.push(label);
             let focused = Rc::clone(&focus);
@@ -370,7 +348,7 @@ where
     let menu_bounds = palette.dimensions.select_menu_bounds;
     let dropdown = Anchored::new(
         header,
-        enabled,
+        true,
         palette.popup_transition,
         build_menu,
         move |content, tree, renderer, anchor, bounds| {
@@ -401,9 +379,7 @@ where
                     } else {
                         None
                     };
-                    if let Some(option) = next.and_then(|index| options.get(index))
-                        && let Some(on_select) = &on_select
-                    {
+                    if let Some(option) = next.and_then(|index| options.get(index)) {
                         shell.publish(on_select(option.clone()));
                     }
                     shell.capture_event();

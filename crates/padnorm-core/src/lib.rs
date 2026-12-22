@@ -1,12 +1,13 @@
 //! 应用生命周期、设备、映射与统一显示出口。
 
-#[cfg(padnorm_desktop)]
-pub mod app;
 pub mod files;
 pub mod integrations;
 pub mod mapping;
 pub mod plugins;
 pub mod settings;
+
+#[cfg(padnorm_desktop)]
+pub use integrations::app;
 
 #[derive(Debug)]
 enum Cleanup {

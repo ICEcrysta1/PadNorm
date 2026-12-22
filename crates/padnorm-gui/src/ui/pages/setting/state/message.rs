@@ -1,6 +1,5 @@
 //! 设置页面的编辑事件与后台任务结果。
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use padnorm_core::plugins::PluginItemRef;
@@ -55,8 +54,4 @@ pub(in crate::ui) enum Message {
     Applied(Result<Box<AppliedPreferences>, Text>),
     ExternalChanged,
     ExternalSynced(Duration, Result<Box<Settings>, Text>),
-    MappingsLoaded(
-        BTreeMap<String, String>,
-        Result<BTreeMap<String, String>, Text>,
-    ),
 }

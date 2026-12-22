@@ -180,16 +180,20 @@ fn device_catalogs_select_profiles_in_separate_directories() {
     assert_eq!(settings.devices["xbox_one_s"].profiles, ["default.yaml"]);
     let root = Path::new("config");
     assert_eq!(
-        settings
-            .active_profile_path(root, "dualsense_edge")
-            .unwrap(),
-        root.join("dualsense_edge/自定义.yaml")
+        settings.active_profile(root, "dualsense_edge").unwrap(),
+        (
+            &settings.devices["dualsense_edge"],
+            root.join("dualsense_edge/自定义.yaml")
+        )
     );
     assert_eq!(
-        settings.active_profile_path(root, "dualsense").unwrap(),
-        root.join("dualsense/default.yaml")
+        settings.active_profile(root, "dualsense").unwrap(),
+        (
+            &settings.devices["dualsense"],
+            root.join("dualsense/default.yaml")
+        )
     );
-    assert!(settings.active_profile_path(root, "missing").is_err());
+    assert!(settings.active_profile(root, "missing").is_err());
 }
 
 #[test]

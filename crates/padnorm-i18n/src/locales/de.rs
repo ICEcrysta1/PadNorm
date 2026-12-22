@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation muss ein endlicher Prozentsatz in 0..=100 oder null sein" };
     (err_mapping_deadzone) => { "Totzonen müssen endliche Prozentsätze mit 0 <= inner_deadzone < outer_deadzone <= 100 sein" };
     (err_mapping_profile_name) => { "Einen Profilnamen eingeben" };
-    (err_mapping_delete_registered) => { "Nur registrierte Profile können gelöscht werden" };
     (err_mapping_delete_default) => { "Das Standardprofil oder das letzte verbleibende Profil kann nicht gelöscht werden" };
     (err_mapping_delete_rollback) => { "Profil konnte nicht gelöscht werden: {error}; Profilliste konnte nicht wiederhergestellt werden: {rollback}" };
-    (err_mapping_switch_registered) => { "Nur in settings.yaml registrierte Profile können ausgewählt werden" };
     (err_mapping_external_change) => { "Das Profil wurde extern geändert. Vor dem Speichern oder Wechseln neu laden" };
     (err_mapping_target_syntax) => { "{gamepad: Taste}, {keyboard: Taste}, {mouse: Aktion}, {system: shift1} oder {plugin: {plugin: GUID, id: Tasten_ID}}" };
     (err_mapping_axis_kind) => { "Achsentyp für {axis} stimmt nicht überein" };
@@ -429,7 +427,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
     (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
     (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
-    (err_repository_missing_main) => { "Online-Plugins müssen main.lua unter files deklarieren" };
     (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
     (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
     (err_repository_github_name) => { "Der GitHub-Repository-Name darf nicht leer sein" };

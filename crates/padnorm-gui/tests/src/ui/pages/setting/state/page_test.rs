@@ -128,9 +128,7 @@ themes:
     for reload in [false, true] {
         let mut page = Page::new(
             root.clone(),
-            Sources::default(),
-            Language::ZhHans,
-            true,
+            &preferences(Sources::default(), Language::ZhHans, true),
             &GuiSettings {
                 theme: Some(selections[0].clone()),
                 ..GuiSettings::default()
@@ -174,9 +172,7 @@ themes:
 
     let mut page = Page::new(
         root.clone(),
-        Sources::default(),
-        Language::ZhHans,
-        true,
+        &preferences(Sources::default(), Language::ZhHans, true),
         &GuiSettings::default(),
         output,
     );
@@ -305,9 +301,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     let (output, events) = capture_output();
     let mut page = Page::new(
         root.clone(),
-        Sources::default(),
-        Language::En,
-        true,
+        &preferences(Sources::default(), Language::En, true),
         &GuiSettings::default(),
         output,
     );
@@ -382,29 +376,28 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
 
 #[test]
 fn mapping_removals_survive_late_reads_and_failed_saves() {
+    if !in_isolated_process("mapping_removals_survive_late_reads_and_failed_saves") {
+        return;
+    }
+    let original = "devices: {dualsense_edge: {}}
+controller_state:
+  mapped:
+    offline: {name: DualSense Edge, model: dualsense_edge, targets: []}
+    other: {name: Xbox 360, model: xbox_360, targets: []}
+";
     let mut page = Page::new(
         PathBuf::from("unused"),
-        Sources::default(),
-        Language::ZhHans,
-        true,
+        &serde_saphyr::from_str(original).unwrap(),
         &GuiSettings::default(),
         Output::new(|_| {}),
     );
-    let original = BTreeMap::from([
-        ("offline".into(), "DualSense Edge".into()),
-        ("other".into(), "Xbox 360".into()),
-    ]);
-    drop(page.update(Message::MappingsLoaded(
-        BTreeMap::new(),
-        Ok(original.clone()),
-    )));
     drop(page.update(Message::RemoveMapping("offline".into())));
-    let mut latest = original.clone();
     let offline = if cfg!(windows) { "OFFLINE" } else { "offline" };
-    let name = latest.remove("offline").unwrap();
-    latest.insert(offline.into(), name);
-    latest.insert("new".into(), "DualSense".into());
-    drop(page.update(Message::MappingsLoaded(original, Ok(latest.clone()))));
+    let external: Settings = serde_saphyr::from_str(
+        &(original.replace("offline", offline) + "    new: {name: DualSense, model: dualsense, targets: []}\n"),
+    ).unwrap();
+    let latest = external.remembered_devices();
+    drop(page.update(external_synced(external.clone())));
     assert!(!page.draft.mappings.contains_key(offline));
     assert!(page.draft.mappings.contains_key("new"));
     drop(page.update(Message::Save));
@@ -433,9 +426,13 @@ controller_state:
     settings.repositories = page.saved.sources.clone();
     settings.language = page.saved.language;
     let expected = page.draft.mappings.clone();
+    drop(page.update(Message::ExternalChanged));
+    drop(page.update(Message::Save));
     drop(page.update(Message::Applied(Ok(applied(settings.clone(), None)))));
     assert_eq!(page.saved.mappings, expected);
-    drop(page.update(Message::MappingsLoaded(latest.clone(), Ok(latest))));
+    // 保存前开始的同步结果迟到，必须丢弃并重新读取。
+    assert!(page.update(external_synced(external)).units() > 0);
+    drop(page.update(external_synced(settings.clone())));
     assert_eq!(page.saved.mappings, expected);
     assert_eq!(page.draft.mappings, expected);
     drop(page.update(Message::RemoveMapping("other".into())));
@@ -456,13 +453,10 @@ fn settings_operations_preserve_drafts_on_failure_and_apply_saved_sources() {
     old.add("https://removed.example/online_repo.yaml").unwrap();
     let mut page = Page::new(
         PathBuf::from("unused"),
-        old.clone(),
-        Language::ZhHans,
-        true,
+        &preferences(old.clone(), Language::ZhHans, true),
         &GuiSettings::default(),
         output,
     );
-    drop(page.load_mappings());
     drop(page.update(Message::Applied(Ok(applied(
         preferences(Sources::default(), page.saved.language, true),
         None,
@@ -540,9 +534,7 @@ fn failed_gui_write_preserves_only_uncommitted_theme_draft() {
     let (output, events) = capture_output();
     let mut page = Page::new(
         root.clone(),
-        Sources::default(),
-        Language::En,
-        true,
+        &preferences(Sources::default(), Language::En, true),
         &GuiSettings::default(),
         output,
     );
@@ -607,9 +599,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
     }
     let mut page = Page::new(
         PathBuf::from("unused"),
-        Sources::default(),
-        Language::En,
-        true,
+        &preferences(Sources::default(), Language::En, true),
         &GuiSettings::default(),
         Output::new(|_| {}),
     );
@@ -644,9 +634,7 @@ fn external_settings_change_applies_language_and_preserves_dirty_draft() {
 fn external_repository_change_merges_with_dirty_draft() {
     let mut page = Page::new(
         PathBuf::from("unused"),
-        Sources::default(),
-        Language::ZhHans,
-        true,
+        &preferences(Sources::default(), Language::ZhHans, true),
         &GuiSettings::default(),
         Output::new(|_| {}),
     );
@@ -686,9 +674,7 @@ fn external_change_is_resynced_after_save_or_reload() {
     }
     let mut page = Page::new(
         PathBuf::from("unused"),
-        Sources::default(),
-        Language::En,
-        true,
+        &preferences(Sources::default(), Language::En, true),
         &GuiSettings::default(),
         Output::new(|_| {}),
     );

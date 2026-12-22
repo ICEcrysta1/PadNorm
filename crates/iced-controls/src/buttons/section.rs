@@ -5,7 +5,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use iced::Center;
-use iced::Color;
 use iced::Fill;
 use iced::widget::row;
 
@@ -13,7 +12,7 @@ use super::navigation;
 use crate::Element;
 use crate::graphics::Arrow;
 use crate::style::Style;
-use crate::text::label;
+use crate::text::inherited_label;
 
 pub(crate) fn section<'a, M: Clone + 'a>(
     palette: Style,
@@ -24,7 +23,7 @@ pub(crate) fn section<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let dim = palette.dimensions;
     let title = row![
-        label(palette, title).color_maybe(None::<Color>),
+        inherited_label(palette, title),
         Arrow::Section.view(palette, progress)
     ]
     .spacing(dim.content_spacing)

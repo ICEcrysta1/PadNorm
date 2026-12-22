@@ -350,10 +350,8 @@ macro_rules! message {
     (err_mapping_actuation) => { "actuation 必须是 0..=100 的有限百分比或 null" };
     (err_mapping_deadzone) => { "死区必须是有限百分比，并满足 0 <= inner_deadzone < outer_deadzone <= 100" };
     (err_mapping_profile_name) => { "请输入配置名称" };
-    (err_mapping_delete_registered) => { "只能删除已登记的配置" };
     (err_mapping_delete_default) => { "不能删除默认配置或最后一个配置" };
     (err_mapping_delete_rollback) => { "删除配置失败：{error}；恢复配置列表失败：{rollback}" };
-    (err_mapping_switch_registered) => { "只能切换到 settings.yaml 中已登记的配置" };
     (err_mapping_external_change) => { "配置已被外部修改，请重新加载后再保存或切换" };
     (err_mapping_target_syntax) => { "{gamepad: 按键名}、{keyboard: 键名}、{mouse: 鼠标动作}、{system: shift1} 或 {plugin: {plugin: 插件GUID, id: 按钮ID}}" };
     (err_mapping_axis_kind) => { "{axis} 的轴类型不匹配" };
@@ -429,7 +427,6 @@ macro_rules! message {
     (err_repository_duplicate) => { "仓库地址重复：{}" };
     (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
     (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
-    (err_repository_missing_main) => { "在线插件必须在 files 中声明 main.lua" };
     (err_repository_invalid_url) => { "仓库地址无效：{error}" };
     (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 仓库名称不能为空" };

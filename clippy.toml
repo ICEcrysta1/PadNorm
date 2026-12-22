@@ -12,7 +12,7 @@ disallowed-macros = [
 
 # 配置入口按用途选择：读原文用 read_text / read_if_present，保存用 save_config，
 # 损坏写回用 repair_file，新建或显式导出用 save_file，流式资源用 save_stream。
-# 通用实现位于 fs-kit 包，应用错误转换在 padnorm_core::integrations::errors，文件选择在 GUI 的 ui::dialog。
+# 通用实现位于 fs-kit 包，应用错误转换在 padnorm_core::integrations::errors，文件选择在 GUI 的 ui::app::dialog。
 # 三方合并从类型入口调用 Profile::merge_three_way / Sources::merge_three_way，
 # 单值按 apply_draft_diff 取舍。Clippy 无法识别手写的字段比较，只能限制下列调用。
 disallowed-methods = [
@@ -38,33 +38,33 @@ disallowed-methods = [
     { path = "std::fs::OpenOptions::truncate", reason = "配置变更请走统一保存及原子替换，避免直接截断文件。" },
     { path = "std::fs::FileType::is_symlink", reason = "插件和资源路径检查请用 fs_kit::checked_target，同时检查 Windows 联接和其他重解析点。" },
     { path = "std::thread::sleep", reason = "可中断延时请用 fs_kit::wait::pause，可中断事件等待请用 fs_kit::wait::wait_until。重试或就绪探测使用 fs_kit::wait::retry 或 fs_kit::wait::wait_for。特殊时序在调用处用 #[expect] 说明原因。" },
-    { path = "tokio::task::spawn_blocking", reason = "应用阻塞任务由 padnorm_core::files::background::Background 管理，界面走 ui::task::background_task。", allow-invalid = true },
+    { path = "tokio::task::spawn_blocking", reason = "应用阻塞任务由 padnorm_core::files::background::Background 管理，界面走 ui::app::task::background_task。", allow-invalid = true },
     { path = "std::env::current_dir", reason = "便携版资源从 EXE 所在位置解析，配置和插件使用核心的 files::directory 和 plugins::directory。" },
     { path = "std::env::set_current_dir", reason = "请传入显式路径，子进程可用 Command::current_dir 设置自身工作目录。" },
     { path = "windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW", reason = "通知交给统一显示出口，Windows 弹窗由 GUI 经 padnorm_platform::notification::show 显示。", allow-invalid = true },
-    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetOpenFileNameW", reason = "文件打开对话框请通过 GUI 的 ui::dialog 选择配置或插件清单。", allow-invalid = true },
-    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetSaveFileNameW", reason = "文件保存对话框请通过 GUI 的 ui::dialog 选择导出路径。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetOpenFileNameW", reason = "文件打开对话框请通过 GUI 的 ui::app::dialog 选择配置或插件清单。", allow-invalid = true },
+    { path = "windows_sys::Win32::UI::Controls::Dialogs::GetSaveFileNameW", reason = "文件保存对话框请通过 GUI 的 ui::app::dialog 选择导出路径。", allow-invalid = true },
     # iced-controls 重导出的接口使用包的公开路径，Clippy 按函数定义匹配原生调用。
-    { path = "iced_controls::runtime::Task::perform", reason = "界面后台工作统一使用 ui::task::background_task，有忙闲约束时通过 Operation::run。", allow-invalid = true },
-    { path = "iced_controls::runtime::Task::run", reason = "界面后台任务的增量与完成消息从 ui::task::background_task 有序投递。", allow-invalid = true },
-    { path = "iced_controls::runtime::Task::stream", reason = "界面后台任务的增量与完成消息从 ui::task::background_task 有序投递。", allow-invalid = true },
-    { path = "iced_controls::runtime::Task::future", reason = "界面后台工作统一使用 ui::task::background_task，退出流程可直接等待关闭回执。", allow-invalid = true },
-    { path = "iced_controls::runtime::Task::sip", reason = "界面后台任务的增量与完成消息从 ui::task::background_task 有序投递。", allow-invalid = true },
+    { path = "iced_controls::runtime::Task::perform", reason = "界面后台工作统一使用 ui::app::task::background_task，有忙闲约束时通过 Operation::run。", allow-invalid = true },
+    { path = "iced_controls::runtime::Task::run", reason = "界面后台任务的增量与完成消息从 ui::app::task::progress_task 有序投递。", allow-invalid = true },
+    { path = "iced_controls::runtime::Task::stream", reason = "界面后台任务的增量与完成消息从 ui::app::task::progress_task 有序投递。", allow-invalid = true },
+    { path = "iced_controls::runtime::Task::future", reason = "界面后台工作统一使用 ui::app::task::background_task，退出流程可直接等待关闭回执。", allow-invalid = true },
+    { path = "iced_controls::runtime::Task::sip", reason = "界面后台任务的增量与完成消息从 ui::app::task::progress_task 有序投递。", allow-invalid = true },
     # 应用主题经 Style 向控件传入配色和字体。
-    { path = "iced_controls::style::Color::new", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Color::from_rgb", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Color::from_rgb8", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Color::from_rgba", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Color::from_rgba8", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Color::from_linear_rgba", reason = "应用配色取自 ui::theme，通用控件从 Style 读取配色。", allow-invalid = true },
-    { path = "iced_controls::style::Font::with_name", reason = "界面字体统一经 ui::theme 转为 Iced 字体，控件从 Style 读取。", allow-invalid = true },
+    { path = "iced_controls::style::Color::new", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Color::from_rgb", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Color::from_rgb8", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Color::from_rgba", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Color::from_rgba8", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Color::from_linear_rgba", reason = "应用配色取自 ui::app::theme，通用控件从 Style 读取配色。", allow-invalid = true },
+    { path = "iced_controls::style::Font::with_name", reason = "界面字体统一经 ui::app::theme 转为 Iced 字体，控件从 Style 读取。", allow-invalid = true },
     # 按钮和文本框是绑定控件渲染器的类型别名，直接匹配原生构造方法的定义。
     { path = "iced_widget::button::Button::new", reason = "通过 iced-controls 创建按钮，业务按钮使用 iced_controls::button::view。", allow-invalid = true },
     { path = "iced_widget::text_input::TextInput::new", reason = "通过 iced-controls 创建文本框，业务文本框使用 iced_controls::input::view。", allow-invalid = true },
     # 句柄从公共图像模块创建，保留内置素材、主题换色和解码后的缓存身份。
     { path = "iced_controls::render::svg_renderer::Handle::from_memory", reason = "通过 iced_controls::graphics 的 embedded_svg 或 recolored_svg 复用 SVG 句柄。", allow-invalid = true },
     { path = "iced_controls::render::svg_renderer::Handle::from_path", reason = "界面内嵌的 SVG 通过 iced_controls::graphics::embedded_svg 复用句柄。", allow-invalid = true },
-    { path = "iced_controls::render::image::Handle::from_path", reason = "插件图片通过 iced_controls::graphics::decode_png 解码，本地纹理由插件页的 LocalIcons 缓存。", allow-invalid = true },
-    { path = "iced_controls::render::image::Handle::from_bytes", reason = "插件图片通过 iced_controls::graphics::decode_png 解码，本地纹理由插件页的 LocalIcons 缓存。", allow-invalid = true },
+    { path = "iced_controls::render::image::Handle::from_path", reason = "插件图片通过 iced_controls::graphics::decode_png 解码，本地纹理由插件页的 LocalAssets 缓存。", allow-invalid = true },
+    { path = "iced_controls::render::image::Handle::from_bytes", reason = "插件图片通过 iced_controls::graphics::decode_png 解码，本地纹理由插件页的 LocalAssets 缓存。", allow-invalid = true },
     { path = "iced_controls::render::image::Handle::from_rgba", reason = "PNG 通过 iced_controls::graphics::decode_png 解码，纹理在 graphics 内部创建。", allow-invalid = true },
 ]

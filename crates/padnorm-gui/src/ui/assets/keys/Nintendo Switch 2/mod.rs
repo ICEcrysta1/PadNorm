@@ -3,10 +3,19 @@
     reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
+use super::Family;
 use super::GamepadVisuals;
+use crate::assets::gamepad;
 use crate::assets::navigation;
 
+pub(super) const NINTENDO_SWITCH_PRO: GamepadVisuals = GamepadVisuals {
+    art: gamepad::NINTENDO_SWITCH_PRO,
+    ..NINTENDO_SWITCH_2_PRO
+};
+
 pub(super) const NINTENDO_SWITCH_2_PRO: GamepadVisuals = GamepadVisuals {
+    art: gamepad::NINTENDO_SWITCH_2_PRO,
+    family: Family::NintendoSwitch,
     south: include_str!("Vector/switch_button_b.svg"),
     east: include_str!("Vector/switch_button_a.svg"),
     west: include_str!("Vector/switch_button_y.svg"),

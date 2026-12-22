@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use iced_controls::layout::Size;
+use iced_controls::runtime::futures::StreamExt;
 
 use super::layout::MIN_LEFT_WIDTH;
 use super::layout::MIN_MAIN_WIDTH;

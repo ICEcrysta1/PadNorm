@@ -57,10 +57,23 @@ impl LayerDiff {
         if draft == current {
             return Self::default();
         }
+        let plugins_changed = draft.plugin_config() != current.plugin_config();
+        let changed = |slot: PluginSlot| {
+            if plugins_changed {
+                let key = slot.key();
+                if draft.plugin_config().get(&key) != current.plugin_config().get(&key) {
+                    return true;
+                }
+            }
+            match slot {
+                PluginSlot::Button(source) => draft.binding(source) != current.binding(source),
+                PluginSlot::Axis(axis) => draft.axis(axis) != current.axis(axis),
+            }
+        };
         Self {
             dirty: true,
             selections: Selection::all()
-                .filter(|&selection| changed(selection, draft, current))
+                .filter(|selection| selection.slots().any(changed))
                 .collect(),
         }
     }
@@ -87,10 +100,9 @@ impl Page {
 
     pub(super) fn set_capabilities(&mut self, capabilities: InputCapabilities) {
         self.capabilities = capabilities;
-        let mut available = Selection::available(self.capabilities, self.draft.touchpad_split);
-        if let Some(first) = available.next()
-            && self.selected != first
-            && !available.any(|item| item == self.selected)
+        let split = self.draft.touchpad_split;
+        if !self.selected.is_available(capabilities, split)
+            && let Some(first) = Selection::available(capabilities, split).next()
         {
             self.selected = first;
         }
@@ -124,11 +136,6 @@ impl Page {
         }
     }
 
-    fn refresh_profile_diff(&mut self, baseline: &Snapshot) {
-        self.profile_fields_changed = self.draft.output != baseline.profile.output
-            || self.draft.touchpad_split != baseline.profile.touchpad_split;
-    }
-
     fn refresh_layer_diff(&mut self, baseline: &Snapshot) {
         let layer = self.layer;
         self.differences[layer] =
@@ -143,9 +150,8 @@ impl Page {
             self.replace_draft(new.clone());
             return;
         }
-        let mut profile_changed = old.profile.output != new.profile.output
-            || old.profile.touchpad_split != new.profile.touchpad_split;
-        self.refresh_profile_diff(new);
+        let mut profile_changed = fields_differ(&old.profile, &new.profile);
+        self.profile_fields_changed = fields_differ(&self.draft, &new.profile);
         for (index, (old_layer, new_layer)) in old
             .profile
             .layers
@@ -180,9 +186,7 @@ impl Page {
             Message::DiagramRequested(request) => return self.diagram.request(*request),
             Message::DiagramReady(result) => return self.diagram.ready(result, &self.output),
             Message::Select(selected) => {
-                if selected.is_supported(self.capabilities)
-                    && selected.is_active(self.draft.touchpad_split)
-                {
+                if selected.is_available(self.capabilities, self.draft.touchpad_split) {
                     self.history.end_edit();
                     self.selected = selected;
                 }
@@ -196,14 +200,13 @@ impl Page {
             Message::Discard => self.replace_draft(baseline.clone()),
             Message::Undo | Message::Redo => {
                 let restored = if matches!(message, Message::Undo) {
-                    self.history.undo(self.draft.clone())
+                    self.history.undo(&mut self.draft)
                 } else {
-                    self.history.redo(self.draft.clone())
+                    self.history.redo(&mut self.draft)
                 };
-                if let Some(draft) = restored {
-                    self.draft = draft;
+                if restored {
                     self.refresh_touchpad_selection();
-                    self.refresh_profile_diff(baseline);
+                    self.profile_fields_changed = fields_differ(&self.draft, &baseline.profile);
                     // 历史由所有层共用，撤销的编辑可能来自当前层以外。
                     self.differences = std::array::from_fn(|index| {
                         LayerDiff::between(
@@ -227,25 +230,27 @@ impl Page {
                         | Message::PluginConfig(_, _, _, _, ConfigValue::Slider(_))
                 );
                 let before = self.draft.clone();
-                self.edit(edit, registry);
+                self.edit(edit, registry, &before.layers[self.layer]);
                 self.history
                     .record(before, &self.draft, continuous.then_some(()));
                 self.refresh_layer_diff(baseline);
-                self.refresh_profile_diff(baseline);
+                self.profile_fields_changed = fields_differ(&self.draft, &baseline.profile);
             }
         }
         Task::none()
     }
 
-    fn edit(&mut self, message: Message, registry: &Registry) {
-        let target_changed = matches!(
-            &message,
-            Message::Binding(_, BindingEdit::Target(_))
-                | Message::TouchpadEnabled(..)
-                | Message::StickPlugin(_)
-                | Message::TriggerPlugin(_)
-        );
-        match message {
+    fn edit(&mut self, message: Message, registry: &Registry, before: &Layer) {
+        let output = self.draft.output_kind(self.device);
+        let available = |source| {
+            self.capabilities.supports(source)
+                && match source {
+                    PressSource::Button(_) => true,
+                    PressSource::Touchpad(region, _) => region.is_active(self.draft.touchpad_split),
+                }
+        };
+        let layer = &mut self.draft.layers[self.layer];
+        let slot = match message {
             Message::OutputModel(output) => {
                 self.draft.output = output;
                 return;
@@ -258,7 +263,6 @@ impl Page {
                 return;
             }
             Message::ResetSelected => {
-                let layer = &mut self.draft.layers[self.layer];
                 for slot in self.selected.supported_slots(self.capabilities) {
                     layer.plugin_config_mut().remove(&slot.key());
                     match slot {
@@ -277,83 +281,80 @@ impl Page {
                 }
                 return;
             }
-            Message::PluginConfig(layer, slot, target, id, value) => {
-                if layer == self.layer
+            Message::PluginConfig(index, slot, target, id, value) => {
+                if index == self.layer
                     && self
                         .selected
                         .supported_slots(self.capabilities)
                         .any(|item| item == slot)
                 {
-                    self.draft.layers[layer].set_plugin_value(slot, target, id, value, registry);
+                    layer.set_plugin_value(slot, target, id, value, registry);
                 }
                 return;
             }
-            Message::Binding(source, ref edit) if self.capabilities.supports(source) => {
-                if let PressSource::Touchpad(region, _) = source
-                    && !region.is_active(self.draft.touchpad_split)
-                {
+            Message::Binding(source, edit) => {
+                if !available(source) {
                     return;
                 }
-                let output = self.draft.output_kind(self.device);
-                if let Some(binding) = self.draft.layers[self.layer].binding_mut(source) {
-                    edit.clone().apply(binding, output, self.layer);
-                }
+                let Some(binding) = layer.binding_mut(source) else {
+                    return;
+                };
+                edit.apply(binding, output, self.layer);
+                PluginSlot::Button(source)
             }
             Message::TouchpadEnabled(region, action, enabled) => {
-                let split = self.draft.touchpad_split;
-                let output = self.draft.output_kind(self.device);
-                let layer = &mut self.draft.layers[self.layer];
                 let source = PressSource::Touchpad(region, action);
-                if region.is_active(split)
-                    && self.capabilities.supports(source)
-                    && enabled != layer.binding(source).is_some()
-                {
-                    layer.set_touchpad_binding(
-                        region,
-                        action,
-                        enabled.then(|| ButtonBinding::identity(output.default_button(source))),
-                    );
+                if !available(source) || enabled == layer.binding(source).is_some() {
+                    return;
                 }
+                layer.set_touchpad_binding(
+                    region,
+                    action,
+                    enabled.then(|| ButtonBinding::identity(output.default_button(source))),
+                );
+                PluginSlot::Button(source)
             }
-            _ => {}
-        }
-        if let Some(axis) = self
-            .selected
-            .axis()
-            .filter(|axis| self.capabilities.has_axis(*axis))
-        {
-            match self.draft.layers[self.layer].edit_axis(axis) {
-                AxisConfig::Stick(stick) => match message {
-                    Message::Curve(edit) => {
-                        edit.apply(&mut stick.curve, &mut stick.curve_parameters)
-                    }
-                    Message::StickNumber(parameter, value) => parameter.edit(stick, value),
-                    Message::InvertY(value) => stick.invert_y = value,
-                    Message::Circular(value) => stick.circular = value,
-                    Message::StickPlugin(value) => stick.plugin = value,
-                    _ => {}
-                },
-                AxisConfig::Trigger(trigger) => match message {
-                    Message::Curve(edit) => {
-                        edit.apply(&mut trigger.curve, &mut trigger.curve_parameters)
-                    }
-                    Message::TriggerNumber(parameter, value) => parameter.edit(trigger, value),
-                    Message::TriggerOutput(value) => trigger.output_mode = value,
-                    Message::TriggerPlugin(value) => trigger.plugin = value,
-                    Message::QuickTrigger(value) => trigger.quick_trigger = value,
-                    _ => {}
-                },
-            }
-        }
-        if target_changed {
-            let layer = &mut self.draft.layers[self.layer];
-            for slot in self.selected.supported_slots(self.capabilities) {
-                let key = slot.key();
-                if let Some(entry) = layer.plugin_config().get(&key)
-                    && layer.plugin_target(slot) != Some(&entry.target)
-                {
-                    layer.plugin_config_mut().remove(&key);
+            _ => {
+                let Some(axis) = self
+                    .selected
+                    .axis()
+                    .filter(|axis| self.capabilities.has_axis(*axis))
+                else {
+                    return;
+                };
+                match layer.edit_axis(axis) {
+                    AxisConfig::Stick(stick) => match message {
+                        Message::Curve(edit) => {
+                            edit.apply(&mut stick.curve, &mut stick.curve_parameters)
+                        }
+                        Message::StickNumber(parameter, value) => parameter.edit(stick, value),
+                        Message::InvertY(value) => stick.invert_y = value,
+                        Message::Circular(value) => stick.circular = value,
+                        Message::StickPlugin(value) => stick.plugin = value,
+                        _ => return,
+                    },
+                    AxisConfig::Trigger(trigger) => match message {
+                        Message::Curve(edit) => {
+                            edit.apply(&mut trigger.curve, &mut trigger.curve_parameters)
+                        }
+                        Message::TriggerNumber(parameter, value) => parameter.edit(trigger, value),
+                        Message::TriggerOutput(value) => trigger.output_mode = value,
+                        Message::TriggerPlugin(value) => trigger.plugin = value,
+                        Message::QuickTrigger(value) => trigger.quick_trigger = value,
+                        _ => return,
+                    },
                 }
+                PluginSlot::Axis(axis)
+            }
+        };
+        // 扳机轴与按压、触摸与按压分别保存配置，只清理实际切换了插件的槽位。
+        let target = layer.plugin_target(slot);
+        if before.plugin_target(slot) != target {
+            let key = slot.key();
+            if let Some(entry) = layer.plugin_config().get(&key)
+                && Some(&entry.target) != target
+            {
+                layer.plugin_config_mut().remove(&key);
             }
         }
     }
@@ -363,24 +364,8 @@ impl Page {
     }
 }
 
-fn changed(selection: Selection, profile: &Layer, saved: &Layer) -> bool {
-    if selection.plugin_slots().any(|slot| {
-        let key = slot.key();
-        profile.plugin_config().get(&key) != saved.plugin_config().get(&key)
-    }) {
-        return true;
-    }
-    if selection
-        .axis()
-        .is_some_and(|axis| profile.axis(axis) != saved.axis(axis))
-    {
-        return true;
-    }
-    match selection {
-        Selection::Touchpad(region) => profile.touchpad(region) != saved.touchpad(region),
-        Selection::Button(button) => profile.binding(button) != saved.binding(button),
-        Selection::LeftStick | Selection::RightStick => false,
-    }
+fn fields_differ(a: &Profile, b: &Profile) -> bool {
+    a.output != b.output || a.touchpad_split != b.touchpad_split
 }
 
 #[cfg(test)]

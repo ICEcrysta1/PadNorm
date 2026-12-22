@@ -3,10 +3,14 @@
     reason = "在素材目录内按抽象控件声明各模式的图标"
 )]
 
+use super::Family;
 use super::GamepadVisuals;
+use crate::assets::gamepad;
 use crate::assets::navigation;
 
 pub(super) const XBOX_360: GamepadVisuals = GamepadVisuals {
+    art: gamepad::XBOX_SERIES_S,
+    family: Family::Xbox,
     south: include_str!("Vector/xbox_button_a.svg"),
     east: include_str!("Vector/xbox_button_b.svg"),
     west: include_str!("Vector/xbox_button_x.svg"),

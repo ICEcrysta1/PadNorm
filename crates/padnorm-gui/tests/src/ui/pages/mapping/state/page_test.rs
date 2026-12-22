@@ -164,14 +164,14 @@ fn sync_baseline_keeps_dirty_drafts_and_reports_external_changes() {
     std::fs::write(&baseline.path, further.to_yaml().unwrap()).unwrap();
 
     // 脏但激活文件路径与内容未变（仅目录索引变化）不报冲突。
-    let mut settings = conflict.settings.clone();
+    let settings_path = directory.join("settings.yaml");
+    let mut settings = Settings::current_at(&settings_path).unwrap();
     settings
         .devices
         .get_mut(device.id)
         .unwrap()
         .profiles
         .push("未登记.yaml".into());
-    let settings_path = directory.join("settings.yaml");
     fs_kit::save_file(
         &settings_path,
         &serde_saphyr::to_string(&settings).unwrap(),
@@ -227,6 +227,27 @@ fn binding_edit_uses_output_targets_and_keeps_inactive_targets_when_following_de
     let bind = |source: GamepadButton, target: GamepadButton| {
         Message::Binding(source.into(), BindingEdit::Target(target.into()))
     };
+
+    // 扳机的按压映射切出插件时，不能连带清空同一选区内休眠的轴配置。
+    let mut trigger = Page::new(&baseline, Output::new(|_| {}));
+    let button = GamepadButton::LeftTrigger;
+    let plugin = "{plugin: 019b6bae-8fc4-49c9-aef2-2e392d022e7e, id: fire}";
+    drop(trigger.update(
+        Message::Select(Selection::Button(button)),
+        &baseline,
+        &registry,
+    ));
+    let layer = &mut trigger.draft.layers[0];
+    layer.binding_mut(button).unwrap().target = padnorm_core::mapping::Target::Plugin {
+        plugin: serde_saphyr::from_str(plugin).unwrap(),
+    };
+    *layer.plugin_config_mut() = serde_saphyr::from_str(&format!(
+        "button_left_trigger: {{target: {plugin}, values: {{enabled: true}}}}\nleft_trigger: {{target: {plugin}, values: {{enabled: true}}}}"
+    )).unwrap();
+    drop(trigger.update(bind(button, south), &baseline, &registry));
+    let overrides = trigger.draft.layers[0].plugin_config();
+    assert!(!overrides.contains_key("button_left_trigger"));
+    assert!(overrides.contains_key("left_trigger"));
 
     drop(page.update(bind(south, paddle), &baseline, &registry));
     assert_eq!(page.draft, baseline.profile);

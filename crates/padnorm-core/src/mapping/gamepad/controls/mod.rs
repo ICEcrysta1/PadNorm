@@ -3,6 +3,7 @@
 pub(crate) mod axes;
 pub(super) mod buttons;
 mod parameter;
+pub(super) mod target;
 pub(crate) mod touchpad;
 
 pub use parameter::NumberParameter;

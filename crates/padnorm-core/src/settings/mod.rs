@@ -11,6 +11,7 @@ pub(crate) use configuration::apply_draft_diff;
 pub use configuration::is_default_profile;
 #[cfg(padnorm_desktop)]
 pub(crate) use configuration::language;
+pub use configuration::profile_stem;
 #[cfg(padnorm_desktop)]
 pub(crate) use configuration::set_language;
 #[cfg(padnorm_desktop)]

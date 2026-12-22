@@ -12,7 +12,6 @@ use iced::widget::mouse_area;
 use iced::widget::text;
 
 use super::button;
-use super::navigation;
 use crate::Element;
 use crate::graphics::operation_icon;
 use crate::style::Style;
@@ -33,17 +32,11 @@ pub fn compact<'a, Message: 'a>(
     icon: impl Into<Element<'a, Message>>,
 ) -> button::Button<'a, Message> {
     let palette = palette.into();
-    button::raw(container(icon).center(Fill))
-        .width(24)
-        .height(24)
+    let size = palette.dimensions.compact_button_size();
+    button::view(palette, container(icon).center(Fill), button::Tone::Icon)
+        .width(size)
+        .height(size)
         .padding(palette.dimensions.compact_spacing)
-        .style(move |status| style(palette, status))
-}
-
-pub(super) fn style(palette: Style, status: button::Status) -> button::Style {
-    let mut style = navigation::style(palette, status);
-    style.background = status.highlighted().then_some(palette.control.into());
-    style
 }
 
 /// 窗口按钮的字形尺寸与状态配色由调用方提供。

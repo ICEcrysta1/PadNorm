@@ -253,9 +253,9 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
         let palette = self.palette;
         let bounds = layout.bounds();
         let area = self.plot_area(bounds);
-        if area.width <= 0.0 || !bounds.intersects(viewport) {
+        let Some(clip) = bounds.intersection(viewport).filter(|_| area.width > 0.0) else {
             return;
-        }
+        };
         let side = area.width;
         let origin = area.position();
         let position = |point| project(area, point);
@@ -369,11 +369,13 @@ impl<Message, F: Fn(usize, MarkerEdit) -> Message> Widget<Message, Theme, Render
             }
             renderer.draw_geometry(frame.into_geometry());
         } else {
-            // 每一帧直接提交少量顶点，避开大尺寸动态图像的异步纹理上传。
-            renderer.draw_mesh(mesh::Mesh::Solid {
-                buffers,
-                transformation: Transformation::IDENTITY,
-                clip_bounds: bounds,
+            // Iced 同层先画动态网格再合成缓存，曲线用独立层覆盖底板和网格线。
+            renderer.with_layer(clip, |renderer| {
+                renderer.draw_mesh(mesh::Mesh::Solid {
+                    buffers,
+                    transformation: Transformation::IDENTITY,
+                    clip_bounds: bounds,
+                });
             });
         }
     }

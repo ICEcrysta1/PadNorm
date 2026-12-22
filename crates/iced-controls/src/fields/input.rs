@@ -53,8 +53,7 @@ pub fn search<'a, Message: Clone + 'a>(
     let icon_size = palette.dimensions.icon_size;
     let left = padding.left * 2.0 + icon_size as f32;
     let right = if action.is_some() {
-        // 右侧图标的按钮内距和外侧留白各占一圈。
-        icon_size as f32 + 4.0 * spacing
+        palette.dimensions.compact_button_size() + 2.0 * spacing
     } else {
         spacing
     };

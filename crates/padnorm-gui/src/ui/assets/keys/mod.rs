@@ -11,17 +11,16 @@ mod playstation;
 mod steam;
 #[path = "System/mod.rs"]
 mod system;
-mod target;
 #[path = "Xbox Series/mod.rs"]
 mod xbox;
 
-pub(crate) use gamepad::icons::GamepadVisuals;
-pub(crate) use gamepad::icons::button_icon;
+use gamepad::icons::Family;
+use gamepad::icons::GamepadVisuals;
 pub(crate) use gamepad::icons::recolor_icon;
 pub(crate) use gamepad::icons::visuals;
 pub(crate) use gamepad::labels::button_label;
 pub(crate) use gamepad::labels::touchpad_action_label;
 pub(crate) use gamepad::labels::touchpad_label;
-pub(crate) use target::PluginButtonIcons;
-pub(crate) use target::button_model;
-pub(crate) use target::target_icon;
+pub(crate) use gamepad::target::PluginButtonIcons;
+pub(crate) use gamepad::target::button_model;
+pub(crate) use gamepad::target::target_icon;

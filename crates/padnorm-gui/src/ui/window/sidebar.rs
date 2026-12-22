@@ -221,10 +221,6 @@ impl Sidebar {
         self.remembered_devices = devices;
     }
 
-    pub(super) fn remembered_devices(&self) -> &BTreeMap<String, String> {
-        &self.remembered_devices
-    }
-
     fn selected_device(&self) -> Option<&DeviceStatus> {
         let Some(Selection::Device(id)) = self.selected.as_ref() else {
             return None;

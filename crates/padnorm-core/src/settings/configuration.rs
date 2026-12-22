@@ -153,17 +153,68 @@ pub struct DeviceProfiles {
     pub active: String,
 }
 
+const DEFAULT_PROFILE: &str = "default.yaml";
+
 impl Default for DeviceProfiles {
     fn default() -> Self {
         Self {
-            profiles: vec!["default.yaml".into()],
-            active: "default.yaml".into(),
+            profiles: vec![DEFAULT_PROFILE.into()],
+            active: DEFAULT_PROFILE.into(),
         }
     }
 }
 
 pub fn is_default_profile(name: &str) -> bool {
-    name.eq_ignore_ascii_case("default.yaml")
+    name.eq_ignore_ascii_case(DEFAULT_PROFILE)
+}
+
+/// 去掉登记配置的 YAML 后缀，保留名称原有的大小写和其他点号。
+pub fn profile_stem(filename: &str) -> Option<&str> {
+    let (stem, extension) = filename.rsplit_once('.')?;
+    extension.eq_ignore_ascii_case("yaml").then_some(stem)
+}
+
+impl DeviceProfiles {
+    pub(crate) fn pin_default(&mut self) -> bool {
+        if let Some(index) = self
+            .profiles
+            .iter()
+            .position(|name| is_default_profile(name))
+            && index != 0
+        {
+            self.profiles[..=index].rotate_right(1);
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn validate(&self, device: &str) -> io::Result<()> {
+        let mut names = BTreeSet::new();
+        for name in &self.profiles {
+            validate_component(name).map_err(|error| {
+                io::Error::new(error.kind(), message::err_settings_device(&device, &error))
+            })?;
+            if profile_stem(name).is_none_or(str::is_empty) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    message::err_settings_yaml_profile(&device, &name),
+                ));
+            }
+            if !names.insert(name.to_lowercase()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    message::err_settings_duplicate_profile(&device, &name),
+                ));
+            }
+        }
+        if !self.profiles.contains(&self.active) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                message::err_settings_active_profile(&self.active, &device),
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl Settings {
@@ -203,15 +254,7 @@ impl Settings {
             }
         }
         for catalog in self.devices.values_mut() {
-            if let Some(index) = catalog
-                .profiles
-                .iter()
-                .position(|name| is_default_profile(name))
-                && index != 0
-            {
-                catalog.profiles[..=index].rotate_right(1);
-                rewritten = true;
-            }
+            rewritten |= catalog.pin_default();
         }
         rewritten
     }
@@ -270,8 +313,7 @@ impl Settings {
                 let mut names = BTreeSet::new();
                 catalog.profiles.retain(|name| {
                     validate_component(name).is_ok()
-                        && name.len() > 5
-                        && name.to_ascii_lowercase().ends_with(".yaml")
+                        && profile_stem(name).is_some_and(|stem| !stem.is_empty())
                         && names.insert(name.to_lowercase())
                 });
                 if catalog.profiles.is_empty() {
@@ -312,46 +354,23 @@ impl Settings {
                     message::err_settings_duplicate_device(&device),
                 ));
             }
-            let mut profile_names = BTreeSet::new();
-            for name in &catalog.profiles {
-                validate_component(name).map_err(|error| {
-                    io::Error::new(error.kind(), message::err_settings_device(&device, &error))
-                })?;
-                if name.len() <= 5 || !name.to_ascii_lowercase().ends_with(".yaml") {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        message::err_settings_yaml_profile(&device, &name),
-                    ));
-                }
-                if !profile_names.insert(name.to_lowercase()) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        message::err_settings_duplicate_profile(&device, &name),
-                    ));
-                }
-            }
-            if !catalog.profiles.contains(&catalog.active) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    message::err_settings_active_profile(&catalog.active, &device),
-                ));
-            }
+            catalog.validate(device)?;
         }
         Ok(())
     }
 
-    pub(crate) fn active_profile_path(
+    pub(crate) fn active_profile(
         &self,
         config_dir: &Path,
         device: &str,
-    ) -> io::Result<PathBuf> {
+    ) -> io::Result<(&DeviceProfiles, PathBuf)> {
         let catalog = self.devices.get(device).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
                 message::err_settings_missing_device(&device),
             )
         })?;
-        Ok(config_dir.join(device).join(&catalog.active))
+        Ok((catalog, config_dir.join(device).join(&catalog.active)))
     }
 }
 

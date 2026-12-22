@@ -3,19 +3,18 @@
 use std::borrow::Cow;
 
 use iced::Center;
-use iced::Color;
 use iced::Fill;
 use iced::widget::column;
 use iced::widget::container;
 use iced::widget::row;
 
 use super::button;
-use super::navigation;
 use crate::Element;
 use crate::graphics::Graphic;
 use crate::style::Style;
 use crate::text::Text;
 use crate::text::clip_horizontal;
+use crate::text::inherited_label;
 use crate::text::label;
 use crate::text::text::Wrapping;
 
@@ -25,23 +24,14 @@ pub fn list_entry<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> button::Button<'a, Message> {
     let palette = palette.into();
-    entry(palette, selected, content, palette.foreground)
-}
-
-pub(super) fn entry<'a, Message: 'a>(
-    palette: Style,
-    selected: bool,
-    content: impl Into<Element<'a, Message>>,
-    idle_text: Color,
-) -> button::Button<'a, Message> {
     button::raw(content)
         .width(Fill)
         .padding(palette.dimensions.button_padding)
         .selected(selected)
         .style(move |status| {
-            let mut style = navigation::style(palette, status);
-            if matches!(status, button::Status::Idle | button::Status::Disabled) {
-                style.text_color = idle_text;
+            let mut style = button::navigation_style(palette, status);
+            if !matches!(status, button::Status::Child { .. }) {
+                style.text_color = palette.foreground;
             }
             style
         })
@@ -75,9 +65,7 @@ pub fn icon_entry<'a, Message: 'a>(
         }
         IconEntryKind::Normal | IconEntryKind::Muted => (hint, None, dim.list_padding),
     };
-    let title = label(palette, name)
-        .color_maybe(None::<Color>)
-        .wrapping(Wrapping::None);
+    let title = inherited_label(palette, name).wrapping(Wrapping::None);
     let info = column![title, hint.wrapping(Wrapping::None)].spacing(dim.content_spacing);
     let content = row![
         icon.opacity(palette.foreground.a),

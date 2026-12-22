@@ -10,7 +10,6 @@ use padnorm_core::mapping::TouchpadId;
 use padnorm_core::mapping::gamepad::models::DeviceDefinition;
 use padnorm_core::mapping::gamepad::models::InputCapabilities;
 use padnorm_core::plugins::Registry;
-use padnorm_message::Text;
 
 use super::super as mapping;
 use crate::ui::pages::catalog;
@@ -37,7 +36,6 @@ pub(in crate::ui) enum Message {
     ForDevice(&'static str, mapping::Message),
     Catalog(catalog::Message),
     Save(&'static str),
-    Saved(Result<Box<Snapshot>, Text>),
 }
 
 impl Workspace {
@@ -97,25 +95,17 @@ impl Workspace {
         page.set_capabilities(self.capabilities);
     }
 
-    /// 基线变化时由对应草稿页判断是否保留本地修改并报告冲突。
-    fn sync_baseline(&mut self, device: &str, old: &Snapshot, new: &Snapshot) {
-        if let Some(page) = self.pages.get_mut(device) {
-            page.sync_baseline(old, new);
-        }
-    }
-
     fn save(&self, device: &'static str, catalog: &mut Catalog) -> Task<Message> {
         let Some(page) = self.pages.get(device).filter(|page| page.dirty()) else {
             return Task::none();
         };
         let saved = page.saved.clone();
         let draft = page.draft.clone();
-        catalog.run_operation(
-            catalog::OperationKind::Exclusive,
-            Some(device),
-            move |directory| saved.save(&directory, &draft).map(Box::new),
-            Message::Saved,
-        )
+        catalog
+            .run_operation(catalog::OperationKind::Save(device), move |directory| {
+                saved.save(&directory, &draft).map(Some)
+            })
+            .map(Message::Catalog)
     }
 
     pub(in crate::ui) fn end_edit(&mut self, catalog: &Catalog) {
@@ -130,17 +120,21 @@ impl Workspace {
 
     fn apply_catalog(&mut self, catalog: &mut Catalog, message: catalog::Message) -> Task<Message> {
         let selected = catalog.selected();
+        let saving = catalog.saving();
         catalog
             .apply(
                 message,
                 selected.is_some_and(|id| self.dirty(id)),
                 |old, baseline| {
                     let device = baseline.device.id;
-                    if selected == Some(device) {
+                    if let Some(page) = self.pages.get_mut(device) {
+                        if saving {
+                            page.replace_draft(baseline.clone());
+                        } else if let Some(old) = old {
+                            page.sync_baseline(old, baseline);
+                        }
+                    } else if selected == Some(device) {
                         self.ensure_page(baseline);
-                    }
-                    if let Some(old) = old {
-                        self.sync_baseline(device, old, baseline);
                     }
                 },
             )
@@ -160,15 +154,6 @@ impl Workspace {
             }
             Message::Catalog(event) => return self.apply_catalog(catalog, event),
             Message::Save(device) => return self.save(device, catalog),
-            Message::Saved(result) => {
-                // 只接纳本次保存的型号。先同步对应草稿，再在同一轮更新目录基线并释放写入槽位。
-                if let Ok(saved) = &result
-                    && let Some(page) = self.pages.get_mut(saved.device.id)
-                {
-                    page.replace_draft((**saved).clone());
-                }
-                return self.apply_catalog(catalog, catalog::Message::Written(result));
-            }
             Message::ForDevice(device, message) => (device, message),
         };
         if matches!(message, mapping::Message::DiagramRequested(_))

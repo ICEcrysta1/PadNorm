@@ -16,6 +16,8 @@ use iced_controls::render::renderer;
 use iced_controls::render::widget;
 use iced_controls::style::Theme;
 use iced_controls::text as control_text;
+use padnorm_core::mapping::gamepad::models::InputCapabilities;
+use padnorm_core::settings::profile::Profile;
 
 use super::*;
 use crate::ui::app::theme;
@@ -158,8 +160,8 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         ))
         .unwrap();
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
-    let mut layer = Layer::default();
-    let AxisConfig::Stick(config) = layer.edit_axis(Axis::LeftStick) else {
+    let mut draft = Profile::default();
+    let AxisConfig::Stick(config) = draft.layers[0].edit_axis(Axis::LeftStick) else {
         unreachable!()
     };
     config.curve = Curve::Custom;
@@ -176,11 +178,9 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
         let mut editor = view(
             Editor {
                 device,
-                output: device.default_output,
                 capabilities: device.input_capabilities(),
-                touchpad_split: Default::default(),
                 selection: Selection::LeftStick,
-                profile: &layer,
+                draft: &draft,
                 layer: 0,
             },
             palette,
@@ -546,7 +546,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let size = Size::new(400.0, 740.0);
     let bounds = Rectangle::with_size(size);
-    let mut profile = Layer::default();
+    let mut draft = Profile::default();
     let mut tree = widget::Tree::empty();
     let palette = theme::Palette::default();
     for (selection, curve) in [
@@ -556,12 +556,12 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         (Selection::LeftStick, Curve::Custom),
         (Selection::Button(GamepadButton::LeftTrigger), Curve::Custom),
     ] {
-        let AxisConfig::Stick(stick) = profile.edit_axis(Axis::LeftStick) else {
+        let AxisConfig::Stick(stick) = draft.layers[0].edit_axis(Axis::LeftStick) else {
             panic!("左摇杆应使用摇杆配置");
         };
         stick.curve = curve;
         stick.curve_parameters.set_point_count(5);
-        let AxisConfig::Trigger(trigger) = profile.edit_axis(Axis::LeftTrigger) else {
+        let AxisConfig::Trigger(trigger) = draft.layers[0].edit_axis(Axis::LeftTrigger) else {
             panic!("左扳机应使用扳机配置");
         };
         trigger.curve = curve;
@@ -570,15 +570,13 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
         let mut view = view(
             Editor {
                 device,
-                output: device.default_output,
                 capabilities: InputCapabilities::new(
                     GamepadButton::ALL,
                     Axis::ALL,
                     padnorm_core::mapping::gamepad::models::PLAYSTATION_TOUCHPADS,
                 ),
-                touchpad_split: Default::default(),
                 selection,
-                profile: &profile,
+                draft: &draft,
                 layer: 0,
             },
             palette,
@@ -698,8 +696,6 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
     let palette = theme::Palette::default();
     use padnorm_core::mapping::GamepadButton;
 
-    use crate::assets::keys::button_icon;
-
     let device = padnorm_core::mapping::gamepad::models::find("dualsense_edge").unwrap();
     let labels = std::cell::RefCell::new(Vec::new());
     let icons = std::cell::RefCell::new(Vec::new());
@@ -719,11 +715,9 @@ fn closed_icon_menu_only_builds_the_selected_label_and_icon() {
         },
         |button| {
             icons.borrow_mut().push(button);
-            iced_controls::graphics::Icon::from(button_icon(
-                button,
-                device,
-                palette.mapping_icon_foreground,
-            ))
+            Selection::Button(button)
+                .icon(palette.mapping_icon_foreground, device)
+                .into()
         },
     );
     let mut tree = widget::Tree::new(&menu);
@@ -854,12 +848,9 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
             Some(|value| value),
             ToString::to_string,
             |_| {
-                crate::assets::keys::button_icon(
-                    GamepadButton::South,
-                    device,
-                    palette.mapping_icon_foreground,
-                )
-                .into()
+                Selection::Button(GamepadButton::South)
+                    .icon(palette.mapping_icon_foreground, device)
+                    .into()
             },
         )
     };
