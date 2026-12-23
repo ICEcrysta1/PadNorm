@@ -14,6 +14,8 @@ use std::process::ExitStatus;
 use std::process::Stdio;
 use std::ptr::null;
 use std::ptr::null_mut;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -217,21 +219,32 @@ impl Handle {
         }
     }
 
-    fn event(name: &str) -> io::Result<Self> {
+    fn create_event(name: &str) -> io::Result<Option<Self>> {
         let name = wide(name);
-        // 事件不继承，通过名称交给监护进程；手动复位保证退出信号不会丢失。
-        Self::from_raw(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) })
-    }
-
-    fn reserve() -> io::Result<Self> {
-        let name = wide(LEASE_EVENT);
         let raw = unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) };
         let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let handle = Self::from_raw(raw)?;
-        if already_exists {
-            return Err(HidHideError::Busy.into());
+        Ok((!already_exists).then_some(handle))
+    }
+
+    fn reserve() -> io::Result<Self> {
+        Self::create_event(LEASE_EVENT)?.ok_or_else(|| HidHideError::Busy.into())
+    }
+
+    fn task_event(role: &str) -> io::Result<(String, Self)> {
+        // 超时后旧任务仍可能打开事件。每次使用新名称，PID 重用时跳过仍存活的事件。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!(r"Local\PadNorm.{role}.{}.{serial}", std::process::id());
+            if let Some(event) = Self::create_event(&name)? {
+                return Ok((name, event));
+            }
         }
-        Ok(handle)
+    }
+
+    fn open_event(name: &str, access: u32) -> io::Result<Self> {
+        Self::from_raw(unsafe { OpenEventW(access, 0, wide(name).as_ptr()) })
     }
 
     fn signal(&self) -> io::Result<()> {
@@ -239,6 +252,22 @@ impl Handle {
             Err(io::Error::last_os_error())
         } else {
             Ok(())
+        }
+    }
+
+    fn reset(&self) -> io::Result<()> {
+        if unsafe { ResetEvent(self.0) } == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn signaled(&self) -> io::Result<bool> {
+        match unsafe { WaitForSingleObject(self.0, 0) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
         }
     }
 }
@@ -462,6 +491,7 @@ pub struct HidingLease {
     armed: Handle,
     refresh: Handle,
     refreshed: Handle,
+    updates: Option<mpsc::Sender<String>>,
     // 主进程和监护进程共同持有；恢复完成前不能创建第二份租约。
     _reservation: Handle,
     guardian: Child,
@@ -484,6 +514,9 @@ impl HidingLease {
         kind: OutputKind,
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
+        if self.updates.is_none() {
+            return Err(HidHideError::IsolationAck.into());
+        }
         self.check_isolation()?;
         let open = || crate::virtual_usb::attach(UsbOutput::Gamepad(kind), || false, open);
         if self.transport.output_first(kind) {
@@ -521,39 +554,49 @@ impl HidingLease {
     }
 
     fn confirm_input(&mut self, pads: &mut Gamepads) -> io::Result<()> {
+        // 未完成的刷新可能仍有迟到的确认，输出回退不能复用这份租约。
+        let updates = self.updates.take().ok_or(HidHideError::IsolationAck)?;
         let can_restart = self.transport != Transport::Wireless;
         let confirm = |lease: &mut Self, pads: &mut Gamepads| -> io::Result<bool> {
             pads.wait_for_input(&lease.id, Duration::from_secs(10), can_restart)?
                 .ok_or(HidHideError::ReenumerationTimeout)?;
-            lease.refresh()
+            lease.refresh(&updates)
         };
-        if confirm(self, pads)? {
-            return Ok(());
-        }
-        if can_restart {
+        if !confirm(self, pads)? {
+            if !can_restart {
+                return Err(HidHideError::IsolationAck.into());
+            }
             // 新实例曾可见，先让监护登记，重启一次使既有句柄失效。
             self.cycle(pads)?;
-            if confirm(self, pads)? {
-                return Ok(());
+            if !confirm(self, pads)? {
+                return Err(HidHideError::IsolationAck.into());
             }
         }
-        Err(HidHideError::IsolationAck.into())
+        self.updates = Some(updates);
+        Ok(())
     }
 
-    fn refresh(&mut self) -> io::Result<bool> {
-        if unsafe { ResetEvent(self.refreshed.0) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
+    fn refresh(&mut self, updates: &mpsc::Sender<String>) -> io::Result<bool> {
+        // 监护可能在写入名单后、确认前退出，双方必须事先记录同一批实例。
+        let instances = device_instances(&self.plan.device_instance_id)?;
+        let update = serde_saphyr::to_string(&instances).map_err(io::Error::other)?;
+        let continuous = self.plan.track_isolation(&instances);
+        self.refreshed.reset()?;
+        updates
+            .send(update)
+            .map_err(|_| HidHideError::IsolationAck)?;
         self.refresh.signal()?;
         let handles = [self.refreshed.0, self.guardian.as_raw_handle()];
         match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 5_000) } {
             WAIT_OBJECT_0 => {
-                let instances = device_instances(&self.plan.device_instance_id)?;
+                let actual = device_instances(&self.plan.device_instance_id)?;
                 let current = Driver::open()?.snapshot()?;
-                if !current.confirms(&self.plan.executable, &instances) {
+                if !same_set(&instances, &actual)
+                    || !current.confirms(&self.plan.executable, &actual)
+                {
                     return Err(HidHideError::IsolationAck.into());
                 }
-                Ok(self.plan.track_isolation(&instances))
+                Ok(continuous)
             }
             WAIT_FAILED => Err(io::Error::last_os_error()),
             _ => Err(HidHideError::IsolationAck.into()),
@@ -565,9 +608,7 @@ impl HidingLease {
         if self.released {
             return Ok(());
         }
-        if self.guardian.try_wait()?.is_none()
-            && unsafe { WaitForSingleObject(self.armed.0, 0) } == WAIT_OBJECT_0
-        {
+        if self.armed.signaled()? {
             // 正常退出由主进程内存完成所有权移交并覆盖设置；异常退出仍由监护独立处理。
             let persisted = self.plan.persist(Persistence::Save, &self.hooks);
             if let Err(error) = persisted {
@@ -579,12 +620,16 @@ impl HidingLease {
             self.guardian.try_wait()
         })?
         .ok_or(HidHideError::RestoreTimeout)?;
-        if !status.success() {
-            return Err(HidHideError::GuardianRestore(status).into());
-        }
+        // 退出码不能证明监护已归还租约。确认它结束后才能由主进程接管恢复。
+        restore_armed(&self.armed, || {
+            restore(&self.plan, ReleaseReason::Requested, &self.hooks)
+        })?;
         // 租约恢复会保留接管前的隐藏基线；归还后由主进程清理已关闭的持久隐藏。
         (self.hooks.sync)(false)?;
         self.released = true;
+        if !status.success() {
+            return Err(HidHideError::GuardianRestore(status).into());
+        }
         Ok(())
     }
 }
@@ -769,28 +814,52 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
             return Err(HidHideError::StartupChanged.into());
         }
     }
-    let prefix = format!(r"Local\PadNorm.HidHide.{}", std::process::id());
+    let (stop_event, stop) = Handle::task_event("HidHide.stop")?;
+    let (armed_event, armed) = Handle::task_event("HidHide.armed")?;
+    let (refresh_event, refresh) = Handle::task_event("HidHide.refresh")?;
+    let (refreshed_event, refreshed) = Handle::task_event("HidHide.refreshed")?;
     let plan = GuardianPlan {
         parent_pid: std::process::id(),
-        stop_event: format!("{prefix}.stop"),
-        armed_event: format!("{prefix}.armed"),
-        refresh_event: format!("{prefix}.refresh"),
-        refreshed_event: format!("{prefix}.refreshed"),
+        stop_event,
+        armed_event,
+        refresh_event,
+        refreshed_event,
         device_instance_id: instance_id.to_owned(),
         instance_ids: instances.all,
         executable,
         before,
     };
-    let stop = Handle::event(&plan.stop_event)?;
-    let armed = Handle::event(&plan.armed_event)?;
-    let refresh = Handle::event(&plan.refresh_event)?;
-    let refreshed = Handle::event(&plan.refreshed_event)?;
-    let guardian = background(&mut Command::new(executable_path))
+    let initial = serde_saphyr::to_string(&plan).map_err(io::Error::other)?;
+    let mut guardian = background(&mut Command::new(executable_path))
         .arg(GUARDIAN_ARGUMENT)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()?;
+    #[expect(clippy::expect_used, reason = "监护进程以 Stdio::piped 创建标准输出")]
+    let stdout = guardian.stdout.take().expect("已创建监护进程输出管道");
+    #[expect(clippy::expect_used, reason = "监护进程以 Stdio::piped 创建标准输入")]
+    let mut stdin = guardian.stdin.take().expect("已创建监护进程输入管道");
+    let (sender, receiver) = mpsc::channel();
+    let (updates, pending) = mpsc::channel::<String>();
+    // 管道写入和 READY 共用后台线程，监护无响应时设备线程仍受超时保护。
+    std::thread::spawn(move || {
+        let mut send = |yaml: &str| {
+            stdin.write_all(yaml.as_bytes())?;
+            stdin.write_all(&[0])
+        };
+        let mut line = String::new();
+        let result = send(&initial)
+            .and_then(|()| BufReader::new(stdout).read_line(&mut line))
+            .map(|_| line);
+        if sender.send(result).is_ok() {
+            for update in pending {
+                if send(&update).is_err() {
+                    break;
+                }
+            }
+        }
+    });
     let mut lease = HidingLease {
         id: id.to_owned(),
         transport,
@@ -800,29 +869,11 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
         armed,
         refresh,
         refreshed,
+        updates: Some(updates),
         _reservation: reservation,
         guardian,
         released: false,
     };
-    #[expect(clippy::expect_used, reason = "监护进程以 Stdio::piped 创建标准输出")]
-    let stdout = lease
-        .guardian
-        .stdout
-        .take()
-        .expect("已创建监护进程输出管道");
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut line = String::new();
-        let result = BufReader::new(stdout).read_line(&mut line).map(|_| line);
-        let _ = sender.send(result);
-    });
-    {
-        #[expect(clippy::expect_used, reason = "监护进程以 Stdio::piped 创建标准输入")]
-        let mut stdin = lease.guardian.stdin.take().expect("已创建监护进程输入管道");
-        let plan = serde_saphyr::to_string(&plan).map_err(io::Error::other)?;
-        stdin.write_all(plan.as_bytes())?;
-        stdin.flush()?;
-    }
     match receiver.recv_timeout(GUARDIAN_TIMEOUT) {
         Ok(Ok(line)) if line.trim() == "READY" => {}
         result => {
@@ -853,6 +904,16 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
         Ok(()) => Ok(lease),
         Err(error) => Err((lease.hooks.cleanup)(error, lease.release())),
     }
+}
+
+// YAML 不含未转义的 NUL。读取完整消息后才可改动隔离名单。
+fn read_guardian_message<T: serde::de::DeserializeOwned>(mut input: impl BufRead) -> io::Result<T> {
+    let mut yaml = Vec::new();
+    input.read_until(0, &mut yaml)?;
+    if yaml.pop() != Some(0) {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    serde_saphyr::from_reader(yaml.as_slice()).map_err(io::Error::other)
 }
 
 /// 在普通初始化之前分派监护或升权后的单设备 USB 重连任务。
@@ -899,32 +960,14 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
     if argument.as_deref() != Some(OsStr::new(GUARDIAN_ARGUMENT)) {
         return Ok(false);
     }
-    let mut plan: GuardianPlan =
-        serde_saphyr::from_reader(io::stdin().lock()).map_err(io::Error::other)?;
+    let mut plan: GuardianPlan = read_guardian_message(io::stdin().lock())?;
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, plan.parent_pid) })?;
-    let stop_name = wide(&plan.stop_event);
-    let armed_name = wide(&plan.armed_event);
-    let stop = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, stop_name.as_ptr())
-    })?;
-    let armed = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, armed_name.as_ptr())
-    })?;
-    let refresh_name = wide(&plan.refresh_event);
-    let refreshed_name = wide(&plan.refreshed_event);
-    let refresh = Handle::from_raw(unsafe {
-        OpenEventW(
-            SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE,
-            0,
-            refresh_name.as_ptr(),
-        )
-    })?;
-    let refreshed =
-        Handle::from_raw(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, refreshed_name.as_ptr()) })?;
-    let reservation_name = wide(LEASE_EVENT);
-    let _reservation = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, reservation_name.as_ptr())
-    })?;
+    let stop = Handle::open_event(&plan.stop_event, SYNCHRONIZATION_SYNCHRONIZE)?;
+    let read_write = SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE;
+    let armed = Handle::open_event(&plan.armed_event, read_write)?;
+    let refresh = Handle::open_event(&plan.refresh_event, read_write)?;
+    let refreshed = Handle::open_event(&plan.refreshed_event, EVENT_MODIFY_STATE)?;
+    let _reservation = Handle::open_event(LEASE_EVENT, SYNCHRONIZATION_SYNCHRONIZE)?;
     {
         let mut stdout = io::stdout().lock();
         writeln!(stdout, "READY")?;
@@ -938,10 +981,8 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
                 WAIT_OBJECT_0 => return Ok(ReleaseReason::ParentExited),
                 result if result == WAIT_OBJECT_0 + 1 => return Ok(ReleaseReason::Requested),
                 result if result == WAIT_OBJECT_0 + 2 => {
-                    if unsafe { ResetEvent(refresh.0) } == 0 {
-                        return Err(io::Error::last_os_error());
-                    }
-                    let instances = device_instances(&plan.device_instance_id)?;
+                    refresh.reset()?;
+                    let instances: Vec<String> = read_guardian_message(io::stdin().lock())?;
                     merge_instances(&mut plan.instance_ids, &instances);
                     hide_instances(&Driver::open()?, &plan.instance_ids)?;
                     refreshed.signal()?;
@@ -950,22 +991,28 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
             }
         }
     })();
-    if unsafe { WaitForSingleObject(armed.0, 0) } == WAIT_OBJECT_0 {
-        let reason = match &waited {
-            Ok(reason) => *reason,
-            Err(_) if unsafe { WaitForSingleObject(parent.0, 0) } == WAIT_OBJECT_0 => {
-                ReleaseReason::ParentExited
-            }
-            Err(_) => ReleaseReason::Requested,
-        };
-        // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
-        retry_forever(
-            Duration::from_millis(500),
-            || restore(&plan, reason, &hooks),
-            |error| (hooks.report)(Event::RestoreRetry, error),
-        );
-    }
+    let reason = match &waited {
+        Ok(reason) => *reason,
+        Err(_) if unsafe { WaitForSingleObject(parent.0, 0) } == WAIT_OBJECT_0 => {
+            ReleaseReason::ParentExited
+        }
+        Err(_) => ReleaseReason::Requested,
+    };
+    // 恢复失败时继续持有原快照和全局租约，防止下一次接管把残留配置当作原状。
+    retry_forever(
+        Duration::from_millis(500),
+        || restore_armed(&armed, || restore(&plan, reason, &hooks)),
+        |error| (hooks.report)(Event::RestoreRetry, error),
+    );
     waited.map(|_| true)
+}
+
+fn restore_armed(armed: &Handle, restore: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    if armed.signaled()? {
+        restore()?;
+        armed.reset()?;
+    }
+    Ok(())
 }
 
 fn hide_instances(driver: &Driver, instances: &[String]) -> io::Result<()> {
@@ -1326,11 +1373,8 @@ fn suspend_device<'a>(
     instance_id: &str,
     report: &'a dyn Fn(Event, io::Error),
 ) -> io::Result<SuspendedDevice<'a>> {
-    let prefix = format!(r"Local\PadNorm.SuspendUsb.{}", std::process::id());
-    let ready_name = format!("{prefix}.ready");
-    let resume_name = format!("{prefix}.resume");
-    let ready = Handle::event(&ready_name)?;
-    let resume = Handle::event(&resume_name)?;
+    let (ready_name, ready) = Handle::task_event("SuspendUsb.ready")?;
+    let (resume_name, resume) = Handle::task_event("SuspendUsb.resume")?;
     let process = launch_device_task(
         SUSPEND_ARGUMENT,
         instance_id,
@@ -1362,13 +1406,8 @@ fn suspend_until_requested(
     report: &dyn Fn(Event, io::Error),
 ) -> io::Result<()> {
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, parent_pid) })?;
-    let ready_name = wide(ready_name);
-    let resume_name = wide(resume_name);
-    let ready =
-        Handle::from_raw(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, ready_name.as_ptr()) })?;
-    let resume = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, resume_name.as_ptr())
-    })?;
+    let ready = Handle::open_event(ready_name, EVENT_MODIFY_STATE)?;
+    let resume = Handle::open_event(resume_name, SYNCHRONIZATION_SYNCHRONIZE)?;
     let usb = usb_device(instance_id)?;
     let root_id = wide(&device_instance_id(usb.node)?);
     let suspended = unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) };

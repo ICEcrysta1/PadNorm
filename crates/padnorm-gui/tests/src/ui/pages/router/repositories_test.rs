@@ -26,7 +26,7 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     };
     let late = catalog(&old, 1);
     for index in late.indexes.iter().cloned() {
-        online.apply(Update::Index(index));
+        assert!(online.apply(Update::Index(index)).is_none());
     }
     assert!(online.catalog.indexes.is_empty());
     let retry = online.complete(Ok(late));
@@ -34,7 +34,8 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     assert!(online.catalog.indexes.is_empty());
     let latest = catalog(&current, 2);
     for index in latest.indexes.iter().cloned() {
-        online.apply(Update::Index(index));
+        let source = index.source.url.clone();
+        assert_eq!(online.apply(Update::Index(index)), Some(source));
     }
     assert_eq!(online.catalog.indexes[0].fetched_at, Some(2));
     assert_eq!(online.complete(Ok(latest)).units(), 0);
@@ -188,11 +189,10 @@ fn online_preview_loads_only_the_verified_manifest_logo_and_requested_readme() {
     let mut outdated = release.clone();
     outdated.version = "0.0.1".into();
     online.apply_logo(&source.url, outdated, logo.clone());
-    online.apply_logo(
-        "https://other.example",
-        release.clone(),
-        logo.clone(),
-    );
+    let mut unrelated = release.clone();
+    unrelated.id = "Preview".into();
+    online.apply_logo(&source.url, unrelated, logo.clone());
+    online.apply_logo("https://other.example", release.clone(), logo.clone());
     assert!(online.logos.is_empty());
     online.apply_logo(&source.url, release.clone(), logo.clone());
     assert!(online.logos.contains_key(&release));

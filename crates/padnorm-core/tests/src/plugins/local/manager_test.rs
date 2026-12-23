@@ -10,6 +10,7 @@ use padnorm_plugin_api::PhysicalControl;
 
 use super::*;
 use crate::integrations::output::Event;
+use crate::settings::Settings;
 
 fn error_text(error: io::Error) -> String {
     render_in(Language::ZhHans, &to_text(&error)).into_owned()
@@ -28,14 +29,18 @@ fn startup_recovers_interrupted_plugin_installs() {
 
     const CHILD: &str = "PADNORM_TEST_INTERRUPTED_INSTALL";
     if let Some(path) = std::env::var_os(CHILD) {
-        replace_directory(
+        change_directory(
             Path::new(&path),
-            |staged| fs::write(staged.join("main.lua"), "new"),
-            || {
+            |staged| {
+                fs::write(staged.join("main.lua"), "new")?;
+                Ok(DirectoryChange::Replace)
+            },
+            |_| {
                 // 通知父进程在目录已切换、校验尚未完成时强制终止本进程。
                 writeln!(io::stdout(), "switched")?;
                 io::stdin().read_exact(&mut [0])
             },
+            |_| Ok(()),
         )
         .unwrap();
         return;
@@ -118,7 +123,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(source.join("settings/options.yaml"), declaration).unwrap();
         fs::write(
                 source.join("main.lua"),
-                "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end}",
+                "return {init=function() end,reset=function() end,process=function() return {} end,shutdown=function() end,theme=function() return {accent=0x112233} end}",
             )
             .unwrap();
         fs::create_dir(source.join(".git")).unwrap();
@@ -140,6 +145,11 @@ fn local_install_preferences_refresh_and_uninstall() {
                         complete,
                     } => {
                         assert!(directory.join("main.lua").is_file());
+                        let replacement = super::directory().unwrap().join("replacement");
+                        if replacement.is_dir() {
+                            fs::rename(&directory, replacement.with_file_name("previous")).unwrap();
+                            fs::rename(replacement, &directory).unwrap();
+                        }
                         // 在停机确认与目录切换之间制造冲突，旧目录在备份中，原路径被占用。
                         if directory.join("block-rollback").exists() {
                             let mut device = registry().unwrap();
@@ -166,8 +176,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         let online_install = |path: &Path| {
             install_directory(
                 path,
-                &read_manifest(path)?,
-                PluginSource::Online,
+                Some(("https://example.org/repo.yaml", &read_manifest(path)?)),
                 &commands,
                 &wake,
                 &output,
@@ -192,19 +201,40 @@ fn local_install_preferences_refresh_and_uninstall() {
         // 从已有空注册表开始，实际放入和移出目录，验证自动发现不会执行新插件。
         let library = directory().unwrap();
         let offline = library.join("offline");
+        let online = library.join("online");
         fs::create_dir_all(&offline).unwrap();
+        fs::create_dir_all(&online).unwrap();
         let (watch_output, changes) = Output::capture();
         std::thread::scope(|scope| {
             let (stop, stopped_watch) = mpsc::channel::<()>();
             let watch_output = &watch_output;
             let watch_wake = wake.clone();
+            let config = root.join("config");
+            let settings =
+                crate::settings::Settings::load_at(&config.join("settings.yaml")).unwrap();
+            let revision = std::sync::atomic::AtomicU64::new(0);
+            let catalogs = crate::files::watch::CatalogWatch::load(
+                config.clone(),
+                settings,
+                &Output::discard(),
+                &revision,
+            );
+            let (updates, _receiver) = mpsc::channel();
+            let library = library.as_path();
             let watch = scope.spawn(move || {
-                watch_offline(&library, &watch_wake, watch_output, || {
-                    matches!(
-                        stopped_watch.try_recv(),
-                        Err(mpsc::TryRecvError::Disconnected)
-                    )
-                })
+                catalogs.run(
+                    updates,
+                    watch_output,
+                    &revision,
+                    library,
+                    || refresh_installed(library, &watch_wake, watch_output),
+                    || {
+                        matches!(
+                            stopped_watch.try_recv(),
+                            Err(mpsc::TryRecvError::Disconnected)
+                        )
+                    },
+                )
             });
             let target = offline.join("manual");
             let next = || {
@@ -222,10 +252,23 @@ fn local_install_preferences_refresh_and_uninstall() {
             assert!(entry.is_registered());
             assert!(!discovered.entry_enabled(entry));
             assert_eq!(discovered.themes().count(), 0);
-            set_enabled(GUID, true, &commands, &wake, watch_output).unwrap();
+            fs::write(config.join("dualsense/侧栏.yaml"), "未激活").unwrap();
+            assert!(matches!(
+                changes.recv_timeout(std::time::Duration::from_secs(5)).unwrap(),
+                Event::Profile { snapshot, .. } if snapshot.catalog.profiles == ["default.yaml", "侧栏.yaml"]
+            ));
+            set_enabled(entry, true, &commands, &wake, watch_output).unwrap();
             assert!(next().enabled(GUID));
-            set_enabled(GUID, false, &commands, &wake, watch_output).unwrap();
+            set_enabled(entry, false, &commands, &wake, watch_output).unwrap();
             assert!(!next().enabled(GUID));
+            fs::rename(target, &source).unwrap();
+            assert!(next().entries().is_empty());
+            let target = online.join("manual");
+            fs::rename(&source, &target).unwrap();
+            let discovered = next();
+            let entry = discovered.installed(PluginSource::Online, GUID).unwrap();
+            assert!(entry.is_registered());
+            assert!(!discovered.entry_enabled(entry));
             fs::rename(target, &source).unwrap();
             let removed = next();
             drop(stop);
@@ -256,7 +299,8 @@ fn local_install_preferences_refresh_and_uninstall() {
             panic!("安装后应发布插件注册表");
         };
         assert!(std::sync::Arc::ptr_eq(&snapshot, &installed));
-        let installed_directory = &installed.entries()[0].directory;
+        let entry = &installed.entries()[0];
+        let installed_directory = &entry.directory;
         assert!(local_install(installed_directory).is_err());
         assert_eq!(fs::read_dir(installed_directory).unwrap().count(), 3);
         assert!(installed_directory.join("manifest.yaml").is_file());
@@ -289,15 +333,7 @@ fn local_install_preferences_refresh_and_uninstall() {
                 padnorm_plugin_api::Button::TouchpadSecondRightPress,
             )),
         };
-        let installed_directory = &installed.entries()[0].directory;
-        save_configuration(
-            installed_directory,
-            &expected,
-            configuration.clone(),
-            &wake,
-            &output,
-        )
-        .unwrap();
+        save_configuration(entry, &expected, configuration.clone(), &wake, &output).unwrap();
         assert_eq!(registry().unwrap().global_config(GUID), configuration);
         assert_eq!(
             with_preferences(Registry::load(&directory().unwrap()).unwrap())
@@ -309,15 +345,33 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed_directory.join("settings/options.yaml")).unwrap(),
             declaration
         );
-        let preferences = read_preferences(&preferences_path().unwrap()).unwrap();
-        let corrupt = root.join("corrupt-preferences.yaml");
-        fs::write(&corrupt, "enabled: [").unwrap();
-        assert!(read_preferences(&corrupt).unwrap().is_empty());
-        assert!(
-            parse_preferences(&fs::read_to_string(&corrupt).unwrap())
+        let preference_file = preferences_path().unwrap();
+        let preferences = read_preferences(&preference_file, |_| false).unwrap();
+        let backups = || {
+            fs::read_dir(preference_file.parent().unwrap())
                 .unwrap()
-                .is_empty()
-        );
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| {
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            name.starts_with("plugins.yaml.") && name.ends_with(".bac")
+                        })
+                })
+                .map(|path| fs::read_to_string(path).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert!(backups().is_empty());
+        let original = fs::read_to_string(&preference_file).unwrap();
+        let corrupt = "enabled: [";
+        fs::write(&preference_file, corrupt).unwrap();
+        let before = registry().unwrap();
+        assert!(read_preferences(&preference_file, |_| false).is_err());
+        assert_eq!(backups(), [corrupt]);
+        assert!(set_enabled(entry, true, &commands, &wake, &output).is_err());
+        assert!(Arc::ptr_eq(&before, &registry().unwrap()));
+        assert_eq!(fs::read_to_string(&preference_file).unwrap(), corrupt);
+        fs::write(&preference_file, original).unwrap();
         assert_eq!(
             preferences[GUID]
                 .config
@@ -326,27 +380,26 @@ fn local_install_preferences_refresh_and_uninstall() {
                 .collect::<Vec<_>>(),
             ["activation", "enabled", "strength"]
         );
-        assert!(
-            save_configuration(
-                installed_directory,
-                &expected,
-                expected.clone(),
-                &wake,
-                &output
-            )
-            .is_err()
-        );
+        // 提交时按字段合并，未动的字段保留磁盘值，同一滑块的冲突不可静默覆盖。
+        let mut stale = expected.clone();
+        let ConfigControl::Slider { value, .. } = &mut stale.fields[1].control else {
+            panic!("应为滑块");
+        };
+        *value = 30.0;
+        assert!(save_configuration(entry, &expected, stale, &wake, &output).is_err());
+        save_configuration(entry, &expected, expected.clone(), &wake, &output).unwrap();
+        assert_eq!(registry().unwrap().global_config(GUID), configuration);
+        let damaged = fs::read_to_string(&preference_file)
+            .unwrap()
+            .replace(GUID, &GUID.to_ascii_uppercase());
+        fs::write(&preference_file, &damaged).unwrap();
         let mut reset = configuration.clone();
         reset.fields[1].control = expected.fields[1].control.clone();
         reset.fields[2].control = ConfigControl::Button { value: None };
-        save_configuration(
-            installed_directory,
-            &configuration,
-            reset.clone(),
-            &wake,
-            &output,
-        )
-        .unwrap();
+        save_configuration(entry, &configuration, reset.clone(), &wake, &output).unwrap();
+        let backups = backups();
+        assert_eq!(backups.len(), 2);
+        assert!(backups.contains(&damaged));
         assert!(
             !registry().unwrap().preferences[GUID]
                 .config
@@ -370,8 +423,95 @@ fn local_install_preferences_refresh_and_uninstall() {
         let changed = original.replace("id: local", "id: other");
         fs::write(&installed_manifest, &changed).unwrap();
         assert!(error_text(local_install(&source).unwrap_err()).contains("外部修改"));
+        assert!(uninstall(entry, &commands, &wake, &output).is_err());
         assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), changed);
+        // 目录已重新扫描，旧页面持有的条目仍不能操作同路径的新插件。
+        let refresh = || refresh_installed(&library, &wake, &output).unwrap();
+        for guid in [GUID, SECOND_GUID] {
+            let text = changed.replace(GUID, guid);
+            fs::write(&installed_manifest, &text).unwrap();
+            refresh();
+            let current = registry().unwrap();
+            let new = current.installed(PluginSource::Offline, guid).unwrap();
+            assert_eq!(new.directory, entry.directory);
+            assert_eq!(new.manifest.as_ref().unwrap().id, "other");
+            let form = current.global_config(guid);
+            assert!(set_enabled(entry, true, &commands, &wake, &output).is_err());
+            assert!(save_configuration(entry, &form, form.clone(), &wake, &output).is_err());
+            assert!(uninstall(entry, &commands, &wake, &output).is_err());
+            assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), text);
+        }
         fs::write(&installed_manifest, &original).unwrap();
+        refresh();
+        let current = registry().unwrap();
+        let entry = current.installed(PluginSource::Offline, GUID).unwrap();
+        set_enabled(entry, true, &commands, &wake, &output).unwrap();
+
+        // 停机确认前，外部把整个目录换成另一插件，覆盖和卸载都必须保留它。
+        let replacement = library.join("replacement");
+        fs::create_dir(&replacement).unwrap();
+        fs::write(replacement.join("main.lua"), "-- other").unwrap();
+        fs::write(replacement.join("keep.txt"), "保留").unwrap();
+        for (update, guid) in [(false, SECOND_GUID), (true, GUID)] {
+            let other =
+                format!("id: other\nguid: {guid}\nname: {{en: Other}}\nfiles: [main.lua]\n");
+            fs::write(replacement.join("manifest.yaml"), &other).unwrap();
+            let result = if update {
+                local_install(&source)
+            } else {
+                uninstall(entry, &commands, &wake, &output)
+            };
+            assert!(result.is_err());
+            assert_eq!(fs::read_to_string(&installed_manifest).unwrap(), other);
+            assert_eq!(
+                fs::read_to_string(installed_directory.join("keep.txt")).unwrap(),
+                "保留"
+            );
+            assert_eq!(registry().unwrap().themes().count(), 0);
+            refresh();
+            let next = registry().unwrap();
+            let new = next.installed(PluginSource::Offline, guid).unwrap();
+            assert_eq!(new.directory, entry.directory);
+            assert!(new.is_registered());
+            assert!(!next.entry_enabled(new));
+            fs::rename(installed_directory, &replacement).unwrap();
+            fs::rename(library.join("previous"), installed_directory).unwrap();
+            refresh();
+            assert_eq!(registry().unwrap().themes().count(), 1);
+        }
+        fs::remove_dir_all(replacement).unwrap();
+        // 坏清单不能只凭路径删除，停机时同名目录可能被换成另一份同样损坏的插件。
+        let broken = library.join("offline/broken");
+        let manifest_path = broken.join("manifest.yaml");
+        fs::create_dir(&broken).unwrap();
+        fs::write(&manifest_path, "id: [").unwrap();
+        fs::write(broken.join("main.lua"), "-- broken").unwrap();
+        refresh();
+        let broken_entry = || {
+            registry()
+                .unwrap()
+                .entries()
+                .iter()
+                .find(|entry| entry.directory == broken)
+                .unwrap()
+                .clone()
+        };
+        let stale = broken_entry();
+        assert!(stale.manifest.is_none());
+        fs::write(&manifest_path, [0xff]).unwrap();
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        fs::write(&manifest_path, "id: [").unwrap();
+        let replacement = library.join("replacement");
+        fs::create_dir(&replacement).unwrap();
+        fs::write(replacement.join("manifest.yaml"), "id: [").unwrap();
+        fs::write(replacement.join("main.lua"), "-- keep").unwrap();
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        assert_eq!(fs::read(broken.join("main.lua")).unwrap(), b"-- keep");
+        assert!(uninstall(&stale, &commands, &wake, &output).is_err());
+        uninstall(&broken_entry(), &commands, &wake, &output).unwrap();
+        assert!(!broken.exists());
+        assert!(!library.join(".fs-kit/offline/pending").exists());
+        fs::remove_dir_all(library.join("previous")).unwrap();
         let second_source = root.join("second-source");
         fs::create_dir(&second_source).unwrap();
         fs::write(
@@ -395,22 +535,10 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert_eq!(both.manifests().len(), 2);
         assert!(both.manifests().iter().all(|item| item.id == "local"));
         assert_ne!(both.button_targets()[0], both.button_targets()[1]);
-        let second_directory = directory().unwrap().join("offline/second-source");
-        set_enabled(GUID, true, &commands, &wake, &output).unwrap();
-        assert!(registry().unwrap().enabled(GUID));
+        let entry = both.installed(PluginSource::Offline, GUID).unwrap();
+        set_enabled(entry, false, &commands, &wake, &output).unwrap();
         let settings_path = crate::files::directory().unwrap().join("settings.yaml");
-        crate::settings::Settings::save_controller_state_at(&settings_path, |state| {
-            state.mapped.insert(
-                "controller-path".into(),
-                padnorm_gamepad::discovery::RememberedDevice {
-                    name: "DualSense Edge".into(),
-                    model: "dualsense_edge".into(),
-                    targets: vec!["HID\\test".into()],
-                },
-            );
-        })
-        .unwrap();
-        let settings = crate::settings::Settings::current_at(&settings_path).unwrap();
+        let settings = Settings::current_at(&settings_path).unwrap();
         let mut plugin_language = crate::settings::subscribe_language();
         assert_eq!(*plugin_language.borrow_and_update(), settings.language);
         let language = if settings.language == Language::Fr {
@@ -418,22 +546,66 @@ fn local_install_preferences_refresh_and_uninstall() {
         } else {
             Language::Fr
         };
-        let selected = crate::settings::Settings::save_preferences_at(
-            &settings_path,
-            &settings.repositories,
-            &settings.repositories,
-            crate::settings::PreferenceChanges {
-                language: Some(language),
-                restore_mapping: Some(false),
-            },
-            &Default::default(),
-            |_| Ok(()),
-        )
-        .unwrap();
+        // 启用等待设备回执，主题等待启用。设备必须能先写完接管记录再回执。
+        let (loading, started) = mpsc::channel();
+        let (persisted, saved) = mpsc::channel();
+        let timeout = std::time::Duration::from_secs(5);
+        let selected = std::thread::scope(|scope| {
+            let (toggle, device) = mpsc::channel();
+            let (wake, output) = (&wake, &output);
+            scope.spawn(move || set_enabled(entry, true, &toggle, wake, output).unwrap());
+            let Command::PluginsChanged { complete } = device.recv_timeout(timeout).unwrap() else {
+                panic!("应收到启用命令");
+            };
+            let preferences = scope.spawn(|| {
+                Settings::save_preferences_at(
+                    &settings_path,
+                    &settings.repositories,
+                    &settings.repositories,
+                    crate::settings::PreferenceChanges {
+                        language: Some(language),
+                        restore_mapping: Some(false),
+                    },
+                    &Default::default(),
+                    |candidate| {
+                        loading.send(()).unwrap();
+                        let selection = crate::plugins::PluginItemRef {
+                            plugin: GUID.into(),
+                            id: "colors".into(),
+                        };
+                        runtime::load_theme(&selection, candidate.language, None).map(drop)
+                    },
+                )
+            });
+            started.recv_timeout(timeout).unwrap();
+            scope.spawn(|| {
+                Settings::save_controller_state_at(&settings_path, |state| {
+                    state.mapped.insert(
+                        "controller-path".into(),
+                        padnorm_gamepad::discovery::RememberedDevice {
+                            name: "DualSense Edge".into(),
+                            model: "dualsense_edge".into(),
+                            targets: vec!["HID\\test".into()],
+                        },
+                    );
+                })
+                .unwrap();
+                persisted.send(()).unwrap();
+            });
+            let recorded = saved.recv_timeout(timeout);
+            complete.send(()).unwrap();
+            recorded.expect("主题等待插件操作时不能阻塞设备写入");
+            preferences.join().unwrap().unwrap()
+        });
+        assert_eq!(
+            selected.remembered_devices()["controller-path"],
+            "DualSense Edge"
+        );
+        assert!(registry().unwrap().enabled(GUID));
         assert!(plugin_language.has_changed().unwrap());
         assert_eq!(*plugin_language.borrow_and_update(), language);
         assert_eq!(registry().unwrap().themes().count(), 1);
-        set_enabled(GUID, false, &commands, &wake, &output).unwrap();
+        set_enabled(entry, false, &commands, &wake, &output).unwrap();
         assert!(!registry().unwrap().enabled(GUID));
         assert_eq!(registry().unwrap().themes().count(), 0);
         assert!(target.plugin_index(&registry().unwrap()).is_some());
@@ -442,9 +614,17 @@ fn local_install_preferences_refresh_and_uninstall() {
             selected
         );
         assert!(!plugin_language.has_changed().unwrap());
-        set_enabled(GUID, true, &commands, &wake, &output).unwrap();
+        set_enabled(entry, true, &commands, &wake, &output).unwrap();
         assert_eq!(registry().unwrap().themes().count(), 1);
-        record_usage(vec![GUID.into()], wake.clone(), &output);
+        let selection = crate::plugins::PluginItemRef {
+            plugin: GUID.into(),
+            id: "colors".into(),
+        };
+        let (theme, _) = runtime::load_theme(&selection, language, None).unwrap();
+        assert_eq!(registry().unwrap().last_used(GUID), 0);
+        theme.record_usage(&wake, &output);
+        crate::files::background::wait_for_saves();
+        drop(theme);
         let reloaded = with_preferences(Registry::load(&directory().unwrap()).unwrap()).unwrap();
         assert!(reloaded.enabled(GUID));
         assert!(reloaded.last_used(GUID) > 0);
@@ -502,13 +682,33 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::write(online_source.join("settings/private.yaml"), "不应安装").unwrap();
         online_install(&online_source).unwrap();
         assert!(error_text(local_install(&online_source).unwrap_err()).contains("跨来源"));
-        let online = registry().unwrap();
-        let online_entry = online
-            .entries()
-            .iter()
-            .find(|entry| entry.source == PluginSource::Online)
-            .unwrap();
+        let online = with_preferences(Registry::load(&library).unwrap()).unwrap();
+        let repo = "https://example.org/repo.yaml";
+        let other_repo = "https://other.example.org/repo.yaml";
+        let online_entry = online.online_entry(repo, ONLINE_GUID, "local").unwrap();
+        assert!(online.online_entry(repo, ONLINE_GUID, "Local").is_none());
+        assert!(
+            online
+                .online_entry(other_repo, ONLINE_GUID, "local")
+                .is_none()
+        );
+        assert!(
+            install_directory(
+                &online_source,
+                Some((other_repo, &read_manifest(&online_source).unwrap())),
+                &commands,
+                &wake,
+                &output,
+            )
+            .is_err()
+        );
         let online_directory = online_entry.directory.clone();
+        let prior_preferences = fs::read_to_string(&preference_file).unwrap();
+        let external = prior_preferences.replace(repo, other_repo);
+        fs::write(&preference_file, &external).unwrap();
+        assert!(online_install(&online_source).is_err());
+        assert_eq!(fs::read_to_string(&preference_file).unwrap(), external);
+        fs::write(&preference_file, prior_preferences).unwrap();
         assert!(!online_directory.join("debug.log").exists());
         assert!(!online_directory.join("settings/private.yaml").exists());
         assert_eq!(
@@ -531,6 +731,17 @@ fn local_install_preferences_refresh_and_uninstall() {
         fs::copy(source.join("main.lua"), earlier.join("main.lua")).unwrap();
         fs::write(earlier.join("settings/options.yaml"), declaration).unwrap();
         let refreshed = online.reload(&directory().unwrap(), None).unwrap();
+        // 没有目录记录时，两个同身份的副本都不能自动继承启用状态。
+        let previous = fs::read(&preference_file).unwrap();
+        let ambiguous = format!("{ONLINE_GUID}: {{id: local, enabled: true}}\n");
+        fs::write(&preference_file, &ambiguous).unwrap();
+        assert!(
+            !with_preferences(refreshed.clone())
+                .unwrap()
+                .enabled(ONLINE_GUID)
+        );
+        assert_eq!(fs::read_to_string(&preference_file).unwrap(), ambiguous);
+        fs::write(&preference_file, previous).unwrap();
         registry::publish(with_preferences(refreshed).unwrap(), &wake, &output).unwrap();
         let expected_online = online.global_config(ONLINE_GUID);
         let mut edited_online = expected_online.clone();
@@ -540,17 +751,18 @@ fn local_install_preferences_refresh_and_uninstall() {
         };
         *value = 50.0;
         save_configuration(
-            &online_directory,
+            online_entry,
             &expected_online,
             edited_online,
             &wake,
             &output,
         )
         .unwrap();
-        set_enabled(ONLINE_GUID, true, &commands, &wake, &output).unwrap();
-        record_usage(vec![ONLINE_GUID.into()], wake.clone(), &output);
+        set_enabled(online_entry, true, &commands, &wake, &output).unwrap();
+        save_usage(vec![online_entry.manifest.clone().unwrap()], &wake, &output);
         // 在线更新失败恢复文件、偏好和快照，不改变本地插件。
         let used = registry().unwrap().last_used(ONLINE_GUID);
+        assert!(used > 0);
         fs::write(
             online_source.join("manifest.yaml"),
             online_manifest.replace("0.1.0", "0.2.0"),
@@ -583,13 +795,15 @@ fn local_install_preferences_refresh_and_uninstall() {
         );
         assert!(registry().unwrap().enabled(ONLINE_GUID));
         fs::remove_dir(&preferences).unwrap();
-        fs::rename(saved_preferences, &preferences).unwrap();
+        fs::rename(&saved_preferences, &preferences).unwrap();
         fs::write(online_directory.join("block-rollback"), "").unwrap();
         let error = online_install(&online_source).unwrap_err();
         assert!(error_text(error).contains("恢复旧插件"));
         assert!(online_install(&online_source).is_err());
-        assert!(set_enabled(ONLINE_GUID, true, &commands, &wake, &output).is_err());
-        record_usage(vec![GUID.into()], wake.clone(), &output);
+        assert!(set_enabled(online_entry, true, &commands, &wake, &output).is_err());
+        let current = registry().unwrap();
+        let local = current.installed(PluginSource::Offline, GUID).unwrap();
+        save_usage(vec![local.manifest.clone().unwrap()], &wake, &output);
         let blocked = registry().unwrap();
         let manifest = online_entry.manifest.as_ref().unwrap();
         assert!(!blocked.needs_session(manifest));
@@ -601,7 +815,7 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(blocked.enabled(GUID));
         assert!(blocked.preferences[ONLINE_GUID].enabled);
         fs::remove_dir(&online_directory).unwrap();
-        set_enabled(ONLINE_GUID, true, &commands, &wake, &output).unwrap();
+        set_enabled(online_entry, true, &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().needs_session(manifest));
         assert_eq!(
             fs::read_to_string(online_directory.join("manifest.yaml")).unwrap(),
@@ -639,34 +853,67 @@ fn local_install_preferences_refresh_and_uninstall() {
             fs::read_to_string(installed.entries()[0].directory.join("manifest.yaml")).unwrap(),
             original
         );
-        uninstall(&online_directory, &commands, &wake, &output).unwrap();
+        let online_entry = updated
+            .installed(PluginSource::Online, ONLINE_GUID)
+            .unwrap();
+        uninstall(online_entry, &commands, &wake, &output).unwrap();
+        let saved = read_preferences(&preference_file, |_| false).unwrap();
+        assert!(!saved.contains_key(ONLINE_GUID));
+        assert!(saved[GUID].enabled);
         let remaining = registry().unwrap();
         let failed = remaining
             .installed(PluginSource::Online, ONLINE_GUID)
             .unwrap();
         assert_eq!(failed.directory, earlier);
         assert!(!failed.is_registered());
+        assert!(remaining.online_entry(repo, ONLINE_GUID, "local").is_none());
+        assert!(!remaining.enabled(ONLINE_GUID));
         fs::remove_dir_all(earlier).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
         );
-        uninstall(&installed.entries()[0].directory, &commands, &wake, &output).unwrap();
+        let entry = remaining.installed(PluginSource::Offline, GUID).unwrap();
+        uninstall(entry, &commands, &wake, &output).unwrap();
         assert_eq!(
             crate::settings::Settings::load_at(&settings_path).unwrap(),
             selected
         );
         assert_eq!(registry().unwrap().entries().len(), 1);
         assert!(!registry().unwrap().enabled(SECOND_GUID));
-        uninstall(&second_directory, &commands, &wake, &output).unwrap();
+        let second = remaining
+            .installed(PluginSource::Offline, SECOND_GUID)
+            .unwrap();
+        // 清单已损坏且提交后暂时不能清理偏好，重启只补清理，不恢复插件。
+        fs::write(second.directory.join("manifest.yaml"), [0xff, 0xfe]).unwrap();
+        refresh();
+        let broken = registry().unwrap();
+        assert!(broken.entries()[0].manifest.is_none());
+        fs::rename(&preferences, &saved_preferences).unwrap();
+        fs::create_dir(&preferences).unwrap();
+        uninstall(&broken.entries()[0], &commands, &wake, &output).unwrap();
         assert!(registry().unwrap().entries().is_empty());
+        assert!(!second.directory.exists());
+        fs::remove_dir(&preferences).unwrap();
+        fs::rename(&saved_preferences, &preferences).unwrap();
+        assert!(
+            read_preferences(&preferences, |_| false)
+                .unwrap()
+                .contains_key(SECOND_GUID)
+        );
+        assert!(Registry::load(&library).unwrap().entries().is_empty());
+        assert!(
+            read_preferences(&preferences, |_| false)
+                .unwrap()
+                .is_empty()
+        );
         assert!(source.join("main.lua").is_file());
         assert!(target.plugin_index(&registry().unwrap()).is_none());
-        // 重新安装、控制表重排后，保留在草稿中的引用仍指向原 GUID 和控件 ID。
+        // 重装后映射引用仍可用，插件偏好和全局配置恢复默认。
         local_install(&source).unwrap();
         assert_eq!(target, registry().unwrap().button_targets()[0]);
         assert!(!registry().unwrap().enabled(GUID));
-        assert_eq!(registry().unwrap().global_config(GUID), reset);
+        assert_eq!(registry().unwrap().global_config(GUID), expected);
         fs::write(
                 source.join("manifest.yaml"),
                 "id: broken\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 损坏插件}\nbuttons: [{id: a, name: {en: A}}, {id: a, name: {en: B}}]\n",
@@ -674,8 +921,8 @@ fn local_install_preferences_refresh_and_uninstall() {
             .unwrap();
         assert!(local_install(&source).is_err());
         drop(commands);
-        // 四次本地覆盖、四次在线更新和三次卸载。暂存失败和身份冲突不应停进程。
-        assert_eq!(stopped.join().unwrap(), 11);
+        // 提前发现冲突时不能停止插件。
+        assert_eq!(stopped.join().unwrap(), 16);
         assert_eq!(registry().unwrap().entries().len(), 1);
         let mut external = crate::settings::Settings::current_at(&settings_path).unwrap();
         external.language = Language::Ja;

@@ -18,6 +18,7 @@ fn error_text(error: io::Error) -> String {
 fn updates_compare_numeric_versions_without_offering_downgrades() {
     let newer = |candidate: &str, installed| {
         Release {
+            id: String::new(),
             guid: String::new(),
             version: candidate.into(),
             download_url: String::new(),
@@ -142,12 +143,16 @@ fn refresh_publishes_list_then_prioritizes_capabilities_and_reuses_previews() {
     assert_eq!(package.manifest.id, "fast");
     let mut outdated = preview_release.clone();
     outdated.version = "0.0.1".into();
-    visible.update(Update::Preview {
-        source: preview_source.clone(),
-        release: outdated,
-        package: package.clone(),
-    });
-    assert!(visible.indexes[0].plugins[1].manifest().is_none());
+    let mut renamed = preview_release.clone();
+    renamed.id.make_ascii_uppercase();
+    for release in [outdated, renamed] {
+        visible.update(Update::Preview {
+            source: preview_source.clone(),
+            release,
+            package: package.clone(),
+        });
+        assert!(visible.indexes[0].plugins[1].manifest().is_none());
+    }
     visible.update(update);
     assert!(visible.indexes[0].plugins[1].manifest().is_some());
     assert!(visible.indexes[0].plugins[0].manifest().is_none());
@@ -190,7 +195,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
     use std::io::Write;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let manifest = "id: example\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png', main.lua, MANIFEST.YAML]\n";
+    let manifest = "id: ../untrusted-id\nguid: 019b6bae-8fc4-49c9-aef2-2e392d022e7e\nname: {en: 示例}\nversion: '0.1.0'\nfiles: [main.lua, 'images/图标.png', main.lua, MANIFEST.YAML]\n";
     let prefixes = [
         "/plain/plugin",
         "/gitlab/repo/-/raw/feature/foo/plugin",
@@ -229,6 +234,12 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         "/mismatch/manifest.yaml".into(),
         manifest.replace("0.1.0", "0.2.0").into_bytes(),
     ));
+    responses.push((
+        "/id-mismatch/manifest.yaml".into(),
+        manifest
+            .replace("untrusted-id", "Untrusted-id")
+            .into_bytes(),
+    ));
     let server = std::thread::spawn(move || {
         for (path, content) in responses {
             let (mut stream, _) = listener.accept().unwrap();
@@ -259,7 +270,6 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
             .as_nanos()
     ));
     let mut plugin = Plugin::from(Listing {
-        id: "../untrusted-id".into(),
         readme: Default::default(),
         name: padnorm_plugin_api::LocalizedText([("en".into(), "示例".into())].into()),
         author: String::new(),
@@ -268,6 +278,7 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         default_language: None,
         updated_at: None,
         release: Release {
+            id: "../untrusted-id".into(),
             guid: "019b6bae-8fc4-49c9-aef2-2e392d022e7e".into(),
             version: "0.1.0".into(),
             download_url: String::new(),
@@ -292,9 +303,12 @@ fn manifest_files_download_on_any_server_and_reject_paths_before_writing() {
         assert!(download(&plugin, &root.join("invalid")).is_err());
         assert!(!root.join("invalid").exists());
     }
-    plugin.listing.release.download_url = format!("{base}/mismatch/manifest.yaml");
-    assert!(download(&plugin, &root.join("mismatch")).is_err());
-    assert!(!root.join("mismatch").exists());
+    for mismatch in ["mismatch", "id-mismatch"] {
+        plugin.listing.release.download_url = format!("{base}/{mismatch}/manifest.yaml");
+        assert!(download(&plugin, &root.join(mismatch)).is_err());
+        assert!(!root.join(mismatch).exists());
+    }
+    assert!(!root.join("untrusted-id").exists());
     assert!(!root.join("outside.lua").exists());
     server.join().unwrap();
     fs::remove_dir_all(root).unwrap();
@@ -513,8 +527,10 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/online_repo.yaml", listener.local_addr().unwrap());
     let yaml = "- id: example\n  guid: 019B6BAE-8FC4-49C9-AEF2-2E392D022E7E\n  name: {en: 示例}\n  version: '0.1.0'\n  author: 作者\n  description: {en: 简介}\n  download_url: https://example.com/manifest.yaml\n";
+    let repeated = yaml.to_ascii_lowercase().replace("0.1.0", "0.2.0");
+    let conflict = yaml.replace("id: example", "id: Example");
     let responses = [
-        (200, yaml.to_owned()),
+        (200, format!("{yaml}{yaml}{repeated}")),
         (
             200,
             yaml.replace(
@@ -527,7 +543,7 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
             ),
         ),
         (200, format!("{yaml}  default_language: fr\n")),
-        (200, format!("{yaml}{yaml}")),
+        (200, format!("{yaml}{conflict}")),
         (
             200,
             yaml.replace("019B6BAE-8FC4-49C9-AEF2-2E392D022E7E", "bad-guid"),
@@ -552,6 +568,8 @@ fn yaml_indexes_keep_metadata_and_reject_invalid_declarations_and_http_errors() 
         .into();
     let plugins = fetch(&agent, &url).unwrap();
     assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0].release.id, "example");
+    assert_eq!(plugins[0].release.version, "0.1.0");
     assert_eq!(
         plugins[0].release.guid,
         "019b6bae-8fc4-49c9-aef2-2e392d022e7e"

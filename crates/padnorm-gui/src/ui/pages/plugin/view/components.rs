@@ -111,11 +111,12 @@ impl Page {
         } else {
             caption(palette, item.description)
         };
-        let kind = if let Origin::Online(_, plugin, None) = item.origin {
+        let kind = if let Origin::Online(source, plugin, None) = item.origin {
             let mut download = button::icon(palette, action::DOWNLOAD);
             if !self.operation.running() {
-                download = download
-                    .on_press_with(move || Message::InstallOnline(Box::new(plugin.clone())));
+                download = download.on_press_with(move || {
+                    Message::InstallOnline(source.url.clone(), Box::new(plugin.clone()))
+                });
             }
             IconEntryKind::WithAction(download.into())
         } else if item.disabled() && !load_failed {

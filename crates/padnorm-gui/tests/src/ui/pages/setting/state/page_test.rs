@@ -104,7 +104,7 @@ themes:
         std::fs::create_dir(root.join("config")).unwrap();
         std::fs::write(
             root.join("config/plugins.yaml"),
-            format!("{guid}: {{enabled: true}}\n"),
+            format!("{guid}: {{id: colors, enabled: true}}\n"),
         )
         .unwrap();
         let executable = root.join("probe.exe");
@@ -276,12 +276,46 @@ themes:
         assert_eq!(page.theme.palette().accent, defaults.accent);
         assert_eq!(page.saved.theme, None);
     }
+    let backups = || {
+        std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "bac"))
+            .map(|path| fs_kit::read_text(&path).unwrap())
+            .collect::<Vec<_>>()
+    };
+    // 旧请求选中的主题已失效，但磁盘上已换成有效主题。
+    GuiSettings::update_at(&gui_path, |settings| {
+        settings.theme = Some(selections[1].clone());
+        Ok(())
+    })
+    .unwrap();
+    reconcile_theme(&gui_path, &mut gui, |selection| {
+        Ok(selection.filter(|theme| theme == &selections[1]))
+    })
+    .unwrap();
+    assert_eq!(gui.theme.as_ref(), Some(&selections[1]));
+    assert!(backups().is_empty());
+
+    let original = fs_kit::read_text(&gui_path).unwrap();
     reconcile_theme(&gui_path, &mut gui, |selection| {
         Ok(selection.filter(|theme| unavailable.has_theme(theme)))
     })
     .unwrap();
     assert_eq!(gui.theme, None);
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().theme, None);
+    assert_eq!(backups(), [original]);
+
+    let invalid = "theme: {plugin: colors, id: dark}\n";
+    std::fs::write(&gui_path, invalid).unwrap();
+    let saved = GuiSettings::update_at(&gui_path, |gui| {
+        gui.window.height = 900.0;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(saved.theme, None);
+    assert_eq!(saved.window.height, 900.0);
+    assert!(backups().iter().any(|text| text == invalid));
     assert_eq!(
         std::fs::read_to_string(core_path).unwrap(),
         "language: zh-hans\n"
@@ -394,8 +428,10 @@ controller_state:
     drop(page.update(Message::RemoveMapping("offline".into())));
     let offline = if cfg!(windows) { "OFFLINE" } else { "offline" };
     let external: Settings = serde_saphyr::from_str(
-        &(original.replace("offline", offline) + "    new: {name: DualSense, model: dualsense, targets: []}\n"),
-    ).unwrap();
+        &(original.replace("offline", offline)
+            + "    new: {name: DualSense, model: dualsense, targets: []}\n"),
+    )
+    .unwrap();
     let latest = external.remembered_devices();
     drop(page.update(external_synced(external.clone())));
     assert!(!page.draft.mappings.contains_key(offline));

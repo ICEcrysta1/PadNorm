@@ -17,6 +17,9 @@ use padnorm_core::plugins::PluginEntry;
 use padnorm_core::plugins::PluginPhase;
 use padnorm_core::plugins::PluginSource;
 use padnorm_core::plugins::Registry;
+use padnorm_core::plugins::repository::Catalog;
+use padnorm_core::plugins::repository::Plugin;
+use padnorm_core::plugins::repository::Source;
 use padnorm_platform::wait::Wake;
 use padnorm_plugin_api::ConfigControl;
 use padnorm_plugin_api::ConfigForm;
@@ -50,6 +53,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) operation: Operation,
     pub(in crate::ui) local: Arc<LocalAssets>,
     pub(super) document: Option<Box<Document>>,
+    pub(super) readme_generation: u64,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
@@ -76,6 +80,7 @@ impl Page {
             operation: Operation::default(),
             local: Arc::default(),
             document: None,
+            readme_generation: 0,
             search: String::new(),
             device: None,
             configurations: BTreeMap::new(),
@@ -87,11 +92,34 @@ impl Page {
         &self.registry
     }
 
-    pub(in crate::ui::pages::plugin) fn installed_online(
-        &self,
-        guid: &str,
-    ) -> Option<&PluginEntry> {
-        self.registry.installed(PluginSource::Online, guid)
+    pub(in crate::ui::pages::plugin) fn online_plugins<'a>(
+        &'a self,
+        catalog: &'a Catalog,
+    ) -> impl Iterator<Item = (&'a Source, &'a Plugin, Option<&'a PluginEntry>)> {
+        let registry = self.registry();
+        catalog
+            .indexes
+            .iter()
+            .filter(|index| index.source.enabled)
+            .flat_map(|index| {
+                index
+                    .plugins
+                    .iter()
+                    .map(move |plugin| (&index.source, plugin))
+            })
+            .filter_map(move |(source, plugin)| {
+                let release = plugin.release();
+                // 未安装时保留各仓库的条目。已安装但没有来源记录时只能按目录管理。
+                let installed = if registry
+                    .installed(PluginSource::Online, &release.guid)
+                    .is_some()
+                {
+                    Some(registry.online_entry(&source.url, &release.guid, &release.id)?)
+                } else {
+                    None
+                };
+                Some((source, plugin, installed))
+            })
     }
 
     pub(in crate::ui::pages::plugin) fn selected_entry(&self) -> Option<&PluginEntry> {
@@ -101,7 +129,7 @@ impl Page {
                 .entries()
                 .iter()
                 .find(|entry| &entry.directory == path),
-            Selection::Online { guid, .. } => self.installed_online(guid),
+            Selection::Online { source, guid, id } => self.registry.online_entry(source, guid, id),
         }
     }
 
@@ -115,37 +143,57 @@ impl Page {
             return Task::none();
         }
         // 即使草稿已撤销为空，重做记录仍可能引用旧的配置声明。
-        if self.history.can_undo() || self.history.can_redo() || !self.configurations.is_empty() {
-            for entry in self
-                .registry
-                .entries()
-                .iter()
-                .filter(|entry| entry.is_registered())
+        let editing =
+            self.history.can_undo() || self.history.can_redo() || !self.configurations.is_empty();
+        let by_path: BTreeMap<_, _> = registry
+            .entries()
+            .iter()
+            .map(|entry| (&entry.directory, entry))
+            .collect();
+        for entry in self.registry.entries() {
+            let Some(previous) = &entry.manifest else {
+                continue;
+            };
+            let current = by_path
+                .get(&entry.directory)
+                .filter(|new| new.matches_identity(&previous.guid, &previous.id));
+            if current.is_none() {
+                // 后台读取新资源完成前，也不能沿用原目录中另一插件的图标与诊断。
+                let local = Arc::make_mut(&mut self.local);
+                local.logos.remove(&entry.directory);
+                local.sizes.remove(&entry.directory);
+                local.diagnostics.remove(&entry.directory);
+                local
+                    .cache
+                    .retain(|path, _| !path.starts_with(&entry.directory));
+            }
+            if !entry.is_registered() {
+                continue;
+            }
+            let current = current
+                .filter(|new| new.is_registered())
+                .and_then(|new| new.manifest.as_deref());
+            if current.is_none() {
+                Arc::make_mut(&mut self.local)
+                    .buttons
+                    .retain(|target, _| target.key().plugin != previous.guid);
+                self.phases.remove(&previous.guid);
+                self.diagnostics
+                    .retain(|item| item.plugin.as_ref() != Some(&previous.guid));
+            }
+            if editing
+                && previous.config_file.is_some()
+                && (current.and_then(|new| new.config_file.as_ref())
+                    != previous.config_file.as_ref()
+                    || self.registry.global_config(&previous.guid)
+                        != registry.global_config(&previous.guid))
             {
-                let Some(previous) = entry
-                    .manifest
-                    .as_ref()
-                    .filter(|item| item.config_file.is_some())
-                else {
-                    continue;
-                };
-                let unchanged = registry
-                    .installed(entry.source, &previous.guid)
-                    .filter(|new| new.is_registered() && new.directory == entry.directory)
-                    .and_then(|new| new.manifest.as_ref())
-                    .is_some_and(|new| {
-                        previous.config_file == new.config_file
-                            && self.registry.global_config(&previous.guid)
-                                == registry.global_config(&new.guid)
-                    });
-                if !unchanged {
-                    self.configurations.remove(&entry.directory);
-                    self.history.clear();
-                }
+                self.configurations.remove(&entry.directory);
+                self.history.clear();
             }
         }
         self.registry = registry.clone();
-        // 在线选择随 GUID 解析当前安装目录，只有目录选择失效才需要重新选中。
+        // 在线选择按插件身份解析当前安装目录，只有目录选择失效才需要重新选中。
         if !matches!(self.selected, Some(Selection::Online { .. }))
             && self.selected_entry().is_none()
         {
@@ -203,10 +251,13 @@ impl Page {
                     }
                 }
             }
-            Message::ReadmeLoaded(document) => self.document = Some(document),
+            Message::ReadmeLoaded(document) => self.apply_readme(document),
             _ if self.operation.running() => return Task::none(),
             Message::OpenLink(url) => return dialog::open_link(url, self.output.clone()),
-            Message::Configure(path, index, control) => {
+            Message::Configure(registry, path, index, control) => {
+                if !Arc::ptr_eq(&self.registry, &registry) {
+                    return Task::none();
+                }
                 let Some(manifest) = self
                     .registry
                     .entries()
@@ -249,7 +300,7 @@ impl Page {
                         && let Some(manifest) = &entry.manifest
                     {
                         changes.push((
-                            entry.directory.clone(),
+                            entry.clone(),
                             self.registry.global_config(&manifest.guid),
                             draft.clone(),
                         ));
@@ -259,15 +310,21 @@ impl Page {
                     return Task::none();
                 }
                 return self.run(move |_, wake, output| {
-                    for (path, expected, configuration) in changes {
-                        plugins::save_configuration(&path, &expected, configuration, wake, output)?;
+                    for (entry, expected, configuration) in changes {
+                        plugins::save_configuration(
+                            &entry,
+                            &expected,
+                            configuration,
+                            wake,
+                            output,
+                        )?;
                     }
                     Ok(())
                 });
             }
-            Message::SetEnabled(guid, enabled) => {
+            Message::SetEnabled(entry, enabled) => {
                 return self.run(move |commands, wake, output| {
-                    plugins::set_enabled(&guid, enabled, commands, wake, output)
+                    plugins::set_enabled(&entry, enabled, commands, wake, output)
                 });
             }
             Message::InstallLocal => {
@@ -276,14 +333,14 @@ impl Page {
                     None => Ok(()),
                 });
             }
-            Message::Uninstall(path) => {
+            Message::Uninstall(entry) => {
                 return self.run(move |commands, wake, output| {
-                    plugins::uninstall(&path, commands, wake, output)
+                    plugins::uninstall(&entry, commands, wake, output)
                 });
             }
-            Message::InstallOnline(plugin) => {
+            Message::InstallOnline(source, plugin) => {
                 return self.run(move |commands, wake, output| {
-                    plugins::install_online(&plugin, commands, wake, output)
+                    plugins::install_online(&source, &plugin, commands, wake, output)
                 });
             }
         }

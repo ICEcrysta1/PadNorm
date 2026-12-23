@@ -15,9 +15,10 @@ impl<const CHANGED: bool> DirectoryNotifications for Notifications<CHANGED> {
         true
     }
 
-    fn wait(&mut self, timeout: Duration) -> io::Result<Option<()>> {
+    fn wait_any(watches: &mut [&mut Self], timeout: Duration) -> io::Result<Option<usize>> {
+        assert!(!watches.is_empty());
         if CHANGED {
-            return Ok(Some(()));
+            return Ok(Some(0));
         }
         wait::pause(Instant::now() + timeout, WAIT_SLICE, || false);
         Ok(None)
@@ -29,10 +30,10 @@ impl<const CHANGED: bool> DirectoryNotifications for Notifications<CHANGED> {
 #[test]
 fn watch_directory_returns_when_refresh_declines() {
     let mut calls = 0;
-    directory::<Notifications<true>>(
-        Path::new("."),
+    directories::<Notifications<true>>(
+        &[Path::new(".")],
         || false,
-        || {
+        |_| {
             calls += 1;
             assert_eq!(calls, 1);
             Refresh::Stop
@@ -45,10 +46,10 @@ fn watch_directory_returns_when_refresh_declines() {
 fn watch_directory_retries_without_another_notification() {
     let deadline = Instant::now() + Duration::from_secs(4);
     let mut calls = 0;
-    directory::<Notifications<false>>(
-        Path::new("."),
+    directories::<Notifications<false>>(
+        &[Path::new(".")],
         || Instant::now() >= deadline,
-        || {
+        |_| {
             calls += 1;
             if calls == 1 {
                 Refresh::Retry
@@ -58,6 +59,71 @@ fn watch_directory_retries_without_another_notification() {
         },
     );
     assert_eq!(calls, 2);
+}
+
+#[test]
+fn watch_directories_only_refreshes_the_completed_watch_and_the_due_retry() {
+    struct Changes {
+        armed: bool,
+        changed: bool,
+    }
+
+    impl DirectoryNotifications for Changes {
+        fn open(path: &Path) -> io::Result<Self> {
+            if path == Path::new("missing") {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            Ok(Self {
+                armed: false,
+                changed: path == Path::new("changed"),
+            })
+        }
+
+        fn arm(&mut self) -> bool {
+            assert!(!self.armed);
+            self.armed = true;
+            true
+        }
+
+        fn wait_any(watches: &mut [&mut Self], timeout: Duration) -> io::Result<Option<usize>> {
+            assert!(watches.iter().all(|watch| watch.armed));
+            if let Some(index) = watches.iter().position(|watch| watch.changed) {
+                assert_eq!(watches.len(), 2);
+                watches[index].changed = false;
+                watches[index].armed = false;
+                return Ok(Some(index));
+            }
+            wait::pause(Instant::now() + timeout, WAIT_SLICE, || false);
+            Ok(None)
+        }
+
+        fn cancel(&mut self) {
+            self.armed = false;
+        }
+    }
+
+    let retry = Path::new("retry");
+    let missing = Path::new("missing");
+    let changed = Path::new("changed");
+    let start = Instant::now();
+    let mut calls = Vec::new();
+    directories::<Changes>(
+        &[retry, missing, changed],
+        || start.elapsed() >= Duration::from_secs(4),
+        |path| {
+            calls.push(path.to_owned());
+            match calls.len() {
+                1 => Refresh::Retry,
+                4 => {
+                    assert!(start.elapsed() >= COALESCE);
+                    Refresh::Ready
+                }
+                5 => Refresh::Stop,
+                _ => Refresh::Ready,
+            }
+        },
+    );
+    assert_eq!(calls, [retry, missing, changed, changed, retry]);
 }
 
 #[test]

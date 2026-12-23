@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "重置" };
     (profile_delete) => { "删除" };
     (profile_copy_name) => { "{name} - 副本" };
-    (err_mapping_registered) => { "只能操作已登记的配置" };
+    (err_mapping_registered) => { "在设备目录中找不到该配置文件" };
     (err_mapping_rename_default) => { "不能重命名默认配置" };
     (err_mapping_rename_rollback) => { "重命名失败：{error}；恢复原配置失败：{rollback}" };
     (profile_external_change) => { "配置已被外部修改，当前草稿已保留，请撤销修改并重新加载后再编辑" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "设备 {device}：{error}" };
     (err_settings_yaml_profile) => { "设备 {device} 的配置必须是 .yaml 文件：{name}" };
     (err_settings_duplicate_profile) => { "设备 {device} 的配置文件重复：{name}" };
-    (err_settings_active_profile) => { "设备 {device} 的激活配置 {} 必须属于非空 profiles 列表" };
+    (err_settings_active_profile) => { "设备 {device} 的激活配置文件名“{}”无效" };
     (err_settings_missing_device) => { "settings.yaml 未登记设备配置：{device}" };
     (err_settings_invalid_name) => { "无效的设备目录或配置文件名：{name}" };
     (err_settings_exe_directory) => { "无法定位 EXE 目录" };
@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "应用插件开关时通信中断" };
     (err_plugin_missing_manifest) => { "插件已经卸载或声明无效" };
     (err_plugin_no_config) => { "插件未声明配置文件" };
-    (err_plugin_config_changed) => { "插件配置已被外部修改，请重启程序重新读取后编辑" };
+    (err_plugin_config_changed) => { "插件或其配置已被外部修改，请刷新后重试" };
     (err_plugin_save_usage) => { "保存插件使用时间失败：{error}" };
     (err_plugin_source_conflict) => { "本地和在线插件使用了相同 GUID，不能跨来源覆盖" };
     (err_plugin_update_directory) => { "只能更新插件库内的直属插件目录" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "只能切换已添加的第三方仓库" };
     (err_repository_duplicate) => { "仓库地址重复：{}" };
     (err_repository_duplicate_guid) => { "仓库中的插件 GUID 重复：{}" };
-    (err_repository_manifest_mismatch) => { "下载的插件 GUID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
+    (err_repository_manifest_mismatch) => { "下载的插件 GUID、ID 或版本与仓库清单不一致，请刷新在线插件列表后重试" };
     (err_repository_invalid_url) => { "仓库地址无效：{error}" };
     (err_repository_http) => { "仓库地址必须使用 HTTP(S)" };
     (err_repository_github_name) => { "GitHub 仓库名称不能为空" };

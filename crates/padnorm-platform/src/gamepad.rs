@@ -222,7 +222,7 @@ impl Gamepads {
         }
         let (lease, output) =
             hiding::takeover(&mut self.source, expected, authorization, hooks, kind, open)?;
-        let attached = self.attached(id, output)?;
+        let attached = Self::attached(&self.source, expected, output)?;
         let _ = self.source.take_update_count(id);
         self.active = Some(Active {
             device: attached.device.clone(),
@@ -233,14 +233,24 @@ impl Gamepads {
         Ok(attached)
     }
 
-    fn attached<T>(&self, id: &str, output: T) -> io::Result<Attached<T>> {
-        let device = self
-            .source
-            .device(id)
+    fn attached<T>(
+        source: &padnorm_sdl::Gamepads,
+        expected: &DeviceInfo,
+        output: T,
+    ) -> io::Result<Attached<T>> {
+        let device = source
+            .device(&expected.id)
+            .filter(|device| {
+                // Windows 隔离会主动重枚举实体，Linux 租约只能沿用同一次连接。
+                if cfg!(target_os = "windows") {
+                    device.model.id == expected.model.id
+                } else {
+                    same_connection(expected, device)
+                }
+            })
             .ok_or(io::ErrorKind::NotConnected)?
             .clone();
-        let sample = *self
-            .source
+        let sample = *source
             .sample(&device.id)
             .ok_or(io::ErrorKind::NotConnected)?;
         Ok(Attached {
@@ -257,14 +267,11 @@ impl Gamepads {
     ) -> io::Result<Attached<T>> {
         let active = self.active.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         let output = active.lease.attach_output(&mut self.source, kind, open)?;
+        #[cfg(target_os = "windows")]
         self.source.poll(|_, _| {})?;
-        let device = self
-            .source
-            .device(&active.device.id)
-            .filter(|device| device.model.id == active.device.model.id)
-            .ok_or(io::ErrorKind::NotConnected)?;
-        active.device.clone_from(device);
-        self.attached(&device.id, output)
+        let attached = Self::attached(&self.source, &active.device, output)?;
+        active.device.clone_from(&attached.device);
+        Ok(attached)
     }
 
     pub fn frequency(&mut self, elapsed: Duration) -> Option<u32> {

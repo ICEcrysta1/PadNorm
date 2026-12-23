@@ -57,8 +57,19 @@ pub(in crate::mapping) struct State {
 }
 
 impl State {
-    fn captures_for_layer(&self) -> impl Iterator<Item = Capture> + '_ {
-        PressSource::all().filter_map(|source| self.captures[source])
+    fn select_layer(&mut self) {
+        self.layer = PressSource::all()
+            .filter_map(|source| self.captures[source])
+            .filter(|capture| capture.active)
+            .max_by_key(|capture| capture.order)
+            .map_or(0, |capture| capture.layer);
+    }
+
+    pub(in crate::mapping) fn unbind(&mut self, origin: usize, source: PressSource) {
+        if self.captures[source].is_some_and(|held| held.origin == origin) {
+            self.captures[source] = None;
+            self.select_layer();
+        }
     }
 
     pub(in crate::mapping) fn update(
@@ -113,11 +124,7 @@ impl State {
             });
             consumed[source] = true;
         }
-        self.layer = self
-            .captures_for_layer()
-            .filter(|capture| capture.active)
-            .max_by_key(|capture| capture.order)
-            .map_or(0, |capture| capture.layer);
+        self.select_layer();
         for source in PressSource::all() {
             let capture = self.captures[source];
             if let Some(capture) = capture

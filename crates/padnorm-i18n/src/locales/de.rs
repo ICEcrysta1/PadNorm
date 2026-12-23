@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "Zurücksetzen" };
     (profile_delete) => { "Löschen" };
     (profile_copy_name) => { "{name} - Kopie" };
-    (err_mapping_registered) => { "Nur registrierte Profile können bearbeitet werden" };
+    (err_mapping_registered) => { "Die Profildatei wurde im Geräteordner nicht gefunden" };
     (err_mapping_rename_default) => { "Das Standardprofil kann nicht umbenannt werden" };
     (err_mapping_rename_rollback) => { "Umbenennen fehlgeschlagen: {error}; Wiederherstellen des ursprünglichen Profils fehlgeschlagen: {rollback}" };
     (profile_external_change) => { "Profil extern geändert; Entwurf erhalten. Vor dem Weiterbearbeiten Änderungen verwerfen und neu laden" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "Gerät {device}: {error}" };
     (err_settings_yaml_profile) => { "Profile für Gerät {device} müssen .yaml-Dateien sein: {name}" };
     (err_settings_duplicate_profile) => { "Doppelte Profildatei für Gerät {device}: {name}" };
-    (err_settings_active_profile) => { "Aktives Profil {} für Gerät {device} muss in einer nicht leeren profiles-Liste stehen" };
+    (err_settings_active_profile) => { "Der Dateiname „{}“ des aktiven Profils für Gerät {device} ist ungültig" };
     (err_settings_missing_device) => { "Geräteprofil fehlt in settings.yaml: {device}" };
     (err_settings_invalid_name) => { "Ungültiges Geräteverzeichnis oder ungültiger Profildateiname: {name}" };
     (err_settings_exe_directory) => { "Das EXE-Verzeichnis wurde nicht gefunden" };
@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "Kommunikation beim Ändern der Plugin-Aktivierung unterbrochen" };
     (err_plugin_missing_manifest) => { "Das Plugin wurde deinstalliert oder seine Deklaration ist ungültig" };
     (err_plugin_no_config) => { "Das Plugin deklariert keine Konfigurationsdatei" };
-    (err_plugin_config_changed) => { "Die Plugin-Konfiguration wurde extern geändert. Die Anwendung vor dem Bearbeiten neu starten" };
+    (err_plugin_config_changed) => { "Plugin oder Konfiguration wurde extern geändert. Ansicht aktualisieren und erneut versuchen" };
     (err_plugin_save_usage) => { "Plugin-Nutzungszeit konnte nicht gespeichert werden: {error}" };
     (err_plugin_source_conflict) => { "Lokale und Online-Plugins mit derselben GUID können einander nicht ersetzen" };
     (err_plugin_update_directory) => { "Nur direkte Plugin-Unterverzeichnisse der Plugin-Bibliothek können aktualisiert werden" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Nur hinzugefügte Drittanbieter-Repositorys können umgeschaltet werden" };
     (err_repository_duplicate) => { "Doppelte Repository-URL: {}" };
     (err_repository_duplicate_guid) => { "Doppelte Plugin-GUID im Repository: {}" };
-    (err_repository_manifest_mismatch) => { "GUID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
+    (err_repository_manifest_mismatch) => { "GUID, ID oder Version des Downloads weicht vom Katalog ab. Liste der Online-Plugins aktualisieren und erneut versuchen" };
     (err_repository_invalid_url) => { "Ungültige Repository-URL: {error}" };
     (err_repository_http) => { "Die Repository-URL muss HTTP(S) verwenden" };
     (err_repository_github_name) => { "Der GitHub-Repository-Name darf nicht leer sein" };

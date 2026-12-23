@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "リセット" };
     (profile_delete) => { "削除" };
     (profile_copy_name) => { "{name} - コピー" };
-    (err_mapping_registered) => { "登録済みのプロファイルのみ操作できます" };
+    (err_mapping_registered) => { "デバイスのフォルダーにプロファイルが見つかりません" };
     (err_mapping_rename_default) => { "既定のプロファイル名は変更できません" };
     (err_mapping_rename_rollback) => { "名前の変更に失敗しました：{error}；元のプロファイルの復元にも失敗しました：{rollback}" };
     (profile_external_change) => { "プロファイルが外部で変更。下書きは保持。変更を破棄して再読み込み後に編集してください" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "デバイス {device}：{error}" };
     (err_settings_yaml_profile) => { "デバイス {device} のプロファイルは .yaml ファイルにしてください：{name}" };
     (err_settings_duplicate_profile) => { "デバイス {device} のプロファイルファイルが重複しています：{name}" };
-    (err_settings_active_profile) => { "デバイス {device} の使用中プロファイル {} は空でない profiles 一覧に含めてください" };
+    (err_settings_active_profile) => { "デバイス {device} で使用中のプロファイルのファイル名「{}」が無効です" };
     (err_settings_missing_device) => { "settings.yaml にデバイスのプロファイルが登録されていません：{device}" };
     (err_settings_invalid_name) => { "デバイスディレクトリまたはプロファイルのファイル名が無効です：{name}" };
     (err_settings_exe_directory) => { "EXE のディレクトリを特定できません" };
@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "プラグインの有効状態を適用中に通信が切断されました" };
     (err_plugin_missing_manifest) => { "プラグインは削除済み、または宣言が無効です" };
     (err_plugin_no_config) => { "プラグインに設定ファイルの宣言がありません" };
-    (err_plugin_config_changed) => { "プラグイン設定が外部で変更されました。アプリを再起動してから編集してください" };
+    (err_plugin_config_changed) => { "プラグインまたはその設定が外部で変更されました。更新して再試行してください" };
     (err_plugin_save_usage) => { "プラグインの使用日時を保存できません：{error}" };
     (err_plugin_source_conflict) => { "同じ GUID のローカルプラグインとオンラインプラグインは相互に上書きできません" };
     (err_plugin_update_directory) => { "プラグインライブラリ直下のプラグインディレクトリのみ更新できます" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "追加済みの外部リポジトリのみ有効状態を変更できます" };
     (err_repository_duplicate) => { "リポジトリのURL が重複しています：{}" };
     (err_repository_duplicate_guid) => { "リポジトリ内でプラグインの GUID が重複しています：{}" };
-    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID またはバージョンがカタログと異なります。オンラインプラグイン一覧を更新して再試行してください" };
+    (err_repository_manifest_mismatch) => { "ダウンロードしたプラグインの GUID、ID またはバージョンがカタログと異なります。オンラインプラグイン一覧を更新して再試行してください" };
     (err_repository_invalid_url) => { "リポジトリのURL が無効です：{error}" };
     (err_repository_http) => { "リポジトリのURL は HTTP(S) にしてください" };
     (err_repository_github_name) => { "GitHub リポジトリ名は空にできません" };

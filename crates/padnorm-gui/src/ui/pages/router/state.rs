@@ -192,7 +192,9 @@ impl Pages {
             }
             Message::RefreshOnline => self.online.refresh(),
             Message::RepositoryUpdated(update) => {
-                self.online.apply(update);
+                if let Some(source) = self.online.apply(update) {
+                    self.plugin.refresh_readme(&source);
+                }
                 Task::none()
             }
             Message::RepositoryLogo(source, release, logo) => {

@@ -218,6 +218,11 @@ pub struct ThemeSession {
 }
 
 impl ThemeSession {
+    /// 仅在界面接受并应用主题后调用。预校验和同一会话的刷新不计入使用。
+    pub fn record_usage(&self, wake: &Wake, output: &crate::integrations::output::Output) {
+        crate::plugins::manager::record_usage(vec![self.manifest.clone()], wake, output);
+    }
+
     fn matches(&self, registry: &Registry, selection: &PluginItemRef) -> bool {
         self.id == selection.id
             && registry
@@ -532,7 +537,7 @@ pub(crate) struct Runtime {
     /// 尚未通知映射器的退出槽位。注册表变化时按新索引重新收集。
     detached: Vec<usize>,
     dirty: bool,
-    started: Vec<String>,
+    started: Vec<Arc<Manifest>>,
     needs_input: bool,
     retiring: Vec<(std::path::PathBuf, thread::JoinHandle<()>)>,
     /// 相位只在会话状态变化时重建，设备循环逐帧取引用比较。
@@ -606,7 +611,7 @@ impl Runtime {
         self.failures
             .retain(|guid| retained.contains_key(guid.as_str()));
         self.started
-            .retain(|guid| retained.contains_key(guid.as_str()));
+            .retain(|manifest| retained.contains_key(manifest.guid.as_str()));
         self.diagnostics.retain(|item| {
             item.plugin
                 .as_deref()
@@ -715,7 +720,7 @@ impl Runtime {
         &self.phases
     }
 
-    pub(crate) fn take_started(&mut self) -> Vec<String> {
+    pub(crate) fn take_started(&mut self) -> Vec<Arc<Manifest>> {
         std::mem::take(&mut self.started)
     }
 
@@ -814,7 +819,7 @@ impl Runtime {
                             }
                         } else {
                             worker.initialization = Initialization::Ready;
-                            self.started.push(worker.manifest.guid.clone());
+                            self.started.push(worker.manifest.clone());
                             changed = true;
                         }
                     }

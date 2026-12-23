@@ -102,8 +102,12 @@ pub(in crate::mapping::gamepad) struct ButtonBehavior {
 }
 
 impl ButtonBehavior {
-    pub(in crate::mapping::gamepad) fn reset(&mut self, pressed: bool) {
+    pub(in crate::mapping::gamepad) fn rebase(&mut self, pressed: bool) {
         self.previous = pressed;
+    }
+
+    pub(in crate::mapping::gamepad) fn reset(&mut self, pressed: bool) {
+        self.rebase(pressed);
         self.latched = false;
         self.latched_values = [0; 2];
         self.turbo_cycle = None;

@@ -30,7 +30,7 @@ use windows_sys::Win32::System::IO::GetOverlappedResult;
 use windows_sys::Win32::System::IO::OVERLAPPED;
 use windows_sys::Win32::System::Threading::CreateEventW;
 use windows_sys::Win32::System::Threading::ResetEvent;
-use windows_sys::Win32::System::Threading::WaitForSingleObject;
+use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
 
 pub struct ChangeWatch {
     directory: OwnedHandle,
@@ -103,17 +103,34 @@ impl ChangeWatch {
         self.pending
     }
 
-    /// 在给定时长内等待一次通知；缓冲溢出等完成错误也交给调用方重读磁盘。
-    pub fn wait(&mut self, timeout: Duration) -> io::Result<Option<()>> {
+    /// 仅收回命中的通知，缓冲溢出等完成错误也交给调用方重读磁盘。
+    pub fn wait_any(
+        watches: &mut [impl AsMut<Self>],
+        timeout: Duration,
+    ) -> io::Result<Option<usize>> {
+        const MAXIMUM_WAIT_OBJECTS: usize = 64;
+        if watches.is_empty() || watches.len() > MAXIMUM_WAIT_OBJECTS {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut events = [std::ptr::null_mut(); MAXIMUM_WAIT_OBJECTS];
+        for (event, watch) in events.iter_mut().zip(watches.iter_mut()) {
+            let watch = watch.as_mut();
+            if !watch.pending {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            *event = watch.event.as_raw_handle();
+        }
         // Win32 使用整毫秒，向上取整并保留无限等待的哨兵值。
         let timeout = timeout
             .as_nanos()
             .div_ceil(1_000_000)
             .min(u128::from(u32::MAX - 1)) as u32;
-        match unsafe { WaitForSingleObject(self.event.as_raw_handle(), timeout) } {
-            WAIT_OBJECT_0 => {
-                self.finish();
-                Ok(Some(()))
+        let count = watches.len() as u32;
+        match unsafe { WaitForMultipleObjects(count, events.as_ptr(), 0, timeout) } {
+            status if (WAIT_OBJECT_0..WAIT_OBJECT_0 + count).contains(&status) => {
+                let index = (status - WAIT_OBJECT_0) as usize;
+                watches[index].as_mut().finish();
+                Ok(Some(index))
             }
             WAIT_TIMEOUT => Ok(None),
             _ => Err(io::Error::last_os_error()),

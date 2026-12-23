@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
 
-use fs_kit::read_if_present;
+use fs_kit::ConfigFile;
 use fs_kit::read_text;
-use fs_kit::repair_file;
-use fs_kit::save_config;
 use padnorm_message::message;
 
 use crate::integrations::errors::error_at;
@@ -18,12 +18,17 @@ use crate::settings::ControllerState;
 use crate::settings::DeviceProfiles;
 use crate::settings::PreferenceChanges;
 use crate::settings::Settings;
+use crate::settings::merge_checked;
 
-static SETTINGS: std::sync::Mutex<BTreeMap<PathBuf, Settings>> =
-    std::sync::Mutex::new(BTreeMap::new());
-// 读改写与写盘整条链由此锁串行；内存映射锁只保护短暂读写，
-// 读设置的线程不再排在序列化与 fsync 后面。
-pub(super) static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static SETTINGS: Mutex<BTreeMap<PathBuf, Settings>> = Mutex::new(BTreeMap::new());
+
+/// 串行提交磁盘和缓存。插件操作可能等待设备写入接管记录，持锁时不能等待插件。
+pub(super) fn lock_settings() -> io::Result<MutexGuard<'static, ()>> {
+    static SETTINGS_WRITE: Mutex<()> = Mutex::new(());
+    SETTINGS_WRITE
+        .lock()
+        .map_err(|error| io::Error::other(error.to_string()))
+}
 
 impl Settings {
     pub fn path_in(directory: &Path) -> PathBuf {
@@ -47,9 +52,7 @@ impl Settings {
     }
 
     pub(crate) fn load_at(path: &Path) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         Self::cache_at(path, Self::read_disk(path, None)?)
     }
 
@@ -58,9 +61,7 @@ impl Settings {
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
         }
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         // 等待写锁期间可能已被其他线程加载；磁盘修复不持有内存锁，读线程不被 fsync 阻塞。
         if let Some(settings) = Self::cached_at(path)? {
             return Ok(settings);
@@ -73,9 +74,7 @@ impl Settings {
     /// 与读取失败：前者用最后好版本条件恢复，后者（临时访问拒绝/共享冲突）不覆盖磁盘；
     /// 尚无好版本时尝试抢救磁盘字段。日常读取仍走 current_at 内存。
     pub fn reload_at(path: &Path) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        let _write = lock_settings()?;
         let cached = Self::cached_at(path)?;
         Self::cache_at(path, Self::read_disk(path, cached)?)
     }
@@ -101,72 +100,76 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 合法磁盘内容优先；缺失或损坏时保留最后好版本，无缓存则抢救或首次初始化。
-    fn decode(original: Option<&str>, cached: Option<Self>) -> io::Result<(Self, bool)> {
-        if let Some(settings) = original.and_then(|content| Self::parse(content).ok()) {
-            return Ok((settings, false));
+    /// 缺失或损坏时优先沿用同路径的有效设置。
+    fn decode(file: &ConfigFile<'_>, cached: Option<&Self>) -> io::Result<(Self, bool)> {
+        if file.bytes().is_none() {
+            return Ok((cached.cloned().unwrap_or_else(Self::defaults), true));
         }
-        let settings = match (cached, original) {
-            (Some(settings), _) => settings,
-            (None, Some(content)) => Self::repair(content)?,
-            (None, None) => Self::defaults(),
-        };
-        Ok((settings, true))
+        let (mut settings, repaired) = file.parse_or_repair(Self::parse, |content| {
+            let content = content?;
+            cached.cloned().map_or_else(|| Self::repair(content), Ok)
+        })?;
+        let normalized = settings.normalize();
+        if normalized && !repaired {
+            file.backup()?;
+        }
+        Ok((settings, repaired || normalized))
+    }
+
+    fn persist(&self, file: &ConfigFile<'_>) -> io::Result<Self> {
+        let content = serde_saphyr::to_string(self).map_err(io::Error::other)?;
+        file.write(&content, Self::parse)
     }
 
     fn read_disk(path: &Path, cached: Option<Self>) -> io::Result<Self> {
-        let original = read_if_present(path)?;
-        let original = original.as_deref();
-        let (mut settings, repaired) =
-            Self::decode(original, cached).map_err(|error| error_at(path, error))?;
-        if settings.normalize() || repaired {
-            settings.validate()?;
-            let updated = serde_saphyr::to_string(&settings).map_err(io::Error::other)?;
-            let actual = repair_file(path, original, &updated)?;
-            if actual != updated {
-                settings = Self::parse(&actual)?;
-                settings.normalize();
-            }
-        }
-        Ok(settings)
+        ConfigFile::read(path)?
+            .load_with(|file| {
+                let (settings, repaired) = Self::decode(file, cached.as_ref())?;
+                if repaired {
+                    settings.persist(file)
+                } else {
+                    Ok(settings)
+                }
+            })
+            .map_err(|error| error_at(path, error))
     }
 
-    /// 与 profile/plugins 同一套保存方法：读磁盘原文→合并应用修改→IfUnchanged 原子写。
-    /// 以磁盘当前内容为合并基准，保留外部对其它字段的改动；IfUnchanged 守住读后写前的
-    /// 并发外部修改，不静默覆盖。写成功后刷新内存缓存供 current_at 日常读取。
+    /// 只在条件写入成功后刷新内存缓存。
     pub(crate) fn update_at(
         path: &Path,
         update: impl FnOnce(&mut Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        let _write = SETTINGS_WRITE
-            .lock()
-            .map_err(|error| io::Error::other(error.to_string()))?;
+        Self::write_at(path, false, update)
+    }
+
+    pub(super) fn write_at(
+        path: &Path,
+        repair: bool,
+        update: impl FnOnce(&mut Self) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let _write = lock_settings()?;
         let cached = Self::cached_at(path)?;
-        let (settings, _) = save_config(
-            path,
-            |text| {
-                let (mut settings, _) = Self::decode(text, cached)?;
-                settings.normalize();
-                Ok(settings)
-            },
-            update,
-            Self::validate,
-            |settings| serde_saphyr::to_string(settings).map_err(io::Error::other),
-        )?;
-        Self::cache_at(path, settings)
+        let file = ConfigFile::read(path)?;
+        let (mut settings, repaired) = Self::decode(&file, cached.as_ref())?;
+        if repair && !repaired {
+            file.backup()?;
+        }
+        update(&mut settings)?;
+        Self::cache_at(path, settings.persist(&file)?)
     }
 
     /// 在同一份磁盘快照上应用标量改动、按 URL 合并仓库和移除明确取消的映射记录。
-    /// 调用方可在写盘前检查合并后的设置。
+    /// 在写锁外检查合并结果，期间磁盘变化时重新合并并检查一次。
     pub fn save_preferences_at(
         path: &Path,
         base: &crate::plugins::repository::Sources,
         repositories: &crate::plugins::repository::Sources,
         changes: PreferenceChanges,
         removed_mappings: &BTreeSet<String>,
-        prepare: impl FnOnce(&Self) -> io::Result<()>,
+        mut prepare: impl FnMut(&Self) -> io::Result<()>,
     ) -> io::Result<Self> {
-        Self::update_at(path, |settings| {
+        ConfigFile::read(path)?.load_with(|file| {
+            let (mut settings, _) = Self::decode(file, Self::cached_at(path)?.as_ref())?;
             settings.repositories = crate::plugins::repository::Sources::merge_three_way(
                 base,
                 repositories,
@@ -181,7 +184,9 @@ impl Settings {
             for id in removed_mappings {
                 settings.controller_state.set_mapping(id, None);
             }
-            prepare(settings)
+            prepare(&settings)?;
+            let _write = lock_settings()?;
+            Self::cache_at(path, settings.persist(file)?)
         })
     }
 
@@ -197,21 +202,34 @@ impl Settings {
         .map(|settings| settings.controller_state)
     }
 
-    /// 同型号目录的基线比较与替换必须处于同一把设置写锁内，回滚也不能覆盖后续修改。
-    pub(crate) fn save_device_profiles_at(
+    /// 目录发现、主动操作和回滚都在设置写锁内核对激活路径并合并排序。
+    pub(super) fn apply_catalog(
+        &mut self,
+        device: &str,
+        expected: &DeviceProfiles,
+        catalog: &DeviceProfiles,
+    ) -> io::Result<()> {
+        let conflict = || io::Error::other(message::err_mapping_external_change());
+        let current = self
+            .devices
+            .get_mut(device)
+            .filter(|current| current.active == expected.active)
+            .ok_or_else(conflict)?;
+        current.profiles = merge_checked(&expected.profiles, &catalog.profiles, &current.profiles)
+            .ok_or_else(conflict)?
+            .clone();
+        current.active.clone_from(&catalog.active);
+        Ok(())
+    }
+
+    pub(super) fn save_device_profiles_at(
         path: &Path,
         device: &str,
         expected: &DeviceProfiles,
         catalog: &DeviceProfiles,
     ) -> io::Result<()> {
         Self::update_at(path, |settings| {
-            let current = settings
-                .devices
-                .get_mut(device)
-                .filter(|current| *current == expected)
-                .ok_or_else(|| io::Error::other(message::err_mapping_external_change()))?;
-            current.clone_from(catalog);
-            Ok(())
+            settings.apply_catalog(device, expected, catalog)
         })
         .map(drop)
     }

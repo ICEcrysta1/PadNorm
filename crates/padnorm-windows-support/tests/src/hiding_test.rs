@@ -25,6 +25,39 @@ fn only_non_bluetooth_xinput_takes_the_slot_before_reopening_input() {
 }
 
 #[test]
+fn suspend_events_are_independent_of_a_timed_out_task() -> io::Result<()> {
+    for role in ["SuspendUsb.ready", "SuspendUsb.resume"] {
+        let (old_name, parent) = Handle::task_event(role)?;
+        let child = Handle::open_event(&old_name, SYNCHRONIZATION_SYNCHRONIZE)?;
+        parent.signal()?;
+        drop(parent);
+        assert!(Handle::create_event(&old_name)?.is_none());
+        let (name, current) = Handle::task_event(role)?;
+        assert_ne!(name, old_name);
+        assert!(!current.signaled()?);
+        assert!(child.signaled()?);
+        Handle::open_event(&name, EVENT_MODIFY_STATE)?.signal()?;
+        assert!(current.signaled()?);
+    }
+    Ok(())
+}
+
+#[test]
+fn interrupted_guardian_leaves_restore_pending_until_success() -> io::Result<()> {
+    let (name, parent) = Handle::task_event("HidHide.armed")?;
+    let guardian = Handle::open_event(&name, SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE)?;
+    restore_armed(&parent, || panic!("未改动驱动时不应恢复"))?;
+    parent.signal()?;
+    assert!(restore_armed(&guardian, || Err(io::ErrorKind::Interrupted.into())).is_err());
+    drop(guardian);
+    assert!(parent.signaled()?);
+    restore_armed(&parent, || Ok(()))?;
+    assert!(!parent.signaled()?);
+    restore_armed(&parent, || panic!("恢复完成后不能重复清理"))?;
+    Ok(())
+}
+
+#[test]
 fn lease_restoration_keeps_retained_and_external_entries() {
     let before = Snapshot {
         whitelist: Vec::new(),
@@ -110,9 +143,18 @@ fn lease_restoration_keeps_retained_and_external_entries() {
     plan.before.active = true;
     assert!(plan.track_isolation(&instances));
     instances.push(new_hid);
+    let initial = serde_saphyr::to_string(&plan).unwrap();
+    let update = serde_saphyr::to_string(&instances).unwrap();
+    let messages = format!("{initial}\0{update}\0{update}");
+    let mut input = messages.as_bytes();
+    let mut guardian: GuardianPlan = read_guardian_message(&mut input).unwrap();
+    let batch: Vec<String> = read_guardian_message(&mut input).unwrap();
+    merge_instances(&mut guardian.instance_ids, &batch);
+    assert!(read_guardian_message::<Vec<String>>(&mut input).is_err());
     // 仅刷新名单无法收回已打开的新句柄。登记新实例供重新启动和最终释放使用。
     assert!(!plan.track_isolation(&instances));
     assert_eq!(plan.instance_ids, instances);
+    assert_eq!(guardian.instance_ids, plan.instance_ids);
     let mut active = plan.before.clone();
     active.blacklist = instances;
     assert_eq!(restored_snapshot(&plan, active, &[]).blacklist, [hidden]);

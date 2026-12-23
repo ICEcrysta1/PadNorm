@@ -3,8 +3,6 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
-use std::path::PathBuf;
 #[cfg(padnorm_desktop)]
 use std::sync::LazyLock;
 
@@ -27,6 +25,16 @@ pub(crate) fn apply_draft_diff<T: Clone + PartialEq>(base: &T, ours: &T, theirs:
     } else {
         ours.clone()
     }
+}
+
+/// 目录顺序和插件表单字段不允许静默覆盖同一项上的并发修改。
+pub(crate) fn merge_checked<'a, T: PartialEq>(
+    base: &'a T,
+    edited: &'a T,
+    disk: &'a T,
+) -> Option<&'a T> {
+    (base == edited || base == disk || edited == disk)
+        .then(|| apply_draft_diff(&base, &edited, &disk))
 }
 
 fn enabled_by_default() -> bool {
@@ -134,7 +142,7 @@ pub struct Settings {
     /// 官方源固定提供；这里只保存用户添加的第三方仓库。
     #[serde(default)]
     pub repositories: crate::plugins::repository::Sources,
-    /// 按设备目录名登记配置文件；配置数量由列表长度确定。
+    /// 每个型号的侧栏顺序和激活项。
     pub devices: BTreeMap<String, DeviceProfiles>,
 }
 
@@ -145,7 +153,7 @@ pub struct PreferenceChanges {
     pub restore_mapping: Option<bool>,
 }
 
-/// 文件名相对于对应设备目录，顺序用于侧栏展示，激活项必须属于配置列表。
+/// profiles 只记录排序。激活文件暂时移走时，active 仍指向内存中使用的配置。
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DeviceProfiles {
@@ -175,6 +183,26 @@ pub fn profile_stem(filename: &str) -> Option<&str> {
 }
 
 impl DeviceProfiles {
+    /// 配置列表跨平台按 Unicode 小写去重，实际路径保留原拼写。
+    pub(crate) fn name_key(name: &str) -> String {
+        name.to_lowercase()
+    }
+
+    pub(crate) fn valid_name(name: &str) -> bool {
+        profile_stem(name).is_some_and(|stem| !stem.is_empty()) && validate_component(name).is_ok()
+    }
+
+    pub(crate) fn activate_default(&mut self) {
+        if let Some(name) = self.profiles.iter().find(|name| is_default_profile(name)) {
+            self.active.clone_from(name);
+        } else {
+            if !is_default_profile(&self.active) {
+                self.active = DEFAULT_PROFILE.into();
+            }
+            self.profiles.insert(0, self.active.clone());
+        }
+    }
+
     pub(crate) fn pin_default(&mut self) -> bool {
         if let Some(index) = self
             .profiles
@@ -200,14 +228,14 @@ impl DeviceProfiles {
                     message::err_settings_yaml_profile(&device, &name),
                 ));
             }
-            if !names.insert(name.to_lowercase()) {
+            if !names.insert(Self::name_key(name)) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     message::err_settings_duplicate_profile(&device, &name),
                 ));
             }
         }
-        if !self.profiles.contains(&self.active) {
+        if !Self::valid_name(&self.active) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 message::err_settings_active_profile(&self.active, &device),
@@ -312,15 +340,10 @@ impl Settings {
                 field!(value, catalog, active);
                 let mut names = BTreeSet::new();
                 catalog.profiles.retain(|name| {
-                    validate_component(name).is_ok()
-                        && profile_stem(name).is_some_and(|stem| !stem.is_empty())
-                        && names.insert(name.to_lowercase())
+                    DeviceProfiles::valid_name(name) && names.insert(DeviceProfiles::name_key(name))
                 });
-                if catalog.profiles.is_empty() {
-                    catalog = DeviceProfiles::default();
-                }
-                if !catalog.profiles.contains(&catalog.active) {
-                    catalog.active = catalog.profiles[0].clone();
+                if !DeviceProfiles::valid_name(&catalog.active) {
+                    catalog.activate_default();
                 }
                 settings.devices.insert(name.clone(), catalog);
             }
@@ -336,7 +359,6 @@ impl Settings {
         Ok(settings)
     }
 
-    /// 直接校验内存结构；保存与目录索引提交不再经过序列化往返。
     pub(crate) fn validate(&mut self) -> io::Result<()> {
         self.repositories.validate()?;
         if self.devices.is_empty() {
@@ -357,20 +379,6 @@ impl Settings {
             catalog.validate(device)?;
         }
         Ok(())
-    }
-
-    pub(crate) fn active_profile(
-        &self,
-        config_dir: &Path,
-        device: &str,
-    ) -> io::Result<(&DeviceProfiles, PathBuf)> {
-        let catalog = self.devices.get(device).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                message::err_settings_missing_device(&device),
-            )
-        })?;
-        Ok((catalog, config_dir.join(device).join(&catalog.active)))
     }
 }
 

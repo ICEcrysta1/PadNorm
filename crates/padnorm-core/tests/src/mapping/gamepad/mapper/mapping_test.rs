@@ -210,6 +210,46 @@ fn usb_inputs_follow_available_layers_and_wheel_edges() {
 }
 
 #[test]
+fn unrelated_profile_edits_do_not_replay_held_inputs() {
+    use GamepadButton::*;
+
+    use crate::mapping::KeyboardKey;
+    use crate::mapping::MouseAction;
+    let mut profile = Profile::default();
+    let layer = &mut profile.layers[0];
+    layer.binding_mut(South).unwrap().target = Target::Keyboard {
+        keyboard: KeyboardKey::N,
+    };
+    layer.binding_mut(East).unwrap().target = Target::Mouse {
+        mouse: MouseAction::WheelUp,
+    };
+    layer.binding_mut(West).unwrap().target = Target::Mouse {
+        mouse: MouseAction::Left,
+    };
+    let caps = padnorm_gamepad::models::DUALSENSE.input_capabilities();
+    let mut mapper = Mapper::new(profile.clone(), caps, Default::default());
+    mapper.apply(face_buttons(7), &[]);
+    let held = (mapper.keyboard_state(), mapper.mouse_state());
+    assert!(held.0.pressed(KeyboardKey::N));
+    assert!(held.1.pressed(MouseAction::WheelUp) && held.1.pressed(MouseAction::Left));
+    for index in [2, 0] {
+        profile.layers[index].binding_mut(North).unwrap().target = East.into();
+        mapper.replace(profile.clone());
+        assert_eq!((mapper.keyboard_state(), mapper.mouse_state()), held);
+        mapper.reapply(&[]);
+        assert_eq!((mapper.keyboard_state(), mapper.mouse_state()), held);
+        #[cfg(all(padnorm_desktop, not(padnorm_uinput)))]
+        assert_eq!(mapper.mouse_state().report(held.1).wheel, 0);
+    }
+    mapper.replace(Profile::default());
+    mapper.reapply(&[]);
+    assert_eq!(
+        (mapper.keyboard_state(), mapper.mouse_state()),
+        Default::default()
+    );
+}
+
+#[test]
 fn toggle_and_turbo_follow_edges_and_reload_for_all_output_types() {
     use GamepadButton::East;
     use GamepadButton::South;
@@ -244,9 +284,14 @@ fn toggle_and_turbo_follow_edges_and_reload_for_all_output_types() {
             (200, 1, false),
             (210, 0, false),
             (220, 1, true),
-            (230, 1, false),
+            (230, 1, true),
+            (240, 1, false),
         ] {
             if time == 230 {
+                mapper.replace(profile.clone());
+            }
+            if time == 240 {
+                profile.layers[0].binding_mut(South).unwrap().turbo = false;
                 mapper.replace(profile.clone());
             }
             mapper.last_input = face_buttons(held);
@@ -1760,26 +1805,59 @@ mod shift_tests {
     #[cfg(padnorm_desktop)]
     #[test]
     fn output_only_change_and_release_preserve_shift_state() {
+        use std::time::Duration;
+
+        use GamepadButton::*;
+        use OutputKind::*;
+        use padnorm_plugin_api::Axis;
+
         let device = DEVICES[0];
         let mut settings = profile(true);
+        settings.layers[1].binding_mut(East).unwrap().toggle = true;
+        settings.layers[1].binding_mut(West).unwrap().turbo = true;
+        settings.layers[1]
+            .edit_axis(Axis::LeftTrigger)
+            .trigger_mut()
+            .quick_trigger = true;
+        settings.layers[1]
+            .edit_axis(Axis::RightTrigger)
+            .trigger_mut()
+            .inner_deadzone = 20.0;
         let mut mapper = Mapper::new(
-            settings.clone(),
+            settings.for_output(Xbox360),
             device.input_capabilities(),
             Default::default(),
         );
+        mapper.last_input = input([true, false, true]);
+        set_button(&mut mapper.last_input, East, 255);
+        set_button(&mut mapper.last_input, West, 255);
+        set_button(&mut mapper.last_input, LeftTrigger, 180);
+        set_button(&mut mapper.last_input, RightTrigger, 60);
+        assert!(
+            mapper
+                .apply_at(Duration::ZERO, &[])
+                .button(LeftTrigger)
+                .pressed
+        );
+        set_button(&mut mapper.last_input, SOURCES[0], 0);
+        set_button(&mut mapper.last_input, East, 0);
+        set_button(&mut mapper.last_input, LeftTrigger, 120);
+        let output = mapper.apply_at(Duration::from_millis(10), &[]);
+        assert!(!output.button(LeftTrigger).pressed);
+        assert!(output.button(RightTrigger).pressed);
+        for (kind, time, pulse) in [(NintendoSwitch2Pro, 60, false), (Xbox360, 100, true)] {
+            mapper.clear_output();
+            assert!(!mapper.keyboard_state().pressed(KeyboardKey::E));
+            mapper.replace(settings.for_output(kind));
+            let output = mapper.apply_at(Duration::from_millis(time), &[]);
+            assert_output(&mapper, 1);
+            assert!(output.button(East).pressed);
+            assert_eq!(output.button(West).pressed, pulse);
+            assert!(!output.button(LeftTrigger).pressed);
+            assert_eq!(output.button(RightTrigger).pressed, kind == Xbox360);
+        }
         mapper.apply(input([true, false, true]), &[]);
-        mapper.apply(input([false, false, true]), &[]);
-        assert_output(&mapper, 1);
-
-        settings.output = Some(OutputKind::Xbox360);
-        mapper.replace_if_changed(settings);
-        mapper.apply(input([false, false, true]), &[]);
-        assert_output(&mapper, 1);
-
-        mapper.clear_output();
-        assert!(!mapper.keyboard_state().pressed(KeyboardKey::E));
-        mapper.apply(input([false, false, true]), &[]);
-        assert_output(&mapper, 1);
+        assert_output(&mapper, 0);
     }
 
     #[test]
@@ -1831,9 +1909,9 @@ mod shift_tests {
     }
 
     #[test]
-    fn shift_edges_use_one_layer_and_reload_does_not_reactivate_held_shift() {
+    fn remapping_a_held_shift_only_releases_its_own_capture() {
         for device in DEVICES {
-            let profile = profile(false);
+            let mut profile = profile(false);
             let mut mapper = Mapper::new(
                 profile.clone(),
                 device.input_capabilities(),
@@ -1846,9 +1924,14 @@ mod shift_tests {
             mapper.apply(input([true, false, true]), &[]);
             mapper.apply(input([true, true, true]), &[]);
             assert_output(&mapper, 2);
+            profile.layers[1].binding_mut(SOURCES[1]).unwrap().target = Target::System {
+                system: SystemButton::Shift3,
+            };
+            mapper.replace(profile.clone());
+            mapper.reapply(&[]);
+            assert_output(&mapper, 1);
+            profile.layers[0].binding_mut(SOURCES[0]).unwrap().toggle = true;
             mapper.replace(profile);
-            assert!(!mapper.keyboard_state().pressed(KeyboardKey::E));
-            assert!(!mapper.mouse_state().pressed(MouseAction::Left));
             mapper.apply(input([true, true, true]), &[]);
             assert_output(&mapper, 0);
             mapper.apply(input([false, false, true]), &[]);
@@ -2038,8 +2121,11 @@ mod shift_tests {
                     Some(ButtonBinding::identity(Target::Plugin {
                         plugin: registry.button_targets()[0].clone(),
                     }));
-                let mut mapper =
-                    Mapper::new(profile, device.input_capabilities(), registry.clone());
+                let mut mapper = Mapper::new(
+                    profile.clone(),
+                    device.input_capabilities(),
+                    registry.clone(),
+                );
                 let mut report = input([false, false, true]);
                 set_contacts(&mut report, [[0.1, 0.5]]);
                 for _ in 0..2 {
@@ -2061,6 +2147,15 @@ mod shift_tests {
                 set_contacts(&mut report, []);
                 mapper.apply(report, &[]);
                 assert_output(&mapper, 0);
+                set_contacts(&mut report, [[0.1, 0.5]]);
+                mapper.apply(report, &[]);
+                assert_output(&mapper, 1);
+                mapper.take_invalidated_plugins();
+                profile.layers[0].touchpads.first.region_mut(side).touch = None;
+                mapper.replace(profile);
+                mapper.reapply(&[]);
+                assert_output(&mapper, 0);
+                assert!(mapper.take_invalidated_plugins().contains(&0));
             }
         }
     }
@@ -2085,8 +2180,9 @@ mod shift_tests {
             mapper.apply(report, &[]);
             set_contacts(&mut report, []);
             mapper.apply(report, &[]);
+            profile.layers[1].binding_mut(SOURCES[2]).unwrap().toggle = true;
             mapper.replace(profile);
-            assert!(!mapper.keyboard_state().pressed(KeyboardKey::W));
+            assert!(mapper.keyboard_state().pressed(KeyboardKey::W));
             let output = mapper.apply(report, &[]);
             assert!(mapper.keyboard_state().pressed(KeyboardKey::W));
             assert!(!output.button(GamepadButton::Touchpad).pressed);

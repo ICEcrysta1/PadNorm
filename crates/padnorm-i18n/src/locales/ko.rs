@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "초기화" };
     (profile_delete) => { "삭제" };
     (profile_copy_name) => { "{name} - 복사본" };
-    (err_mapping_registered) => { "등록된 프로필만 변경할 수 있습니다" };
+    (err_mapping_registered) => { "장치 폴더에서 프로필 파일을 찾을 수 없습니다" };
     (err_mapping_rename_default) => { "기본 프로필의 이름은 변경할 수 없습니다" };
     (err_mapping_rename_rollback) => { "이름 변경 실패: {error}; 원래 프로필 복원 실패: {rollback}" };
     (profile_external_change) => { "프로필 외부 변경. 편집 내용은 유지됩니다. 변경 취소 및 다시 불러오기 후 편집하세요" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "장치 {device}: {error}" };
     (err_settings_yaml_profile) => { "장치 {device}의 프로필은 .yaml 파일이어야 합니다: {name}" };
     (err_settings_duplicate_profile) => { "장치 {device}의 프로필 파일 중복: {name}" };
-    (err_settings_active_profile) => { "장치 {device}의 활성 프로필 {}은 비어 있지 않은 profiles 목록에 있어야 합니다" };
+    (err_settings_active_profile) => { "장치 {device}의 활성 프로필 파일 이름 ‘{}’이 올바르지 않습니다" };
     (err_settings_missing_device) => { "settings.yaml에 장치 프로필이 등록되지 않았습니다: {device}" };
     (err_settings_invalid_name) => { "잘못된 장치 디렉터리 또는 프로필 파일 이름: {name}" };
     (err_settings_exe_directory) => { "EXE 디렉터리를 찾을 수 없습니다" };
@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "플러그인 활성화 상태 적용 중 통신이 끊겼습니다" };
     (err_plugin_missing_manifest) => { "플러그인이 제거되었거나 선언이 잘못되었습니다" };
     (err_plugin_no_config) => { "플러그인에 설정 파일이 선언되지 않았습니다" };
-    (err_plugin_config_changed) => { "플러그인 설정이 외부에서 변경되었습니다. 앱을 다시 시작한 후 편집하세요" };
+    (err_plugin_config_changed) => { "플러그인 또는 설정이 외부에서 변경되었습니다. 새로 고친 후 다시 시도하세요" };
     (err_plugin_save_usage) => { "플러그인 사용 시간 저장 실패: {error}" };
     (err_plugin_source_conflict) => { "GUID가 같은 로컬 플러그인과 온라인 플러그인은 서로 덮어쓸 수 없습니다" };
     (err_plugin_update_directory) => { "플러그인 라이브러리 바로 아래의 플러그인 디렉터리만 업데이트할 수 있습니다" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "추가된 타사 저장소만 활성화 상태를 변경할 수 있습니다" };
     (err_repository_duplicate) => { "중복된 저장소 URL: {}" };
     (err_repository_duplicate_guid) => { "저장소의 플러그인 GUID 중복: {}" };
-    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
+    (err_repository_manifest_mismatch) => { "다운로드한 플러그인의 GUID, ID 또는 버전이 목록과 다릅니다. 온라인 플러그인 목록을 새로 고친 후 다시 시도하세요" };
     (err_repository_invalid_url) => { "잘못된 저장소 URL: {error}" };
     (err_repository_http) => { "저장소 URL은 HTTP(S)를 사용해야 합니다" };
     (err_repository_github_name) => { "GitHub 저장소 이름은 비워 둘 수 없습니다" };

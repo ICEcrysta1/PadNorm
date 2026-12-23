@@ -230,6 +230,17 @@ fn yaml_roundtrip_and_invalid_profiles() {
 }
 
 #[test]
+fn repair_requires_unambiguous_layer_positions() {
+    assert_eq!(Profile::repair("layers: []").unwrap(), Profile::default());
+    let layer = "{buttons: {south: {target: {keyboard: n}}}}";
+    assert!(Profile::repair(&format!("layers: [{{}}, {layer}, {{}}]")).is_err());
+    assert!(Profile::repair("layers: [{}, {}, {}, {}, {}]").is_err());
+    let yaml = format!("layers: [{{}}, null, {layer}, {{}}]");
+    let expected = Profile::parse(&yaml.replace("null", "{}")).unwrap();
+    assert_eq!(Profile::repair(&yaml).unwrap(), expected);
+}
+
+#[test]
 fn strict_load_keeps_target_errors_structured_and_repair_skips_invalid_bindings() {
     for (source, expected) in [
         ("false", message::err_mapping_target_syntax()),

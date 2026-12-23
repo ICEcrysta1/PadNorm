@@ -158,6 +158,7 @@ impl Sources {
 /// 远端清单的发布身份。只有匹配该身份的预览可复用或用于下载。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub struct Release {
+    pub id: String,
     pub guid: String,
     pub version: String,
     pub download_url: String,
@@ -166,7 +167,6 @@ pub struct Release {
 /// online_repo.yaml 的展示摘要及发布身份。
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Listing {
-    pub id: String,
     pub name: padnorm_plugin_api::LocalizedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_language: Option<String>,
@@ -429,19 +429,25 @@ fn fetch(agent: &ureq::Agent, url: &str) -> io::Result<Vec<Listing>> {
         .body_mut()
         .read_to_string()
         .map_err(io::Error::other)?;
-    let mut plugins: Vec<Listing> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
-    let mut guids = BTreeSet::new();
-    for plugin in &mut plugins {
-        let language = plugin.default_language.as_deref();
-        let language = language.unwrap_or(DEFAULT_LANGUAGE);
-        validate_identity(&plugin.id, &plugin.release.guid, &plugin.name, language)?;
-        plugin.release.guid.make_ascii_lowercase();
-        if !guids.insert(plugin.release.guid.clone()) {
+    let listings: Vec<Listing> = serde_saphyr::from_str(&content).map_err(io::Error::other)?;
+    let mut plugins = Vec::with_capacity(listings.len());
+    let mut guids = BTreeMap::new();
+    for mut plugin in listings {
+        let release = &mut plugin.release;
+        release.guid.make_ascii_lowercase();
+        if let Some(id) = guids.insert(release.guid.clone(), release.id.clone()) {
+            if id == release.id {
+                continue;
+            }
             return Err(invalid(message::err_repository_duplicate_guid(
-                &plugin.release.guid,
+                &release.guid,
             )));
         }
-        http_url(&plugin.release.download_url)?;
+        let language = plugin.default_language.as_deref();
+        let language = language.unwrap_or(DEFAULT_LANGUAGE);
+        validate_identity(&release.id, &release.guid, &plugin.name, language)?;
+        http_url(&release.download_url)?;
+        plugins.push(plugin);
     }
     Ok(plugins)
 }
@@ -487,7 +493,10 @@ impl Release {
             .map_err(io::Error::other)?;
         let manifest = parse_manifest(&content)?;
         validate_manifest(&manifest)?;
-        if !manifest.guid.eq_ignore_ascii_case(&self.guid) || manifest.version != self.version {
+        if !manifest.guid.eq_ignore_ascii_case(&self.guid)
+            || manifest.id != self.id
+            || manifest.version != self.version
+        {
             return Err(invalid(message::err_repository_manifest_mismatch()));
         }
         Ok(Arc::new(VerifiedManifest {

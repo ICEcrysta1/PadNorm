@@ -6,8 +6,7 @@
 use super::*;
 use crate::settings::Settings;
 
-#[test]
-fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
+fn settings_root() -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
         "padnorm-restore-settings-{}-{}",
         std::process::id(),
@@ -16,6 +15,68 @@ fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
             .unwrap()
             .as_nanos()
     ));
+    std::fs::create_dir(&root).unwrap();
+    root
+}
+
+#[test]
+fn delayed_restore_cannot_recreate_forgotten_devices() {
+    let root = settings_root();
+    let path = root.join("settings.yaml");
+    let initial = Settings::load_at(&path).unwrap();
+    let mut device = RememberedDevice {
+        name: "DualSense".into(),
+        model: "dualsense".into(),
+        targets: vec!["old".into()],
+    };
+    let update = |enabled, removed: std::collections::BTreeSet<String>| {
+        Settings::save_preferences_at(
+            &path,
+            &initial.repositories,
+            &initial.repositories,
+            crate::settings::PreferenceChanges {
+                restore_mapping: Some(enabled),
+                ..Default::default()
+            },
+            &removed,
+            |_| Ok(()),
+        )
+        .unwrap()
+    };
+    save_mapping(&path, "pad", device.clone(), None)
+        .unwrap()
+        .unwrap();
+    save_mapping(&path, "other", device.clone(), None)
+        .unwrap()
+        .unwrap();
+    let restoring = |device| save_mapping(&path, "pad", device, Some("pad")).unwrap();
+    device.targets = vec!["new".into()];
+    assert_eq!(restoring(device.clone()).unwrap().mapped["pad"], device);
+    let disabled = update(false, Default::default());
+    device.targets = vec!["late".into()];
+    assert!(restoring(device.clone()).is_none());
+    assert_eq!(Settings::read_existing_at(&path).unwrap(), disabled);
+    let removed = update(true, ["pad".to_owned()].into());
+    assert!(!can_restore(&Settings::current_at(&path).unwrap(), "pad"));
+    assert!(restoring(device.clone()).is_none());
+    assert!(
+        save_mapping(&path, "another-interface", device.clone(), Some("pad"))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(Settings::read_existing_at(&path).unwrap(), removed);
+    let manual = save_mapping(&path, "pad", device.clone(), None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(manual.mapped["pad"], device);
+    assert_eq!(manual.mapped["other"].targets, ["old"]);
+    assert!(root.starts_with(std::env::temp_dir()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn lease_persistence_preserves_saved_intent_and_recovers_damaged_settings() {
+    let root = settings_root();
     let path = root.join("settings.yaml");
     Settings::load_at(&path).unwrap();
     let instances = vec!["lease-device".into()];

@@ -559,10 +559,13 @@ impl DraftPreferences {
         language: Language,
     ) -> io::Result<AppliedPreferences> {
         let selection = self.theme.map(available_theme).transpose()?;
-        let mut theme = theme::Loaded::default();
+        let mut prepared = None;
         let mut prepare_theme = |language| {
-            if let Some(selection) = &selection {
-                theme = theme::load(selection.as_ref(), language, None)?;
+            // 设备写入可能触发重新合并，语言未变时复用已求值的主题。
+            if let Some(selection) = &selection
+                && prepared.as_ref().is_none_or(|(lang, _)| *lang != language)
+            {
+                prepared = Some((language, theme::load(selection.as_ref(), language, None)?));
             }
             Ok(())
         };
@@ -589,9 +592,6 @@ impl DraftPreferences {
             GuiSettings::update_at(gui_path, |gui| {
                 if let Some(selection) = &selection {
                     gui.theme = available_theme(selection.clone())?;
-                    if &gui.theme != selection {
-                        theme = theme::load(gui.theme.as_ref(), language, None)?;
-                    }
                 }
                 if let Some(font) = self.font {
                     gui.font = font;
@@ -603,10 +603,9 @@ impl DraftPreferences {
         };
         let appearance = gui
             .map(|gui| {
-                let theme = if selection.is_some() {
-                    Ok(theme)
-                } else {
-                    theme::load(gui.theme.as_ref(), language, self.session.as_ref())
+                let theme = match prepared {
+                    Some((_, theme)) if selection.as_ref() == Some(&gui.theme) => Ok(theme),
+                    _ => theme::load(gui.theme.as_ref(), language, self.session.as_ref()),
                 };
                 applied_appearance(gui, theme)
             })
@@ -650,10 +649,7 @@ fn reconcile_theme(
 ) -> io::Result<()> {
     if available(gui.theme.clone())? != gui.theme {
         // 插件停用或卸载后只清除已失效的选择，保留磁盘上新写入的有效主题。
-        *gui = GuiSettings::update_at(path, |gui| {
-            gui.theme = available(gui.theme.take())?;
-            Ok(())
-        })?;
+        *gui = GuiSettings::read_theme_at(path, available)?;
     }
     Ok(())
 }

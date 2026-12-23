@@ -61,7 +61,7 @@ macro_rules! message {
     (profile_reset) => { "Réinitialiser" };
     (profile_delete) => { "Supprimer" };
     (profile_copy_name) => { "{name} - Copie" };
-    (err_mapping_registered) => { "Seuls les profils enregistrés peuvent être modifiés" };
+    (err_mapping_registered) => { "Le fichier de profil est introuvable dans le dossier de l’appareil" };
     (err_mapping_rename_default) => { "Le profil par défaut ne peut pas être renommé" };
     (err_mapping_rename_rollback) => { "Échec du renommage : {error} ; échec de la restauration du profil : {rollback}" };
     (profile_external_change) => { "Profil modifié en externe ; brouillon conservé. Annulez et rechargez avant de continuer l'édition" };
@@ -334,7 +334,7 @@ macro_rules! message {
     (err_settings_device) => { "Périphérique {device} : {error}" };
     (err_settings_yaml_profile) => { "Les profils de {device} doivent être des fichiers .yaml : {name}" };
     (err_settings_duplicate_profile) => { "Fichier de profil en double pour {device} : {name}" };
-    (err_settings_active_profile) => { "Le profil actif {} de {device} doit appartenir à une liste profiles non vide" };
+    (err_settings_active_profile) => { "Le nom de fichier « {} » du profil actif de l’appareil {device} est invalide" };
     (err_settings_missing_device) => { "Profil de périphérique absent de settings.yaml : {device}" };
     (err_settings_invalid_name) => { "Nom de dossier de périphérique ou de profil invalide : {name}" };
     (err_settings_exe_directory) => { "Impossible de localiser le dossier de l'exécutable" };
@@ -389,7 +389,7 @@ macro_rules! message {
     (err_plugin_toggle_interrupted) => { "Communication interrompue pendant l'activation du plugin" };
     (err_plugin_missing_manifest) => { "Le plugin a été désinstallé ou sa déclaration est invalide" };
     (err_plugin_no_config) => { "Le plugin ne déclare aucun fichier de configuration" };
-    (err_plugin_config_changed) => { "La configuration du plugin a été modifiée en externe. Redémarrez l'application avant de la modifier" };
+    (err_plugin_config_changed) => { "Le plugin ou sa configuration a été modifié en externe. Actualisez et réessayez" };
     (err_plugin_save_usage) => { "Impossible d'enregistrer la date d'utilisation du plugin : {error}" };
     (err_plugin_source_conflict) => { "Les plugins locaux et en ligne de même GUID ne peuvent pas se remplacer mutuellement" };
     (err_plugin_update_directory) => { "Seuls les dossiers de plugins directement dans la bibliothèque peuvent être mis à jour" };
@@ -426,7 +426,7 @@ macro_rules! message {
     (err_repository_toggle) => { "Seuls les dépôts tiers ajoutés peuvent être activés ou désactivés" };
     (err_repository_duplicate) => { "URL de dépôt en double : {}" };
     (err_repository_duplicate_guid) => { "GUID de plugin en double dans le dépôt : {}" };
-    (err_repository_manifest_mismatch) => { "Le GUID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
+    (err_repository_manifest_mismatch) => { "Le GUID, l’ID ou la version du plugin téléchargé diffère du catalogue. Actualisez la liste des plugins en ligne et réessayez" };
     (err_repository_invalid_url) => { "URL de dépôt invalide : {error}" };
     (err_repository_http) => { "L'URL du dépôt doit utiliser HTTP(S)" };
     (err_repository_github_name) => { "Le nom du dépôt GitHub ne doit pas être vide" };

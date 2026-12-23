@@ -12,11 +12,17 @@ use super::save_file;
 
 const MARKER: &str = ".fs-kit-pending";
 
-/// 目录替换或恢复成功后的工作区状态。
+/// 暂存完成后替换目标目录，或将现有目录移出并删除。
+pub enum DirectoryChange {
+    Replace,
+    Remove,
+}
+
+/// 目录变更或恢复成功后的工作区状态。
 #[derive(Debug)]
 pub enum DirectoryRecovery {
     Clean,
-    /// 新目录已提交，可以读取，旧备份或提交标记仍待清理。
+    /// 变更已提交，旧备份或提交标记仍待清理。
     CleanupPending(io::Error),
 }
 
@@ -72,10 +78,34 @@ fn finish(pending: &Path, committed: &Path) -> io::Result<DirectoryRecovery> {
 
 // pending 中唯一的条目直接使用原目录名，目录本身就是备份，空文件代表新装。
 // 新目录移出后才会回滚旧目录，最后清理暂存。任一步中断均可重做。
-fn recover(root: &Path, work: &Path) -> io::Result<DirectoryRecovery> {
+fn recover(
+    root: &Path,
+    work: &Path,
+    on_remove: &impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<DirectoryRecovery> {
     let staged = checked_target(Some(work), Path::new("new"))?;
     let pending = checked_target(Some(work), Path::new("pending"))?;
     let committed = checked_target(Some(work), Path::new("committed"))?;
+    let removed = checked_target(Some(work), Path::new("removed"))?;
+    if removed.try_exists()? {
+        // 删除已提交。先清理关联记录，成功后才清除保留了原目录名的删除记录。
+        let cleanup = (|| {
+            let mut entries = fs::read_dir(&removed)?;
+            if let Some(entry) = entries.next().transpose()? {
+                if entries.next().transpose()?.is_some() || !entry.file_type()?.is_dir() {
+                    return Err(io::Error::other("目录删除记录无效"));
+                }
+                on_remove(&checked_target(Some(root), Path::new(&entry.file_name()))?)?;
+            }
+            drop(entries);
+            remove_directory(&removed)
+        })();
+        return Ok(
+            cleanup.map_or_else(DirectoryRecovery::CleanupPending, |()| {
+                DirectoryRecovery::Clean
+            }),
+        );
+    }
     if committed.try_exists()? {
         // 已提交的备份可能只剩部分文件，不能再用于恢复。
         return finish(&pending, &committed);
@@ -117,76 +147,92 @@ fn recover(root: &Path, work: &Path) -> io::Result<DirectoryRecovery> {
 
 /// 对 `root` 下的目录替换执行一次恢复。未完成回滚或无法确认提交状态时返回错误。
 /// 仅已提交事务的清理失败会返回 [`DirectoryRecovery::CleanupPending`]。
-pub fn recover_directories(root: &Path) -> io::Result<DirectoryRecovery> {
+pub fn recover_directories(
+    root: &Path,
+    on_remove: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<DirectoryRecovery> {
     let work = workspace(root)?;
     if !work.try_exists()? {
         return Ok(DirectoryRecovery::Clean);
     }
     let _lock = lock(&work)?;
-    recover(root, &work)
+    recover(root, &work, &on_remove)
 }
 
-/// 在同卷暂存目录中准备内容，切换到 `target` 后执行校验。校验失败或提交前
-/// 进程退出时可通过 [`recover_directories`] 恢复原目录。
-/// 回滚未完成时返回包含 [`FileError::DirectoryRollback`] 的错误，恢复成功前不能使用目标目录。
-/// 提交成功后返回校验结果和清理状态。清理失败时新目录仍然生效，
-/// 再次替换前若仍无法清理，则返回清理错误，不调用 `prepare`。
-/// 父目录的同级 `.fs-kit/<父目录名>` 由本模块独占，同一父目录的操作互斥。
-/// 新目录顶层的 `.fs-kit-pending` 保留给校验期间的临时标记，提交后移除。
-pub fn replace_directory<T>(
+/// 在同卷暂存内容，删除时保留空暂存目录。切换后将实际移走的原目录交给 `validate`，新装时传 `None`。
+/// 校验失败则回滚，提交前中断可调用 [`recover_directories`]。遇 [`FileError::DirectoryRollback`] 时须先恢复。
+/// 同一父目录的操作互斥。保留同级 `.fs-kit/<父目录名>` 工作区和新目录顶层的 `.fs-kit-pending` 标记。
+/// 删除提交后对原路径执行 `on_remove`，中断恢复时可能重复执行。
+pub fn change_directory<T>(
     target: &Path,
-    prepare: impl FnOnce(&Path) -> io::Result<()>,
-    validate: impl FnOnce() -> io::Result<T>,
+    prepare: impl FnOnce(&Path) -> io::Result<DirectoryChange>,
+    validate: impl FnOnce(Option<&Path>) -> io::Result<T>,
+    on_remove: impl Fn(&Path) -> io::Result<()>,
 ) -> io::Result<(T, DirectoryRecovery)> {
     let root = target.parent().ok_or(FileError::MissingFilename)?;
     let name = Path::new(target.file_name().ok_or(FileError::MissingFilename)?);
     let work = workspace(root)?;
     fs::create_dir_all(&work)?;
     let _lock = lock(&work)?;
-    recover(root, &work)?.require_clean()?;
+    recover(root, &work, &on_remove)?.require_clean()?;
     let staged = work.join("new");
     let pending = work.join("pending");
     let committed = work.join("committed");
     fs::create_dir(&staged)?;
     let result = (|| {
-        prepare(&staged)?;
-        fs::create_dir(checked_target(Some(&staged), Path::new(MARKER))?)?;
-        fs::create_dir_all(root)?;
+        let replace = matches!(prepare(&staged)?, DirectoryChange::Replace);
+        if replace {
+            fs::create_dir(checked_target(Some(&staged), Path::new(MARKER))?)?;
+            fs::create_dir_all(root)?;
+        }
         let target = checked_target(Some(root), name)?;
         fs::create_dir(&pending)?;
         let backup = checked_target(Some(&pending), name)?;
-        if target.try_exists()? {
+        let previous = if target.try_exists()? {
             if !target.is_dir() {
                 return Err(io::Error::from(io::ErrorKind::NotADirectory));
             }
-            fs::rename(&target, backup)?;
-        } else {
+            fs::rename(&target, &backup)?;
+            Some(backup.as_path())
+        } else if replace {
             save_file(&backup, "", WriteMode::CreateNew)?;
+            None
+        } else {
+            return Err(io::ErrorKind::NotFound.into());
+        };
+        if replace {
+            fs::rename(checked_target(Some(&work), Path::new("new"))?, &target)?;
         }
-        fs::rename(checked_target(Some(&work), Path::new("new"))?, &target)?;
-        let value = validate()?;
-        // 先以一次重命名提交，再递归删除。清理中断也不会把残缺的旧版恢复回去。
-        fs::rename(
-            checked_target(Some(&target), Path::new(MARKER))?,
-            &committed,
-        )?;
+        let value = validate(previous)?;
+        // 以一次重命名提交，清理中断也不会把残缺的旧版恢复回去。
+        if replace {
+            fs::rename(
+                checked_target(Some(&target), Path::new(MARKER))?,
+                &committed,
+            )?;
+        } else {
+            fs::remove_dir(checked_target(Some(&work), Path::new("new"))?)?;
+            fs::rename(&pending, work.join("removed"))?;
+        }
         Ok(value)
     })();
     match result {
         Ok(value) => {
             // 重命名已确认提交，即使此时无法读取提交标记，也只影响清理。
             let cleanup =
-                finish(&pending, &committed).unwrap_or_else(DirectoryRecovery::CleanupPending);
+                recover(root, &work, &on_remove).unwrap_or_else(DirectoryRecovery::CleanupPending);
             Ok((value, cleanup))
         }
-        Err(operation) => match recover(root, &work).and_then(DirectoryRecovery::require_clean) {
-            Ok(()) => Err(operation),
-            Err(rollback) => Err(FileError::DirectoryRollback {
-                operation,
-                rollback,
+        Err(operation) => {
+            match recover(root, &work, &on_remove).and_then(DirectoryRecovery::require_clean) {
+                Ok(()) => Err(operation),
+                Err(rollback) => Err(FileError::DirectoryRollback {
+                    operation,
+                    rollback,
+                }
+                .into()),
             }
-            .into()),
-        },
+        }
     }
 }
 
