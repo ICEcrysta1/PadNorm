@@ -261,7 +261,11 @@ impl Runtime {
             &self.auto_attempted,
             |device| self.profiles.contains_key(device.model.id),
         );
-        candidate.is_none_or(|device| self.enable(device))
+        candidate.is_none_or(|device| {
+            // 授权后 SDL 可能改用另一个接口，恢复意图仍以原候选为准。
+            let remembered_id = device.id.clone();
+            self.enable(device, Some(&remembered_id))
+        })
     }
 
     fn sync_registry(&mut self) -> io::Result<()> {
@@ -320,14 +324,14 @@ impl Runtime {
                     .iter()
                     .find(|device| same_path(&device.info.id, &id))
                     .map(|device| device.info.clone())
-                    .is_some_and(|device| self.enable(device));
+                    .is_some_and(|device| self.enable(device, None));
             }
             Command::SetEnabled { id, enabled: false } => return self.disable(id),
         }
         true
     }
 
-    fn enable(&mut self, mut expected: DeviceInfo) -> bool {
+    fn enable(&mut self, mut expected: DeviceInfo, restore_id: Option<&str>) -> bool {
         let id = &expected.id;
         if let Some(current) = &self.active {
             if !same_path(&current.id, id) {
@@ -382,31 +386,36 @@ impl Runtime {
                 self.plugin_registry.clone(),
                 self.wake.clone(),
             );
-            // 首次映射成功后才记住接管。
-            let started = active
-                .forward(Some(sample))
-                .and_then(|_| hiding::remember_mapping(&self.settings_path, id, Some(&device)));
-            let state = match started {
-                Ok(state) => state,
-                Err(error) => {
-                    return crate::with_cleanup(
-                        Err(error),
-                        active.close(&mut self.pads),
-                        crate::Cleanup::Device,
-                    );
+            let started = (|| {
+                // 授权和挂接可能耗时很久，已取消的恢复不应发送首帧。
+                if let Some(original) = restore_id
+                    && !hiding::can_restore(&Settings::current_at(&self.settings_path)?, original)
+                {
+                    return Ok(None);
                 }
-            };
-            self.status
-                .set_remembered_devices(state.remembered_devices());
-            self.settings.controller_state = state;
-            Ok(active)
+                active.forward(Some(sample))?;
+                hiding::remember_mapping(&self.settings_path, &device, restore_id)
+            })();
+            match started {
+                Ok(Some(state)) => {
+                    self.status
+                        .set_remembered_devices(state.remembered_devices());
+                    self.settings.controller_state = state;
+                    Ok(Some(active))
+                }
+                stopped => crate::with_cleanup(
+                    stopped.map(|_| None),
+                    active.close(&mut self.pads),
+                    crate::Cleanup::Device,
+                ),
+            }
         });
         // 接管期间可能重新枚举，发布最新设备信息后再设置会话状态。
         self.record_attempt(id.clone());
         let changes = self.pads.changes();
         self.refresh_inventory(changes);
         match opened {
-            Ok(active) => {
+            Ok(Some(active)) => {
                 self.status.retain_plugin_diagnostics(|_| false);
                 self.status.set_session(id, Phase::Active, None);
                 self.active = Some(active);
@@ -414,6 +423,7 @@ impl Runtime {
                 self.mapping_count = 0;
                 self.mapping_time = Duration::ZERO;
             }
+            Ok(None) => self.status.set_session(id, Phase::Released, None),
             Err(error) => self
                 .status
                 .set_session(id, Phase::Failed(to_text(&error)), None),
@@ -422,7 +432,9 @@ impl Runtime {
     }
 
     fn disable(&mut self, id: String) -> bool {
-        match hiding::remember_mapping(&self.settings_path, &id, None) {
+        match Settings::save_controller_state_at(&self.settings_path, |state| {
+            state.set_mapping(&id, None);
+        }) {
             Ok(state) => {
                 self.settings.controller_state = state;
             }

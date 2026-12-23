@@ -179,24 +179,42 @@ pub(crate) fn sync_persistent(
     Ok(settings)
 }
 
-pub(crate) fn remember_mapping(
+pub(super) fn can_restore(settings: &Settings, id: &str) -> bool {
+    settings.restore_mapping && find_by_path(&settings.controller_state.mapped, id).is_some()
+}
+
+pub(super) fn remember_mapping(
+    path: &std::path::Path,
+    device: &DeviceInfo,
+    restore_id: Option<&str>,
+) -> io::Result<Option<ControllerState>> {
+    let mapping = RememberedDevice {
+        name: device.name.clone(),
+        model: device.model.id.to_owned(),
+        targets: native::isolation_targets(&device.id).map_err(device_error)?,
+    };
+    save_mapping(path, &device.id, mapping, restore_id)
+}
+
+fn save_mapping(
     path: &std::path::Path,
     id: &str,
-    device: Option<&DeviceInfo>,
-) -> io::Result<ControllerState> {
-    let mapping = device
-        .map(|device| {
-            native::isolation_targets(id).map(|targets| RememberedDevice {
-                name: device.name.clone(),
-                model: device.model.id.to_owned(),
-                targets,
-            })
-        })
-        .transpose()
-        .map_err(device_error)?;
-    crate::settings::Settings::save_controller_state_at(path, |state| {
-        state.set_mapping(id, mapping);
-    })
+    mapping: RememberedDevice,
+    restore_id: Option<&str>,
+) -> io::Result<Option<ControllerState>> {
+    let mut accepted = false;
+    let settings = Settings::update_at(path, |settings| {
+        // 授权和挂接期间用户可能已取消恢复。核对与写入共用设置写锁及磁盘快照。
+        if restore_id.is_some_and(|original| !can_restore(settings, original)) {
+            return Ok(());
+        }
+        settings
+            .controller_state
+            .set_mapping(restore_id.unwrap_or(id), Some(mapping));
+        accepted = true;
+        Ok(())
+    })?;
+    Ok(accepted.then_some(settings.controller_state))
 }
 
 /// 持久状态是可独立失败的操作，不能决定租约恢复是否继续。

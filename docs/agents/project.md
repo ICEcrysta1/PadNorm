@@ -145,7 +145,7 @@ PadNorm/
 │   ├── padnorm-linux-support/          Linux x86_64 原生实现
 │   │   ├── build.rs                   检查 Linux 后端支持的架构
 │   │   ├── src/                       Wayland 桌面进程环境与重启、渲染适配器兼容性判断、原生窗口装饰、默认浏览器跳转、zenity 文件选择及消息对话框、目录监视、系统语言、插件进程和唤醒、设备发现、polkit 临时授权与退出恢复及虚拟输入输出
-│   │   └── tests/src/                 Linux 插件进程退出探测等测试支持
+│   │   └── tests/src/                 Linux 隔离租约的设备节点身份校验及插件进程退出探测等测试支持
 │   ├── padnorm-windows-support/        Windows 原生实现，src/lib.rs 声明各职责模块
 │   │   ├── build.rs                   检查 Windows 后端的架构和 GNULLVM 目标，部署 UTF-8 进程清单和 LLVM-MinGW 运行库
 │   │   ├── padnorm.manifest            Windows 正式程序及 LuaJIT 测试可执行文件的 UTF-8 进程代码页
@@ -255,7 +255,7 @@ crates/padnorm-core/
 │   │   │   │   └── touchpad.rs         单块物理板整板及左右分区的轻触和按压配置
 │   │   │   ├── device/
 │   │   │   │   ├── mod.rs              设备运行入口与隔离设置
-│   │   │   │   ├── hiding.rs           将设备隔离、租约与原生监护接到应用设置和诊断
+│   │   │   │   ├── hiding.rs           复核自动接管意图，将设备隔离、租约与原生监护接到应用设置和诊断
 │   │   │   │   ├── error.rs            设备运行、虚拟端点及原生协议错误
 │   │   │   │   ├── session.rs          接收接管首帧、切换手柄、键鼠端点后台交接与回收、挂接期间的状态暂存与顺序提交、独立重试、失败回退与反馈
 │   │   │   │   ├── worker.rs           消费平台设备事件与采样、按型号应用共享映射快照、会话启停、目录切换期间的插件暂停与转发统计
@@ -299,7 +299,7 @@ crates/padnorm-core/
         │   │   │   ├── axes_test.rs               死区边界、数值精度、曲线与扳机阈值
         │   │   │   └── buttons_test.rs            连发周期、抖动与参数钳制
         │   │   └── device/
-        │   │       ├── hiding_test.rs             隔离租约恢复与离线设备保留
+        │   │       ├── hiding_test.rs             取消自动接管后的记忆写入、隔离租约恢复与离线设备保留
         │   │       ├── session_test.rs            键鼠挂接期间的短按与滚轮、取消与失败重试、退出后端点回收、队列饱和与释放超时
         │   │       └── status_test.rs             实体重枚举与自动接管重试边界
         │   ├── keyboard/

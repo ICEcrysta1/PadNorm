@@ -286,8 +286,10 @@ pub fn takeover<T>(
         .device(&expected.id)
         .filter(|device| device.can_takeover)
         .ok_or(io::ErrorKind::NotConnected)?;
+    let source = DeviceNode::find(&device.id).map_err(preparation_error)?;
     let mut lease = HidingLease {
-        id: device.id.clone(),
+        identity: Identity::from(&fs::metadata(&source.path).map_err(preparation_error)?),
+        source,
         devices: Vec::new(),
         authorization,
     };
@@ -307,7 +309,8 @@ fn preparation_error(error: io::Error) -> io::Error {
 }
 
 pub struct HidingLease {
-    id: String,
+    source: DeviceNode,
+    identity: Identity,
     devices: Vec<Grab>,
     authorization: Authorization,
 }
@@ -332,20 +335,24 @@ impl HidingLease {
 
     pub fn attach_output<T>(
         &mut self,
-        _: &mut Gamepads,
+        pads: &mut Gamepads,
         _: OutputKind,
         open: impl FnOnce(bool) -> io::Result<(T, u16, u32)>,
     ) -> io::Result<T> {
         self.check_isolation()?;
-        // 切换输出时只刷新 evdev 清单，hidraw 隔离持续到会话释放。
-        let source = DeviceNode::find(&self.id).map_err(preparation_error)?;
-        self.grab_inputs(&source)
-            .and_then(|()| self.authorization.ensure_isolated(&source))
+        // 旧租约的 hidraw 规则只覆盖原内核实例，回退挂接也不能接管重连后的同名节点。
+        self.identity.verify(&self.source.path)?;
+        self.grab_inputs()
+            .and_then(|()| self.authorization.ensure_isolated(&self.source))
             .map_err(preparation_error)?;
-        virtual_usb::attach(&mut self.authorization, open)
+        let output = virtual_usb::attach(&mut self.authorization, open)?;
+        pads.poll(|_, _| {})?;
+        self.identity.verify(&self.source.path)?;
+        Ok(output)
     }
 
-    fn grab_inputs(&mut self, source: &DeviceNode) -> io::Result<()> {
+    fn grab_inputs(&mut self) -> io::Result<()> {
+        let source = &self.source;
         let paths = source.event_paths()?;
         let sdl_input = source.is_evdev().then_some(&source.path);
         if paths.is_empty() || sdl_input.is_some_and(|input| !paths.contains(input)) {
@@ -438,6 +445,16 @@ impl From<&fs::Metadata> for Identity {
     }
 }
 
+impl Identity {
+    fn verify(self, path: &Path) -> io::Result<()> {
+        match fs::metadata(path) {
+            Ok(metadata) if Self::from(&metadata) == self => Ok(()),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Err(io::ErrorKind::NotConnected.into()),
+        }
+    }
+}
+
 fn sdl_descriptor(identity: Identity) -> io::Result<Option<File>> {
     // 复制 SDL 的文件描述符可共享同一 evdev 客户端队列；重新打开设备会创建其他客户端。
     let directory = Path::new("/proc/self/fd");
@@ -520,3 +537,7 @@ fn ioctl_grab(descriptor: RawFd, grab: bool) -> io::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/src/hiding_test.rs"]
+mod tests;
