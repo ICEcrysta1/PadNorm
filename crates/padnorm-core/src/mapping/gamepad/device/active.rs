@@ -44,8 +44,6 @@ impl Active {
     }
 
     pub(super) fn forward(&mut self, next: Option<RawInput>) -> io::Result<Duration> {
-        // 配置替换后的释放不依赖下一份实体报告，也不能等待 HID 读取超时。
-        self.device.sync_inputs(&self.mapping)?;
         let received = next.is_some();
         self.plugins
             .poll((!received).then_some(INPUT_POLL_INTERVAL));
@@ -73,6 +71,7 @@ impl Active {
             self.device.submit(&mapped)?;
             self.previous = Some(mapped);
         }
+        // 只同步本帧最终状态，避免热更新产生额外的松开和按下。
         self.device.sync_inputs(&self.mapping)?;
         Ok(mapping_time)
     }

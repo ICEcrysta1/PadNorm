@@ -205,7 +205,7 @@ impl Runtime {
         let kind = profile.output_kind(current.model);
         let previous = current.device.output_kind();
         if previous == Some(kind) {
-            current.mapping.replace_if_changed(profile.for_output(kind));
+            current.mapping.replace(profile.for_output(kind));
             return;
         }
 
@@ -217,7 +217,7 @@ impl Runtime {
             if let Some(error) = failed {
                 self.status.output.error(Category::Mapping, to_text(&error));
             } else {
-                current.mapping.replace_if_changed(profile.for_output(kind));
+                current.mapping.replace(profile.for_output(kind));
             }
             current.mapping.set_input_capabilities(capabilities);
             current.forward(Some(sample)).map(drop)

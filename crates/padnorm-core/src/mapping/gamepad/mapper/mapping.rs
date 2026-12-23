@@ -131,7 +131,7 @@ impl LayerState {
     }
 }
 
-/// 配置替换时重置的映射状态，与设备会话及输入基线独立。
+/// 同一设备会话内，未改变的绑定沿用原有按压状态和连发时钟。
 pub(super) struct MappingState {
     layers: [LayerState; LAYER_COUNT],
     pub(super) shifts: system::State,
@@ -237,32 +237,47 @@ impl Mapper {
     }
 
     pub(crate) fn replace(&mut self, profile: Profile) {
-        let split = profile.touchpad_split;
-        let mode_changed = self.touchpad_split != split;
-        let changed = mode_changed || self.profiles != profile.layers;
-        if mode_changed {
-            self.invalidate_layer_plugins(0..LAYER_COUNT);
+        let split_changed = self.touchpad_split != profile.touchpad_split;
+        if !split_changed && self.profiles == profile.layers {
+            return;
         }
-        self.touchpad_split = split;
+        let active = self.state.shifts.layer;
+        let active_changed = split_changed || self.profiles[active] != profile.layers[active];
+        if active_changed {
+            self.invalidate_layer_plugins([active]);
+        }
+        let old = std::mem::take(&mut self.bindings);
+        self.touchpad_split = profile.touchpad_split;
         self.profiles = profile.layers;
         self.prepare_bindings();
-        self.state = MappingState {
-            invalidated_plugins: std::mem::take(&mut self.state.invalidated_plugins),
-            ..MappingState::default()
-        };
-        self.output.prepare();
-        if changed {
-            self.invalidate_layer_plugins(0..LAYER_COUNT);
+        // 用同一份实体采样重算按压基线，阈值变化本身不能产生按下沿。
+        let baseline = self.prepare();
+        for (index, bindings) in old.iter().enumerate() {
+            for source in PressSource::all() {
+                let pressed = baseline[index][source];
+                let behavior = &mut self.state.layers[index].behavior[source];
+                if bindings[source] == self.bindings[index][source] {
+                    behavior.rebase(pressed);
+                } else {
+                    behavior.reset(pressed);
+                    self.state.shifts.unbind(index, source);
+                }
+            }
         }
-        self.state.shifts.previous = self.prepare();
-        self.state.layers[0].reset(&self.state.shifts.previous[0]);
+        self.state.shifts.previous = baseline;
+        if self.state.shifts.layer != active {
+            self.enter_layer(active, &baseline);
+        } else if active_changed {
+            self.state.plugin_owners = PluginOwners::default();
+            self.invalidate_layer_plugins([active]);
+        }
     }
 
-    #[cfg(padnorm_desktop)]
-    pub(in crate::mapping::gamepad) fn replace_if_changed(&mut self, profile: Profile) {
-        if self.profiles != profile.layers || self.touchpad_split != profile.touchpad_split {
-            self.replace(profile);
-        }
+    fn enter_layer(&mut self, previous: usize, baseline: &[PressTable<bool>; LAYER_COUNT]) {
+        let layer = self.state.shifts.layer;
+        self.invalidate_layer_plugins([previous, layer]);
+        self.state.plugin_owners = PluginOwners::default();
+        self.state.layers[layer].reset(&baseline[layer]);
     }
 
     fn prepare(&mut self) -> [PressTable<bool>; LAYER_COUNT] {
@@ -295,9 +310,7 @@ impl Mapper {
         let layer = self.state.shifts.layer;
         let switched = previous != layer;
         if switched {
-            self.invalidate_layer_plugins([previous, layer]);
-            self.state.plugin_owners = PluginOwners::default();
-            self.state.layers[layer].reset(&baseline[layer]);
+            self.enter_layer(previous, &baseline);
         }
         self.state.layers[layer].process(
             &self.bindings[layer],
