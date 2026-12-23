@@ -616,7 +616,15 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(!plugin_language.has_changed().unwrap());
         set_enabled(entry, true, &commands, &wake, &output).unwrap();
         assert_eq!(registry().unwrap().themes().count(), 1);
-        record_usage(vec![GUID.into()], wake.clone(), &output);
+        let selection = crate::plugins::PluginItemRef {
+            plugin: GUID.into(),
+            id: "colors".into(),
+        };
+        let (theme, _) = runtime::load_theme(&selection, language, None).unwrap();
+        assert_eq!(registry().unwrap().last_used(GUID), 0);
+        theme.record_usage(&wake, &output);
+        crate::files::background::wait_for_saves();
+        drop(theme);
         let reloaded = with_preferences(Registry::load(&directory().unwrap()).unwrap()).unwrap();
         assert!(reloaded.enabled(GUID));
         assert!(reloaded.last_used(GUID) > 0);
@@ -751,9 +759,10 @@ fn local_install_preferences_refresh_and_uninstall() {
         )
         .unwrap();
         set_enabled(online_entry, true, &commands, &wake, &output).unwrap();
-        record_usage(vec![ONLINE_GUID.into()], wake.clone(), &output);
+        save_usage(vec![online_entry.manifest.clone().unwrap()], &wake, &output);
         // 在线更新失败恢复文件、偏好和快照，不改变本地插件。
         let used = registry().unwrap().last_used(ONLINE_GUID);
+        assert!(used > 0);
         fs::write(
             online_source.join("manifest.yaml"),
             online_manifest.replace("0.1.0", "0.2.0"),
@@ -792,7 +801,9 @@ fn local_install_preferences_refresh_and_uninstall() {
         assert!(error_text(error).contains("恢复旧插件"));
         assert!(online_install(&online_source).is_err());
         assert!(set_enabled(online_entry, true, &commands, &wake, &output).is_err());
-        record_usage(vec![GUID.into()], wake.clone(), &output);
+        let current = registry().unwrap();
+        let local = current.installed(PluginSource::Offline, GUID).unwrap();
+        save_usage(vec![local.manifest.clone().unwrap()], &wake, &output);
         let blocked = registry().unwrap();
         let manifest = online_entry.manifest.as_ref().unwrap();
         assert!(!blocked.needs_session(manifest));

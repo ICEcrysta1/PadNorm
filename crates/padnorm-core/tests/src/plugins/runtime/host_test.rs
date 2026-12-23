@@ -428,6 +428,7 @@ fn reconfiguration_reuses_healthy_workers_and_revokes_disabled_outputs() {
         runtime
             .take_started()
             .into_iter()
+            .map(|manifest| manifest.guid.clone())
             .collect::<std::collections::BTreeSet<_>>(),
         registry
             .manifests

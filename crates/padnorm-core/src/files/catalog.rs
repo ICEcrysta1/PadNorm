@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -74,7 +75,7 @@ impl Settings {
             if let Some(name) = path.file_name().and_then(|name| name.to_str())
                 && DeviceProfiles::valid_name(name)
             {
-                let key = name.to_lowercase();
+                let key = DeviceProfiles::name_key(name);
                 if name == order.active {
                     files.insert(key, name.to_owned());
                 } else {
@@ -82,23 +83,20 @@ impl Settings {
                 }
             }
         }
+        let mut active = order.active.clone();
+        if (padnorm_platform::filesystem::case_insensitive() || is_default_profile(&active))
+            && let Some(name) = files.get(&DeviceProfiles::name_key(&active))
+        {
+            active.clone_from(name);
+        }
         let mut profiles: Vec<_> = order
             .profiles
             .iter()
-            .filter_map(|name| files.remove(&name.to_lowercase()))
+            .filter_map(|name| files.remove(&DeviceProfiles::name_key(name)))
             .collect();
         profiles.extend(files.into_values());
-        let mut catalog = DeviceProfiles {
-            profiles,
-            active: order.active.clone(),
-        };
+        let mut catalog = DeviceProfiles { profiles, active };
         catalog.pin_default();
-        if let Some(name) = catalog.profiles.iter().find(|name| {
-            (padnorm_platform::filesystem::case_insensitive() || is_default_profile(&order.active))
-                && name.eq_ignore_ascii_case(&order.active)
-        }) {
-            catalog.active.clone_from(name);
-        }
         let path =
             fs_kit::checked_target(Some(&directory.join(device)), Path::new(&catalog.active))?;
         Ok((catalog, path))
@@ -424,10 +422,12 @@ impl Snapshot {
         }
         catalog.validate(self.device.id)?;
         let content = current.profile_text(&source_path)?;
-        let path = directory.join(self.device.id).join(&name);
-        // 大小写不敏感时，仅改变大小写仍指向同一文件。
-        let case_only =
-            padnorm_platform::filesystem::case_insensitive() && source.eq_ignore_ascii_case(&name);
+        let path = fs_kit::checked_target(Some(&directory.join(self.device.id)), Path::new(&name))?;
+        // Unicode 小写相同不保证指向同一文件，只有原路径才能直接改名。
+        let case_only = padnorm_platform::filesystem::case_insensitive()
+            && DeviceProfiles::name_key(source) == DeviceProfiles::name_key(&name)
+            && path.try_exists()?
+            && source_path.canonicalize()? == path.canonicalize()?;
         if case_only {
             fs::rename(&source_path, &path)?;
         } else {
@@ -566,15 +566,16 @@ impl<'a> Baseline<'a> {
     }
 
     fn available_profile_name(&self, directory: &Path, base: &str) -> String {
-        let mut name = format!("{base}.yaml");
-        let mut number = 2;
-        while self
+        let occupied: BTreeSet<_> = self
             .catalog
             .profiles
             .iter()
-            .any(|item| item.eq_ignore_ascii_case(&name))
-            || directory.join(self.snapshot.device.id).join(&name).exists()
-        {
+            .map(|item| DeviceProfiles::name_key(item))
+            .collect();
+        let folder = directory.join(self.snapshot.device.id);
+        let mut name = format!("{base}.yaml");
+        let mut number = 2;
+        while occupied.contains(&DeviceProfiles::name_key(&name)) || folder.join(&name).exists() {
             name = format!("{base} ({number}).yaml");
             number += 1;
         }

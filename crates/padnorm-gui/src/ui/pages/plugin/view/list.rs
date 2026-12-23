@@ -114,7 +114,7 @@ impl Page {
                 path == &entry.directory
             }
             (Some(selection), Origin::Online(source, plugin, _)) => {
-                selection.matches_online(source, plugin.release())
+                selection.matches_online(&source.url, plugin.release())
             }
             _ => false,
         }

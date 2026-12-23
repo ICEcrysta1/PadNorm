@@ -25,10 +25,27 @@ fn only_non_bluetooth_xinput_takes_the_slot_before_reopening_input() {
 }
 
 #[test]
+fn suspend_events_are_independent_of_a_timed_out_task() -> io::Result<()> {
+    for role in ["SuspendUsb.ready", "SuspendUsb.resume"] {
+        let (old_name, parent) = Handle::task_event(role)?;
+        let child = Handle::open_event(&old_name, SYNCHRONIZATION_SYNCHRONIZE)?;
+        parent.signal()?;
+        drop(parent);
+        assert!(Handle::create_event(&old_name)?.is_none());
+        let (name, current) = Handle::task_event(role)?;
+        assert_ne!(name, old_name);
+        assert!(!current.signaled()?);
+        assert!(child.signaled()?);
+        Handle::open_event(&name, EVENT_MODIFY_STATE)?.signal()?;
+        assert!(current.signaled()?);
+    }
+    Ok(())
+}
+
+#[test]
 fn interrupted_guardian_leaves_restore_pending_until_success() -> io::Result<()> {
-    let name = format!(r"Local\PadNorm.Test.Armed.{}", std::process::id());
-    let parent = Handle::event(&name)?;
-    let guardian = Handle::event(&name)?;
+    let (name, parent) = Handle::task_event("HidHide.armed")?;
+    let guardian = Handle::open_event(&name, SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE)?;
     restore_armed(&parent, || panic!("未改动驱动时不应恢复"))?;
     parent.signal()?;
     assert!(restore_armed(&guardian, || Err(io::ErrorKind::Interrupted.into())).is_err());

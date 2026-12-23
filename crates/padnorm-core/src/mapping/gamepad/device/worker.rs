@@ -526,16 +526,11 @@ impl Runtime {
                 Ok(()) => {
                     current.device.feedback(&mut self.pads);
                     self.status.set_plugin_phases(current.plugins.phases());
-                    let started = current.plugins.take_started();
-                    if !started.is_empty() {
-                        let worker_wake = self.wake.clone();
-                        let output = self.status.output.clone();
-                        let pending = crate::files::background::PendingSave::start();
-                        std::thread::spawn(move || {
-                            let _pending = pending;
-                            crate::plugins::manager::record_usage(started, worker_wake, &output)
-                        });
-                    }
+                    crate::plugins::manager::record_usage(
+                        current.plugins.take_started(),
+                        &self.wake,
+                        &self.status.output,
+                    );
                     self.status
                         .record_plugin_diagnostics(current.plugins.diagnostics.drain(..));
                     let now = Instant::now();

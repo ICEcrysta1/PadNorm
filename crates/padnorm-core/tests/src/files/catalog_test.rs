@@ -1191,6 +1191,21 @@ fn import_preserves_sources_and_avoids_existing_files() {
     let copy = active.import(&directory, &active.path).unwrap();
     assert_eq!(copy.catalog.active, "default (4) (2).yaml");
     assert_eq!(fs::read_to_string(&active.path).unwrap(), text);
+
+    let occupied = directory.join(model.id).join("Ä.yaml");
+    fs::write(&occupied, "保留原文").unwrap();
+    let source = root.join("ä.yaml");
+    fs::write(&source, &content).unwrap();
+    let imported = copy.import(&directory, &source).unwrap();
+    assert_eq!(imported.catalog.active, "ä (2).yaml");
+    let copied = imported
+        .copy(&directory, "ä (2).yaml", |_| "Ä".into())
+        .unwrap();
+    assert_eq!(copied.catalog.profiles.last().unwrap(), "Ä (3).yaml");
+    let renamed = copied.rename(&directory, "ä (2).yaml", "Ä (2)").unwrap();
+    assert_eq!(renamed.catalog.active, "Ä (2).yaml");
+    assert!(renamed.rename(&directory, "Ä (2).yaml", "ä").is_err());
+    assert_eq!(fs::read_to_string(&occupied).unwrap(), "保留原文");
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -53,6 +53,7 @@ pub(in crate::ui) struct Page {
     pub(in crate::ui::pages::plugin) operation: Operation,
     pub(in crate::ui) local: Arc<LocalAssets>,
     pub(super) document: Option<Box<Document>>,
+    pub(super) readme_generation: u64,
     pub(in crate::ui::pages::plugin) search: String,
     pub(in crate::ui::pages) device: Option<(
         &'static padnorm_core::mapping::gamepad::models::DeviceDefinition,
@@ -79,6 +80,7 @@ impl Page {
             operation: Operation::default(),
             local: Arc::default(),
             document: None,
+            readme_generation: 0,
             search: String::new(),
             device: None,
             configurations: BTreeMap::new(),
@@ -249,7 +251,7 @@ impl Page {
                     }
                 }
             }
-            Message::ReadmeLoaded(document) => self.document = Some(document),
+            Message::ReadmeLoaded(document) => self.apply_readme(document),
             _ if self.operation.running() => return Task::none(),
             Message::OpenLink(url) => return dialog::open_link(url, self.output.clone()),
             Message::Configure(registry, path, index, control) => {

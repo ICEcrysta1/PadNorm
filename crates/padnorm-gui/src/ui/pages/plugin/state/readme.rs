@@ -15,6 +15,7 @@ use padnorm_plugin_api::LocalizedText;
 
 use super::Message;
 use super::Page;
+use super::Selection;
 use crate::ui::workspace::localized_text;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -25,7 +26,10 @@ enum Source {
         id: String,
         updated: Option<SystemTime>,
     },
-    Online(Release),
+    Online {
+        repository: String,
+        release: Release,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +41,7 @@ struct Readme {
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Document {
     request: Readme,
+    generation: u64,
     body: Result<Vec<markdown::Item>, Text>,
 }
 
@@ -49,7 +54,7 @@ impl Readme {
         })
     }
 
-    async fn load(self) -> Document {
+    async fn load(self, generation: u64) -> Document {
         let request = self.clone();
         let body = Background::Detached
             .run(move || {
@@ -58,12 +63,16 @@ impl Readme {
                         let path = fs_kit::checked_target(Some(&directory), Path::new(&self.path))?;
                         fs_kit::read_text(&path)?
                     }
-                    Source::Online(release) => release.fetch_readme(&self.path)?,
+                    Source::Online { release, .. } => release.fetch_readme(&self.path)?,
                 };
                 Ok(markdown::parse(&text))
             })
             .await;
-        Document { request, body }
+        Document {
+            request,
+            generation,
+            body,
+        }
     }
 }
 
@@ -83,9 +92,9 @@ impl Page {
             );
         }
         let selected = self.selected.as_ref()?;
-        let (_, plugin, _) = self
+        let (source, plugin, _) = self
             .online_plugins(catalog)
-            .find(|(source, plugin, _)| selected.matches_online(source, plugin.release()))?;
+            .find(|(source, plugin, _)| selected.matches_online(&source.url, plugin.release()))?;
         let listing = plugin.listing();
         let manifest = plugin.manifest()?;
         let (paths, language) = if listing.readme.is_empty() {
@@ -93,7 +102,43 @@ impl Page {
         } else {
             (&listing.readme, listing.default_language.as_deref())
         };
-        Readme::new(paths, language, Source::Online(plugin.release().clone()))
+        Readme::new(
+            paths,
+            language,
+            Source::Online {
+                repository: source.url.clone(),
+                release: plugin.release().clone(),
+            },
+        )
+    }
+
+    pub(in crate::ui) fn refresh_readme(&mut self, url: &str) {
+        self.document.take_if(|doc| {
+            doc.body.is_err()
+                && matches!(&doc.request.source, Source::Online { repository, .. } if repository == url)
+        });
+        // 索引时间只有秒级精度。同秒刷新也要替换在途订阅，拒绝旧请求的迟到结果。
+        if matches!(&self.selected, Some(Selection::Online { source, .. }) if source == url)
+            && self.selected_entry().is_none()
+        {
+            self.readme_generation += 1;
+        }
+    }
+
+    pub(super) fn apply_readme(&mut self, document: Box<Document>) {
+        if let Source::Online {
+            repository,
+            release,
+        } = &document.request.source
+            && (document.generation != self.readme_generation
+                || self
+                    .selected
+                    .as_ref()
+                    .is_none_or(|selected| !selected.matches_online(repository, release)))
+        {
+            return;
+        }
+        self.document = Some(document);
     }
 
     pub(in crate::ui) fn readme_subscription(&self, catalog: &Catalog) -> Subscription<Message> {
@@ -107,10 +152,16 @@ impl Page {
         {
             return Subscription::none();
         }
-        Subscription::run_with(request, |request| {
-            let request = request.clone();
-            stream::once(async move { Message::ReadmeLoaded(Box::new(request.load().await)) })
-        })
+        Subscription::run_with(
+            (self.readme_generation, request),
+            |(generation, request)| {
+                let generation = *generation;
+                let request = request.clone();
+                stream::once(async move {
+                    Message::ReadmeLoaded(Box::new(request.load(generation).await))
+                })
+            },
+        )
     }
 
     pub(in crate::ui::pages::plugin) fn document(
@@ -125,3 +176,7 @@ impl Page {
         Some(doc.body.as_deref())
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/src/ui/pages/plugin/state/readme_test.rs"]
+mod tests;

@@ -42,11 +42,11 @@ pub(in crate::ui) enum Selection {
 impl Selection {
     pub(in crate::ui::pages::plugin) fn matches_online(
         &self,
-        source: &repository::Source,
+        source: &str,
         release: &repository::Release,
     ) -> bool {
         matches!(self, Self::Online { source: url, guid, id }
-            if url == &source.url && guid == &release.guid && id == &release.id)
+            if url == source && guid == &release.guid && id == &release.id)
     }
 }
 

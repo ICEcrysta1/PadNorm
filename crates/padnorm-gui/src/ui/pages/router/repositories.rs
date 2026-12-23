@@ -94,20 +94,23 @@ impl OnlineCatalog {
         })
     }
 
-    pub(super) fn apply(&mut self, update: Update) {
+    pub(super) fn apply(&mut self, update: Update) -> Option<String> {
         if self.refresh.active() != Some(&self.sources) {
-            return;
+            return None;
         }
         // 单个清单预览不会改变索引顺序或淘汰图标。
-        let index_changed = matches!(update, Update::Index(_));
+        let Update::Index(index) = &update else {
+            self.catalog.update(update);
+            return None;
+        };
+        let refreshed = index.error.is_none().then(|| index.source.url.clone());
         self.catalog.update(update);
-        if index_changed {
-            let order = self.sources.list();
-            self.catalog
-                .indexes
-                .sort_by_key(|index| order.iter().position(|source| source == &index.source));
-            self.retain_logos();
-        }
+        let order = self.sources.list();
+        self.catalog
+            .indexes
+            .sort_by_key(|index| order.iter().position(|source| source == &index.source));
+        self.retain_logos();
+        refreshed
     }
 
     fn retain_logos(&mut self) {
@@ -143,10 +146,7 @@ impl OnlineCatalog {
         }
     }
 
-    pub(super) fn complete(
-        &mut self,
-        result: Result<repository::Catalog, Text>,
-    ) -> Task<Message> {
+    pub(super) fn complete(&mut self, result: Result<repository::Catalog, Text>) -> Task<Message> {
         let current = self.refresh.active() == Some(&self.sources);
         self.refresh.finish();
         if !current {

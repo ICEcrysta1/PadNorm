@@ -44,6 +44,7 @@ use crate::ui::titlebar;
 
 pub(super) struct Window {
     output: Output,
+    wake: padnorm_platform::wait::Wake,
     closing: bool,
     pub(super) titlebar: titlebar::Titlebar,
     pub(super) sidebar: sidebar::Sidebar,
@@ -127,6 +128,7 @@ pub(in crate::ui) fn run(
     let wait_for_theme = gui.theme.is_some();
     let output = output.clone();
     let shutdown_on_exit = shutdown.clone();
+    let wake = shutdown.wake.clone();
     iced_controls::runtime::application(
         move || {
             let mut pages = pages.clone();
@@ -135,6 +137,7 @@ pub(in crate::ui) fn run(
             (
                 Window {
                     output: output.clone(),
+                    wake: wake.clone(),
                     closing: false,
                     titlebar: titlebar::Titlebar::new(wait_for_theme),
                     sidebar: sidebar.clone(),
@@ -325,6 +328,9 @@ impl Window {
         // 同一主题的更新直接进入视图，不打断正在回读或扩散的画面。
         if current == generation {
             return Task::batch([task, titlebar]);
+        }
+        if let Some(session) = &self.pages.theme().session {
+            session.record_usage(&self.wake, &self.output);
         }
         if !ready || !changed || next.motion.theme_duration_ms == 0 {
             self.theme_change = None;

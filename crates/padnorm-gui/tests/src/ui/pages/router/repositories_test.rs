@@ -26,7 +26,7 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     };
     let late = catalog(&old, 1);
     for index in late.indexes.iter().cloned() {
-        online.apply(Update::Index(index));
+        assert!(online.apply(Update::Index(index)).is_none());
     }
     assert!(online.catalog.indexes.is_empty());
     let retry = online.complete(Ok(late));
@@ -34,7 +34,8 @@ fn refresh_results_for_removed_repositories_are_discarded() {
     assert!(online.catalog.indexes.is_empty());
     let latest = catalog(&current, 2);
     for index in latest.indexes.iter().cloned() {
-        online.apply(Update::Index(index));
+        let source = index.source.url.clone();
+        assert_eq!(online.apply(Update::Index(index)), Some(source));
     }
     assert_eq!(online.catalog.indexes[0].fetched_at, Some(2));
     assert_eq!(online.complete(Ok(latest)).units(), 0);

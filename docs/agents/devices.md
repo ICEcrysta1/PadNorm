@@ -28,7 +28,7 @@ crates/
 ├── padnorm-platform/tests/src/gamepad_test.rs  清单刷新、重新到达和布局变更
 ├── padnorm-windows-support/src/
 │   ├── discovery.rs                 Windows 设备树、按本地 USB/IP 服务和总线核对主控端口及输出接口、实体产品名称、SDL XInput 槽位与实体 XUSB 接口的唯一关联、USB/蓝牙连接类型与接口变更通知
-│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、仅非蓝牙 XInput 设备可暂停让出 Xbox 槽位、重枚举后先隔离新接口再重启关闭旧句柄、主进程与监护进程同步隔离实例、监护退出后接手未完成的恢复及暂停后的单次恢复
+│   ├── hiding.rs                    设备接管顺序、XUSB 按记忆的输入类型恢复并复核 SDL 识别结果、仅非蓝牙 XInput 设备可暂停让出 Xbox 槽位、重枚举后先隔离新接口再重启关闭旧句柄、按任务分配暂停和监护事件、同步隔离实例、监护退出后接手未完成的恢复及暂停后的单次恢复
 │   ├── virtual_usb.rs               手柄和键鼠统一挂接就绪确认及 Xbox 槽位核对、USB/IP 重连清理与子进程回收
 │   └── wait.rs                      唤醒事件和设备循环的高精度等待
 ├── padnorm-linux-support/src/

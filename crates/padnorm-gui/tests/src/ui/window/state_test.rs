@@ -37,6 +37,7 @@ fn test_window(debug: bool) -> Window {
     let wake = padnorm_platform::wait::Wake::new().unwrap();
     Window {
         output: display.output.clone(),
+        wake: wake.clone(),
         closing: false,
         titlebar: titlebar::Titlebar::new(false),
         theme_change: None,

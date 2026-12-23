@@ -183,6 +183,11 @@ pub fn profile_stem(filename: &str) -> Option<&str> {
 }
 
 impl DeviceProfiles {
+    /// 配置列表跨平台按 Unicode 小写去重，实际路径保留原拼写。
+    pub(crate) fn name_key(name: &str) -> String {
+        name.to_lowercase()
+    }
+
     pub(crate) fn valid_name(name: &str) -> bool {
         profile_stem(name).is_some_and(|stem| !stem.is_empty()) && validate_component(name).is_ok()
     }
@@ -223,7 +228,7 @@ impl DeviceProfiles {
                     message::err_settings_yaml_profile(&device, &name),
                 ));
             }
-            if !names.insert(name.to_lowercase()) {
+            if !names.insert(Self::name_key(name)) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     message::err_settings_duplicate_profile(&device, &name),
@@ -335,7 +340,7 @@ impl Settings {
                 field!(value, catalog, active);
                 let mut names = BTreeSet::new();
                 catalog.profiles.retain(|name| {
-                    DeviceProfiles::valid_name(name) && names.insert(name.to_lowercase())
+                    DeviceProfiles::valid_name(name) && names.insert(DeviceProfiles::name_key(name))
                 });
                 if !DeviceProfiles::valid_name(&catalog.active) {
                     catalog.activate_default();

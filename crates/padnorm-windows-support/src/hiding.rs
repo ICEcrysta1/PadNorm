@@ -14,6 +14,8 @@ use std::process::ExitStatus;
 use std::process::Stdio;
 use std::ptr::null;
 use std::ptr::null_mut;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -217,21 +219,32 @@ impl Handle {
         }
     }
 
-    fn event(name: &str) -> io::Result<Self> {
+    fn create_event(name: &str) -> io::Result<Option<Self>> {
         let name = wide(name);
-        // 事件不继承，通过名称交给监护进程；手动复位保证退出信号不会丢失。
-        Self::from_raw(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) })
-    }
-
-    fn reserve() -> io::Result<Self> {
-        let name = wide(LEASE_EVENT);
         let raw = unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) };
         let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let handle = Self::from_raw(raw)?;
-        if already_exists {
-            return Err(HidHideError::Busy.into());
+        Ok((!already_exists).then_some(handle))
+    }
+
+    fn reserve() -> io::Result<Self> {
+        Self::create_event(LEASE_EVENT)?.ok_or_else(|| HidHideError::Busy.into())
+    }
+
+    fn task_event(role: &str) -> io::Result<(String, Self)> {
+        // 超时后旧任务仍可能打开事件。每次使用新名称，PID 重用时跳过仍存活的事件。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!(r"Local\PadNorm.{role}.{}.{serial}", std::process::id());
+            if let Some(event) = Self::create_event(&name)? {
+                return Ok((name, event));
+            }
         }
-        Ok(handle)
+    }
+
+    fn open_event(name: &str, access: u32) -> io::Result<Self> {
+        Self::from_raw(unsafe { OpenEventW(access, 0, wide(name).as_ptr()) })
     }
 
     fn signal(&self) -> io::Result<()> {
@@ -801,22 +814,21 @@ fn isolate(hooks: Hooks, id: &str, transport: Transport, missing: bool) -> io::R
             return Err(HidHideError::StartupChanged.into());
         }
     }
-    let prefix = format!(r"Local\PadNorm.HidHide.{}", std::process::id());
+    let (stop_event, stop) = Handle::task_event("HidHide.stop")?;
+    let (armed_event, armed) = Handle::task_event("HidHide.armed")?;
+    let (refresh_event, refresh) = Handle::task_event("HidHide.refresh")?;
+    let (refreshed_event, refreshed) = Handle::task_event("HidHide.refreshed")?;
     let plan = GuardianPlan {
         parent_pid: std::process::id(),
-        stop_event: format!("{prefix}.stop"),
-        armed_event: format!("{prefix}.armed"),
-        refresh_event: format!("{prefix}.refresh"),
-        refreshed_event: format!("{prefix}.refreshed"),
+        stop_event,
+        armed_event,
+        refresh_event,
+        refreshed_event,
         device_instance_id: instance_id.to_owned(),
         instance_ids: instances.all,
         executable,
         before,
     };
-    let stop = Handle::event(&plan.stop_event)?;
-    let armed = Handle::event(&plan.armed_event)?;
-    let refresh = Handle::event(&plan.refresh_event)?;
-    let refreshed = Handle::event(&plan.refreshed_event)?;
     let initial = serde_saphyr::to_string(&plan).map_err(io::Error::other)?;
     let mut guardian = background(&mut Command::new(executable_path))
         .arg(GUARDIAN_ARGUMENT)
@@ -950,33 +962,12 @@ pub fn run_internal_task_if_requested(hooks: Hooks) -> io::Result<bool> {
     }
     let mut plan: GuardianPlan = read_guardian_message(io::stdin().lock())?;
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, plan.parent_pid) })?;
-    let stop_name = wide(&plan.stop_event);
-    let armed_name = wide(&plan.armed_event);
-    let stop = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, stop_name.as_ptr())
-    })?;
-    let armed = Handle::from_raw(unsafe {
-        OpenEventW(
-            SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE,
-            0,
-            armed_name.as_ptr(),
-        )
-    })?;
-    let refresh_name = wide(&plan.refresh_event);
-    let refreshed_name = wide(&plan.refreshed_event);
-    let refresh = Handle::from_raw(unsafe {
-        OpenEventW(
-            SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE,
-            0,
-            refresh_name.as_ptr(),
-        )
-    })?;
-    let refreshed =
-        Handle::from_raw(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, refreshed_name.as_ptr()) })?;
-    let reservation_name = wide(LEASE_EVENT);
-    let _reservation = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, reservation_name.as_ptr())
-    })?;
+    let stop = Handle::open_event(&plan.stop_event, SYNCHRONIZATION_SYNCHRONIZE)?;
+    let read_write = SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE;
+    let armed = Handle::open_event(&plan.armed_event, read_write)?;
+    let refresh = Handle::open_event(&plan.refresh_event, read_write)?;
+    let refreshed = Handle::open_event(&plan.refreshed_event, EVENT_MODIFY_STATE)?;
+    let _reservation = Handle::open_event(LEASE_EVENT, SYNCHRONIZATION_SYNCHRONIZE)?;
     {
         let mut stdout = io::stdout().lock();
         writeln!(stdout, "READY")?;
@@ -1382,11 +1373,8 @@ fn suspend_device<'a>(
     instance_id: &str,
     report: &'a dyn Fn(Event, io::Error),
 ) -> io::Result<SuspendedDevice<'a>> {
-    let prefix = format!(r"Local\PadNorm.SuspendUsb.{}", std::process::id());
-    let ready_name = format!("{prefix}.ready");
-    let resume_name = format!("{prefix}.resume");
-    let ready = Handle::event(&ready_name)?;
-    let resume = Handle::event(&resume_name)?;
+    let (ready_name, ready) = Handle::task_event("SuspendUsb.ready")?;
+    let (resume_name, resume) = Handle::task_event("SuspendUsb.resume")?;
     let process = launch_device_task(
         SUSPEND_ARGUMENT,
         instance_id,
@@ -1418,13 +1406,8 @@ fn suspend_until_requested(
     report: &dyn Fn(Event, io::Error),
 ) -> io::Result<()> {
     let parent = Handle::from_raw(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, parent_pid) })?;
-    let ready_name = wide(ready_name);
-    let resume_name = wide(resume_name);
-    let ready =
-        Handle::from_raw(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, ready_name.as_ptr()) })?;
-    let resume = Handle::from_raw(unsafe {
-        OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, resume_name.as_ptr())
-    })?;
+    let ready = Handle::open_event(ready_name, EVENT_MODIFY_STATE)?;
+    let resume = Handle::open_event(resume_name, SYNCHRONIZATION_SYNCHRONIZE)?;
     let usb = usb_device(instance_id)?;
     let root_id = wide(&device_instance_id(usb.node)?);
     let suspended = unsafe { CM_Disable_DevNode(usb.node, CM_DISABLE_UI_NOT_OK) };

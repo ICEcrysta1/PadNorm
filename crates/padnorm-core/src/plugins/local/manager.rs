@@ -178,8 +178,21 @@ pub fn save_configuration(
     })
 }
 
-/// 首次成功进入运行状态才记录使用时间，不将打开详情算作使用。
-pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
+/// 输入会话就绪和主题实际应用后共用后台保存，不阻塞设备或界面线程。
+pub(crate) fn record_usage(started: Vec<Arc<Manifest>>, wake: &Wake, output: &Output) {
+    if started.is_empty() {
+        return;
+    }
+    let pending = crate::files::background::PendingSave::start();
+    let wake = wake.clone();
+    let output = output.clone();
+    std::thread::spawn(move || {
+        let _pending = pending;
+        save_usage(started, &wake, &output);
+    });
+}
+
+fn save_usage(started: Vec<Arc<Manifest>>, wake: &Wake, output: &Output) {
     let result = (|| {
         let _operation = begin_operation()?;
         let registry = (*registry()?).clone();
@@ -187,14 +200,15 @@ pub(crate) fn record_usage(guids: Vec<String>, wake: Wake, output: &Output) {
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_secs();
-        save(registry, &wake, output, |registry| {
-            for guid in guids {
+        save(registry, wake, output, |registry| {
+            for manifest in started {
+                // 异步保存前同一 GUID 可能已经换成另一个安装实例。
                 if registry
                     .manifests
                     .iter()
-                    .any(|manifest| manifest.guid == guid)
-                    && let Some(preference) = registry.preferences.get_mut(&guid)
-                    && preference.enabled
+                    .any(|item| Arc::ptr_eq(item, &manifest))
+                    && registry.enabled(&manifest.guid)
+                    && let Some(preference) = registry.preferences.get_mut(&manifest.guid)
                 {
                     preference.last_used = now;
                 }
