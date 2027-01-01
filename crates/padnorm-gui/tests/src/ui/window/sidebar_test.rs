@@ -103,7 +103,7 @@ fn connected_cards_keep_the_same_height_with_or_without_sdl_details() {
     let renderer = runtime
         .block_on(Renderer::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("tiny-skia"),
         ))
         .unwrap();

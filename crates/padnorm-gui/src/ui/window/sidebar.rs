@@ -339,7 +339,12 @@ impl Sidebar {
         );
         let brand = row![
             graphics::operation_icon(logo::PADNORM, 20, brand_color),
-            control_text::heading(palette, padnorm_i18n::display::APP_NAME, 19.0).width(Fill),
+            control_text::heading(
+                palette,
+                padnorm_i18n::display::APP_NAME,
+                padnorm_theme::APP_TITLE_SIZE,
+            )
+            .width(Fill),
             source,
         ]
         .height(48)
@@ -532,13 +537,14 @@ fn battery_indicator(palette: Palette, battery: Battery) -> Element<'static, Mes
         percent,
         [palette.danger_text, palette.warning, palette.success_text],
     );
+    let caption_size = f32::from(palette.font_sizes.caption);
     let label = rich_text::<(), _, _, _>([
         span(percent.to_string()).color(text_color),
         span(padnorm_i18n::display::PERCENT_SIGN),
     ])
     .font(palette.font())
-    .size(theme::CAPTION_SIZE)
-    .line_height(Pixels(theme::CAPTION_LINE_HEIGHT))
+    .size(caption_size)
+    .line_height(Pixels(caption_size))
     .color(palette.foreground_secondary);
     row![battery_icon(palette, percent, fill), label]
         .spacing(4)

@@ -209,7 +209,7 @@ fn gpu_glow_refreshes_theme_colors() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             Palette::default().font(),
-            TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();

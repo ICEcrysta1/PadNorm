@@ -155,7 +155,7 @@ fn saving_keeps_property_editor_pixels_and_guards_actions() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -259,7 +259,7 @@ fn wide_curve_preview_displays_each_changed_frame_and_marker() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -343,7 +343,7 @@ fn dragging_curve_marker_crosses_points_and_deletes_only_on_release() {
     let renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -539,7 +539,7 @@ fn axis_sidebar_draws_preset_and_custom_curves() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -756,7 +756,7 @@ fn open_icon_menu_keeps_native_scroll_and_blocks_parent_scroll() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .expect("无窗口事件回归需要可用的GPU");

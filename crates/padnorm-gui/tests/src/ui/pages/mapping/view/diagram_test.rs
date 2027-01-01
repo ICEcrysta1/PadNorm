@@ -87,7 +87,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .expect("无窗口事件回归需要可用的GPU");
@@ -472,7 +472,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1066,7 +1066,7 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             palette.font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1213,7 +1213,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1379,7 +1379,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some(backend),
         ))
         .unwrap();
@@ -1548,6 +1548,31 @@ fn highlighted_mesh_points(links: &mesh::Cache, accent: Color) -> impl Iterator<
 }
 
 #[test]
+fn steam_grip_leaders_reach_the_side_with_one_turn() {
+    for (device, split) in layouts().filter(|(device, _)| *device == &models::STEAM_CONTROLLER) {
+        let builtin = Builtin::load(device, split).unwrap();
+        for size in SIZES[2..].iter().copied().chain([Size::new(1034.0, 626.0)]) {
+            let layout = builtin.routed_layout(size);
+            for (target, route) in layout.targets.iter().zip(&layout.routes) {
+                if !matches!(
+                    target.selection,
+                    Selection::Button(GamepadButton::Misc5 | GamepadButton::Misc6)
+                ) {
+                    continue;
+                }
+                assert_eq!(
+                    route.len(),
+                    3,
+                    "{size:?} {split:?} {:?}: {route:?}",
+                    target.selection,
+                );
+                assert_button_arrival(target, route);
+            }
+        }
+    }
+}
+
+#[test]
 fn all_controls_keep_a_route_when_resized() {
     let mut missing = Vec::new();
     for (device, split) in layouts() {
@@ -1651,7 +1676,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();

@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已记忆的手柄" };
     (settings_no_remembered_devices) => { "暂无已记忆的手柄" };
-    (settings_other) => { "其他" };
+    (settings_appearance) => { "外观" };
+    (settings_text_size) => { "常规字号" };
+    (settings_text_size_hint) => { "用于按钮、输入框和正文" };
+    (settings_caption_size) => { "小字号" };
+    (settings_caption_size_hint) => { "用于说明文字和状态标签" };
     (settings_interface_language) => { "界面语言" };
     (settings_interface_language_hint) => { "应用界面与提示文字的语言" };
     (settings_interface_theme) => { "界面主题" };

@@ -44,7 +44,6 @@ use super::super::Message;
 use super::super::Selection;
 use super::layout::Editor;
 use super::positions::BUTTON_PITCH;
-use super::positions::BUTTON_ROW_HEIGHT;
 use super::positions::CANVAS;
 use super::positions::Groups;
 use crate::assets::keys::PluginButtonIcons;
@@ -501,7 +500,7 @@ impl Layout {
                     .iter()
                     .zip(&routes)
                     .filter(|(other, _)| other.anchor.distance(target.anchor) >= 0.1)
-                    .map(|(_, route)| route.clone())
+                    .map(|(_, route)| route.as_slice())
                     .collect();
                 if let Some(shorter) = leader::shorten_approach(
                     &routes[index],
@@ -980,6 +979,7 @@ fn clip_source(route: &mut Vec<Point>, shape: &SvgShape, image: Rectangle, viewp
 }
 
 fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<Target>) {
+    const CONTROLLER_HEIGHT: f32 = 362.0;
     let shape = &builtin.geometry;
     let Rectangle {
         x: vx,
@@ -988,12 +988,11 @@ fn reference_geometry(builtin: &Builtin) -> (Rectangle, Option<Rectangle>, Vec<T
         height: vh,
     } = shape.bounds;
     // 上下各留一行按钮的空间给外发光，各型号按可见高度等比居中。
-    let height = CANVAS.height - 2.0 * BUTTON_ROW_HEIGHT;
-    let scale = height / vh;
+    let scale = CONTROLLER_HEIGHT / vh;
     let width = vw * scale;
     let image = Rectangle::new(
-        Point::new((CANVAS.width - width) / 2.0, BUTTON_ROW_HEIGHT),
-        Size::new(width, height),
+        Point::new((CANVAS.width - width) / 2.0, (CANVAS.height - CONTROLLER_HEIGHT) / 2.0),
+        Size::new(width, CONTROLLER_HEIGHT),
     );
     let transform =
         |[x, y]: [f32; 2]| Point::new(image.x + (x - vx) * scale, image.y + (y - vy) * scale);

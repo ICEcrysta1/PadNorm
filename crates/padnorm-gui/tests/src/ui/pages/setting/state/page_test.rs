@@ -26,6 +26,7 @@ fn applied(core: Settings, selection: Option<PluginItemRef>) -> Box<AppliedPrefe
 fn appearance(selection: Option<PluginItemRef>, font: Option<String>) -> Appearance {
     Appearance {
         font,
+        font_sizes: FontSizes::default(),
         selection,
         theme: Ok(Box::default()),
     }
@@ -41,6 +42,7 @@ impl Message {
             request,
             Ok(Appearance {
                 font: None,
+                font_sizes: FontSizes::default(),
                 selection: Some(selection),
                 theme: Ok(Box::new(theme::Loaded {
                     theme,
@@ -367,6 +369,7 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     drop(page.update(Message::ThemeLoaded(
         page.theme_request,
         Ok(Appearance {
+            font_sizes: gui.font_sizes(),
             font: gui.font,
             selection: gui.theme,
             theme: Err("插件主题求值失败".into()),
@@ -406,6 +409,56 @@ fn interface_font_is_saved_and_applied_independently_of_plugin_theme() {
     assert_eq!(GuiSettings::read_at(&gui_path).unwrap().font, None);
     assert!(!page.draft_changed());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn font_sizes_are_saved_and_applied_independently() {
+    use iced_controls::style::Style;
+
+    let root = std::env::temp_dir().join(format!("padnorm-font-sizes-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let gui_path = GuiSettings::path_in(&root);
+    std::fs::write(&gui_path, "theme: default\n").unwrap();
+    let gui = GuiSettings::read_at(&gui_path).unwrap();
+    let defaults = FontSizes::default();
+    assert_eq!(gui.font_sizes(), defaults);
+    let (output, _) = capture_output();
+    let mut page = Page::new(
+        root.clone(),
+        &preferences(Sources::default(), Language::En, true),
+        &gui,
+        output,
+    );
+    drop(page.update(Message::TextSize(18)));
+    drop(page.update(Message::CaptionSize(16)));
+    drop(page.update(Message::Undo));
+    assert_eq!(page.draft.font_sizes, FontSizes { text: 18, ..defaults });
+    assert_eq!(page.theme.palette().font_sizes, defaults);
+
+    GuiSettings::update_at(&gui_path, |gui| {
+        gui.caption_size = Some(15);
+        Ok(())
+    })
+    .unwrap();
+    let saved = page.draft_preferences().save(&page.path, &gui_path, Language::En).unwrap();
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
+    assert_eq!(page.saved.font_sizes, FontSizes { text: 18, caption: 15 });
+    assert!(!page.draft_changed());
+
+    drop(page.update(Message::CaptionSize(16)));
+    let saved = page.draft_preferences().save(&page.path, &gui_path, Language::En).unwrap();
+    drop(page.update(Message::Applied(Ok(Box::new(saved)))));
+    let gui = GuiSettings::read_at(&gui_path).unwrap();
+    assert_eq!(gui.font_sizes(), FontSizes { text: 18, caption: 16 });
+    page.theme.update(Theme {
+        foreground: [1, 2, 3],
+        ..Theme::default()
+    });
+    let style = Style::from(page.theme.palette());
+    assert_eq!((style.text_size, style.text_line_height), (18.0, 18.0));
+    assert_eq!((style.caption_size, style.caption_line_height), (16.0, 16.0));
+    std::fs::remove_file(gui_path).unwrap();
+    std::fs::remove_dir(root).unwrap();
 }
 
 #[test]

@@ -13,10 +13,10 @@ use super::super::Selection;
 use crate::ui::app::theme::MAPPING_BUTTON_SIZE;
 use crate::ui::app::theme::PANEL_PADDING;
 
-pub(super) const CANVAS: Size = Size::new(720.0, 446.0);
+pub(super) const CANVAS: Size = Size::new(720.0, 460.0);
 pub(super) const BUTTON_PITCH: f32 = 50.0;
 const BUTTON: Size = Size::new(MAPPING_BUTTON_SIZE, MAPPING_BUTTON_SIZE);
-pub(super) const BUTTON_ROW_HEIGHT: f32 = BUTTON.height + 2.0;
+const BUTTON_ROW_HEIGHT: f32 = BUTTON.height + 2.0;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

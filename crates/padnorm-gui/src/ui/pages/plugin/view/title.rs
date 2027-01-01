@@ -27,7 +27,8 @@ pub(super) fn view<'a, M: Clone + 'a>(
     refresh: Option<&M>,
     on_message: fn(Message) -> M,
 ) -> Element<'a, M> {
-    let name = heading(palette, item.name.clone(), 24.0).wrapping(Wrapping::WordOrGlyph);
+    let name = heading(palette, item.name.clone(), padnorm_theme::PLUGIN_TITLE_SIZE)
+        .wrapping(Wrapping::WordOrGlyph);
     let author = [
         item.origin
             .installed()

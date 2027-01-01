@@ -25,10 +25,7 @@ use padnorm_core::plugins::ThemeSession;
 use padnorm_core::settings::Language;
 use padnorm_message::message;
 use padnorm_plugin_api::ThemeAppearance;
-pub(in crate::ui) use padnorm_theme::CAPTION_LINE_HEIGHT;
-pub(in crate::ui) use padnorm_theme::CAPTION_SIZE;
-pub(in crate::ui) use padnorm_theme::TEXT_LINE_HEIGHT;
-pub(in crate::ui) use padnorm_theme::TEXT_SIZE;
+use padnorm_theme::FontSizes;
 use padnorm_theme::Theme;
 
 pub(in crate::ui) const ICON_SIZE: u32 = 16;
@@ -111,6 +108,10 @@ impl Runtime {
         self.font = family.and_then(installed_font_family);
     }
 
+    pub(in crate::ui) fn set_font_sizes(&mut self, sizes: FontSizes) {
+        self.palette.font_sizes = sizes;
+    }
+
     pub(in crate::ui) fn palette(&self) -> Palette {
         let mut palette = self.palette;
         if let Some(font) = self.font {
@@ -124,6 +125,7 @@ impl Runtime {
 pub(in crate::ui) struct Palette {
     revision: u64,
     theme: Theme<'static, Color>,
+    pub(in crate::ui) font_sizes: FontSizes,
     pub(in crate::ui) select_menu_bounds: Option<Rectangle>,
 }
 
@@ -156,6 +158,7 @@ impl Palette {
         Self {
             revision: 0,
             theme: theme.map_colors(color),
+            font_sizes: FontSizes::default(),
             select_menu_bounds: None,
         }
     }
@@ -252,6 +255,8 @@ impl From<Palette> for Style {
         let radii = palette.radii;
         let motion = palette.motion;
         let number_input_padding = Padding::new(8.0);
+        let text_size = f32::from(palette.font_sizes.text);
+        let caption_size = f32::from(palette.font_sizes.caption);
         Self {
             dimensions: Dimensions {
                 button_padding: 8.into(),
@@ -313,10 +318,10 @@ impl From<Palette> for Style {
                 weight: Weight::Medium,
                 ..palette.font()
             },
-            text_size: TEXT_SIZE,
-            text_line_height: TEXT_LINE_HEIGHT,
-            caption_size: CAPTION_SIZE,
-            caption_line_height: CAPTION_LINE_HEIGHT,
+            text_size,
+            text_line_height: text_size,
+            caption_size,
+            caption_line_height: caption_size,
             section_arrow: Some(crate::assets::navigation::TRIANGLE_DOWN),
             dropdown_arrow: Some(crate::assets::navigation::CHEVRON_DOWN),
             radius: radii.control.into(),

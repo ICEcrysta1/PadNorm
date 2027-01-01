@@ -6,6 +6,7 @@ use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::Language;
 use padnorm_core::settings::Settings;
 use padnorm_message::Text;
+use padnorm_theme::FontSizes;
 use padnorm_theme::Theme;
 
 use crate::ui::app::theme;
@@ -13,6 +14,7 @@ use crate::ui::app::theme;
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Appearance {
     pub(in crate::ui) font: Option<String>,
+    pub(in crate::ui) font_sizes: FontSizes,
     pub(in crate::ui) selection: Option<PluginItemRef>,
     pub(in crate::ui) theme: Result<Box<theme::Loaded>, Text>,
 }
@@ -27,7 +29,7 @@ pub(in crate::ui) struct AppliedPreferences {
 pub(in crate::ui) enum Section {
     Repositories,
     Mappings,
-    Other,
+    Appearance,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +45,8 @@ pub(in crate::ui) enum Message {
     Language(Language),
     Theme(Option<PluginItemRef>),
     Font(Option<String>),
+    TextSize(u8),
+    CaptionSize(u8),
     ThemeLoaded(u64, Result<Appearance, Text>),
     /// 仅通知当前主题重新求值，不读取或修改设置。
     RefreshTheme(u64),
