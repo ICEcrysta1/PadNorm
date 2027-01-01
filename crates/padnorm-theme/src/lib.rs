@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::ops::RangeInclusive;
+
 pub use padnorm_plugin_api::Easing;
 use padnorm_plugin_api::ThemeAppearance;
 use padnorm_plugin_api::ThemeMotion;
@@ -9,10 +11,30 @@ use padnorm_plugin_api::ThemeRadii;
 
 // 字体、字号与行高，尺寸单位为界面逻辑像素。
 pub const FONT_FAMILY: &str = "Noto Sans SC";
-pub const CAPTION_SIZE: f32 = 12.0;
-pub const CAPTION_LINE_HEIGHT: f32 = 12.0;
-pub const TEXT_SIZE: f32 = 14.0;
-pub const TEXT_LINE_HEIGHT: f32 = 14.0;
+pub const CAPTION_SIZE: f32 = FontSizes::DEFAULT.caption as f32;
+pub const TEXT_SIZE: f32 = FontSizes::DEFAULT.text as f32;
+pub const APP_TITLE_SIZE: f32 = 19.0;
+pub const PLUGIN_TITLE_SIZE: f32 = 24.0;
+pub const FONT_SIZE_RANGE: RangeInclusive<u8> = 10..=20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FontSizes {
+    pub text: u8,
+    pub caption: u8,
+}
+
+impl Default for FontSizes {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl FontSizes {
+    const DEFAULT: Self = Self {
+        text: 14,
+        caption: 12,
+    };
+}
 
 macro_rules! motion {
     ($($(#[$doc:meta])* $name:ident: $ty:ty = $value:expr;)*) => {

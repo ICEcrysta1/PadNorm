@@ -87,7 +87,7 @@ fn stick_rings_and_touchpad_slots_select_independently() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .expect("无窗口事件回归需要可用的GPU");
@@ -472,7 +472,7 @@ fn every_selected_controller_texture_is_visible_on_its_first_frame() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1066,7 +1066,7 @@ fn device_switch_keeps_the_last_rendered_diagram_until_the_new_one_is_ready() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             palette.font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1213,7 +1213,7 @@ fn selection_and_touchpad_split_keep_flow_and_top_glow() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();
@@ -1379,7 +1379,7 @@ fn assert_highlighted_leader_connection(backend: &str, selected: Selection) {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some(backend),
         ))
         .unwrap();
@@ -1676,7 +1676,7 @@ fn xbox_trigger_gaps_keep_the_outer_glow() {
     let mut renderer = runtime
         .block_on(<Renderer as Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();

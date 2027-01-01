@@ -67,7 +67,7 @@ impl Page {
                     message::settings_online_repositories(),
                 ),
                 (Section::Mappings, message::settings_persistent_mapping()),
-                (Section::Other, message::settings_other()),
+                (Section::Appearance, message::settings_appearance()),
             ] {
                 // 命中分组名时保留整组内容，切换搜索不改变用户的折叠选择。
                 let query = if matches(&search, &[title]) {
@@ -80,7 +80,7 @@ impl Page {
                         repositories::view(palette, self, catalog, refreshing, query)
                     }
                     Section::Mappings => mappings::view(palette, self, query),
-                    Section::Other => appearance::view(palette, self, query),
+                    Section::Appearance => appearance::view(palette, self, query),
                 };
                 let content = if query.is_empty() {
                     None

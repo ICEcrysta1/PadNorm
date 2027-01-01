@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "持久映射" };
     (settings_remembered_controller) => { "已記憶的控制器" };
     (settings_no_remembered_devices) => { "尚無已記憶的控制器" };
-    (settings_other) => { "其他" };
+    (settings_appearance) => { "外觀" };
+    (settings_text_size) => { "一般字級" };
+    (settings_text_size_hint) => { "用於按鈕、輸入欄位和正文" };
+    (settings_caption_size) => { "小字級" };
+    (settings_caption_size_hint) => { "用於說明文字和狀態標籤" };
     (settings_interface_language) => { "介面語言" };
     (settings_interface_language_hint) => { "應用程式介面與提示文字的語言" };
     (settings_interface_theme) => { "介面主題" };

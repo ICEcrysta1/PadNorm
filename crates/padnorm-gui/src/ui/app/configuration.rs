@@ -8,6 +8,8 @@ use fs_kit::ConfigFile;
 use padnorm_core::integrations::errors::error_at;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_message::message;
+use padnorm_theme::FONT_SIZE_RANGE;
+use padnorm_theme::FontSizes;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -25,10 +27,28 @@ pub(in crate::ui) struct GuiSettings {
     pub(in crate::ui) theme: Option<PluginItemRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in crate::ui) font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::ui) text_size: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::ui) caption_size: Option<u8>,
     pub(in crate::ui) window: WindowLayout,
 }
 
 impl GuiSettings {
+    pub(in crate::ui) fn font_sizes(&self) -> FontSizes {
+        let defaults = FontSizes::default();
+        FontSizes {
+            text: self
+                .text_size
+                .filter(|size| FONT_SIZE_RANGE.contains(size))
+                .unwrap_or(defaults.text),
+            caption: self
+                .caption_size
+                .filter(|size| FONT_SIZE_RANGE.contains(size))
+                .unwrap_or(defaults.caption),
+        }
+    }
+
     pub(in crate::ui) fn path_in(directory: &Path) -> PathBuf {
         directory.join(GUI_CONFIG_FILE)
     }

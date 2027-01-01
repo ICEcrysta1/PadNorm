@@ -116,7 +116,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 message::other_configuration_title(),
             ] {
                 let (_, line) = text.0.iter().find(|(label, _)| label == name).unwrap();
-                assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "导航文字换行：{name}");
+                assert_eq!(line.height, padnorm_theme::TEXT_SIZE, "导航文字换行：{name}");
             }
             assert_eq!(viewport.y, 48.0);
             assert_eq!(viewport.height, size.height - 48.0 - 56.0);
@@ -327,9 +327,9 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         if page == Some(pages::Page::Setting) {
             let repositories = section_header(message::settings_online_repositories(), margin);
             let mapping = section_header(message::settings_persistent_mapping(), margin);
-            let other = section_header(message::settings_other(), margin);
+            let appearance = section_header(message::settings_appearance(), margin);
             check_spacing(repositories, mapping);
-            check_spacing(mapping, other);
+            check_spacing(mapping, appearance);
             assert!(
                 text.0
                     .iter()
@@ -372,7 +372,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 .find(|(label, _)| label == message::settings_default_theme())
                 .unwrap()
                 .1;
-            assert_eq!(language_label.x, other.x + 16.0);
+            assert_eq!(language_label.x, appearance.x + 16.0);
             assert_eq!(theme_label.y - language_label.y, 32.0 + 16.0);
             assert_eq!(language_label.x, theme_label.x);
             assert_eq!(language_value.x, theme_value.x);
@@ -406,6 +406,16 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 theme_label.union(&theme_hint).center_y(),
                 theme_value.center_y()
             );
+            for (title, size) in [
+                (message::settings_text_size(), padnorm_theme::TEXT_SIZE),
+                (message::settings_caption_size(), padnorm_theme::CAPTION_SIZE),
+            ] {
+                let label = text.0.iter().find(|(label, _)| label == title).unwrap().1;
+                let value = format!("{size} px");
+                let selected = text.0.iter().find(|(label, _)| label == &value).unwrap().1;
+                assert_eq!(label.x, language_label.x);
+                assert_eq!(selected.x, language_value.x);
+            }
             assert!(
                 !text
                     .0
@@ -438,8 +448,8 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                         && bounds.contains(value.center())
                 })
                 .expect("输出下拉框应与设置页的 200×32 控件同尺寸");
-            assert_eq!(label.height, theme::TEXT_LINE_HEIGHT);
-            assert_eq!(hint.height, theme::CAPTION_LINE_HEIGHT);
+            assert_eq!(label.height, padnorm_theme::TEXT_SIZE);
+            assert_eq!(hint.height, padnorm_theme::CAPTION_SIZE);
             assert_eq!(hint.x, label.x);
             assert_eq!(hint.y - label.y - label.height, 4.0);
             assert_eq!(label.union(hint).center_y(), select.center_y());
@@ -478,7 +488,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
         for (label, bounds) in &text.0 {
             if labels.contains(&label.as_str()) {
                 assert!(
-                    bounds.height <= theme::TEXT_LINE_HEIGHT + 0.1,
+                    bounds.height <= padnorm_theme::TEXT_SIZE + 0.1,
                     "{:?} {size:?} 控件文字换行：{label} {bounds:?}",
                     padnorm_i18n::language()
                 );
@@ -567,7 +577,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
                 &by_recent,
             ] {
                 let line = items.0.iter().find(|(label, _)| label == name).unwrap().1;
-                assert_eq!(line.height, theme::TEXT_LINE_HEIGHT, "漏斗菜单换行 {name}");
+                assert_eq!(line.height, padnorm_theme::TEXT_SIZE, "漏斗菜单换行 {name}");
             }
         }
         assert_eq!(
@@ -580,7 +590,7 @@ fn localized_pages_keep_controls_single_line_at_minimum_width() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .expect("多语言页面回归需要可用的GPU");

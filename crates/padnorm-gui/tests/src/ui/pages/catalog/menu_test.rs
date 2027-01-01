@@ -29,7 +29,7 @@ fn menu_targets_its_profile_and_closes_after_each_action() {
     let mut renderer = runtime
         .block_on(<Renderer as renderer::Headless>::new(
             theme::Palette::default().font(),
-            theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .expect("配置菜单回归需要可用的GPU");

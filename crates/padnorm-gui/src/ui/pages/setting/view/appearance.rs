@@ -1,4 +1,4 @@
-//! 界面语言、主题与字体选择。
+//! 界面语言、主题、字体与字号选择。
 
 use iced_controls::Element;
 use iced_controls::layout::select_row;
@@ -6,6 +6,7 @@ use iced_controls::style::system_font_families;
 use padnorm_core::plugins::PluginItemRef;
 use padnorm_core::settings::Language;
 use padnorm_i18n::message;
+use padnorm_theme::FONT_SIZE_RANGE;
 
 use super::super::Message;
 use super::super::Page;
@@ -95,6 +96,33 @@ pub(super) fn view<'a>(
                     .to_owned()
             },
         ));
+    }
+    let sizes: Vec<_> = FONT_SIZE_RANGE.collect();
+    for (title, hint, selected, change) in [
+        (
+            message::settings_text_size(),
+            message::settings_text_size_hint(),
+            page.draft.font_sizes.text,
+            Message::TextSize as fn(u8) -> Message,
+        ),
+        (
+            message::settings_caption_size(),
+            message::settings_caption_size_hint(),
+            page.draft.font_sizes.caption,
+            Message::CaptionSize,
+        ),
+    ] {
+        if matches(query, &[title, hint]) {
+            items.push(select_row(
+                palette,
+                title,
+                hint,
+                &sizes,
+                Some(selected),
+                Some(change),
+                |size| format!("{size} px"),
+            ));
+        }
     }
     rows(items)
 }

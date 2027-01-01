@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Persistent mapping" };
     (settings_remembered_controller) => { "Remembered controller" };
     (settings_no_remembered_devices) => { "No remembered controllers" };
-    (settings_other) => { "Other" };
+    (settings_appearance) => { "Appearance" };
+    (settings_text_size) => { "Regular text size" };
+    (settings_text_size_hint) => { "Used for buttons, input fields, and body text" };
+    (settings_caption_size) => { "Small text size" };
+    (settings_caption_size_hint) => { "Used for descriptions and status labels" };
     (settings_interface_language) => { "Interface language" };
     (settings_interface_language_hint) => { "Language used for the interface and messages" };
     (settings_interface_theme) => { "Interface theme" };

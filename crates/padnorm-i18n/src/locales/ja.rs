@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "マッピングの永続化" };
     (settings_remembered_controller) => { "記憶したコントローラー" };
     (settings_no_remembered_devices) => { "記憶したコントローラーはありません" };
-    (settings_other) => { "その他" };
+    (settings_appearance) => { "外観" };
+    (settings_text_size) => { "標準の文字サイズ" };
+    (settings_text_size_hint) => { "ボタン、入力欄、本文に使用します" };
+    (settings_caption_size) => { "小さい文字のサイズ" };
+    (settings_caption_size_hint) => { "説明文やステータス表示に使用します" };
     (settings_interface_language) => { "表示言語" };
     (settings_interface_language_hint) => { "画面とメッセージに使用する言語" };
     (settings_interface_theme) => { "画面テーマ" };

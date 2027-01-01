@@ -23,6 +23,7 @@ use padnorm_core::settings::PreferenceChanges;
 use padnorm_core::settings::Settings;
 use padnorm_platform::discovery::same_path;
 use padnorm_platform::gamepad::find_by_path;
+use padnorm_theme::FontSizes;
 
 use super::Message;
 use super::Section;
@@ -54,6 +55,7 @@ pub(in crate::ui::pages::setting) struct Preferences {
     pub(in crate::ui::pages::setting) language: Language,
     pub(in crate::ui::pages::setting) theme: Option<PluginItemRef>,
     pub(in crate::ui::pages::setting) font: Option<String>,
+    pub(in crate::ui::pages::setting) font_sizes: FontSizes,
     pub(in crate::ui::pages::setting) restore_mapping: bool,
     pub(in crate::ui::pages::setting) mappings: BTreeMap<String, String>,
 }
@@ -66,6 +68,8 @@ struct DraftPreferences {
     theme: Option<Option<PluginItemRef>>,
     session: Option<Arc<ThemeSession>>,
     font: Option<Option<String>>,
+    text_size: Option<u8>,
+    caption_size: Option<u8>,
 }
 
 #[derive(Clone)]
@@ -124,12 +128,15 @@ impl Page {
         output: Output,
     ) -> Self {
         let mut theme = theme::Runtime::default();
+        let font_sizes = gui.font_sizes();
         theme.set_font(gui.font.as_deref());
+        theme.set_font_sizes(font_sizes);
         let saved = Preferences {
             sources: settings.repositories.clone(),
             language: settings.language,
             theme: gui.theme.clone(),
             font: gui.font.clone(),
+            font_sizes,
             restore_mapping: settings.restore_mapping,
             mappings: settings.remembered_devices(),
         };
@@ -174,7 +181,7 @@ impl Page {
             self.pending_appearance = true;
             return Task::none();
         }
-        self.apply_saved_font(settings.font.clone());
+        self.apply_saved_typography(settings.font.clone(), settings.font_sizes());
         if settings.theme == self.saved.theme && !self.theme_loading() {
             return Task::none();
         }
@@ -214,13 +221,21 @@ impl Page {
         )
     }
 
-    fn apply_saved_font(&mut self, font: Option<String>) {
+    fn apply_saved_typography(&mut self, font: Option<String>, sizes: FontSizes) {
         self.theme.set_font(font.as_deref());
-        if self.saved.font != font {
+        self.theme.set_font_sizes(sizes);
+        if self.saved.font != font || self.saved.font_sizes != sizes {
             if self.draft.font == self.saved.font {
                 self.draft.font.clone_from(&font);
             }
+            if self.draft.font_sizes.text == self.saved.font_sizes.text {
+                self.draft.font_sizes.text = sizes.text;
+            }
+            if self.draft.font_sizes.caption == self.saved.font_sizes.caption {
+                self.draft.font_sizes.caption = sizes.caption;
+            }
             self.saved.font = font;
+            self.saved.font_sizes = sizes;
             self.reset_history();
         }
     }
@@ -312,6 +327,10 @@ impl Page {
             theme: (self.draft.theme != self.saved.theme).then(|| self.draft.theme.clone()),
             session: self.theme.session.clone(),
             font: (self.draft.font != self.saved.font).then(|| self.draft.font.clone()),
+            text_size: (self.draft.font_sizes.text != self.saved.font_sizes.text)
+                .then_some(self.draft.font_sizes.text),
+            caption_size: (self.draft.font_sizes.caption != self.saved.font_sizes.caption)
+                .then_some(self.draft.font_sizes.caption),
         }
     }
 
@@ -336,8 +355,8 @@ impl Page {
             Message::ThemeLoaded(request, result) => {
                 if request == self.theme_request && !self.preferences.running() {
                     let (selection, theme) = if let Ok(appearance) = result {
-                        self.apply_saved_font(appearance.font);
-                        // 后台只上报读取失败，主题求值失败仍随字体一起返回。
+                        self.apply_saved_typography(appearance.font, appearance.font_sizes);
+                        // 后台只上报读取失败，主题求值失败仍随排版设置一起返回。
                         let theme = appearance.theme.map_err(|error| {
                             self.output.error(Category::Settings, error);
                         });
@@ -384,8 +403,9 @@ impl Page {
                     padnorm_i18n::set_language(settings.language);
                 }
                 let theme = appearance.and_then(|appearance| {
-                    self.apply_saved_font(appearance.font);
+                    self.apply_saved_typography(appearance.font, appearance.font_sizes);
                     self.draft.font.clone_from(&self.saved.font);
+                    self.draft.font_sizes = self.saved.font_sizes;
                     appearance.theme.map(|theme| (appearance.selection, theme))
                 });
                 match theme {
@@ -400,7 +420,7 @@ impl Page {
                         }
                     }
                     Err(error) => {
-                        // 已保存的核心和字体改动继续生效，保留未应用的主题草稿。
+                        // 已保存的核心和排版改动继续生效，保留未应用的主题草稿。
                         self.output.error(Category::Settings, error);
                     }
                 }
@@ -507,6 +527,8 @@ impl Page {
                     selection.filter(|selection| page.theme_available(Some(selection)));
             }),
             Message::Font(font) => self.edit(|page| page.draft.font = font),
+            Message::TextSize(size) => self.edit(|page| page.draft.font_sizes.text = size),
+            Message::CaptionSize(size) => self.edit(|page| page.draft.font_sizes.caption = size),
             Message::RestoreMapping(enabled) => {
                 self.edit(|page| page.draft.restore_mapping = enabled)
             }
@@ -587,7 +609,11 @@ impl DraftPreferences {
             None
         };
         let language = core.as_ref().map_or(language, |settings| settings.language);
-        let gui = if selection.is_some() || self.font.is_some() {
+        let gui = if selection.is_some()
+            || self.font.is_some()
+            || self.text_size.is_some()
+            || self.caption_size.is_some()
+        {
             // 核心写入已结束，GUI 文件基于其最新磁盘内容独立提交。
             GuiSettings::update_at(gui_path, |gui| {
                 if let Some(selection) = &selection {
@@ -595,6 +621,12 @@ impl DraftPreferences {
                 }
                 if let Some(font) = self.font {
                     gui.font = font;
+                }
+                if let Some(size) = self.text_size {
+                    gui.text_size = Some(size);
+                }
+                if let Some(size) = self.caption_size {
+                    gui.caption_size = Some(size);
                 }
                 Ok(())
             })
@@ -636,6 +668,7 @@ fn load_appearance(
 
 fn applied_appearance(gui: GuiSettings, theme: io::Result<theme::Loaded>) -> Appearance {
     Appearance {
+        font_sizes: gui.font_sizes(),
         font: gui.font,
         selection: gui.theme,
         theme: theme.map(Box::new).map_err(|error| to_text(&error)),

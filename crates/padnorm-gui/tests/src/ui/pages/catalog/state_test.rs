@@ -284,7 +284,7 @@ fn profile_drag_previews_order_before_release_and_keeps_it_while_saving() {
     let renderer = runtime
         .block_on(<Renderer as Headless>::new(
             crate::ui::app::theme::Palette::default().font(),
-            crate::ui::app::theme::TEXT_SIZE.into(),
+            padnorm_theme::TEXT_SIZE.into(),
             Some("wgpu"),
         ))
         .unwrap();

@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Mappage persistant" };
     (settings_remembered_controller) => { "Manette mémorisée" };
     (settings_no_remembered_devices) => { "Aucune manette mémorisée" };
-    (settings_other) => { "Autres" };
+    (settings_appearance) => { "Apparence" };
+    (settings_text_size) => { "Taille du texte courant" };
+    (settings_text_size_hint) => { "Pour les boutons, les champs de saisie et le texte principal" };
+    (settings_caption_size) => { "Taille du petit texte" };
+    (settings_caption_size_hint) => { "Pour les descriptions et les libellés d’état" };
     (settings_interface_language) => { "Langue de l'interface" };
     (settings_interface_language_hint) => { "Langue de l'interface et des messages" };
     (settings_interface_theme) => { "Thème de l’interface" };

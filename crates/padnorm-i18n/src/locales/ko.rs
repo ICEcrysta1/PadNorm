@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "매핑 상태 유지" };
     (settings_remembered_controller) => { "기억한 컨트롤러" };
     (settings_no_remembered_devices) => { "기억한 컨트롤러가 없습니다" };
-    (settings_other) => { "기타" };
+    (settings_appearance) => { "외관" };
+    (settings_text_size) => { "기본 글자 크기" };
+    (settings_text_size_hint) => { "버튼, 입력란, 본문에 적용합니다" };
+    (settings_caption_size) => { "작은 글자 크기" };
+    (settings_caption_size_hint) => { "설명과 상태 표시에 적용합니다" };
     (settings_interface_language) => { "인터페이스 언어" };
     (settings_interface_language_hint) => { "화면과 안내 메시지에 사용할 언어" };
     (settings_interface_theme) => { "화면 테마" };

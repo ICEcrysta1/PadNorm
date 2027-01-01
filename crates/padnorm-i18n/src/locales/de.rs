@@ -256,7 +256,11 @@ macro_rules! message {
     (settings_persistent_mapping) => { "Dauerhaftes Mapping" };
     (settings_remembered_controller) => { "Gespeicherter Controller" };
     (settings_no_remembered_devices) => { "Keine gespeicherten Controller" };
-    (settings_other) => { "Sonstiges" };
+    (settings_appearance) => { "Erscheinungsbild" };
+    (settings_text_size) => { "Normale Schriftgröße" };
+    (settings_text_size_hint) => { "Für Schaltflächen, Eingabefelder und Fließtext" };
+    (settings_caption_size) => { "Kleine Schriftgröße" };
+    (settings_caption_size_hint) => { "Für Beschreibungen und Statusanzeigen" };
     (settings_interface_language) => { "Oberflächensprache" };
     (settings_interface_language_hint) => { "Sprache für die Oberfläche und Meldungen" };
     (settings_interface_theme) => { "Design" };
