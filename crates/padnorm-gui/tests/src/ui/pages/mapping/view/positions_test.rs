@@ -36,9 +36,9 @@ fn group_order_sets_positions_in_selection_order() {
         (start, 365.0, 0.0),
         (right_trigger, 664.0, 10.0),
         (back, 315.0, 0.0),
-        (guide, 315.0, 404.0),
+        (guide, 315.0, 418.0),
         (left_trigger, 16.0, 10.0),
-        (south, 365.0, 404.0),
+        (south, 365.0, 418.0),
         (right_shoulder, 664.0, 60.0),
     ] {
         assert_eq!(

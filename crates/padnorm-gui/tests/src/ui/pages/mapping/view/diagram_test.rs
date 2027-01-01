@@ -1548,6 +1548,31 @@ fn highlighted_mesh_points(links: &mesh::Cache, accent: Color) -> impl Iterator<
 }
 
 #[test]
+fn steam_grip_leaders_reach_the_side_with_one_turn() {
+    for (device, split) in layouts().filter(|(device, _)| *device == &models::STEAM_CONTROLLER) {
+        let builtin = Builtin::load(device, split).unwrap();
+        for size in SIZES[2..].iter().copied().chain([Size::new(1034.0, 626.0)]) {
+            let layout = builtin.routed_layout(size);
+            for (target, route) in layout.targets.iter().zip(&layout.routes) {
+                if !matches!(
+                    target.selection,
+                    Selection::Button(GamepadButton::Misc5 | GamepadButton::Misc6)
+                ) {
+                    continue;
+                }
+                assert_eq!(
+                    route.len(),
+                    3,
+                    "{size:?} {split:?} {:?}: {route:?}",
+                    target.selection,
+                );
+                assert_button_arrival(target, route);
+            }
+        }
+    }
+}
+
+#[test]
 fn all_controls_keep_a_route_when_resized() {
     let mut missing = Vec::new();
     for (device, split) in layouts() {

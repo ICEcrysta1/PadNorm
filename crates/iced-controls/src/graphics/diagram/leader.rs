@@ -268,6 +268,18 @@ pub fn attach(
     let end = side.local(end);
     let mut bend = side.local(from);
     let mut tip = side.local(last);
+    // 等比投影保留已避障的斜向出线，只需移动水平尾段的终点。
+    if !pitch_changed
+        && point_source
+        && let [start, _, last] = points.as_mut_slice()
+        && start.x != from.x
+        && start.y != from.y
+        && (tip.y - bend.y).abs() < 0.001
+        && end.x > bend.x
+    {
+        *last = side.world(end);
+        return;
+    }
     // 按钮间距与底图缩放比例不同时，保留连续斜线共用的起点。
     if pitch_changed || (point_source && points.len() > 2) {
         let straight = (tip.y - bend.y).abs() < 0.001;
@@ -351,7 +363,7 @@ pub fn shorten_approach(
     side: Side,
     edge_length: f32,
     obstacles: &[Obstacle],
-    occupied: &[Vec<Point>],
+    occupied: &[&[Point]],
 ) -> Option<Vec<Point>> {
     let [start, bend, next, ..] = *route else {
         return None;
@@ -385,12 +397,12 @@ pub fn shorten_approach(
     .then_some(points)
 }
 
-struct Scene<'a> {
+struct Scene<'a, Path> {
     obstacles: &'a [Obstacle],
-    occupied: &'a [Vec<Point>],
+    occupied: &'a [Path],
 }
 
-impl Scene<'_> {
+impl<Path: AsRef<[Point]>> Scene<'_, Path> {
     fn vertices(&self, circle_tangents: bool) -> Vec<Point> {
         let mut points = Vec::new();
         for obstacle in self.obstacles {
@@ -420,7 +432,11 @@ impl Scene<'_> {
                 ]);
             }
         }
-        points.extend(self.occupied.iter().flatten().copied());
+        points.extend(
+            self.occupied
+                .iter()
+                .flat_map(|path| path.as_ref().iter().copied()),
+        );
         points
     }
 
@@ -433,7 +449,7 @@ impl Scene<'_> {
                 && !self
                     .occupied
                     .iter()
-                    .flat_map(|line| line.windows(2))
+                    .flat_map(|line| line.as_ref().windows(2))
                     .any(|line| overlaps(pair[0], pair[1], line[0], line[1]))
         })
     }

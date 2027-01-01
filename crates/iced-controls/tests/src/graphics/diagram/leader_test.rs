@@ -195,7 +195,7 @@ fn horizontal_departure_is_only_used_when_the_vertical_template_is_blocked() {
     );
     assert!(points[points.len() - 2].distance(end) >= 24.0);
     assert!(
-        Scene {
+        Scene::<Vec<Point>> {
             obstacles: &obstacles.map(Obstacle::Rectangle),
             occupied: &[]
         }
@@ -229,7 +229,7 @@ fn round_buttons_keep_vertical_departure_through_clear_corners() {
     assert_eq!(points[1].x, 0.0);
     assert!(points[1].y > 0.0);
     assert!(
-        Scene {
+        Scene::<Vec<Point>> {
             obstacles: &obstacles,
             occupied: &[]
         }

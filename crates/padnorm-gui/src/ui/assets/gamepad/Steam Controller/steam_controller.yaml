@@ -10,6 +10,7 @@ layout:
     - dpad_right
     - left_stick
     - left_stick_press
+    - misc5
   right:
     - right_trigger
     - right_shoulder
@@ -19,8 +20,8 @@ layout:
     - west
     - right_stick
     - right_stick_press
+    - misc6
   bottom:
-    - misc5
     - left_paddle2
     - touchpad_first_whole
     - touchpad_first_left
@@ -32,7 +33,6 @@ layout:
     - touchpad_second_left
     - touchpad_second_right
     - right_paddle2
-    - misc6
 controls:
   - control: left_trigger
     anchor: [390, 93.677]
